@@ -105,13 +105,16 @@ export function OnboardingPage() {
         body: { zip_code: zip.trim() || null },
       })
       if (patchError) throw new Error(errorMessage(patchError))
+      // A preset's primary flag is only a default for a fresh household;
+      // never override a curbside preference the user already configured.
+      const hasPrimary = (stores.data ?? []).some((store) => store.is_primary_curbside)
       const storePayloads = [
         ...(presets.data ?? [])
           .filter((preset) => selectedPresets.has(preset.chain_slug))
           .map((preset) => ({
             name: preset.name,
             chain_slug: preset.chain_slug,
-            is_primary_curbside: preset.is_primary_curbside,
+            is_primary_curbside: hasPrimary ? false : preset.is_primary_curbside,
             supports_flyers: preset.supports_flyers,
             search_url_template: preset.search_url_template,
             sort_order: 0,
