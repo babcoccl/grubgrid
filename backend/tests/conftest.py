@@ -21,12 +21,16 @@ from sqlalchemy.pool import NullPool
 from app.adapters.flyers.stub import StubFlyerProvider
 from app.adapters.llm.stub import StubLLMProvider
 from app.adapters.recipes.stub import StubRecipeFetcher
+from app.adapters.search.stub import StubSearchProvider
 from app.core.config import Settings, get_settings
 from app.core.database import Base, get_db
 from app.core.deps import (
+    default_planned_week_fixture,
+    default_single_slot_fixture,
     get_flyer_provider,
     get_llm_provider,
     get_recipe_fetcher,
+    get_search_provider,
     get_session_factory,
 )
 from app.main import app
@@ -152,8 +156,15 @@ def llm_provider() -> StubLLMProvider:
         json_fixtures={
             "MealEnrichmentResult": meal_enrichment_fixture(),
             "ExtractedDealsResult": extracted_deals_fixture(),
+            "PlannedWeekDraft": default_planned_week_fixture(),
+            "SingleSlotProposal": default_single_slot_fixture(),
         }
     )
+
+
+@pytest.fixture
+def search_provider() -> StubSearchProvider:
+    return StubSearchProvider()
 
 
 @pytest.fixture
@@ -171,12 +182,14 @@ async def _clean_state(
     llm_provider: StubLLMProvider,
     recipe_fetcher: StubRecipeFetcher,
     flyer_provider: StubFlyerProvider,
+    search_provider: StubSearchProvider,
 ) -> AsyncIterator[None]:
     app.dependency_overrides[get_db] = _override_get_db
     app.dependency_overrides[get_session_factory] = lambda: TestSession
     app.dependency_overrides[get_llm_provider] = lambda: llm_provider
     app.dependency_overrides[get_recipe_fetcher] = lambda: recipe_fetcher
     app.dependency_overrides[get_flyer_provider] = lambda: flyer_provider
+    app.dependency_overrides[get_search_provider] = lambda: search_provider
     yield
     app.dependency_overrides.clear()
     tables = ", ".join(table.name for table in Base.metadata.sorted_tables)

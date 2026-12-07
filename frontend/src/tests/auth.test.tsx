@@ -32,6 +32,10 @@ const session = (role: 'owner' | 'member' = 'owner'): Schemas['AuthSessionRespon
 })
 
 const unauthenticated: Handler = () => ({ status: 401, body: { detail: 'Not authenticated' } })
+const emptyCurrentPlan: Handler = () => ({
+  status: 200,
+  body: { week_start_date: '2030-01-06', plan: null },
+})
 
 /** Routes "METHOD /path" to canned responses; unknown calls fail the test loudly. */
 function mockApi(routes: Record<string, Handler>) {
@@ -88,6 +92,7 @@ describe('auth flows', () => {
         status: 200,
         body: { status: 'ready', database: 'ok' },
       }),
+      'GET /api/v1/meal-plans/current': emptyCurrentPlan,
     })
     renderApp('/login')
 
@@ -114,6 +119,7 @@ describe('auth flows', () => {
       'POST /api/v1/auth/register': () => ({ status: 201, body: session() }),
       'GET /api/v1/health/ready': () => ({ status: 503, body: { detail: 'Database unavailable' } }),
       'GET /api/v1/households/invites': () => ({ status: 200, body: [] }),
+      'GET /api/v1/meal-plans/current': emptyCurrentPlan,
     })
     renderApp('/register')
 
@@ -169,6 +175,7 @@ describe('auth flows', () => {
         body: { status: 'ready', database: 'ok' },
       }),
       'GET /api/v1/households/invites': () => ({ status: 200, body: invites }),
+      'GET /api/v1/meal-plans/current': emptyCurrentPlan,
       'POST /api/v1/households/invites': () => {
         const expires_at = '2030-01-08T00:00:00Z'
         invites = [

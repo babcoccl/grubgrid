@@ -5,6 +5,7 @@ import { Link } from 'react-router'
 
 import { api, errorMessage } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
+import { WeeklyPlanSection } from '../components/WeeklyPlanSection'
 
 const INVITE_EXPIRY_HOURS = 168
 
@@ -222,6 +223,8 @@ export function DashboardPage() {
           </Link>
         </section>
       )}
+
+      <WeeklyPlanSection />
 
       <WeeklyDealsCard />
 

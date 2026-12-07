@@ -299,6 +299,125 @@ export interface paths {
         patch: operations["update_store_api_v1_households_stores__store_id__patch"];
         trace?: never;
     };
+    "/api/v1/meal-plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Plans */
+        get: operations["list_plans_api_v1_meal_plans_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/meal-plans/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Current Plan */
+        get: operations["get_current_plan_api_v1_meal_plans_current_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/meal-plans/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Generate */
+        post: operations["generate_api_v1_meal_plans_generate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/meal-plans/{plan_id}/lock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Lock */
+        post: operations["lock_api_v1_meal_plans__plan_id__lock_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/meal-plans/{plan_id}/slots/{slot_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Slot */
+        patch: operations["update_slot_api_v1_meal_plans__plan_id__slots__slot_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/meal-plans/{plan_id}/slots/{slot_id}/reroll": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reroll */
+        post: operations["reroll_api_v1_meal_plans__plan_id__slots__slot_id__reroll_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/meal-plans/{plan_id}/unlock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Unlock */
+        post: operations["unlock_api_v1_meal_plans__plan_id__unlock_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/meals": {
         parameters: {
             query?: never;
@@ -456,6 +575,15 @@ export interface components {
             role: "owner" | "member";
             user: components["schemas"]["UserOut"];
         };
+        /** CurrentMealPlanResponse */
+        CurrentMealPlanResponse: {
+            plan: components["schemas"]["MealPlanOut"] | null;
+            /**
+             * Week Start Date
+             * Format: date
+             */
+            week_start_date: string;
+        };
         /** DealCreateRequest */
         DealCreateRequest: {
             /**
@@ -559,6 +687,19 @@ export interface components {
             sale_price_text?: string | null;
             /** Valid Through */
             valid_through?: string | null;
+        };
+        /** GenerationSummary */
+        GenerationSummary: {
+            /** Deals Considered */
+            deals_considered: number;
+            /** Dinners Requested */
+            dinners_requested: number;
+            /** Favorites Count */
+            favorites_count: number;
+            /** New Meals Count */
+            new_meals_count: number;
+            /** Warnings */
+            warnings: string[];
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -880,6 +1021,117 @@ export interface components {
             /** Unit */
             unit: string | null;
         };
+        /** MealPlanGenerateRequest */
+        MealPlanGenerateRequest: {
+            /** Days */
+            days?: number[] | null;
+            /** Dinners Count */
+            dinners_count?: number | null;
+            /** New Meal Ratio */
+            new_meal_ratio?: number | null;
+            /** Notes */
+            notes?: string | null;
+            /**
+             * Replace Locked
+             * @default false
+             */
+            replace_locked: boolean;
+            /** Slot Overrides */
+            slot_overrides?: {
+                [key: string]: "leftovers" | "eat_out" | "skip";
+            };
+            /**
+             * Use Deals
+             * @default true
+             */
+            use_deals: boolean;
+            /** Week Start Date */
+            week_start_date?: string | null;
+        };
+        /** MealPlanOut */
+        MealPlanOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            generation_summary: components["schemas"]["GenerationSummary"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Locked At */
+            locked_at: string | null;
+            /** Slots */
+            slots: components["schemas"]["MealPlanSlotOut"][];
+            /** Status */
+            status: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /**
+             * Week Start Date
+             * Format: date
+             */
+            week_start_date: string;
+        };
+        /** MealPlanSlotOut */
+        MealPlanSlotOut: {
+            /** Custom Kid Notes */
+            custom_kid_notes: string | null;
+            /** Custom Pre Prep Notes */
+            custom_pre_prep_notes: string | null;
+            /** Day Of Week */
+            day_of_week: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Matched Deals */
+            matched_deals: components["schemas"]["SlotDealBadgeOut"][];
+            meal: components["schemas"]["PlanSlotMealOut"] | null;
+            /** Meal Id */
+            meal_id: string | null;
+            /** Meal Period */
+            meal_period: string;
+            /** Reasoning Badge */
+            reasoning_badge: string | null;
+            /**
+             * Slot Date
+             * Format: date
+             */
+            slot_date: string;
+            /** Slot Type */
+            slot_type: string;
+        };
+        /** MealPlanSummaryOut */
+        MealPlanSummaryOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Locked At */
+            locked_at: string | null;
+            /** Planned Dinner Count */
+            planned_dinner_count: number;
+            /** Status */
+            status: string;
+            /**
+             * Week Start Date
+             * Format: date
+             */
+            week_start_date: string;
+        };
         /** MealSummaryOut */
         MealSummaryOut: {
             /** Allergen Flags */
@@ -987,6 +1239,33 @@ export interface components {
              */
             user_id: string;
         };
+        /** PlanSlotMealOut */
+        PlanSlotMealOut: {
+            /** Cook Minutes */
+            cook_minutes: number | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Ingredient Count */
+            ingredient_count: number;
+            /** Kid Variation Notes */
+            kid_variation_notes: string | null;
+            /** Pre Prep Notes */
+            pre_prep_notes: string | null;
+            /** Prep Minutes */
+            prep_minutes: number | null;
+            /** Source Type */
+            source_type: string;
+            /** Source Url */
+            source_url: string | null;
+            /** Status */
+            status: string;
+            tags: components["schemas"]["MealTags"];
+            /** Title */
+            title: string;
+        };
         /** ReadyResponse */
         ReadyResponse: {
             /**
@@ -1017,6 +1296,44 @@ export interface components {
             invite_token?: string | null;
             /** Password */
             password: string;
+        };
+        /** SlotDealBadgeOut */
+        SlotDealBadgeOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Item Name */
+            item_name: string;
+            /** Sale Price Text */
+            sale_price_text: string;
+            /** Store Name */
+            store_name: string;
+        };
+        /** SlotRerollRequest */
+        SlotRerollRequest: {
+            /**
+             * Mode
+             * @default any
+             * @enum {string}
+             */
+            mode: "any" | "favorite" | "new" | "deal_focused";
+            /** Notes */
+            notes?: string | null;
+        };
+        /** SlotUpdateRequest */
+        SlotUpdateRequest: {
+            /** Custom Kid Notes */
+            custom_kid_notes?: string | null;
+            /** Custom Pre Prep Notes */
+            custom_pre_prep_notes?: string | null;
+            /** Meal Id */
+            meal_id?: string | null;
+            /** Reasoning Badge */
+            reasoning_badge?: string | null;
+            /** Slot Type */
+            slot_type?: ("planned_meal" | "leftovers" | "eat_out" | "skip") | null;
         };
         /** StapleBulkCreateRequest */
         StapleBulkCreateRequest: {
@@ -1994,6 +2311,224 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StoreOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_plans_api_v1_meal_plans_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MealPlanSummaryOut"][];
+                };
+            };
+        };
+    };
+    get_current_plan_api_v1_meal_plans_current_get: {
+        parameters: {
+            query?: {
+                week_start?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentMealPlanResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    generate_api_v1_meal_plans_generate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MealPlanGenerateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MealPlanOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    lock_api_v1_meal_plans__plan_id__lock_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MealPlanOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_slot_api_v1_meal_plans__plan_id__slots__slot_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: string;
+                slot_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SlotUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MealPlanSlotOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reroll_api_v1_meal_plans__plan_id__slots__slot_id__reroll_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: string;
+                slot_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SlotRerollRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MealPlanSlotOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unlock_api_v1_meal_plans__plan_id__unlock_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MealPlanOut"];
                 };
             };
             /** @description Validation Error */

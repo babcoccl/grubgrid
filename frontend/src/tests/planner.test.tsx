@@ -1,0 +1,327 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router'
+
+import { App } from '../App'
+import type { Schemas } from '../api/client'
+import { AuthProvider } from '../auth/AuthContext'
+import { ThemeProvider } from '../theme/ThemeProvider'
+
+type Handler = (body: unknown) => { status: number; body?: unknown }
+type Plan = Schemas['MealPlanOut']
+type Slot = Schemas['MealPlanSlotOut']
+type MealSummary = Schemas['MealSummaryOut']
+
+const weekStart = '2030-01-06'
+
+function session(allergiesConfirmed = true): Schemas['AuthSessionResponse'] {
+  return {
+    user: { id: 'u1', email: 'alex@example.com', display_name: 'Alex' },
+    role: 'owner',
+    household: {
+      id: 'h1',
+      name: 'The Smiths',
+      zip_code: '04043',
+      timezone: 'America/New_York',
+      default_dinners_per_week: 5,
+      default_new_meal_ratio: 0.35,
+      allergies_confirmed_at: allergiesConfirmed ? '2030-01-01T00:00:00Z' : null,
+      allergies: [],
+      dislikes: [],
+      dietary_notes: null,
+    },
+    members: [{ user_id: 'u1', email: 'alex@example.com', display_name: 'Alex', role: 'owner' }],
+  }
+}
+
+function plannerMeal(
+  id: string,
+  title: string,
+  status: 'active' | 'candidate',
+): Schemas['PlanSlotMealOut'] {
+  return {
+    id,
+    title,
+    source_type: status === 'candidate' ? 'ai_discovered' : 'text_casual',
+    source_url: null,
+    status,
+    prep_minutes: 10,
+    cook_minutes: 20,
+    kid_variation_notes: status === 'candidate' ? 'Plain chicken portion.' : 'Plain taco beef.',
+    pre_prep_notes: status === 'candidate' ? 'Chop vegetables ahead.' : 'Chop toppings ahead.',
+    tags: { proteins: ['chicken'], cuisines: ['american'], cooking_methods: [], effort_level: 'quick' },
+    ingredient_count: 3,
+  }
+}
+
+function slot(day: number, meal: Schemas['PlanSlotMealOut'] | null, type = meal ? 'planned_meal' : 'skip'): Slot {
+  const date = new Date('2030-01-06T00:00:00')
+  date.setDate(date.getDate() + day)
+  return {
+    id: `slot-${day}`,
+    day_of_week: day,
+    slot_date: date.toISOString().slice(0, 10),
+    meal_period: 'dinner',
+    slot_type: type,
+    meal_id: meal?.id ?? null,
+    meal,
+    custom_kid_notes: null,
+    custom_pre_prep_notes: null,
+    reasoning_badge: meal ? (day === 1 ? 'Family favorite on sale' : 'New sale-inspired idea') : null,
+    matched_deals:
+      day === 1 && meal
+        ? [{ id: 'deal-1', store_name: 'Hannaford', item_name: 'Chicken thighs', sale_price_text: '$1.99/lb' }]
+        : [],
+  }
+}
+
+function makePlan(status = 'draft'): Plan {
+  const monday = plannerMeal('meal-tacos', 'Taco Night', 'active')
+  const tuesday = plannerMeal('meal-sheet-pan', 'Sheet Pan Chicken', 'candidate')
+  return {
+    id: 'plan-1',
+    week_start_date: weekStart,
+    status,
+    locked_at: status === 'locked' ? '2030-01-06T12:00:00Z' : null,
+    generation_summary: {
+      dinners_requested: 2,
+      favorites_count: 1,
+      new_meals_count: 1,
+      deals_considered: 1,
+      warnings: [],
+    },
+    slots: [
+      slot(0, null),
+      slot(1, monday),
+      slot(2, tuesday),
+      slot(3, null),
+      slot(4, null),
+      slot(5, null),
+      slot(6, null),
+    ],
+    created_at: '2030-01-01T00:00:00Z',
+    updated_at: '2030-01-01T00:00:00Z',
+  }
+}
+
+function mealSummary(id: string, title: string): MealSummary {
+  return {
+    id,
+    title,
+    source_type: 'text_casual',
+    source_url: null,
+    prep_minutes: 10,
+    cook_minutes: 20,
+    pre_prep_notes: null,
+    kid_variation_notes: null,
+    tags: { proteins: [], cuisines: [], cooking_methods: [], effort_level: null },
+    allergen_flags: [],
+    status: 'active',
+    enrichment_status: 'ready',
+    enrichment_error: null,
+    ingredient_count: 2,
+    component_count: 1,
+    last_planned_at: null,
+    times_planned: 0,
+    avg_rating: null,
+    created_at: '2030-01-01T00:00:00Z',
+    updated_at: '2030-01-01T00:00:00Z',
+  }
+}
+
+function mockApi(routes: Record<string, Handler>) {
+  const calls: { route: string; body: unknown }[] = []
+  vi.mocked(fetch).mockImplementation(async (input) => {
+    const request = input as Request
+    const route = `${request.method} ${new URL(request.url).pathname}`
+    const handler = routes[route]
+    if (!handler) throw new Error(`Unmocked API call: ${route}`)
+    const body = request.method === 'GET' ? undefined : await request.json().catch(() => undefined)
+    calls.push({ route, body })
+    const result = handler(body)
+    return new Response(result.body === undefined ? null : JSON.stringify(result.body), {
+      status: result.status,
+      headers: { 'Content-Type': 'application/json' },
+    })
+  })
+  return calls
+}
+
+function renderApp(path = '/') {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <ThemeProvider>
+        <AuthProvider>
+          <MemoryRouter initialEntries={[path]}>
+            <App />
+          </MemoryRouter>
+        </AuthProvider>
+      </ThemeProvider>
+    </QueryClientProvider>,
+  )
+}
+
+function baseRoutes(currentPlan: Plan | null, authSession = session()) {
+  return {
+    'GET /api/v1/auth/me': () => ({ status: 200, body: authSession }),
+    'GET /api/v1/health/ready': () => ({ status: 200, body: { status: 'ready', database: 'ok' } }),
+    'GET /api/v1/meal-plans/current': () => ({
+      status: 200,
+      body: { week_start_date: weekStart, plan: currentPlan },
+    }),
+    'GET /api/v1/meals': () => ({
+      status: 200,
+      body: [mealSummary('meal-tacos', 'Taco Night'), mealSummary('meal-pasta', 'Pasta Night')],
+    }),
+    'GET /api/v1/deals': () => ({ status: 200, body: { week_start_date: weekStart, deals: [], last_refreshed_at: null } }),
+    'GET /api/v1/households/invites': () => ({ status: 200, body: [] }),
+  } satisfies Record<string, Handler>
+}
+
+describe('weekly meal planner', () => {
+  it('plans a week and renders meals, badges, kid forks, and pre-prep notes', async () => {
+    const user = userEvent.setup()
+    let currentPlan: Plan | null = null
+    const generated = makePlan()
+    const calls = mockApi({
+      ...baseRoutes(null),
+      'GET /api/v1/meal-plans/current': () => ({
+        status: 200,
+        body: { week_start_date: weekStart, plan: currentPlan },
+      }),
+      'POST /api/v1/meal-plans/generate': () => {
+        currentPlan = generated
+        return { status: 201, body: generated }
+      },
+    })
+    renderApp()
+
+    await user.click(await screen.findByRole('button', { name: 'Plan My Week' }))
+    expect(await screen.findByRole('link', { name: 'Taco Night' })).toBeInTheDocument()
+    expect(screen.getByText('Sheet Pan Chicken')).toBeInTheDocument()
+    expect(screen.getByText('Family favorite on sale')).toBeInTheDocument()
+    expect(screen.getByText(/Chicken thighs \$1\.99\/lb/)).toBeInTheDocument()
+    expect(screen.getByText(/Plain taco beef/)).toBeInTheDocument()
+    expect(screen.getByText(/Chop toppings ahead/)).toBeInTheDocument()
+    expect(screen.getByText('New Idea')).toBeInTheDocument()
+    expect(calls.find((call) => call.route === 'POST /api/v1/meal-plans/generate')?.body).toMatchObject({
+      week_start_date: weekStart,
+      use_deals: true,
+      dinners_count: 5,
+    })
+  })
+
+  it('rerolls one night and renders the replacement', async () => {
+    const user = userEvent.setup()
+    const currentPlan = makePlan()
+    mockApi({
+      ...baseRoutes(currentPlan),
+      'POST /api/v1/meal-plans/plan-1/slots/slot-1/reroll': () => {
+        const target = currentPlan.slots[1]!
+        target.meal = plannerMeal('meal-rerolled', 'Rerolled Salmon', 'candidate')
+        target.meal_id = 'meal-rerolled'
+        target.reasoning_badge = 'Fresh reroll'
+        return { status: 200, body: target }
+      },
+    })
+    renderApp()
+
+    const monday = await screen.findByRole('article', { name: 'Monday dinner' })
+    await user.click(within(monday).getByRole('button', { name: 'Reroll' }))
+    expect(await screen.findByText('Rerolled Salmon')).toBeInTheDocument()
+    expect(screen.getByText('Fresh reroll')).toBeInTheDocument()
+  })
+
+  it('edits kid-fork notes and switches another night to leftovers', async () => {
+    const user = userEvent.setup()
+    const currentPlan = makePlan()
+    const calls = mockApi({
+      ...baseRoutes(currentPlan),
+      'PATCH /api/v1/meal-plans/plan-1/slots/slot-1': (body) => {
+        const patch = body as Schemas['SlotUpdateRequest']
+        const target = currentPlan.slots[1]!
+        if ('custom_kid_notes' in patch) target.custom_kid_notes = patch.custom_kid_notes ?? null
+        if ('custom_pre_prep_notes' in patch) target.custom_pre_prep_notes = patch.custom_pre_prep_notes ?? null
+        return { status: 200, body: target }
+      },
+      'PATCH /api/v1/meal-plans/plan-1/slots/slot-2': (body) => {
+        const patch = body as Schemas['SlotUpdateRequest']
+        const target = currentPlan.slots[2]!
+        if (patch.slot_type) {
+          target.slot_type = patch.slot_type
+          if (patch.slot_type !== 'planned_meal') {
+            target.meal = null
+            target.meal_id = null
+            target.matched_deals = []
+          }
+        }
+        return { status: 200, body: target }
+      },
+    })
+    renderApp()
+
+    const monday = (await screen.findByRole('article', { name: 'Monday dinner' })) as HTMLElement
+    await user.click(within(monday).getByRole('button', { name: 'Edit Notes' }))
+    const kidNote = within(monday).getByLabelText('Kid Fork note')
+    await user.clear(kidNote)
+    await user.type(kidNote, 'Extra plain beef for kids.')
+    await user.click(within(monday).getByRole('button', { name: 'Save Notes' }))
+    expect(await screen.findByText(/Extra plain beef for kids/)).toBeInTheDocument()
+
+    const tuesday = screen.getByRole('article', { name: 'Tuesday dinner' })
+    await user.selectOptions(within(tuesday).getByLabelText('Dinner type for Tuesday'), 'leftovers')
+    expect(await within(tuesday).findByText('Leftovers', { selector: 'p' })).toBeInTheDocument()
+    expect(
+      calls.some(
+        (call) =>
+          call.route === 'PATCH /api/v1/meal-plans/plan-1/slots/slot-2' &&
+          (call.body as Schemas['SlotUpdateRequest']).slot_type === 'leftovers',
+      ),
+    ).toBe(true)
+  })
+
+  it('resets week customization when navigating to another week', async () => {
+    const user = userEvent.setup()
+    mockApi(baseRoutes(null))
+    renderApp()
+
+    await user.click(await screen.findByRole('button', { name: 'Customize this week' }))
+    const notes = screen.getByLabelText('Week notes')
+    await user.type(notes, 'quick meal Tuesday')
+    await user.selectOptions(screen.getByLabelText('Sunday plan type'), 'planned_meal')
+
+    await user.click(screen.getByRole('button', { name: 'Next Week' }))
+    await waitFor(() => expect((screen.getByLabelText('Week notes') as HTMLInputElement).value).toBe(''))
+    expect((screen.getByLabelText('Sunday plan type') as HTMLSelectElement).value).toBe('skip')
+  })
+
+  it('locks the plan and shows the locked banner with unlock control', async () => {
+    const user = userEvent.setup()
+    const currentPlan = makePlan()
+    mockApi({
+      ...baseRoutes(currentPlan),
+      'POST /api/v1/meal-plans/plan-1/lock': () => {
+        currentPlan.status = 'locked'
+        currentPlan.locked_at = '2030-01-06T12:00:00Z'
+        return { status: 200, body: currentPlan }
+      },
+    })
+    renderApp()
+
+    await user.click(await screen.findByRole('button', { name: 'Lock Plan' }))
+    expect(await screen.findByText("This week's plan is locked")).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Unlock to Edit' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Reroll' })).not.toBeInTheDocument()
+  })
+
+  it('disables planning with an onboarding link when allergies are unconfirmed', async () => {
+    mockApi(baseRoutes(null, session(false)))
+    renderApp()
+
+    const button = await screen.findByRole('button', { name: 'Plan My Week' })
+    expect(button).toBeDisabled()
+    expect(screen.getAllByRole('link', { name: /onboarding|Finish setup/i }).length).toBeGreaterThan(0)
+  })
+})

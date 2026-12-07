@@ -1,0 +1,303 @@
+import uuid
+from datetime import UTC, datetime, timedelta
+
+from fastapi import HTTPException, status
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.deps import AuthContext
+from app.deals.models import StoreDeal
+from app.households.models import HouseholdStore
+from app.meals.models import Meal
+from app.meals.schemas import MealTags, empty_tags
+from app.meals.service import count_children
+from app.planner.models import MealPlan, MealPlanSlot
+from app.planner.schemas import (
+    GenerationSummary,
+    MealPlanOut,
+    MealPlanSlotOut,
+    MealPlanSummaryOut,
+    PlanSlotMealOut,
+    SlotDealBadgeOut,
+    SlotUpdateRequest,
+)
+
+
+async def get_plan_or_404(
+    db: AsyncSession, ctx: AuthContext, plan_id: uuid.UUID, *, for_update: bool = False
+) -> MealPlan:
+    stmt = select(MealPlan).where(
+        MealPlan.id == plan_id,
+        MealPlan.household_id == ctx.household_id,
+    )
+    if for_update:
+        stmt = stmt.with_for_update()
+    plan = await db.scalar(stmt)
+    if plan is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Meal plan not found")
+    return plan
+
+
+async def get_slot_or_404(
+    db: AsyncSession, ctx: AuthContext, plan: MealPlan, slot_id: uuid.UUID
+) -> MealPlanSlot:
+    slot = await db.scalar(
+        select(MealPlanSlot).where(
+            MealPlanSlot.id == slot_id,
+            MealPlanSlot.meal_plan_id == plan.id,
+            MealPlanSlot.household_id == ctx.household_id,
+        )
+    )
+    if slot is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Meal plan slot not found")
+    return slot
+
+
+def _uuid_strings(values: list[object]) -> list[uuid.UUID]:
+    parsed: list[uuid.UUID] = []
+    for value in values:
+        try:
+            parsed.append(value if isinstance(value, uuid.UUID) else uuid.UUID(str(value)))
+        except (ValueError, TypeError):
+            continue
+    return parsed
+
+
+async def hydrate_plan(db: AsyncSession, ctx: AuthContext, plan: MealPlan) -> MealPlanOut:
+    slots = list(
+        (
+            await db.scalars(
+                select(MealPlanSlot)
+                .where(
+                    MealPlanSlot.meal_plan_id == plan.id,
+                    MealPlanSlot.household_id == ctx.household_id,
+                )
+                .order_by(MealPlanSlot.day_of_week.asc())
+            )
+        ).all()
+    )
+    meal_ids = {slot.meal_id for slot in slots if slot.meal_id is not None}
+    meals = (
+        list(
+            (
+                await db.scalars(
+                    select(Meal).where(
+                        Meal.household_id == ctx.household_id,
+                        Meal.id.in_(meal_ids),
+                    )
+                )
+            ).all()
+        )
+        if meal_ids
+        else []
+    )
+    meals_by_id = {meal.id: meal for meal in meals}
+    child_counts = await count_children(db, meals)
+
+    deal_ids = {deal_id for slot in slots for deal_id in _uuid_strings(slot.matched_deal_ids or [])}
+    deal_badges: dict[uuid.UUID, SlotDealBadgeOut] = {}
+    if deal_ids:
+        rows = (
+            await db.execute(
+                select(StoreDeal, HouseholdStore.name)
+                .join(HouseholdStore, HouseholdStore.id == StoreDeal.store_id)
+                .where(
+                    StoreDeal.household_id == ctx.household_id,
+                    HouseholdStore.household_id == ctx.household_id,
+                    StoreDeal.id.in_(deal_ids),
+                )
+            )
+        ).all()
+        deal_badges = {
+            deal.id: SlotDealBadgeOut(
+                id=deal.id,
+                store_name=store_name,
+                item_name=deal.item_name,
+                sale_price_text=deal.sale_price_text,
+            )
+            for deal, store_name in rows
+        }
+
+    slot_outs: list[MealPlanSlotOut] = []
+    for slot in slots:
+        meal = meals_by_id.get(slot.meal_id) if slot.meal_id else None
+        meal_out = None
+        if meal is not None:
+            meal_out = PlanSlotMealOut(
+                id=meal.id,
+                title=meal.title,
+                source_type=meal.source_type,
+                source_url=meal.source_url,
+                status=meal.status,
+                prep_minutes=meal.prep_minutes,
+                cook_minutes=meal.cook_minutes,
+                kid_variation_notes=meal.kid_variation_notes,
+                pre_prep_notes=meal.pre_prep_notes,
+                tags=MealTags.model_validate(meal.tags or empty_tags()),
+                ingredient_count=child_counts.get(meal.id, (0, 0))[0],
+            )
+        matched = [
+            deal_badges[deal_id]
+            for deal_id in _uuid_strings(slot.matched_deal_ids or [])
+            if deal_id in deal_badges
+        ]
+        slot_outs.append(
+            MealPlanSlotOut(
+                id=slot.id,
+                day_of_week=slot.day_of_week,
+                slot_date=plan.week_start_date + timedelta(days=slot.day_of_week),
+                meal_period=slot.meal_period,
+                slot_type=slot.slot_type,
+                meal_id=slot.meal_id,
+                meal=meal_out,
+                custom_kid_notes=slot.custom_kid_notes,
+                custom_pre_prep_notes=slot.custom_pre_prep_notes,
+                reasoning_badge=slot.reasoning_badge,
+                matched_deals=matched,
+            )
+        )
+    return MealPlanOut(
+        id=plan.id,
+        week_start_date=plan.week_start_date,
+        status=plan.status,
+        locked_at=plan.locked_at,
+        generation_summary=GenerationSummary.model_validate(plan.generation_summary or {}),
+        slots=slot_outs,
+        created_at=plan.created_at,
+        updated_at=plan.updated_at,
+    )
+
+
+async def list_plan_summaries(db: AsyncSession, ctx: AuthContext) -> list[MealPlanSummaryOut]:
+    plans = list(
+        (
+            await db.scalars(
+                select(MealPlan)
+                .where(MealPlan.household_id == ctx.household_id)
+                .order_by(MealPlan.week_start_date.desc())
+                .limit(12)
+            )
+        ).all()
+    )
+    if not plans:
+        return []
+    counts = dict(
+        (
+            await db.execute(
+                select(MealPlanSlot.meal_plan_id, func.count())
+                .where(
+                    MealPlanSlot.household_id == ctx.household_id,
+                    MealPlanSlot.meal_plan_id.in_([plan.id for plan in plans]),
+                    MealPlanSlot.slot_type == "planned_meal",
+                )
+                .group_by(MealPlanSlot.meal_plan_id)
+            )
+        ).all()
+    )
+    return [
+        MealPlanSummaryOut(
+            id=plan.id,
+            week_start_date=plan.week_start_date,
+            status=plan.status,
+            locked_at=plan.locked_at,
+            planned_dinner_count=int(counts.get(plan.id, 0)),
+            created_at=plan.created_at,
+        )
+        for plan in plans
+    ]
+
+
+async def update_slot(
+    db: AsyncSession,
+    ctx: AuthContext,
+    plan: MealPlan,
+    slot: MealPlanSlot,
+    data: SlotUpdateRequest,
+) -> MealPlanSlot:
+    if plan.status == "completed":
+        raise HTTPException(status.HTTP_409_CONFLICT, "Completed plans cannot be edited")
+    fields = data.model_fields_set
+    if "meal_id" in fields:
+        if data.meal_id is None:
+            slot.meal_id = None
+        else:
+            meal_exists = await db.scalar(
+                select(Meal.id).where(
+                    Meal.id == data.meal_id,
+                    Meal.household_id == ctx.household_id,
+                )
+            )
+            if meal_exists is None:
+                raise HTTPException(
+                    status.HTTP_400_BAD_REQUEST,
+                    "Meal must belong to this household.",
+                )
+            if data.meal_id != slot.meal_id:
+                slot.custom_kid_notes = None
+                slot.custom_pre_prep_notes = None
+                slot.reasoning_badge = None
+                slot.matched_deal_ids = []
+            slot.meal_id = data.meal_id
+            slot.slot_type = "planned_meal"
+    if "slot_type" in fields and data.slot_type is not None:
+        slot.slot_type = data.slot_type
+    if slot.slot_type != "planned_meal":
+        slot.meal_id = None
+        slot.matched_deal_ids = []
+    for field in ("custom_kid_notes", "custom_pre_prep_notes", "reasoning_badge"):
+        if field in fields:
+            setattr(slot, field, getattr(data, field))
+    await db.commit()
+    await db.refresh(slot)
+    return slot
+
+
+async def lock_plan(db: AsyncSession, ctx: AuthContext, plan: MealPlan) -> MealPlan:
+    if plan.status == "locked":
+        return plan
+    if plan.status == "completed":
+        raise HTTPException(status.HTTP_409_CONFLICT, "Completed plans cannot be locked")
+    now = datetime.now(UTC)
+    meal_ids = set(
+        (
+            await db.scalars(
+                select(MealPlanSlot.meal_id).where(
+                    MealPlanSlot.household_id == ctx.household_id,
+                    MealPlanSlot.meal_plan_id == plan.id,
+                    MealPlanSlot.slot_type == "planned_meal",
+                    MealPlanSlot.meal_id.is_not(None),
+                )
+            )
+        ).all()
+    )
+    if meal_ids:
+        meals = list(
+            (
+                await db.scalars(
+                    select(Meal).where(
+                        Meal.household_id == ctx.household_id,
+                        Meal.id.in_(meal_ids),
+                    )
+                )
+            ).all()
+        )
+        for meal in meals:
+            if meal.status == "candidate":
+                meal.status = "active"
+            meal.last_planned_at = now
+            meal.times_planned += 1
+    plan.status = "locked"
+    plan.locked_at = now
+    await db.commit()
+    await db.refresh(plan)
+    return plan
+
+
+async def unlock_plan(db: AsyncSession, ctx: AuthContext, plan: MealPlan) -> MealPlan:
+    if plan.status == "completed":
+        raise HTTPException(status.HTTP_409_CONFLICT, "Completed plans cannot be unlocked")
+    if plan.status == "locked":
+        plan.status = "draft"
+        await db.commit()
+        await db.refresh(plan)
+    return plan

@@ -359,3 +359,94 @@ async def test_flipp_adapter_handles_malformed_json() -> None:
     deals = await adapter.fetch_weekly_deals(zip_code="04043", store_slugs=["aldi"])
     assert deals == []
     assert adapter.last_warnings
+
+
+# --- Phase 1D: SearXNG search adapter ----------------------------------------
+
+
+def test_parse_searxng_results_filters_dedupes_and_caps() -> None:
+    from app.adapters.search.searxng_adapter import parse_searxng_results
+
+    payload = {
+        "results": [
+            {
+                "title": "Chicken Dinner",
+                "url": "https://recipes.example.com/chicken/",
+                "content": "x" * 350,
+            },
+            {
+                "title": "Chicken Dinner dupe",
+                "url": "https://recipes.example.com/chicken",
+                "content": "dupe",
+            },
+            {"title": "Video", "url": "https://www.youtube.com/watch?v=1", "content": "video"},
+            {"title": "Pin", "url": "https://pinterest.com/pin/1", "content": "pin"},
+            {"title": "TikTok", "url": "https://tiktok.com/@x/video/1", "content": "tiktok"},
+            {"title": "", "url": "https://recipes.example.com/empty", "content": "empty"},
+            {"title": "Bad scheme", "url": "ftp://example.com/recipe", "content": "bad"},
+            {"title": "Rice Bowls", "url": "https://recipes.example.com/rice", "content": "rice"},
+            {"title": "Soup", "url": "https://recipes.example.com/soup", "content": "soup"},
+        ]
+    }
+    results = parse_searxng_results(payload, max_results=2)
+    assert len(results) == 2
+    assert results[0].title == "Chicken Dinner"
+    assert results[0].url == "https://recipes.example.com/chicken"
+    assert len(results[0].snippet) == 300
+    assert results[1].title == "Rice Bowls"
+
+
+async def test_searxng_adapter_search_success_and_query_params() -> None:
+    import httpx
+
+    from app.adapters.search.searxng_adapter import SearXNGSearchAdapter
+
+    seen = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.url)
+        return httpx.Response(
+            200,
+            json={"results": [{"title": "Chicken", "url": "https://recipes.example.com/chicken"}]},
+            request=request,
+        )
+
+    adapter = SearXNGSearchAdapter(
+        "http://searxng.test/", transport=httpx.MockTransport(handler), timeout=0.5
+    )
+    results = await adapter.search("sheet pan chicken", max_results=3)
+    assert len(results) == 1
+    assert seen[0].params["q"] == "sheet pan chicken"
+    assert seen[0].params["format"] == "json"
+    assert seen[0].params["categories"] == "general"
+    assert seen[0].params["language"] == "en-US"
+
+
+async def test_searxng_adapter_degrades_to_empty_on_errors() -> None:
+    import httpx
+
+    from app.adapters.search.searxng_adapter import SearXNGSearchAdapter
+
+    def http_error(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(500, json={"error": "boom"}, request=request)
+
+    adapter = SearXNGSearchAdapter(
+        "http://searxng.test", transport=httpx.MockTransport(http_error), timeout=0.5
+    )
+    assert await adapter.search("anything") == []
+
+    def malformed(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=b"not json", request=request)
+
+    adapter = SearXNGSearchAdapter(
+        "http://searxng.test", transport=httpx.MockTransport(malformed), timeout=0.5
+    )
+    assert await adapter.search("anything") == []
+
+    def timeout(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("slow", request=request)
+
+    adapter = SearXNGSearchAdapter(
+        "http://searxng.test", transport=httpx.MockTransport(timeout), timeout=0.5
+    )
+    assert await adapter.search("anything") == []

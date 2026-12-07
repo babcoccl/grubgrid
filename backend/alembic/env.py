@@ -11,6 +11,7 @@ from app.core.database import Base
 from app.deals import models as deals_models  # noqa: F401  (registers tables on Base.metadata)
 from app.households import models  # noqa: F401  (registers tables on Base.metadata)
 from app.meals import models as meals_models  # noqa: F401  (registers tables on Base.metadata)
+from app.planner import models as planner_models  # noqa: F401  (registers tables on Base.metadata)
 from app.staples import models as staples_models  # noqa: F401  (registers tables on Base.metadata)
 
 config = context.config

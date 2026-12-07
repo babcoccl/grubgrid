@@ -2,6 +2,7 @@ import logging
 import uuid
 from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta
+from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import HTTPException, status
@@ -25,6 +26,13 @@ from app.staples.service import verify_store_in_household
 logger = logging.getLogger(__name__)
 
 CACHE_MAX_AGE = timedelta(days=6)
+
+
+def _flipp_deal_identity(item_name: str, raw_payload: dict[str, Any]) -> str:
+    flyer_item_id = raw_payload.get("flyer_item_id")
+    if flyer_item_id not in (None, ""):
+        return f"flyer:{flyer_item_id}"
+    return f"name:{canonicalize(item_name)}"
 
 
 def current_week_start(timezone_name: str, reference_date: date | None = None) -> date:
@@ -200,32 +208,63 @@ async def refresh_deals(
                 )
             ).all()
         )
-        await db.execute(
-            delete(StoreDeal).where(
-                StoreDeal.household_id == ctx.household_id,
-                StoreDeal.store_id == store.id,
-                StoreDeal.week_start_date == week,
-                StoreDeal.source_adapter == "flipp",
-            )
+        existing_rows = list(
+            (
+                await db.scalars(
+                    select(StoreDeal).where(
+                        StoreDeal.household_id == ctx.household_id,
+                        StoreDeal.store_id == store.id,
+                        StoreDeal.week_start_date == week,
+                        StoreDeal.source_adapter == "flipp",
+                    )
+                )
+            ).all()
         )
+        existing_by_identity: dict[str, StoreDeal] = {}
+        for existing_row in existing_rows:
+            existing_by_identity.setdefault(
+                _flipp_deal_identity(existing_row.item_name, existing_row.raw_payload or {}),
+                existing_row,
+            )
+
+        retained_ids: set[uuid.UUID] = set()
+        seen_incoming: set[str] = set()
         for raw in store_raws:
             normalized = (raw.normalized_ingredient or canonicalize(raw.item_name))[:160]
-            db.add(
-                StoreDeal(
-                    household_id=ctx.household_id,
-                    store_id=store.id,
-                    week_start_date=week,
-                    valid_through=raw.valid_through,
-                    item_name=raw.item_name[:240],
-                    normalized_ingredient=normalized,
-                    sale_price_text=(raw.sale_price_text or "On Sale")[:64],
-                    category=(raw.category or "other")[:32],
-                    source_adapter="flipp",
-                    is_featured=normalized in starred,
-                    raw_payload=raw.raw_payload,
+            identity = _flipp_deal_identity(raw.item_name, raw.raw_payload)
+            if identity in seen_incoming:
+                continue
+            seen_incoming.add(identity)
+            row = existing_by_identity.get(identity)
+            if row is not None and row.id not in retained_ids:
+                row.valid_through = raw.valid_through
+                row.item_name = raw.item_name[:240]
+                row.normalized_ingredient = normalized
+                row.sale_price_text = (raw.sale_price_text or "On Sale")[:64]
+                row.category = (raw.category or "other")[:32]
+                row.is_featured = normalized in starred
+                row.raw_payload = raw.raw_payload
+                retained_ids.add(row.id)
+            else:
+                db.add(
+                    StoreDeal(
+                        household_id=ctx.household_id,
+                        store_id=store.id,
+                        week_start_date=week,
+                        valid_through=raw.valid_through,
+                        item_name=raw.item_name[:240],
+                        normalized_ingredient=normalized,
+                        sale_price_text=(raw.sale_price_text or "On Sale")[:64],
+                        category=(raw.category or "other")[:32],
+                        source_adapter="flipp",
+                        is_featured=normalized in starred,
+                        raw_payload=raw.raw_payload,
+                    )
                 )
-            )
             deals_stored += 1
+        for existing_row in existing_rows:
+            if existing_row.id not in retained_ids:
+                await db.delete(existing_row)
         refreshed_count += 1
 
     await db.commit()
