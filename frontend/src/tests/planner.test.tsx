@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 
@@ -279,6 +279,21 @@ describe('weekly meal planner', () => {
           (call.body as Schemas['SlotUpdateRequest']).slot_type === 'leftovers',
       ),
     ).toBe(true)
+  })
+
+  it('resets week customization when navigating to another week', async () => {
+    const user = userEvent.setup()
+    mockApi(baseRoutes(null))
+    renderApp()
+
+    await user.click(await screen.findByRole('button', { name: 'Customize this week' }))
+    const notes = screen.getByLabelText('Week notes')
+    await user.type(notes, 'quick meal Tuesday')
+    await user.selectOptions(screen.getByLabelText('Sunday plan type'), 'planned_meal')
+
+    await user.click(screen.getByRole('button', { name: 'Next Week' }))
+    await waitFor(() => expect((screen.getByLabelText('Week notes') as HTMLInputElement).value).toBe(''))
+    expect((screen.getByLabelText('Sunday plan type') as HTMLSelectElement).value).toBe('skip')
   })
 
   it('locks the plan and shows the locked banner with unlock control', async () => {

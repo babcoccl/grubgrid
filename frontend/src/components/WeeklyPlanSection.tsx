@@ -292,6 +292,15 @@ export function WeeklyPlanSection() {
     defaultDayTypes(session?.household.default_dinners_per_week ?? 5),
   )
 
+  const navigateWeeks = (weeks: number) => {
+    const defaultCount = session?.household.default_dinners_per_week ?? 5
+    setDinnerCount(defaultCount)
+    setUseDeals(true)
+    setNotes('')
+    setDayTypes(defaultDayTypes(defaultCount))
+    setWeekStart(addWeeks(weekStart, weeks))
+  }
+
   const planQuery = useQuery({
     queryKey: ['meal-plan', 'current', weekStart],
     queryFn: async () => {
@@ -410,12 +419,12 @@ export function WeeklyPlanSection() {
           <p className="muted mt-1 text-sm">Plan proven favorites and a few sale-inspired new ideas.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" className="btn btn-secondary px-2.5 py-1.5" onClick={() => setWeekStart(addWeeks(weekStart, -1))}>
+          <button type="button" className="btn btn-secondary px-2.5 py-1.5" onClick={() => navigateWeeks(-1)}>
             <ChevronLeft className="size-4" aria-hidden="true" />
             Prev Week
           </button>
           <span className="min-w-28 text-center text-sm font-medium">{formatWeekLabel(weekStart)}</span>
-          <button type="button" className="btn btn-secondary px-2.5 py-1.5" onClick={() => setWeekStart(addWeeks(weekStart, 1))}>
+          <button type="button" className="btn btn-secondary px-2.5 py-1.5" onClick={() => navigateWeeks(1)}>
             Next Week
             <ChevronRight className="size-4" aria-hidden="true" />
           </button>
