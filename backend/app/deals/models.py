@@ -26,6 +26,7 @@ class StoreDeal(TenantMixin, TimestampMixin, Base):
     normalized_ingredient: Mapped[str] = mapped_column(String(160), nullable=False)
     sale_price_text: Mapped[str] = mapped_column(String(64), nullable=False)
     category: Mapped[str] = mapped_column(String(32), default="other", server_default="other")
+    image_url: Mapped[str | None] = mapped_column(String(1000))
     source_adapter: Mapped[str] = mapped_column(String(32), nullable=False)
     is_featured: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     raw_payload: Mapped[dict[str, Any]] = mapped_column(

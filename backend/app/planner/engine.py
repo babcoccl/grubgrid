@@ -332,6 +332,14 @@ def _deal_ingredients(deals: list[StoreDeal], excluded_terms: list[str] | None =
 
 def _search_queries(context: PlannerContext, desired_new: int) -> list[str]:
     ingredients = _deal_ingredients(context.deals, context.allergies + context.dislikes)
+    preferred_sites = (context.household.settings_json or {}).get("preferred_recipe_sites", [])
+    if preferred_sites and desired_new > 0:
+        ingredient = ingredients[0] if ingredients else "chicken"
+        scoped = " OR ".join(f"site:{domain}" for domain in preferred_sites[:5])
+        return [
+            f"({scoped}) easy family weeknight dinner {ingredient}",
+            f"easy family weeknight dinner {ingredient} recipe",
+        ]
     queries = [
         f"easy family weeknight dinner {ingredient} recipe" for ingredient in ingredients[:2]
     ]

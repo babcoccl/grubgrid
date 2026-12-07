@@ -23,8 +23,10 @@ from app.meals.schemas import (
     MealBulkCreateResponse,
     MealCreateRequest,
     MealDetailOut,
+    MealEnrichRequest,
     MealSummaryOut,
     MealUpdateRequest,
+    RetryFailedMealsResponse,
 )
 from app.planner.models import MealPlanSlot
 from app.shopping.schemas import (
@@ -43,9 +45,16 @@ def schedule_enrichment(
     session_factory: async_sessionmaker[AsyncSession],
     llm: LLMProvider,
     recipe_fetcher: RecipeFetcher,
+    skip_url_fetch: bool = False,
 ) -> None:
     background_tasks.add_task(
-        enrich_meal_task, meal_id, household_id, session_factory, llm, recipe_fetcher
+        enrich_meal_task,
+        meal_id,
+        household_id,
+        session_factory,
+        llm,
+        recipe_fetcher,
+        skip_url_fetch,
     )
 
 
@@ -133,12 +142,59 @@ async def enrich_meal(
     session_factory: SessionFactoryDep,
     llm: LLMProviderDep,
     recipe_fetcher: RecipeFetcherDep,
+    data: MealEnrichRequest | None = None,
 ) -> MealDetailOut:
-    meal = await service.mark_pending_enrichment(db, ctx, meal_id)
+    pasted_text = data.pasted_text if data else None
+    title_only = bool(data and data.title_only)
+    meal = await service.mark_pending_enrichment(
+        db, ctx, meal_id, pasted_text=pasted_text, title_only=title_only
+    )
     schedule_enrichment(
-        background_tasks, meal.id, ctx.household_id, session_factory, llm, recipe_fetcher
+        background_tasks,
+        meal.id,
+        ctx.household_id,
+        session_factory,
+        llm,
+        recipe_fetcher,
+        pasted_text is not None or title_only,
     )
     return await service.detail_out(db, meal)
+
+
+@meals_router.post("/retry-failed", status_code=status.HTTP_202_ACCEPTED)
+async def retry_failed_meals(
+    background_tasks: BackgroundTasks,
+    ctx: CurrentContext,
+    db: DbSession,
+    session_factory: SessionFactoryDep,
+    llm: LLMProviderDep,
+    recipe_fetcher: RecipeFetcherDep,
+) -> RetryFailedMealsResponse:
+    meals = list(
+        (
+            await db.scalars(
+                select(Meal).where(
+                    Meal.household_id == ctx.household_id,
+                    Meal.enrichment_status == "failed",
+                )
+            )
+        ).all()
+    )
+    queued = [meal for meal in meals if meal.raw_input or meal.source_url or meal.title.strip()]
+    for meal in queued:
+        meal.enrichment_status = "pending"
+        meal.enrichment_error = None
+        schedule_enrichment(
+            background_tasks,
+            meal.id,
+            ctx.household_id,
+            session_factory,
+            llm,
+            recipe_fetcher,
+        )
+    await db.commit()
+    meal_ids = [meal.id for meal in queued]
+    return RetryFailedMealsResponse(queued_count=len(queued), meal_ids=meal_ids)
 
 
 @meals_router.delete("/{meal_id}", status_code=status.HTTP_204_NO_CONTENT)

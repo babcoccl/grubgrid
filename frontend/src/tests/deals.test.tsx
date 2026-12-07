@@ -147,6 +147,24 @@ describe('weekly deals page', () => {
     expect((refreshCall?.body as { force: boolean }).force).toBe(true)
   })
 
+  it('renders a lazy thumbnail for deals with image URLs', async () => {
+    mockApi(
+      dealsRoutes(() => [
+        dealOut({
+          id: 'd-image',
+          item_name: 'Chicken breast',
+          image_url: 'https://images.example.com/chicken.jpg',
+        }),
+      ]),
+    )
+    renderApp('/deals')
+
+    await screen.findByText('Chicken breast')
+    const image = document.querySelector('img[src="https://images.example.com/chicken.jpg"]')
+    expect(image).toHaveClass('size-12', 'rounded-lg', 'object-cover')
+    expect(image).toHaveAttribute('loading', 'lazy')
+  })
+
   it('imports flyer text through the modal and renders extracted deals', async () => {
     const user = userEvent.setup()
     let deals: Deal[] = []

@@ -101,6 +101,18 @@
             "title": "Category",
             "type": "string"
           },
+          "image_url": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Url"
+          },
           "is_featured": {
             "default": false,
             "title": "Is Featured",
@@ -518,6 +530,14 @@
             "title": "Name",
             "type": "string"
           },
+          "preferred_recipe_sites": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Preferred Recipe Sites",
+            "type": "array"
+          },
           "timezone": {
             "title": "Timezone",
             "type": "string"
@@ -642,6 +662,20 @@
               }
             ],
             "title": "Name"
+          },
+          "preferred_recipe_sites": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preferred Recipe Sites"
           },
           "timezone": {
             "anyOf": [
@@ -1312,6 +1346,29 @@
           "ingredients"
         ],
         "title": "MealDetailOut",
+        "type": "object"
+      },
+      "MealEnrichRequest": {
+        "properties": {
+          "pasted_text": {
+            "anyOf": [
+              {
+                "maxLength": 12000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pasted Text"
+          },
+          "title_only": {
+            "default": false,
+            "title": "Title Only",
+            "type": "boolean"
+          }
+        },
+        "title": "MealEnrichRequest",
         "type": "object"
       },
       "MealFeedbackCreateRequest": {
@@ -2547,6 +2604,28 @@
         "title": "RegisterRequest",
         "type": "object"
       },
+      "RetryFailedMealsResponse": {
+        "properties": {
+          "meal_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Meal Ids",
+            "type": "array"
+          },
+          "queued_count": {
+            "title": "Queued Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "queued_count",
+          "meal_ids"
+        ],
+        "title": "RetryFailedMealsResponse",
+        "type": "object"
+      },
       "ShoppingItemCreateRequest": {
         "properties": {
           "category": {
@@ -2741,6 +2820,11 @@
       },
       "ShoppingListGenerateRequest": {
         "properties": {
+          "allow_staples_only": {
+            "default": false,
+            "title": "Allow Staples Only",
+            "type": "boolean"
+          },
           "include_optional_ingredients": {
             "default": true,
             "title": "Include Optional Ingredients",
@@ -3846,6 +3930,17 @@
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Url"
           },
           "is_featured": {
             "title": "Is Featured",
@@ -5628,6 +5723,27 @@
         ]
       }
     },
+    "/api/v1/meals/retry-failed": {
+      "post": {
+        "operationId": "retry_failed_meals_api_v1_meals_retry_failed_post",
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetryFailedMealsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Retry Failed Meals",
+        "tags": [
+          "meals"
+        ]
+      }
+    },
     "/api/v1/meals/{meal_id}": {
       "delete": {
         "operationId": "delete_meal_api_v1_meals__meal_id__delete",
@@ -5771,6 +5887,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/MealEnrichRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Data"
+              }
+            }
+          }
+        },
         "responses": {
           "202": {
             "content": {

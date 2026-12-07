@@ -10,6 +10,22 @@ Email = Annotated[EmailStr, AfterValidator(str.lower)]
 Role = Literal["owner", "member"]
 
 ZIP_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9\- ]{1,14}[A-Za-z0-9]$|^[A-Za-z0-9]$")
+DOMAIN_RE = re.compile(r"^[a-z0-9.-]+\.[a-z]{2,}$")
+
+
+def normalize_recipe_domains(domains: list[str]) -> list[str]:
+    out: list[str] = []
+    for entry in domains:
+        raw = entry.strip().lower()
+        if not raw:
+            continue
+        parsed = urlparse(raw if "://" in raw else f"https://{raw}")
+        host = (parsed.hostname or "").removeprefix("www.")
+        if not DOMAIN_RE.fullmatch(host):
+            raise ValueError("Preferred recipe sites must be valid domain names")
+        if host not in out:
+            out.append(host)
+    return out[:20]
 
 
 def normalize_tag_list(items: list[str]) -> list[str]:
@@ -55,6 +71,7 @@ class HouseholdOut(BaseModel):
     allergies: list[str]
     dislikes: list[str]
     dietary_notes: str | None
+    preferred_recipe_sites: list[str] = Field(default_factory=list, max_length=20)
 
 
 class HouseholdUpdateRequest(BaseModel):
@@ -67,6 +84,12 @@ class HouseholdUpdateRequest(BaseModel):
     confirm_allergies: bool | None = None
     dislikes: list[str] | None = Field(default=None, max_length=50)
     dietary_notes: str | None = Field(default=None, max_length=1000)
+    preferred_recipe_sites: list[str] | None = None
+
+    @field_validator("preferred_recipe_sites")
+    @classmethod
+    def _normalize_recipe_sites(cls, value: list[str] | None) -> list[str] | None:
+        return None if value is None else normalize_recipe_domains(value)
 
     @field_validator("zip_code")
     @classmethod

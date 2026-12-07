@@ -253,6 +253,17 @@ function DealRow({ deal }: { deal: Deal }) {
 
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-1 py-3">
+      {deal.image_url && (
+        <img
+          src={deal.image_url}
+          alt=""
+          loading="lazy"
+          className="size-12 rounded-lg object-cover"
+          onError={(event) => {
+            event.currentTarget.style.display = 'none'
+          }}
+        />
+      )}
       <button
         type="button"
         aria-pressed={deal.is_featured}

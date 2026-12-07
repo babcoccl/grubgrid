@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 
 import { api, errorMessage, type Schemas } from '../api/client'
 import { FeedbackBar } from '../components/FeedbackBar'
+import { MealEnrichmentFallbacks } from '../components/MealEnrichmentFallbacks'
 
 type Meal = Schemas['MealDetailOut']
 type ComponentRole = NonNullable<Schemas['MealComponentIn']['role']>
@@ -298,6 +299,17 @@ export function MealDetailPage() {
           </button>
         )}
       </div>
+
+      {meal.enrichment_status === 'failed' && (
+        <section className="card mb-4" aria-label="Enrichment failure">
+          {meal.enrichment_error && (
+            <p role="alert" className="error-banner mb-3">
+              {meal.enrichment_error.slice(0, 240)}
+            </p>
+          )}
+          <MealEnrichmentFallbacks mealId={mealId} />
+        </section>
+      )}
 
       <form
         onSubmit={(event) => {

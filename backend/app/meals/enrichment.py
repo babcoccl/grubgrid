@@ -133,18 +133,20 @@ async def _enrich_meal_task(
     session_factory: SessionFactory,
     llm: LLMProvider,
     recipe_fetcher: RecipeFetcher,
+    skip_url_fetch: bool = False,
 ) -> None:
     async with session_factory() as session:
         meal = await _get_meal(session, meal_id, household_id)
         if meal is None or meal.enrichment_status != "pending":
             return
+        title = meal.title
         raw_input = meal.raw_input
         source_url = meal.source_url
         initial_updated_at = meal.updated_at
 
     try:
         scraped = None
-        if source_url:
+        if source_url and not skip_url_fetch:
             scraped = await recipe_fetcher.fetch(source_url)
 
         scraped_text = ""
@@ -159,11 +161,17 @@ async def _enrich_meal_task(
                 f"\nFallback page text: {(scraped.fallback_text or '')[:2000]}"
             )
         user_prompt = (
-            "Extract a practical family meal into structured JSON. Preserve casual or "
-            "semi-prepared items (frozen rice, store-bought shells, meal helpers) as components "
-            "with prep_style semi_prepared or store_bought. Infer concise kid_variation_notes "
-            "when the text mentions or obviously implies holding back plain protein/sauce for "
-            "children. Normalize ingredients for grocery lists and assign the best category.\n"
+            "Extract a practical family meal into structured JSON. If the user provides only "
+            "a short dish name (e.g. 'Beef tacos', 'Cheese burgers', 'Spaghetti'), expand it "
+            "into a practical, realistic family-of-5 weeknight dinner with typical grocery "
+            "ingredients, sensible prep/cook minutes, simple components, and a helpful "
+            "kid_variation_notes suggestion (such as holding back seasoning/sauce). If the "
+            "user provides specific sides, shortcuts (e.g. frozen Spanish rice), or kid tweaks, "
+            "preserve every detail they gave. Preserve casual or semi-prepared items "
+            "(frozen rice, store-bought shells, meal helpers) as components with prep_style "
+            "semi_prepared or store_bought. Normalize ingredients for grocery lists and assign "
+            "the best category.\n"
+            f"Meal title: {title or ''}\n"
             f"User input: {raw_input or ''}"
             f"{scraped_text}"
         )
@@ -220,9 +228,12 @@ async def enrich_meal_task(
     session_factory: SessionFactory,
     llm: LLMProvider,
     recipe_fetcher: RecipeFetcher,
+    skip_url_fetch: bool = False,
 ) -> None:
     try:
-        await _enrich_meal_task(meal_id, household_id, session_factory, llm, recipe_fetcher)
+        await _enrich_meal_task(
+            meal_id, household_id, session_factory, llm, recipe_fetcher, skip_url_fetch
+        )
     except Exception as exc:
         try:
             await _mark_failed(session_factory, meal_id, household_id, exc)

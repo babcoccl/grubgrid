@@ -33,7 +33,7 @@ async def _add_hannaford(client: AsyncClient) -> dict:
             "name": "Hannaford",
             "chain_slug": "hannaford",
             "is_primary_curbside": True,
-            "search_url_template": "https://www.hannaford.com/search/product?keyword={query}",
+            "search_url_template": "https://www.hannaford.com/search?keyword={query}",
         },
     )
     assert resp.status_code == 201, resp.text
@@ -152,10 +152,10 @@ def test_aggregator_merges_meal_and_staple() -> None:
 
 
 def test_search_export_adapter_links_and_formatting() -> None:
-    template = "https://www.hannaford.com/search/product?keyword={query}"
+    template = "https://www.hannaford.com/search?keyword={query}"
     assert (
         build_item_search_url("Ground beef 80/20", template)
-        == "https://www.hannaford.com/search/product?keyword=Ground+beef+80%2F20"
+        == "https://www.hannaford.com/search?keyword=Ground+beef+80%2F20"
     )
     assert build_item_search_url("Milk", None) is None
     assert build_item_search_url("Milk", "javascript:alert(1)") is None
@@ -180,6 +180,82 @@ async def test_generate_requires_meal_plan(client: AsyncClient) -> None:
     await _register(client, "noplan@example.com")
     resp = await client.post("/api/v1/shopping-lists/generate", json={})
     assert resp.status_code == 404
+
+
+async def test_generate_staples_only_without_meal_plan(client: AsyncClient) -> None:
+    await _register(client, "staples-only@example.com")
+    await _add_staple(client, display_name="Milk", cadence="weekly")
+    await _add_staple(client, display_name="Bread", cadence="as_needed")
+
+    resp = await client.post("/api/v1/shopping-lists/generate", json={})
+    assert resp.status_code == 404
+
+    resp = await client.post("/api/v1/shopping-lists/generate", json={"allow_staples_only": True})
+    assert resp.status_code == 201, resp.text
+    shopping = resp.json()
+    assert shopping["meal_plan_id"] is None
+    assert [item["canonical_name"] for item in shopping["items"]] == ["milk"]
+    assert shopping["items"][0]["source_type"] == "staple"
+
+    item = shopping["items"][0]
+    resp = await client.patch(
+        f"/api/v1/shopping-lists/{shopping['id']}/items/{item['id']}",
+        json={"status": "have_at_home"},
+    )
+    assert resp.status_code == 200
+    resp = await client.post(
+        f"/api/v1/shopping-lists/{shopping['id']}/items",
+        json={"display_name": "Paper towels", "category": "household"},
+    )
+    assert resp.status_code == 201
+    resp = await client.post("/api/v1/shopping-lists/generate", json={"allow_staples_only": True})
+    assert resp.status_code == 201
+    items = resp.json()["items"]
+    assert (
+        next(entry for entry in items if entry["canonical_name"] == "milk")["status"]
+        == "have_at_home"
+    )
+    assert any(
+        entry["source_type"] == "manual" and entry["display_name"] == "Paper towels"
+        for entry in items
+    )
+
+
+async def test_starred_deal_wins_over_unstarred_same_ingredient(client: AsyncClient) -> None:
+    await _register(client, "featured-deal@example.com")
+    hannaford = await _add_hannaford(client)
+    resp = await client.post(
+        "/api/v1/households/stores", json={"name": "Aldi", "chain_slug": "aldi"}
+    )
+    assert resp.status_code == 201, resp.text
+    aldi = resp.json()
+    meal = await _add_meal(
+        client,
+        "Tacos",
+        [{"display_name": "Ground beef", "quantity": 1.0, "unit": "lb", "category": "meat"}],
+    )
+    await _generate_plan(client, [meal["id"]])
+    for store, price, featured in (
+        (hannaford, "$4.99/lb", False),
+        (aldi, "$2.99/lb", True),
+    ):
+        resp = await client.post(
+            "/api/v1/deals",
+            json={
+                "store_id": store["id"],
+                "item_name": "Ground beef",
+                "normalized_ingredient": "ground beef",
+                "sale_price_text": price,
+                "is_featured": featured,
+            },
+        )
+        assert resp.status_code == 201, resp.text
+
+    resp = await client.post("/api/v1/shopping-lists/generate", json={})
+    assert resp.status_code == 201, resp.text
+    beef = next(item for item in resp.json()["items"] if item["canonical_name"] == "ground beef")
+    assert beef["deal_badge"] == "Aldi $2.99/lb"
+    assert beef["store_id"] == aldi["id"]
 
 
 async def test_generate_merges_meals_staples_deals_and_stores(client: AsyncClient) -> None:
@@ -228,7 +304,7 @@ async def test_generate_merges_meals_staples_deals_and_stores(client: AsyncClien
     assert "Tacos" in beef["source_meal_titles"]
     assert beef["deal_badge"] == "Hannaford $3.99/lb"
     assert beef["store_id"] == store["id"]
-    assert "hannaford.com/search/product?keyword=" in (beef["store_search_url"] or "")
+    assert "hannaford.com/search?keyword=" in (beef["store_search_url"] or "")
     assert "eggs" in names
     assert names["eggs"]["quantity_display"] == "1 dozen"
     assert "bread" not in names  # as_needed excluded by default

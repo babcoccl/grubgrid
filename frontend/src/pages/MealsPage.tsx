@@ -4,6 +4,7 @@ import { useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 
 import { api, errorMessage, type Schemas } from '../api/client'
+import { MealEnrichmentFallbacks } from '../components/MealEnrichmentFallbacks'
 
 type Meal = Schemas['MealSummaryOut']
 type SourceType = NonNullable<Schemas['MealCreateRequest']['source_type']>
@@ -147,6 +148,14 @@ export function MealsPage() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['meals'] }),
   })
 
+  const retryAll = useMutation({
+    mutationFn: async () => {
+      const { error } = await api.POST('/api/v1/meals/retry-failed')
+      if (error) throw new Error(errorMessage(error))
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['meals'] }),
+  })
+
   const submitQuickAdd = (event: FormEvent) => {
     event.preventDefault()
     if (!quickInput.trim()) return
@@ -154,6 +163,7 @@ export function MealsPage() {
   }
 
   const meals = useMemo(() => mealsQuery.data ?? [], [mealsQuery.data])
+  const failedCount = meals.filter((meal) => meal.enrichment_status === 'failed').length
 
   return (
     <div>
@@ -181,6 +191,16 @@ export function MealsPage() {
       </section>
 
       <div className="mt-6 flex flex-wrap items-center gap-2">
+        {failedCount > 0 && (
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={retryAll.isPending}
+            onClick={() => retryAll.mutate()}
+          >
+            Retry All Failed
+          </button>
+        )}
         <input
           className="input w-52"
           aria-label="Search meals"
@@ -298,14 +318,22 @@ export function MealsPage() {
                 </div>
               )}
               {meal.enrichment_status === 'failed' && (
-                <button
-                  type="button"
-                  className="btn btn-secondary mt-3"
-                  disabled={retry.isPending}
-                  onClick={() => retry.mutate(meal.id)}
-                >
-                  Retry
-                </button>
+                <div className="mt-3">
+                  {meal.enrichment_error && (
+                    <p role="alert" className="error-banner mb-2 text-xs">
+                      {meal.enrichment_error.slice(0, 180)}
+                    </p>
+                  )}
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    disabled={retry.isPending}
+                    onClick={() => retry.mutate(meal.id)}
+                  >
+                    Retry
+                  </button>
+                  <MealEnrichmentFallbacks mealId={meal.id} />
+                </div>
               )}
             </article>
           )

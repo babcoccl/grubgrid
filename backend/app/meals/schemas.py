@@ -188,3 +188,23 @@ class MealDetailOut(MealSummaryOut):
 
 class MealBulkCreateResponse(BaseModel):
     created: list[MealSummaryOut]
+
+
+class MealEnrichRequest(BaseModel):
+    pasted_text: str | None = Field(default=None, max_length=12000)
+    title_only: bool = False
+
+    @field_validator("pasted_text")
+    @classmethod
+    def _validate_pasted_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("pasted_text cannot be blank")
+        return stripped
+
+
+class RetryFailedMealsResponse(BaseModel):
+    queued_count: int
+    meal_ids: list[uuid.UUID]

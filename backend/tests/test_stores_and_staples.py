@@ -1,4 +1,8 @@
 from httpx import AsyncClient
+from sqlalchemy import select
+
+from app.households.models import Household
+from tests.conftest import TestSession
 
 
 async def _register(client: AsyncClient, email: str, household: str = "Test House") -> None:
@@ -85,6 +89,51 @@ async def test_store_presets(client: AsyncClient) -> None:
         "walmart",
     }
     assert len(resp.json()) == 8
+    hannaford = next(p for p in resp.json() if p["chain_slug"] == "hannaford")
+    assert hannaford["search_url_template"] == "https://www.hannaford.com/search?keyword={query}"
+
+
+async def test_preferred_recipe_sites_normalize_and_preserve_settings(client: AsyncClient) -> None:
+    await _register(client, "preferred-sites@example.com")
+    async with TestSession() as session:
+        household = await session.scalar(select(Household))
+        assert household is not None
+        household.settings_json = {"existing_flag": True}
+        await session.commit()
+
+    resp = await client.patch(
+        "/api/v1/households/current",
+        json={
+            "preferred_recipe_sites": [
+                "https://www.budgetbytes.com/recipes/",
+                "SkinnyTaste.com",
+                "budgetbytes.com",
+                "",
+            ]
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["preferred_recipe_sites"] == ["budgetbytes.com", "skinnytaste.com"]
+
+    async with TestSession() as session:
+        household = await session.scalar(select(Household))
+        assert household is not None
+        assert household.settings_json["existing_flag"] is True
+        assert household.settings_json["preferred_recipe_sites"] == [
+            "budgetbytes.com",
+            "skinnytaste.com",
+        ]
+
+    resp = await client.get("/api/v1/auth/me")
+    assert resp.json()["household"]["preferred_recipe_sites"] == [
+        "budgetbytes.com",
+        "skinnytaste.com",
+    ]
+
+    resp = await client.patch(
+        "/api/v1/households/current", json={"preferred_recipe_sites": ["not a domain"]}
+    )
+    assert resp.status_code == 422
 
 
 async def test_store_crud_and_invariants(client: AsyncClient) -> None:

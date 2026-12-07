@@ -198,25 +198,38 @@ async def generate(
     else:
         stmt = stmt.where(MealPlan.week_start_date == week)
     plan = await db.scalar(stmt)
-    if plan is None:
+    if plan is None and not data.allow_staples_only:
         raise HTTPException(
             status.HTTP_404_NOT_FOUND,
             "Generate a meal plan for this week before building a shopping list.",
         )
-    existing = await db.scalar(
-        select(ShoppingList)
-        .where(
-            ShoppingList.household_id == ctx.household_id,
-            ShoppingList.meal_plan_id == plan.id,
+    if plan is None:
+        existing = await db.scalar(
+            select(ShoppingList)
+            .where(
+                ShoppingList.household_id == ctx.household_id,
+                ShoppingList.week_start_date == week,
+                ShoppingList.meal_plan_id.is_(None),
+            )
+            .with_for_update()
         )
-        .with_for_update()
-    )
+        list_week = week
+    else:
+        existing = await db.scalar(
+            select(ShoppingList)
+            .where(
+                ShoppingList.household_id == ctx.household_id,
+                ShoppingList.meal_plan_id == plan.id,
+            )
+            .with_for_update()
+        )
+        list_week = plan.week_start_date
     if existing is None:
         existing = ShoppingList(
             household_id=ctx.household_id,
-            meal_plan_id=plan.id,
+            meal_plan_id=plan.id if plan else None,
             title="Weekly Shopping List",
-            week_start_date=plan.week_start_date,
+            week_start_date=list_week,
             status="draft",
         )
         db.add(existing)
@@ -241,22 +254,28 @@ async def generate(
             ShoppingListItem.source_type != "manual",
         )
     )
-    slots = list(
-        (
-            await db.scalars(
-                select(MealPlanSlot).where(
-                    MealPlanSlot.household_id == ctx.household_id,
-                    MealPlanSlot.meal_plan_id == plan.id,
-                    MealPlanSlot.slot_type == "planned_meal",
-                    MealPlanSlot.meal_id.is_not(None),
+    slots = (
+        list(
+            (
+                await db.scalars(
+                    select(MealPlanSlot).where(
+                        MealPlanSlot.household_id == ctx.household_id,
+                        MealPlanSlot.meal_plan_id == plan.id,
+                        MealPlanSlot.slot_type == "planned_meal",
+                        MealPlanSlot.meal_id.is_not(None),
+                    )
                 )
-            )
-        ).all()
+            ).all()
+        )
+        if plan is not None
+        else []
     )
     slot_counts: dict[uuid.UUID, int] = {}
+    plan_matched_deal_ids: set[str] = set()
     for slot in slots:
         if slot.meal_id is not None:
             slot_counts[slot.meal_id] = slot_counts.get(slot.meal_id, 0) + 1
+        plan_matched_deal_ids.update(str(deal_id) for deal_id in slot.matched_deal_ids or [])
     meals = (
         list(
             (
@@ -337,10 +356,18 @@ async def generate(
             await db.scalars(
                 select(StoreDeal).where(
                     StoreDeal.household_id == ctx.household_id,
-                    StoreDeal.week_start_date == plan.week_start_date,
+                    StoreDeal.week_start_date == list_week,
                 )
             )
         ).all()
+    )
+    deals.sort(
+        key=lambda deal: (
+            str(deal.id) in plan_matched_deal_ids,
+            deal.is_featured,
+            deal.updated_at,
+        ),
+        reverse=True,
     )
     for item in aggregated:
         deal = next(

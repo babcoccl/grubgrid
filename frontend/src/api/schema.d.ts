@@ -453,6 +453,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/meals/retry-failed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry Failed Meals */
+        post: operations["retry_failed_meals_api_v1_meals_retry_failed_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/meals/{meal_id}": {
         parameters: {
             query?: never;
@@ -722,6 +739,8 @@ export interface components {
              * @enum {string}
              */
             category: "produce" | "meat" | "dairy" | "pantry" | "frozen" | "bakery" | "household" | "other";
+            /** Image Url */
+            image_url?: string | null;
             /**
              * Is Featured
              * @default false
@@ -871,6 +890,8 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+            /** Preferred Recipe Sites */
+            preferred_recipe_sites?: string[];
             /** Timezone */
             timezone: string;
             /** Zip Code */
@@ -892,6 +913,8 @@ export interface components {
             dislikes?: string[] | null;
             /** Name */
             name?: string | null;
+            /** Preferred Recipe Sites */
+            preferred_recipe_sites?: string[] | null;
             /** Timezone */
             timezone?: string | null;
             /** Zip Code */
@@ -1097,6 +1120,16 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /** MealEnrichRequest */
+        MealEnrichRequest: {
+            /** Pasted Text */
+            pasted_text?: string | null;
+            /**
+             * Title Only
+             * @default false
+             */
+            title_only: boolean;
         };
         /** MealFeedbackCreateRequest */
         MealFeedbackCreateRequest: {
@@ -1478,6 +1511,13 @@ export interface components {
             /** Password */
             password: string;
         };
+        /** RetryFailedMealsResponse */
+        RetryFailedMealsResponse: {
+            /** Meal Ids */
+            meal_ids: string[];
+            /** Queued Count */
+            queued_count: number;
+        };
         /** ShoppingItemCreateRequest */
         ShoppingItemCreateRequest: {
             /**
@@ -1533,6 +1573,11 @@ export interface components {
         };
         /** ShoppingListGenerateRequest */
         ShoppingListGenerateRequest: {
+            /**
+             * Allow Staples Only
+             * @default false
+             */
+            allow_staples_only: boolean;
             /**
              * Include Optional Ingredients
              * @default true
@@ -1890,6 +1935,8 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Image Url */
+            image_url?: string | null;
             /** Is Featured */
             is_featured: boolean;
             /** Item Name */
@@ -2999,6 +3046,26 @@ export interface operations {
             };
         };
     };
+    retry_failed_meals_api_v1_meals_retry_failed_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetryFailedMealsResponse"];
+                };
+            };
+        };
+    };
     get_meal_api_v1_meals__meal_id__get: {
         parameters: {
             query?: never;
@@ -3103,7 +3170,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["MealEnrichRequest"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             202: {

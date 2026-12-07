@@ -38,7 +38,7 @@ const presets: Schemas['StorePresetOut'][] = [
     name: 'Hannaford',
     is_primary_curbside: true,
     supports_flyers: true,
-    search_url_template: 'https://www.hannaford.com/search/product?keyword={query}',
+    search_url_template: 'https://www.hannaford.com/search?keyword={query}',
     note: null,
   },
   {
@@ -157,6 +157,31 @@ describe('dashboard onboarding prompt', () => {
 })
 
 describe('onboarding flow', () => {
+  it('shows an error banner and retries failed option loading', async () => {
+    const user = userEvent.setup()
+    let presetFailures = 1
+    const calls = mockApi({
+      ...commonRoutes(baseSession(null)),
+      'GET /api/v1/households/store-presets': () =>
+        presetFailures-- > 0
+          ? { status: 500, body: { detail: 'Store presets unavailable' } }
+          : { status: 200, body: presets },
+      'GET /api/v1/households/stores': () => ({ status: 200, body: [] }),
+      'GET /api/v1/staples/starter-pack': () => ({ status: 200, body: starterPack }),
+    })
+    renderApp('/onboarding')
+
+    expect(await screen.findByText(/Could not load onboarding options/)).toHaveTextContent(
+      'Store presets unavailable',
+    )
+    await user.click(screen.getByRole('button', { name: 'Retry' }))
+
+    expect(await screen.findByRole('button', { name: 'Hannaford' })).toBeInTheDocument()
+    expect(
+      calls.filter((call) => call.route === 'GET /api/v1/households/store-presets'),
+    ).toHaveLength(2)
+  })
+
   it('walks through stores, no-known-allergies, and adding starter staples', async () => {
     const user = userEvent.setup()
     let session = baseSession(null)
@@ -325,5 +350,36 @@ describe('settings page', () => {
     await waitFor(() =>
       expect(calls.some((c) => c.route === 'DELETE /api/v1/households/stores/s-new')).toBe(true),
     )
+  })
+
+  it('adds and removes favorite food blogs', async () => {
+    const user = userEvent.setup()
+    const calls = mockApi({
+      ...commonRoutes(baseSession('2030-01-01T00:00:00Z')),
+      'GET /api/v1/households/stores': () => ({ status: 200, body: [] }),
+      'GET /api/v1/households/store-presets': () => ({ status: 200, body: presets }),
+      'PATCH /api/v1/households/current': () => ({
+        status: 200,
+        body: {
+          ...baseSession('2030-01-01T00:00:00Z').household,
+          preferred_recipe_sites: ['budgetbytes.com'],
+        },
+      }),
+    })
+    renderApp('/settings')
+
+    await user.type(await screen.findByLabelText('Favorite food blog domain'), 'BudgetBytes.com')
+    await user.click(screen.getByRole('button', { name: 'Add Blog' }))
+    expect(screen.getByText('budgetbytes.com')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Save Favorite Blogs' }))
+    await waitFor(() =>
+      expect(calls.some((call) => call.route === 'PATCH /api/v1/households/current')).toBe(true),
+    )
+    const patch = calls.find((call) => call.route === 'PATCH /api/v1/households/current')
+    expect(patch?.body).toMatchObject({ preferred_recipe_sites: ['budgetbytes.com'] })
+
+    await user.click(screen.getByRole('button', { name: 'Remove budgetbytes.com' }))
+    expect(screen.queryByText('budgetbytes.com')).not.toBeInTheDocument()
   })
 })

@@ -140,6 +140,28 @@ async def test_openai_complete_json_strips_markdown_fences() -> None:
     assert "JSON Schema" in system_prompt and '"prep_minutes"' in system_prompt
 
 
+async def test_openai_complete_json_strips_think_blocks_before_json() -> None:
+    adapter, completions = _adapter_with_outputs(
+        ['<think>reasoning here</think>\n```json\n{"title":"Tacos","prep_minutes":20}\n```']
+    )
+    result = await adapter.complete_json(
+        system_prompt="s", user_prompt="u", response_model=MealIdea
+    )
+    assert result == MealIdea(title="Tacos", prep_minutes=20)
+    assert len(completions.calls) == 1
+
+
+async def test_openai_complete_json_strips_think_blocks_without_fences() -> None:
+    adapter, completions = _adapter_with_outputs(
+        ['<think>reasoning here</think>\n{"title":"Tacos","prep_minutes":20}']
+    )
+    result = await adapter.complete_json(
+        system_prompt="s", user_prompt="u", response_model=MealIdea
+    )
+    assert result == MealIdea(title="Tacos", prep_minutes=20)
+    assert len(completions.calls) == 1
+
+
 async def test_openai_complete_json_repairs_once_then_succeeds() -> None:
     adapter, completions = _adapter_with_outputs(
         ['{"title":"Tacos"}', '{"title":"Tacos","prep_minutes":20}']
@@ -306,6 +328,43 @@ def test_parse_flipp_items_filters_formats_and_categorizes() -> None:
     mystery = deals[3]
     assert mystery.sale_price_text == "On Sale"
     assert mystery.category == "other"
+
+
+def test_parse_flipp_items_extracts_only_safe_https_images() -> None:
+    from app.adapters.flyers.flipp_adapter import parse_flipp_items
+
+    payload = {
+        "items": [
+            _flipp_item(
+                flyer_item_id=1,
+                name="Chicken breast",
+                clean_image_url="https://images.example.com/clean.jpg",
+                clipping_image_url="https://images.example.com/clipping.jpg",
+            ),
+            _flipp_item(
+                flyer_item_id=2,
+                name="Ground beef",
+                clean_image_url="http://images.example.com/insecure.jpg",
+                clipping_image_url="https://images.example.com/clipping.jpg",
+                large_image_url="https://images.example.com/large.jpg",
+            ),
+            _flipp_item(
+                flyer_item_id=3,
+                name="Broccoli",
+                image_url="javascript:alert(1)",
+            ),
+            _flipp_item(
+                flyer_item_id=4,
+                name="Milk",
+                image_url=f"https://images.example.com/{'x' * 1001}.jpg",
+            ),
+        ]
+    }
+    deals = parse_flipp_items(payload, store_slug="hannaford", aliases=["hannaford"])
+    assert deals[0].image_url == "https://images.example.com/clean.jpg"
+    assert deals[1].image_url == "https://images.example.com/clipping.jpg"
+    assert deals[2].image_url is None
+    assert deals[3].image_url is None
 
 
 def test_parse_flipp_items_merchant_aliases_and_cap() -> None:

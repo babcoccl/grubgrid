@@ -6,8 +6,9 @@ from httpx import AsyncClient
 from app.adapters.llm import LLMOutputError, StubLLMProvider
 from app.adapters.search import StubSearchProvider
 from app.deals.service import current_week_start
+from app.households.models import Household
 from app.meals.models import Meal
-from app.planner.engine import meal_hits_allergen
+from app.planner.engine import PlannerContext, _search_queries, meal_hits_allergen
 from tests.conftest import TestSession
 
 
@@ -214,6 +215,31 @@ async def _generate(client: AsyncClient, payload: dict | None = None) -> dict:
     resp = await client.post("/api/v1/meal-plans/generate", json=payload or {})
     assert resp.status_code == 201, resp.text
     return resp.json()
+
+
+def test_preferred_recipe_sites_scope_stage_two_queries_with_open_fallback() -> None:
+    household = Household(
+        name="Planner House",
+        settings_json={"preferred_recipe_sites": ["budgetbytes.com", "skinnytaste.com"]},
+    )
+    context = PlannerContext(
+        household=household,
+        week_start_date=date(2026, 12, 6),
+        deals=[],
+        eligible_favorites=[],
+        ingredient_names={},
+        allergies=[],
+        dislikes=[],
+    )
+
+    queries = _search_queries(context, desired_new=1)
+
+    assert len(queries) == 2
+    assert "site:budgetbytes.com" in queries[0]
+    assert "site:skinnytaste.com" in queries[0]
+    assert "easy family weeknight dinner chicken" in queries[0]
+    assert "site:" not in queries[1]
+    assert queries[1] == "easy family weeknight dinner chicken recipe"
 
 
 async def test_generate_requires_confirmed_allergies(client: AsyncClient) -> None:

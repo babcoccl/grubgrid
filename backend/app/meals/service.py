@@ -373,9 +373,18 @@ async def update_meal(
     return meal
 
 
-async def mark_pending_enrichment(db: AsyncSession, ctx: AuthContext, meal_id: uuid.UUID) -> Meal:
+async def mark_pending_enrichment(
+    db: AsyncSession,
+    ctx: AuthContext,
+    meal_id: uuid.UUID,
+    *,
+    pasted_text: str | None = None,
+    title_only: bool = False,
+) -> Meal:
     meal = await get_meal(db, ctx, meal_id)
-    if not meal.raw_input and not meal.source_url:
+    if pasted_text is not None:
+        meal.raw_input = pasted_text
+    if not title_only and not meal.raw_input and not meal.source_url:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST, "Meal needs raw input or a source URL to enrich"
         )

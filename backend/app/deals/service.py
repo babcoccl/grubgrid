@@ -242,6 +242,7 @@ async def refresh_deals(
                 row.normalized_ingredient = normalized
                 row.sale_price_text = (raw.sale_price_text or "On Sale")[:64]
                 row.category = (raw.category or "other")[:32]
+                row.image_url = raw.image_url
                 row.is_featured = normalized in starred
                 row.raw_payload = raw.raw_payload
                 retained_ids.add(row.id)
@@ -256,6 +257,7 @@ async def refresh_deals(
                         normalized_ingredient=normalized,
                         sale_price_text=(raw.sale_price_text or "On Sale")[:64],
                         category=(raw.category or "other")[:32],
+                        image_url=raw.image_url,
                         source_adapter="flipp",
                         is_featured=normalized in starred,
                         raw_payload=raw.raw_payload,
@@ -289,6 +291,7 @@ async def create_deal(
         normalized_ingredient=(data.normalized_ingredient or canonicalize(data.item_name))[:160],
         sale_price_text=data.sale_price_text,
         category=data.category,
+        image_url=data.image_url,
         source_adapter="manual",
         is_featured=data.is_featured,
     )
