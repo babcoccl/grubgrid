@@ -191,6 +191,7 @@ async def retry_failed_meals(
             session_factory,
             llm,
             recipe_fetcher,
+            meal.enrichment_skip_url_fetch,
         )
     await db.commit()
     meal_ids = [meal.id for meal in queued]

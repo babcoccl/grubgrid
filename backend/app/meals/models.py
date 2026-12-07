@@ -47,6 +47,9 @@ class Meal(TenantMixin, TimestampMixin, Base):
         String(24), default="ready", server_default="ready"
     )
     enrichment_error: Mapped[str | None] = mapped_column(Text)
+    enrichment_skip_url_fetch: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false")
+    )
     last_planned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     times_planned: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     avg_rating: Mapped[float | None] = mapped_column(Float)
