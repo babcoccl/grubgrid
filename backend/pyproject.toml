@@ -20,6 +20,8 @@ dependencies = [
     "pyjwt>=2.8",
     "httpx>=0.27",
     "openai>=1.40",
+    "recipe-scrapers>=15.0",
+    "beautifulsoup4>=4.12",
 ]
 
 [project.optional-dependencies]

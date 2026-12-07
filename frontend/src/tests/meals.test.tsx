@@ -1,0 +1,242 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router'
+
+import { App } from '../App'
+import type { Schemas } from '../api/client'
+import { AuthProvider } from '../auth/AuthContext'
+import { ThemeProvider } from '../theme/ThemeProvider'
+
+type Handler = (body: unknown, url: URL) => { status: number; body?: unknown }
+
+const session: Schemas['AuthSessionResponse'] = {
+  user: { id: 'u1', email: 'alex@example.com', display_name: 'Alex' },
+  role: 'owner',
+  household: {
+    id: 'h1',
+    name: 'The Smiths',
+    zip_code: null,
+    timezone: 'America/New_York',
+    default_dinners_per_week: 5,
+    default_new_meal_ratio: 0.35,
+    allergies_confirmed_at: '2030-01-01T00:00:00Z',
+    allergies: [],
+    dislikes: [],
+    dietary_notes: null,
+  },
+  members: [{ user_id: 'u1', email: 'alex@example.com', display_name: 'Alex', role: 'owner' }],
+}
+
+function mealSummary(overrides: Partial<Schemas['MealSummaryOut']> = {}): Schemas['MealSummaryOut'] {
+  return {
+    id: 'm1',
+    title: 'Tacos',
+    source_type: 'text_casual',
+    source_url: null,
+    prep_minutes: 10,
+    cook_minutes: 20,
+    pre_prep_notes: null,
+    kid_variation_notes: 'Plain beef for kids.',
+    tags: { proteins: ['beef'], cuisines: ['mexican'], cooking_methods: ['stovetop'], effort_level: 'quick' },
+    allergen_flags: [],
+    status: 'active',
+    enrichment_status: 'ready',
+    enrichment_error: null,
+    ingredient_count: 2,
+    component_count: 2,
+    last_planned_at: null,
+    times_planned: 0,
+    avg_rating: null,
+    created_at: '2030-01-01T00:00:00Z',
+    updated_at: '2030-01-01T00:00:00Z',
+    ...overrides,
+  }
+}
+
+function mealDetail(overrides: Partial<Schemas['MealDetailOut']> = {}): Schemas['MealDetailOut'] {
+  return {
+    ...mealSummary(),
+    raw_input: 'Tacos: plain beef for kids',
+    components: [
+      {
+        id: 'c1',
+        role: 'main',
+        name: 'Taco beef',
+        prep_style: 'from_scratch',
+        instructions: 'Brown beef.',
+        recipe_url: null,
+        sort_order: 0,
+      },
+    ],
+    ingredients: [
+      {
+        id: 'i1',
+        canonical_name: 'ground beef',
+        display_name: 'Ground beef',
+        quantity: 1,
+        unit: 'lb',
+        category: 'meat',
+        is_optional: false,
+        for_kid_variation: false,
+        default_store_id: null,
+        sort_order: 0,
+      },
+    ],
+    ...overrides,
+  }
+}
+
+function mockApi(routes: Record<string, Handler>) {
+  const calls: { route: string; body: unknown; url: URL }[] = []
+  vi.mocked(fetch).mockImplementation(async (input) => {
+    const request = input as Request
+    const url = new URL(request.url)
+    const route = `${request.method} ${url.pathname}`
+    const handler = routes[route]
+    if (!handler) throw new Error(`Unmocked API call: ${route}${url.search}`)
+    const body = request.method === 'GET' ? undefined : await request.json().catch(() => undefined)
+    calls.push({ route, body, url })
+    const result = handler(body, url)
+    return new Response(result.body === undefined ? null : JSON.stringify(result.body), {
+      status: result.status,
+      headers: { 'Content-Type': 'application/json' },
+    })
+  })
+  return calls
+}
+
+function renderApp(path: string) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <ThemeProvider>
+        <AuthProvider>
+          <MemoryRouter initialEntries={[path]}>
+            <App />
+          </MemoryRouter>
+        </AuthProvider>
+      </ThemeProvider>
+    </QueryClientProvider>,
+  )
+}
+
+function routes(meals: Schemas['MealSummaryOut'][], extra: Record<string, Handler> = {}) {
+  return {
+    'GET /api/v1/auth/me': () => ({ status: 200, body: session }),
+    'GET /api/v1/health/ready': () => ({ status: 200, body: { status: 'ready', database: 'ok' } }),
+    'GET /api/v1/households/invites': () => ({ status: 200, body: [] }),
+    'GET /api/v1/households/stores': () => ({ status: 200, body: [] }),
+    'GET /api/v1/meals': () => ({ status: 200, body: meals }),
+    ...extra,
+  }
+}
+
+describe('meals library', () => {
+  it('quick-adds casual text and recipe URL meals', async () => {
+    const user = userEvent.setup()
+    const calls = mockApi(routes([], {
+      'POST /api/v1/meals': (body) => ({ status: 201, body: mealDetail({ title: (body as { raw_input?: string }).raw_input ?? 'Recipe' }) }),
+    }))
+    renderApp('/meals')
+
+    const input = await screen.findByLabelText('Meal description or recipe URL')
+    await user.type(input, 'Tacos: plain beef for kids')
+    await user.click(screen.getByRole('button', { name: /Add Meal/ }))
+    await waitFor(() => expect(calls.some((call) => call.route === 'POST /api/v1/meals')).toBe(true))
+    const firstPost = calls.filter((call) => call.route === 'POST /api/v1/meals').at(-1)
+    expect(firstPost?.body).toMatchObject({ raw_input: 'Tacos: plain beef for kids', auto_enrich: true })
+
+    await user.type(input, 'https://example.com/chicken-rice')
+    await user.click(screen.getByRole('button', { name: /Add Meal/ }))
+    await waitFor(() =>
+      expect(calls.filter((call) => call.route === 'POST /api/v1/meals')).toHaveLength(2),
+    )
+    const secondPost = calls.filter((call) => call.route === 'POST /api/v1/meals').at(-1)
+    expect(secondPost?.body).toMatchObject({
+      source_url: 'https://example.com/chicken-rice',
+      auto_enrich: true,
+    })
+  })
+
+  it('opens quick seed multiple and submits one meal per line', async () => {
+    const user = userEvent.setup()
+    const calls = mockApi(routes([], {
+      'POST /api/v1/meals/bulk': () => ({ status: 201, body: { created: [] } }),
+    }))
+    renderApp('/meals')
+
+    await user.click(await screen.findByRole('button', { name: /Quick Seed Multiple/ }))
+    await user.type(
+      screen.getByLabelText('Meal entries'),
+      'Pizza night\nhttps://example.com/chicken-rice\nTacos',
+    )
+    await user.click(screen.getByRole('button', { name: 'Seed meals' }))
+    await waitFor(() => expect(calls.some((call) => call.route === 'POST /api/v1/meals/bulk')).toBe(true))
+    const bulk = calls.find((call) => call.route === 'POST /api/v1/meals/bulk')
+    expect((bulk?.body as { entries: string[] }).entries).toEqual([
+      'Pizza night',
+      'https://example.com/chicken-rice',
+      'Tacos',
+    ])
+  })
+
+  it('filters meals, shows pending state, and retries failed enrichment', async () => {
+    const user = userEvent.setup()
+    const meals = [
+      mealSummary({ id: 'm-pending', title: 'Pending pasta', enrichment_status: 'pending' }),
+      mealSummary({ id: 'm-failed', title: 'Failed chicken', enrichment_status: 'failed' }),
+    ]
+    const calls = mockApi(routes(meals, {
+      'POST /api/v1/meals/m-failed/enrich': () => ({ status: 202, body: mealDetail({ id: 'm-failed' }) }),
+    }))
+    renderApp('/meals')
+
+    expect(await screen.findByText('Enriching with AI…')).toBeInTheDocument()
+    expect(screen.getByText('AI enrich failed')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Retry' }))
+    await waitFor(() =>
+      expect(calls.some((call) => call.route === 'POST /api/v1/meals/m-failed/enrich')).toBe(true),
+    )
+
+    await user.type(screen.getByLabelText('Search meals'), 'pasta')
+    await user.click(screen.getByRole('tab', { name: 'All' }))
+    await user.click(screen.getByRole('switch', { name: 'Kid Fork Only' }))
+    await waitFor(() => {
+      const listCalls = calls.filter((call) => call.route === 'GET /api/v1/meals')
+      expect(listCalls.some((call) => call.url.searchParams.get('q') === 'pasta')).toBe(true)
+      expect(listCalls.some((call) => call.url.searchParams.get('status') === 'all')).toBe(true)
+      expect(listCalls.some((call) => call.url.searchParams.get('has_kid_fork') === 'true')).toBe(true)
+    })
+  })
+})
+
+describe('meal detail editor', () => {
+  it('edits kid notes, adds and removes ingredients, and saves', async () => {
+    const user = userEvent.setup()
+    let detail = mealDetail()
+    const calls = mockApi(routes([mealSummary()], {
+      'GET /api/v1/meals/m1': () => ({ status: 200, body: detail }),
+      'PATCH /api/v1/meals/m1': (body) => {
+        detail = { ...detail, ...(body as object) } as Schemas['MealDetailOut']
+        return { status: 200, body: detail }
+      },
+    }))
+    renderApp('/meals/m1')
+
+    const kidNotes = await screen.findByLabelText('Kid Variation Notes')
+    await user.clear(kidNotes)
+    await user.type(kidNotes, 'Serve butter noodles before adding sauce.')
+    await user.click(screen.getByRole('button', { name: 'Remove ingredient 1' }))
+    await user.click(screen.getByRole('button', { name: /Add ingredient/ }))
+    await user.type(screen.getByLabelText('Ingredient 1 name'), 'Parmesan')
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }))
+
+    await waitFor(() => expect(calls.some((call) => call.route === 'PATCH /api/v1/meals/m1')).toBe(true))
+    const patch = calls.find((call) => call.route === 'PATCH /api/v1/meals/m1')?.body as Schemas['MealUpdateRequest']
+    expect(patch.kid_variation_notes).toBe('Serve butter noodles before adding sauce.')
+    expect(patch.ingredients).toHaveLength(1)
+    expect(patch.ingredients?.[0]).toMatchObject({ display_name: 'Parmesan', category: 'other' })
+    expect(await screen.findByText('Saved changes.')).toBeInTheDocument()
+  })
+})
