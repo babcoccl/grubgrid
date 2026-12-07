@@ -5,6 +5,7 @@ import { ProtectedRoute } from './auth/ProtectedRoute'
 import { RegisterPage } from './auth/RegisterPage'
 import { AppShell } from './components/AppShell'
 import { DashboardPage } from './pages/DashboardPage'
+import { DealsPage } from './pages/DealsPage'
 import { MealDetailPage } from './pages/MealDetailPage'
 import { MealsPage } from './pages/MealsPage'
 import { OnboardingPage } from './pages/OnboardingPage'
@@ -23,6 +24,7 @@ export function App() {
           <Route path="/onboarding" element={<OnboardingPage />} />
           <Route path="/meals" element={<MealsPage />} />
           <Route path="/meals/:mealId" element={<MealDetailPage />} />
+          <Route path="/deals" element={<DealsPage />} />
           <Route path="/shopping" element={<PlaceholderPage title="Shopping" />} />
           <Route path="/staples" element={<StaplesPage />} />
           <Route path="/settings" element={<SettingsPage />} />

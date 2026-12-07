@@ -7,6 +7,9 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.adapters.flyers.base import FlyerProvider
+from app.adapters.flyers.flipp_adapter import FlippFlyerAdapter
+from app.adapters.flyers.stub import StubFlyerProvider
 from app.adapters.llm.base import LLMProvider
 from app.adapters.llm.openai_adapter import OpenAILLMAdapter
 from app.adapters.llm.stub import StubLLMProvider
@@ -67,6 +70,12 @@ def get_llm_provider() -> LLMProvider:
     )
 
 
+def get_flyer_provider() -> FlyerProvider:
+    if get_settings().flyer_provider == "flipp":
+        return FlippFlyerAdapter()
+    return StubFlyerProvider()
+
+
 def get_recipe_fetcher() -> RecipeFetcher:
     if get_settings().recipe_fetcher == "http":
         return HttpRecipeFetcher()
@@ -78,6 +87,7 @@ def get_session_factory() -> async_sessionmaker[AsyncSession]:
 
 
 LLMProviderDep = Annotated[LLMProvider, Depends(get_llm_provider)]
+FlyerProviderDep = Annotated[FlyerProvider, Depends(get_flyer_provider)]
 RecipeFetcherDep = Annotated[RecipeFetcher, Depends(get_recipe_fetcher)]
 SessionFactoryDep = Annotated[async_sessionmaker[AsyncSession], Depends(get_session_factory)]
 

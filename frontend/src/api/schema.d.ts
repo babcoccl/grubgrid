@@ -72,6 +72,76 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/deals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Deals */
+        get: operations["list_deals_api_v1_deals_get"];
+        put?: never;
+        /** Create Deal */
+        post: operations["create_deal_api_v1_deals_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/deals/import-text": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Text */
+        post: operations["import_text_api_v1_deals_import_text_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/deals/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refresh Deals */
+        post: operations["refresh_deals_api_v1_deals_refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/deals/{deal_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Deal */
+        delete: operations["delete_deal_api_v1_deals__deal_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Deal */
+        patch: operations["update_deal_api_v1_deals__deal_id__patch"];
+        trace?: never;
+    };
     "/api/v1/health": {
         parameters: {
             query?: never;
@@ -385,6 +455,110 @@ export interface components {
              */
             role: "owner" | "member";
             user: components["schemas"]["UserOut"];
+        };
+        /** DealCreateRequest */
+        DealCreateRequest: {
+            /**
+             * Category
+             * @default other
+             * @enum {string}
+             */
+            category: "produce" | "meat" | "dairy" | "pantry" | "frozen" | "bakery" | "household" | "other";
+            /**
+             * Is Featured
+             * @default false
+             */
+            is_featured: boolean;
+            /** Item Name */
+            item_name: string;
+            /** Normalized Ingredient */
+            normalized_ingredient?: string | null;
+            /**
+             * Sale Price Text
+             * @default On Sale
+             */
+            sale_price_text: string;
+            /**
+             * Store Id
+             * Format: uuid
+             */
+            store_id: string;
+            /** Valid Through */
+            valid_through?: string | null;
+            /** Week Start Date */
+            week_start_date?: string | null;
+        };
+        /** DealImportResponse */
+        DealImportResponse: {
+            /** Created */
+            created: components["schemas"]["StoreDealOut"][];
+            /** Skipped Count */
+            skipped_count: number;
+            /**
+             * Week Start Date
+             * Format: date
+             */
+            week_start_date: string;
+        };
+        /** DealRefreshRequest */
+        DealRefreshRequest: {
+            /**
+             * Force
+             * @default false
+             */
+            force: boolean;
+            /** Store Ids */
+            store_ids?: string[] | null;
+            /** Week Start */
+            week_start?: string | null;
+        };
+        /** DealRefreshResponse */
+        DealRefreshResponse: {
+            /** Cached Count */
+            cached_count: number;
+            /** Deals Stored */
+            deals_stored: number;
+            /** Refreshed Count */
+            refreshed_count: number;
+            /** Warnings */
+            warnings?: string[];
+            /**
+             * Week Start Date
+             * Format: date
+             */
+            week_start_date: string;
+        };
+        /** DealTextImportRequest */
+        DealTextImportRequest: {
+            /** Raw Text */
+            raw_text: string;
+            /**
+             * Store Id
+             * Format: uuid
+             */
+            store_id: string;
+            /** Week Start Date */
+            week_start_date?: string | null;
+        };
+        /** DealUpdateRequest */
+        DealUpdateRequest: {
+            /** Category */
+            category?: ("produce" | "meat" | "dairy" | "pantry" | "frozen" | "bakery" | "household" | "other") | null;
+            /**
+             * Clear Valid Through
+             * @default false
+             */
+            clear_valid_through: boolean;
+            /** Is Featured */
+            is_featured?: boolean | null;
+            /** Item Name */
+            item_name?: string | null;
+            /** Normalized Ingredient */
+            normalized_ingredient?: string | null;
+            /** Sale Price Text */
+            sale_price_text?: string | null;
+            /** Valid Through */
+            valid_through?: string | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1029,6 +1203,52 @@ export interface components {
              */
             supports_flyers: boolean;
         };
+        /** StoreDealOut */
+        StoreDealOut: {
+            /** Category */
+            category: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Is Featured */
+            is_featured: boolean;
+            /** Item Name */
+            item_name: string;
+            /** Normalized Ingredient */
+            normalized_ingredient: string;
+            /** Sale Price Text */
+            sale_price_text: string;
+            /** Source Adapter */
+            source_adapter: string;
+            /**
+             * Store Id
+             * Format: uuid
+             */
+            store_id: string;
+            /** Store Name */
+            store_name: string;
+            /** Store Slug */
+            store_slug: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Valid Through */
+            valid_through: string | null;
+            /**
+             * Week Start Date
+             * Format: date
+             */
+            week_start_date: string;
+        };
         /** StoreOut */
         StoreOut: {
             /** Chain Slug */
@@ -1118,6 +1338,18 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+        };
+        /** WeeklyDealsResponse */
+        WeeklyDealsResponse: {
+            /** Deals */
+            deals: components["schemas"]["StoreDealOut"][];
+            /** Last Refreshed At */
+            last_refreshed_at: string | null;
+            /**
+             * Week Start Date
+             * Format: date
+             */
+            week_start_date: string;
         };
     };
     responses: never;
@@ -1219,6 +1451,204 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuthSessionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_deals_api_v1_deals_get: {
+        parameters: {
+            query?: {
+                week_start?: string | null;
+                store_id?: string | null;
+                category?: ("produce" | "meat" | "dairy" | "pantry" | "frozen" | "bakery" | "household" | "other") | null;
+                featured_only?: boolean;
+                q?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WeeklyDealsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_deal_api_v1_deals_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DealCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreDealOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_text_api_v1_deals_import_text_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DealTextImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DealImportResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    refresh_deals_api_v1_deals_refresh_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["DealRefreshRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DealRefreshResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_deal_api_v1_deals__deal_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_deal_api_v1_deals__deal_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DealUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreDealOut"];
                 };
             };
             /** @description Validation Error */

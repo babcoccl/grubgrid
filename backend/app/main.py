@@ -10,6 +10,7 @@ from app import __version__
 from app.core.config import get_settings
 from app.core.deps import DbSession
 from app.core.logging import configure_logging
+from app.deals.router import deals_router
 from app.households.router import auth_router, households_router
 from app.meals.router import meals_router
 from app.staples.router import staples_router
@@ -62,6 +63,7 @@ def create_app() -> FastAPI:
     api.include_router(households_router)
     api.include_router(staples_router)
     api.include_router(meals_router)
+    api.include_router(deals_router)
     app.include_router(api)
     return app
 

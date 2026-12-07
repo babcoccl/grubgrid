@@ -10,6 +10,7 @@ class RawStoreDeal(BaseModel):
     sale_price_text: str
     category: str | None = None
     valid_through: date | None = None
+    normalized_ingredient: str | None = None
     raw_payload: dict[str, Any] = Field(default_factory=dict)
 
 
