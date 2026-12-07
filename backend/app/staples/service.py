@@ -153,9 +153,10 @@ async def update_staple(
             raise HTTPException(status.HTTP_409_CONFLICT, "Staple with this name already exists")
         staple.display_name = data.display_name.strip()
         staple.canonical_name = canonical
-    if data.default_quantity is not None:
+    fields = data.model_fields_set
+    if "default_quantity" in fields:
         staple.default_quantity = data.default_quantity
-    if data.default_unit is not None:
+    if "default_unit" in fields:
         staple.default_unit = data.default_unit
     if data.category is not None:
         staple.category = data.category
@@ -165,16 +166,17 @@ async def update_staple(
         staple.cadence = data.cadence
     if data.clear_default_store:
         staple.default_store_id = None
-    elif data.default_store_id is not None:
-        await verify_store_in_household(db, ctx, data.default_store_id)
+    elif "default_store_id" in fields:
+        if data.default_store_id is not None:
+            await verify_store_in_household(db, ctx, data.default_store_id)
         staple.default_store_id = data.default_store_id
     if data.is_active is not None:
         staple.is_active = data.is_active
     if data.clear_preferred_product_url:
         staple.preferred_product_url = None
-    elif data.preferred_product_url is not None:
+    elif "preferred_product_url" in fields:
         staple.preferred_product_url = data.preferred_product_url
-    if data.notes is not None:
+    if "notes" in fields:
         staple.notes = data.notes
     await db.commit()
     await db.refresh(staple)
