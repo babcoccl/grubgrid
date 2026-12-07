@@ -59,7 +59,11 @@ function InviteCard() {
   const revoke = useMutation({
     mutationFn: (invite_id: string) =>
       api.DELETE('/api/v1/households/invites/{invite_id}', { params: { path: { invite_id } } }),
-    onSuccess: refresh,
+    onSuccess: () => {
+      // The displayed link may be the one just revoked; never leave a dead link copyable.
+      create.reset()
+      return refresh()
+    },
   })
 
   const submit = (event: FormEvent) => {
