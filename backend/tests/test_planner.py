@@ -395,6 +395,27 @@ async def test_manual_slot_edit_assigns_clears_and_switches_type(client: AsyncCl
 
     resp = await client.patch(
         f"/api/v1/meal-plans/{plan['id']}/slots/{slot['id']}",
+        json={"meal_id": favorite["id"]},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["meal_id"] == favorite["id"]
+    assert body["custom_kid_notes"] is None
+    assert body["custom_pre_prep_notes"] is None
+    assert body["reasoning_badge"] is None
+    assert body["matched_deals"] == []
+
+    resp = await client.patch(
+        f"/api/v1/meal-plans/{plan['id']}/slots/{slot['id']}",
+        json={
+            "custom_kid_notes": "No sauce for kids.",
+            "custom_pre_prep_notes": "Marinate tonight.",
+        },
+    )
+    assert resp.status_code == 200
+    assert resp.json()["custom_kid_notes"] == "No sauce for kids."
+    resp = await client.patch(
+        f"/api/v1/meal-plans/{plan['id']}/slots/{slot['id']}",
         json={"custom_kid_notes": None, "custom_pre_prep_notes": None},
     )
     assert resp.status_code == 200

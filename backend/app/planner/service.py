@@ -232,6 +232,11 @@ async def update_slot(
                     status.HTTP_400_BAD_REQUEST,
                     "Meal must belong to this household.",
                 )
+            if data.meal_id != slot.meal_id:
+                slot.custom_kid_notes = None
+                slot.custom_pre_prep_notes = None
+                slot.reasoning_badge = None
+                slot.matched_deal_ids = []
             slot.meal_id = data.meal_id
             slot.slot_type = "planned_meal"
     if "slot_type" in fields and data.slot_type is not None:
