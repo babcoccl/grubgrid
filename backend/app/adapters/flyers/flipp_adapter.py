@@ -127,11 +127,21 @@ _NOISE_RE = re.compile("|".join(f"({p})" for p in _NOISE_PATTERNS), re.IGNORECAS
 
 
 def categorize_item(text: str) -> str:
+    """First category whose longest keyword matches on word boundaries.
+
+    Longer (more specific) keywords win over shorter ones, so "ice cream" is
+    frozen rather than dairy ("cream") and "peanut butter" is pantry rather
+    than dairy ("butter"); boundary matching stops "ham" firing inside "graham".
+    """
     lowered = text.lower()
-    for category, keywords in _CATEGORY_KEYWORDS:
-        if any(keyword in lowered for keyword in keywords):
-            return category
-    return "other"
+    best: tuple[int, int, str] | None = None
+    for order, (category, keywords) in enumerate(_CATEGORY_KEYWORDS):
+        for keyword in keywords:
+            if re.search(rf"\b{re.escape(keyword)}", lowered):
+                candidate = (len(keyword), -order, category)
+                if best is None or candidate > best:
+                    best = candidate
+    return best[2] if best else "other"
 
 
 def normalize_ingredient(item_name: str) -> str:
@@ -243,7 +253,9 @@ class FlippFlyerAdapter:
         self.last_warnings = []
         all_deals: list[RawStoreDeal] = []
         for slug in store_slugs:
-            query, aliases = MERCHANT_ALIASES.get(slug, (slug.replace("_", " "), [slug]))
+            query, aliases = MERCHANT_ALIASES.get(
+                slug, (slug.replace("_", " "), [slug.replace("_", " ")])
+            )
             try:
                 deals = await self._fetch_store(zip_code, query, slug, aliases)
                 all_deals.extend(deals)
