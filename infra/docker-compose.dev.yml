@@ -1,0 +1,52 @@
+# Local development stack. Run from the repo root:
+#   docker compose -f infra/docker-compose.dev.yml up --build
+name: grubgrid-dev
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: grubgrid
+      POSTGRES_PASSWORD: grubgrid
+      POSTGRES_DB: grubgrid
+    ports:
+      - "5432:5432"
+    volumes:
+      - grubgrid_dev_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U grubgrid -d grubgrid"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: ../backend
+    command: >
+      sh -c "alembic upgrade head &&
+             uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+    environment:
+      APP_ENV: development
+      DATABASE_URL: postgresql+asyncpg://grubgrid:grubgrid@db:5432/grubgrid
+      CORS_ORIGINS: http://localhost:5173
+      SEARXNG_BASE_URL: http://searxng:8080
+    ports:
+      - "8000:8000"
+    volumes:
+      - ../backend/app:/app/app
+      - ../backend/alembic:/app/alembic
+    depends_on:
+      db:
+        condition: service_healthy
+
+  searxng:
+    image: searxng/searxng:latest
+    profiles: ["search"]
+    environment:
+      SEARXNG_SECRET: dev-only-searxng-secret
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./searxng/settings.yml:/etc/searxng/settings.yml:ro
+
+volumes:
+  grubgrid_dev_pgdata:

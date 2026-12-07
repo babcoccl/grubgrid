@@ -1,0 +1,10 @@
+{
+  "name": "Grubgrid",
+  "short_name": "Grubgrid",
+  "description": "Weekly family meal planning and shopping.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#fafafa",
+  "theme_color": "#059669",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
