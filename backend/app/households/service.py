@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 
 from fastapi import HTTPException, status
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -23,11 +23,13 @@ from app.households.schemas import (
     UserOut,
 )
 
+BOOTSTRAP_LOCK_ID = 0x67727562  # arbitrary app-wide advisory lock key
+
 
 async def register(db: AsyncSession, data: RegisterRequest, settings: Settings) -> HouseholdMember:
     now = datetime.now(UTC)
     invite: HouseholdInvite | None = None
-    if data.invite_token:
+    if data.invite_token is not None:
         # The opaque token itself identifies the tenant; no caller household exists yet.
         invite = await db.scalar(
             select(HouseholdInvite)
@@ -41,6 +43,8 @@ async def register(db: AsyncSession, data: RegisterRequest, settings: Settings) 
         if invite is None or (invite.invited_email and invite.invited_email != data.email):
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "Invalid or expired invite")
     elif not settings.allow_public_registration:
+        # Serialize bootstrap so concurrent requests cannot both see an empty users table.
+        await db.execute(select(func.pg_advisory_xact_lock(BOOTSTRAP_LOCK_ID)))
         if await db.scalar(select(User.id).limit(1)) is not None:
             raise HTTPException(status.HTTP_403_FORBIDDEN, "Registration is invite-only")
 

@@ -299,3 +299,18 @@ def test_production_requires_jwt_secret_and_secure_cookies(
     assert production.cookie_secure is True
     assert production.cors_origins == ["https://app.example.com", "https://example.com"]
     assert Settings(_env_file=None, app_env="development").cookie_secure is False
+
+
+async def test_empty_invite_token_is_rejected_not_treated_as_open_signup(
+    client: AsyncClient,
+) -> None:
+    response = await client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "guest@example.com",
+            "password": PASSWORD,
+            "display_name": "Guest",
+            "invite_token": "",
+        },
+    )
+    assert response.status_code == 400

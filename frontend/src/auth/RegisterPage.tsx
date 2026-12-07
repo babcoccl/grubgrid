@@ -8,6 +8,7 @@ export function RegisterPage() {
   const { session, register } = useAuth()
   const [searchParams] = useSearchParams()
   const inviteToken = searchParams.get('invite')
+  const invited = inviteToken !== null
   const [form, setForm] = useState({ displayName: '', householdName: '', email: '', password: '' })
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
@@ -30,7 +31,7 @@ export function RegisterPage() {
         email: form.email,
         password: form.password,
         display_name: form.displayName.trim(),
-        household_name: inviteToken ? null : form.householdName.trim() || null,
+        household_name: invited ? null : form.householdName.trim() || null,
         invite_token: inviteToken,
       })
     } catch (caught) {
@@ -43,7 +44,7 @@ export function RegisterPage() {
   return (
     <AuthCard
       title="Create your account"
-      submitLabel={inviteToken ? 'Join household' : 'Create account'}
+      submitLabel={invited ? 'Join household' : 'Create account'}
       pending={pending}
       error={error}
       onSubmit={submit}
@@ -56,7 +57,7 @@ export function RegisterPage() {
         </>
       }
     >
-      {inviteToken && (
+      {invited && (
         <p
           role="status"
           className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-300"
@@ -70,7 +71,7 @@ export function RegisterPage() {
         </label>
         <input {...field('displayName')} autoComplete="name" required maxLength={120} />
       </div>
-      {!inviteToken && (
+      {!invited && (
         <div>
           <label htmlFor="householdName" className="label">
             Household name <span className="muted font-normal">(optional)</span>
