@@ -12,7 +12,7 @@
 - A mix of **from-scratch recipes**, **casual assemblies** (e.g., browned beef + soft taco shells + frozen Spanish rice + steamed veggie), and **meal-helper shortcuts**.
 - **Shared-ingredient parallel meals for kids** (e.g., setting aside plain browned beef for the kids before seasoning the rest for adults).
 - **Recurring lunch, breakfast, and pantry staples** folded directly into the weekly shopping list without tedious quantity-level pantry inventory tracking.
-- **Local grocery store weekly deals** (Southern Maine initially: Hannaford, Aldi, Trader Joe's, Costco, plus occasional Target/Walmart) influencing weekly meal ideas.
+- **Local grocery store weekly deals** (Southern Maine initially: Hannaford, Aldi, Trader Joe's, Costco, plus occasional Target, Walmart, Market Basket, and Shaw's) influencing weekly meal ideas.
 - **LLM + web-search assisted discovery** that learns from past meals and post-meal feedback to break families out of the "same five dinners every week" rut.
 
 ### Guiding Design Principle: Radical Low Friction

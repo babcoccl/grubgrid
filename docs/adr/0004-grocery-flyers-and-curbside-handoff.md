@@ -4,7 +4,7 @@
 - **Date:** 2026-12-06
 
 ## Context
-The founding household shops in Southern Maine primarily at **Hannaford** (using **Hannaford To Go** as their only curbside pickup service), **Aldi**, **Trader Joe's**, and **Costco**, plus occasional Target/Walmart runs. None of these regional grocers offer free public developer APIs for weekly flyers or curbside cart insertion. Headless server-side browser automation against Hannaford To Go is brittle, triggers anti-bot measures, and requires storing user retailer passwords.
+The founding household shops in Southern Maine primarily at **Hannaford** (using **Hannaford To Go** as their only curbside pickup service), **Aldi**, **Trader Joe's**, and **Costco**, plus occasional Target, Walmart, **Market Basket**, and **Shaw's** runs (especially for strong weekly sales). None of these regional grocers offer free public developer APIs for weekly flyers or curbside cart insertion. Headless server-side browser automation against Hannaford To Go is brittle, triggers anti-bot measures, and requires storing user retailer passwords.
 
 ## Decision
 1. **Store-Tagged Canonical Items in MVP:** Tag staples and shopping list items to a household store (`Hannaford`, `Aldi`, `Trader Joe's`, `Costco`, etc.) at the canonical item level. Defer exact SKU/brand/price catalogs to Phase 4 (receipt scanning & barcode import).
