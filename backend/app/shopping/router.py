@@ -41,6 +41,19 @@ CATEGORY_ORDER = {
 }
 
 
+def _completed_quantity_covers(
+    old_quantity: float | None,
+    old_unit: str | None,
+    new_quantity: float | None,
+    new_unit: str | None,
+) -> bool:
+    if old_unit != new_unit:
+        return False
+    if old_quantity is None or new_quantity is None:
+        return old_quantity == new_quantity
+    return new_quantity <= old_quantity
+
+
 async def _week(db: AsyncSession, ctx: AuthContext, requested: date | None) -> date:
     tz = (
         await db.scalar(select(Household.timezone).where(Household.id == ctx.household_id))
@@ -258,7 +271,14 @@ async def generate(
         ).all()
     )
     preserved = {
-        row.canonical_name: (row.status, row.store_id) for row in old if row.source_type != "manual"
+        row.canonical_name: (
+            row.status,
+            row.store_id,
+            float(row.quantity) if row.quantity is not None else None,
+            row.unit,
+        )
+        for row in old
+        if row.source_type != "manual"
     }
     await db.execute(
         delete(ShoppingListItem).where(
@@ -391,7 +411,11 @@ async def generate(
         if item.canonical_name in preserved:
             # Surviving items keep their exact prior store assignment,
             # including an explicit Unassigned (None) selection.
-            old_status, store_id = preserved[item.canonical_name]
+            old_status, store_id, old_quantity, old_unit = preserved[item.canonical_name]
+            if old_status in {"have_at_home", "purchased"} and not _completed_quantity_covers(
+                old_quantity, old_unit, item.quantity, item.unit
+            ):
+                old_status = "needed"
         else:
             old_status, store_id = "needed", auto_store_id
         badge = None
