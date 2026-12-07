@@ -241,6 +241,24 @@ describe('meal detail editor', () => {
     expect(await screen.findByText('Saved changes.')).toBeInTheDocument()
   })
 
+  it('rejects quantities the backend cannot store exactly', async () => {
+    const user = userEvent.setup()
+    const detail = mealDetail()
+    const calls = mockApi(routes([mealSummary()], {
+      'GET /api/v1/meals/m1': () => ({ status: 200, body: detail }),
+      'PATCH /api/v1/meals/m1': () => ({ status: 200, body: detail }),
+    }))
+    renderApp('/meals/m1')
+
+    const quantity = await screen.findByLabelText('Ingredient 1 quantity')
+    await user.clear(quantity)
+    await user.type(quantity, '1/8')
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }))
+
+    expect(await screen.findAllByText('Quantity must have at most two decimal places')).not.toHaveLength(0)
+    expect(calls.some((call) => call.route === 'PATCH /api/v1/meals/m1')).toBe(false)
+  })
+
   it('shows a not-found error instead of loading forever', async () => {
     mockApi(routes([], {
       'GET /api/v1/meals/missing': () => ({ status: 404, body: { detail: 'Meal not found' } }),

@@ -59,19 +59,24 @@ const tagsFromCsv = (value: string) => value.split(',').map((item) => item.trim(
 function parseQuantity(value: string): number | null {
   const trimmed = value.trim()
   if (!trimmed) return null
+  let numeric: number | undefined
   const mixed = trimmed.match(/^(\d+(?:\.\d+)?)\s+(\d+)\/(\d+)$/)
   if (mixed) {
     const denominator = Number(mixed[3])
-    if (denominator !== 0) return Number(mixed[1]) + Number(mixed[2]) / denominator
+    if (denominator !== 0) numeric = Number(mixed[1]) + Number(mixed[2]) / denominator
   }
   const fraction = trimmed.match(/^([+-]?\d+(?:\.\d+)?)\/(\d+)$/)
   if (fraction) {
     const denominator = Number(fraction[2])
-    if (denominator !== 0) return Number(fraction[1]) / denominator
+    if (denominator !== 0) numeric = Number(fraction[1]) / denominator
   }
-  const numeric = Number(trimmed)
-  if (Number.isFinite(numeric)) return numeric
-  throw new Error(`Quantity must be a number or fraction: ${trimmed}`)
+  numeric ??= Number(trimmed)
+  if (!Number.isFinite(numeric)) throw new Error(`Quantity must be a number or fraction: ${trimmed}`)
+  const cents = numeric * 100
+  if (Math.abs(cents - Math.round(cents)) > 1e-9) {
+    throw new Error('Quantity must have at most two decimal places')
+  }
+  return Math.round(cents) / 100
 }
 
 function blankComponent(): EditableComponent {

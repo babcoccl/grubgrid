@@ -239,6 +239,15 @@ async def test_meal_create_validation(client: AsyncClient) -> None:
     assert resp.status_code == 422
     resp = await client.post("/api/v1/meals/bulk", json={"entries": ["valid", ""]})
     assert resp.status_code == 422
+    resp = await client.post(
+        "/api/v1/meals",
+        json={
+            "title": "Fractional precision",
+            "auto_enrich": False,
+            "ingredients": [{"display_name": "Flour", "quantity": 0.125}],
+        },
+    )
+    assert resp.status_code == 422
 
 
 async def test_url_validation_and_bulk_detection_handle_case_and_malformed_hosts(
@@ -286,6 +295,8 @@ async def test_enrichment_does_not_overwrite_intervening_edit(
     async with TestSession() as session:
         meal = await session.get(Meal, meal_id)
         assert meal is not None
+        meal.enrichment_status = "pending"
+        await session.commit()
         household_id = meal.household_id
 
     started = asyncio.Event()
@@ -311,6 +322,83 @@ async def test_enrichment_does_not_overwrite_intervening_edit(
     assert detail["title"] == "Edited by user"
     assert detail["enrichment_status"] == "failed"
     assert detail["enrichment_error"] == "Meal was edited during enrichment; retry AI enrich."
+
+
+async def test_duplicate_enrichment_tasks_do_not_mark_success_failed(
+    client: AsyncClient, llm_provider: StubLLMProvider, recipe_fetcher: StubRecipeFetcher
+) -> None:
+    await _register(client, "duplicate-enrich@example.com")
+    resp = await client.post(
+        "/api/v1/meals", json={"title": "Original", "raw_input": "Tacos", "auto_enrich": False}
+    )
+    meal_id = uuid.UUID(resp.json()["id"])
+    async with TestSession() as session:
+        meal = await session.get(Meal, meal_id)
+        assert meal is not None
+        meal.enrichment_status = "pending"
+        await session.commit()
+        household_id = meal.household_id
+
+    started_count = 0
+    both_started = asyncio.Event()
+    release = asyncio.Event()
+    original_complete_json = llm_provider.complete_json
+
+    async def blocking_complete_json(**kwargs):
+        nonlocal started_count
+        started_count += 1
+        if started_count == 2:
+            both_started.set()
+        await release.wait()
+        return await original_complete_json(**kwargs)
+
+    llm_provider.complete_json = blocking_complete_json
+    tasks = [
+        asyncio.create_task(
+            enrich_meal_task(meal_id, household_id, TestSession, llm_provider, recipe_fetcher)
+        )
+        for _ in range(2)
+    ]
+    await asyncio.wait_for(both_started.wait(), timeout=1)
+    release.set()
+    await asyncio.gather(*tasks)
+
+    detail = (await client.get(f"/api/v1/meals/{meal_id}")).json()
+    assert detail["enrichment_status"] == "ready"
+    assert detail["enrichment_error"] is None
+
+
+async def test_enrichment_initial_read_error_is_contained_and_marked_failed(
+    client: AsyncClient, llm_provider: StubLLMProvider, recipe_fetcher: StubRecipeFetcher
+) -> None:
+    await _register(client, "flaky-db@example.com")
+    resp = await client.post(
+        "/api/v1/meals", json={"title": "Original", "raw_input": "Tacos", "auto_enrich": False}
+    )
+    meal_id = uuid.UUID(resp.json()["id"])
+    async with TestSession() as session:
+        meal = await session.get(Meal, meal_id)
+        assert meal is not None
+        meal.enrichment_status = "pending"
+        await session.commit()
+        household_id = meal.household_id
+
+    calls = 0
+
+    def flaky_session_factory():
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise RuntimeError("temporary database read failure")
+        return TestSession()
+
+    await enrich_meal_task(
+        meal_id, household_id, flaky_session_factory, llm_provider, recipe_fetcher
+    )
+
+    detail = (await client.get(f"/api/v1/meals/{meal_id}")).json()
+    assert detail["enrichment_status"] == "failed"
+    assert "temporary database read failure" in detail["enrichment_error"]
 
 
 async def test_meal_multi_tenant_isolation(client_factory) -> None:

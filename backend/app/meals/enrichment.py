@@ -1,3 +1,4 @@
+import logging
 import uuid
 from collections.abc import Callable
 from typing import Literal
@@ -10,10 +11,16 @@ from app.adapters.llm.base import LLMProvider
 from app.adapters.recipes.base import RecipeFetcher
 from app.households.schemas import validate_url_template
 from app.meals.models import Meal, MealComponent, MealIngredient
-from app.meals.schemas import ComponentRole, MealTags, PrepStyle
+from app.meals.schemas import (
+    ComponentRole,
+    MealTags,
+    PrepStyle,
+    validate_quantity_precision,
+)
 from app.staples.schemas import Category, canonicalize
 
 SessionFactory = Callable[[], AsyncSession]
+logger = logging.getLogger(__name__)
 
 
 class EnrichedComponent(BaseModel):
@@ -36,6 +43,11 @@ class EnrichedIngredient(BaseModel):
     category: Category = "other"
     is_optional: bool = False
     for_kid_variation: bool = False
+
+    @field_validator("quantity")
+    @classmethod
+    def _validate_quantity_precision(cls, value: float | None) -> float | None:
+        return validate_quantity_precision(value)
 
 
 class MealEnrichmentResult(BaseModel):
@@ -120,7 +132,7 @@ async def _mark_failed(
             await session.commit()
 
 
-async def enrich_meal_task(
+async def _enrich_meal_task(
     meal_id: uuid.UUID,
     household_id: uuid.UUID,
     session_factory: SessionFactory,
@@ -129,7 +141,7 @@ async def enrich_meal_task(
 ) -> None:
     async with session_factory() as session:
         meal = await _get_meal(session, meal_id, household_id)
-        if meal is None:
+        if meal is None or meal.enrichment_status != "pending":
             return
         raw_input = meal.raw_input
         source_url = meal.source_url
@@ -177,6 +189,8 @@ async def enrich_meal_task(
             meal = await _get_meal(session, meal_id, household_id, for_update=True)
             if meal is None:
                 return
+            if meal.enrichment_status != "pending":
+                return
             if meal.updated_at != initial_updated_at:
                 meal.enrichment_status = "failed"
                 meal.enrichment_error = "Meal was edited during enrichment; retry AI enrich."
@@ -203,3 +217,19 @@ async def enrich_meal_task(
                 meal.enrichment_status = "failed"
                 meal.enrichment_error = _sanitized_error(exc)
                 await session.commit()
+
+
+async def enrich_meal_task(
+    meal_id: uuid.UUID,
+    household_id: uuid.UUID,
+    session_factory: SessionFactory,
+    llm: LLMProvider,
+    recipe_fetcher: RecipeFetcher,
+) -> None:
+    try:
+        await _enrich_meal_task(meal_id, household_id, session_factory, llm, recipe_fetcher)
+    except Exception as exc:
+        try:
+            await _mark_failed(session_factory, meal_id, household_id, exc)
+        except Exception:
+            logger.exception("Failed to mark meal enrichment as failed")
