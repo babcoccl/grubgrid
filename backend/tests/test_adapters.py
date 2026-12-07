@@ -10,7 +10,7 @@ from app.adapters.exports import CartExportAdapter, ExportItem, StubCartExportAd
 from app.adapters.flyers import FlyerProvider, RawStoreDeal, StubFlyerProvider
 from app.adapters.llm import LLMOutputError, LLMProvider, OpenAILLMAdapter, StubLLMProvider
 from app.adapters.recipes import parse_recipe_html, validate_public_http_url
-from app.adapters.recipes.http_fetcher import PublicIPNetworkBackend
+from app.adapters.recipes.http_fetcher import PublicIPNetworkBackend, ssrf_safe_transport
 from app.adapters.search import SearchProvider, SearchResult, StubSearchProvider
 from app.adapters.storage import LocalStorageAdapter, StorageProvider, StubStorageProvider
 
@@ -198,6 +198,11 @@ async def test_openai_complete_json_raises_after_failed_repair() -> None:
 async def test_recipe_fetcher_ssrf_guard_rejects_non_public_urls(url: str) -> None:
     with pytest.raises(ValueError):
         await validate_public_http_url(url)
+
+
+def test_ssrf_safe_transport_enables_http2() -> None:
+    transport = ssrf_safe_transport()
+    assert transport._pool._http2 is True  # type: ignore[attr-defined]
 
 
 def test_parse_recipe_html_extracts_schema_org_recipe() -> None:

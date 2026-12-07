@@ -106,7 +106,7 @@ class PublicIPNetworkBackend(httpcore.AsyncNetworkBackend):
 
 
 def ssrf_safe_transport() -> httpx.AsyncHTTPTransport:
-    transport = httpx.AsyncHTTPTransport(trust_env=False)
+    transport = httpx.AsyncHTTPTransport(trust_env=False, http2=True)
     pool = cast(Any, transport)._pool
     pool._network_backend = PublicIPNetworkBackend(pool._network_backend)
     return transport
