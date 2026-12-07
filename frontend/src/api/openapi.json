@@ -34,6 +34,31 @@
         "title": "AuthSessionResponse",
         "type": "object"
       },
+      "CurrentMealPlanResponse": {
+        "properties": {
+          "plan": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MealPlanOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "week_start_date": {
+            "format": "date",
+            "title": "Week Start Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "week_start_date",
+          "plan"
+        ],
+        "title": "CurrentMealPlanResponse",
+        "type": "object"
+      },
       "DealCreateRequest": {
         "properties": {
           "category": {
@@ -344,6 +369,42 @@
           }
         },
         "title": "DealUpdateRequest",
+        "type": "object"
+      },
+      "GenerationSummary": {
+        "properties": {
+          "deals_considered": {
+            "title": "Deals Considered",
+            "type": "integer"
+          },
+          "dinners_requested": {
+            "title": "Dinners Requested",
+            "type": "integer"
+          },
+          "favorites_count": {
+            "title": "Favorites Count",
+            "type": "integer"
+          },
+          "new_meals_count": {
+            "title": "New Meals Count",
+            "type": "integer"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "dinners_requested",
+          "favorites_count",
+          "new_meals_count",
+          "deals_considered",
+          "warnings"
+        ],
+        "title": "GenerationSummary",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -1387,6 +1448,314 @@
         "title": "MealIngredientOut",
         "type": "object"
       },
+      "MealPlanGenerateRequest": {
+        "properties": {
+          "days": {
+            "anyOf": [
+              {
+                "items": {
+                  "maximum": 6.0,
+                  "minimum": 0.0,
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Days"
+          },
+          "dinners_count": {
+            "anyOf": [
+              {
+                "maximum": 7.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dinners Count"
+          },
+          "new_meal_ratio": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Meal Ratio"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "replace_locked": {
+            "default": false,
+            "title": "Replace Locked",
+            "type": "boolean"
+          },
+          "slot_overrides": {
+            "additionalProperties": {
+              "enum": [
+                "leftovers",
+                "eat_out",
+                "skip"
+              ],
+              "type": "string"
+            },
+            "title": "Slot Overrides",
+            "type": "object"
+          },
+          "use_deals": {
+            "default": true,
+            "title": "Use Deals",
+            "type": "boolean"
+          },
+          "week_start_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Week Start Date"
+          }
+        },
+        "title": "MealPlanGenerateRequest",
+        "type": "object"
+      },
+      "MealPlanOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "generation_summary": {
+            "$ref": "#/components/schemas/GenerationSummary"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "locked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locked At"
+          },
+          "slots": {
+            "items": {
+              "$ref": "#/components/schemas/MealPlanSlotOut"
+            },
+            "title": "Slots",
+            "type": "array"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "week_start_date": {
+            "format": "date",
+            "title": "Week Start Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "week_start_date",
+          "status",
+          "locked_at",
+          "generation_summary",
+          "slots",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "MealPlanOut",
+        "type": "object"
+      },
+      "MealPlanSlotOut": {
+        "properties": {
+          "custom_kid_notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Kid Notes"
+          },
+          "custom_pre_prep_notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Pre Prep Notes"
+          },
+          "day_of_week": {
+            "title": "Day Of Week",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "matched_deals": {
+            "items": {
+              "$ref": "#/components/schemas/SlotDealBadgeOut"
+            },
+            "title": "Matched Deals",
+            "type": "array"
+          },
+          "meal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlanSlotMealOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "meal_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meal Id"
+          },
+          "meal_period": {
+            "title": "Meal Period",
+            "type": "string"
+          },
+          "reasoning_badge": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoning Badge"
+          },
+          "slot_date": {
+            "format": "date",
+            "title": "Slot Date",
+            "type": "string"
+          },
+          "slot_type": {
+            "title": "Slot Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "day_of_week",
+          "slot_date",
+          "meal_period",
+          "slot_type",
+          "meal_id",
+          "meal",
+          "custom_kid_notes",
+          "custom_pre_prep_notes",
+          "reasoning_badge",
+          "matched_deals"
+        ],
+        "title": "MealPlanSlotOut",
+        "type": "object"
+      },
+      "MealPlanSummaryOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "locked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locked At"
+          },
+          "planned_dinner_count": {
+            "title": "Planned Dinner Count",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "week_start_date": {
+            "format": "date",
+            "title": "Week Start Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "week_start_date",
+          "status",
+          "locked_at",
+          "planned_dinner_count",
+          "created_at"
+        ],
+        "title": "MealPlanSummaryOut",
+        "type": "object"
+      },
       "MealSummaryOut": {
         "properties": {
           "allergen_flags": {
@@ -1818,6 +2187,104 @@
         "title": "MemberOut",
         "type": "object"
       },
+      "PlanSlotMealOut": {
+        "properties": {
+          "cook_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cook Minutes"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "ingredient_count": {
+            "title": "Ingredient Count",
+            "type": "integer"
+          },
+          "kid_variation_notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kid Variation Notes"
+          },
+          "pre_prep_notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pre Prep Notes"
+          },
+          "prep_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prep Minutes"
+          },
+          "source_type": {
+            "title": "Source Type",
+            "type": "string"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "tags": {
+            "$ref": "#/components/schemas/MealTags"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "source_type",
+          "source_url",
+          "status",
+          "prep_minutes",
+          "cook_minutes",
+          "kid_variation_notes",
+          "pre_prep_notes",
+          "tags",
+          "ingredient_count"
+        ],
+        "title": "PlanSlotMealOut",
+        "type": "object"
+      },
       "ReadyResponse": {
         "properties": {
           "database": {
@@ -1886,6 +2353,135 @@
           "display_name"
         ],
         "title": "RegisterRequest",
+        "type": "object"
+      },
+      "SlotDealBadgeOut": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "item_name": {
+            "title": "Item Name",
+            "type": "string"
+          },
+          "sale_price_text": {
+            "title": "Sale Price Text",
+            "type": "string"
+          },
+          "store_name": {
+            "title": "Store Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "store_name",
+          "item_name",
+          "sale_price_text"
+        ],
+        "title": "SlotDealBadgeOut",
+        "type": "object"
+      },
+      "SlotRerollRequest": {
+        "properties": {
+          "mode": {
+            "default": "any",
+            "enum": [
+              "any",
+              "favorite",
+              "new",
+              "deal_focused"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          }
+        },
+        "title": "SlotRerollRequest",
+        "type": "object"
+      },
+      "SlotUpdateRequest": {
+        "properties": {
+          "custom_kid_notes": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Kid Notes"
+          },
+          "custom_pre_prep_notes": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Pre Prep Notes"
+          },
+          "meal_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meal Id"
+          },
+          "reasoning_badge": {
+            "anyOf": [
+              {
+                "maxLength": 160,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoning Badge"
+          },
+          "slot_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "planned_meal",
+                  "leftovers",
+                  "eat_out",
+                  "skip"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slot Type"
+          }
+        },
+        "title": "SlotUpdateRequest",
         "type": "object"
       },
       "StapleBulkCreateRequest": {
@@ -3740,6 +4336,334 @@
         "summary": "Update Store",
         "tags": [
           "households"
+        ]
+      }
+    },
+    "/api/v1/meal-plans": {
+      "get": {
+        "operationId": "list_plans_api_v1_meal_plans_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MealPlanSummaryOut"
+                  },
+                  "title": "Response List Plans Api V1 Meal Plans Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Plans",
+        "tags": [
+          "planner"
+        ]
+      }
+    },
+    "/api/v1/meal-plans/current": {
+      "get": {
+        "operationId": "get_current_plan_api_v1_meal_plans_current_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "week_start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Week Start"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentMealPlanResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Current Plan",
+        "tags": [
+          "planner"
+        ]
+      }
+    },
+    "/api/v1/meal-plans/generate": {
+      "post": {
+        "operationId": "generate_api_v1_meal_plans_generate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MealPlanGenerateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MealPlanOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Generate",
+        "tags": [
+          "planner"
+        ]
+      }
+    },
+    "/api/v1/meal-plans/{plan_id}/lock": {
+      "post": {
+        "operationId": "lock_api_v1_meal_plans__plan_id__lock_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Plan Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MealPlanOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Lock",
+        "tags": [
+          "planner"
+        ]
+      }
+    },
+    "/api/v1/meal-plans/{plan_id}/slots/{slot_id}": {
+      "patch": {
+        "operationId": "update_slot_api_v1_meal_plans__plan_id__slots__slot_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Plan Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "slot_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Slot Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SlotUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MealPlanSlotOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Slot",
+        "tags": [
+          "planner"
+        ]
+      }
+    },
+    "/api/v1/meal-plans/{plan_id}/slots/{slot_id}/reroll": {
+      "post": {
+        "operationId": "reroll_api_v1_meal_plans__plan_id__slots__slot_id__reroll_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Plan Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "slot_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Slot Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SlotRerollRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MealPlanSlotOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reroll",
+        "tags": [
+          "planner"
+        ]
+      }
+    },
+    "/api/v1/meal-plans/{plan_id}/unlock": {
+      "post": {
+        "operationId": "unlock_api_v1_meal_plans__plan_id__unlock_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Plan Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MealPlanOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Unlock",
+        "tags": [
+          "planner"
         ]
       }
     },

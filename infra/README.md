@@ -64,8 +64,10 @@ host. Do not point `DATABASE_URL` at a shared database.
    `ALLOW_PUBLIC_REGISTRATION=false` and re-run the command to make the
    instance invite-only.
 
-Add `--profile search` and set `SEARCH_PROVIDER=searxng` and `SEARXNG_SECRET`
-to run the optional SearXNG container.
+Add `--profile search` and set `SEARCH_PROVIDER=searxng` to run the optional
+SearXNG container. Set `SEARXNG_SECRET` to a non-empty random value whenever the
+`search` profile is enabled; the compose file intentionally keeps an inert empty
+fallback because Docker Compose evaluates interpolation even for inactive profiles.
 
 Backup: `docker compose -f infra/docker-compose.synology.yml exec grubgrid-db pg_dump -U grubgrid grubgrid > grubgrid.sql`
 

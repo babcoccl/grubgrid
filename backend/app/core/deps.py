@@ -16,6 +16,9 @@ from app.adapters.llm.stub import StubLLMProvider
 from app.adapters.recipes.base import RecipeFetcher
 from app.adapters.recipes.http_fetcher import HttpRecipeFetcher
 from app.adapters.recipes.stub import StubRecipeFetcher
+from app.adapters.search.base import SearchProvider
+from app.adapters.search.searxng_adapter import SearXNGSearchAdapter
+from app.adapters.search.stub import StubSearchProvider
 from app.core.config import get_settings
 from app.core.database import SessionLocal, get_db
 from app.core.security import decode_session_token
@@ -56,6 +59,95 @@ def default_meal_enrichment_fixture() -> dict[str, object]:
     }
 
 
+def default_planned_week_fixture() -> dict[str, object]:
+    unknown_favorite = "00000000-0000-0000-0000-000000000000"
+    new_meal = {
+        "title": "Sheet Pan Chicken and Vegetables",
+        "source_url": "https://recipes.example.com/1",
+        "prep_minutes": 15,
+        "cook_minutes": 30,
+        "pre_prep_notes": "Chop vegetables the night before.",
+        "kid_variation_notes": "Keep some chicken and vegetables plain before seasoning.",
+        "tags": {
+            "proteins": ["chicken"],
+            "cuisines": ["american"],
+            "cooking_methods": ["sheet pan"],
+            "effort_level": "quick",
+        },
+        "allergen_flags": [],
+        "components": [
+            {
+                "role": "main",
+                "name": "Sheet pan chicken",
+                "prep_style": "from_scratch",
+                "instructions": None,
+                "recipe_url": None,
+            }
+        ],
+        "ingredients": [
+            {
+                "display_name": "Chicken thighs",
+                "quantity": 1.5,
+                "unit": "lb",
+                "category": "meat",
+                "is_optional": False,
+                "for_kid_variation": False,
+            },
+            {
+                "display_name": "Broccoli",
+                "quantity": 1,
+                "unit": "head",
+                "category": "produce",
+                "is_optional": False,
+                "for_kid_variation": False,
+            },
+        ],
+    }
+    slots = [
+        {
+            "day_of_week": 1,
+            "existing_meal_id": None,
+            "new_meal": new_meal,
+            "custom_kid_notes": None,
+            "custom_pre_prep_notes": None,
+            "reasoning_badge": "New sale-inspired sheet pan dinner",
+            "matched_deal_ids": [],
+        },
+        *[
+            {
+                "day_of_week": day,
+                "existing_meal_id": unknown_favorite,
+                "new_meal": None,
+                "custom_kid_notes": None,
+                "custom_pre_prep_notes": None,
+                "reasoning_badge": "Reliable family favorite",
+                "matched_deal_ids": [],
+            }
+            for day in (2, 3, 4, 5)
+        ],
+    ]
+    return {"slots": slots}
+
+
+def default_single_slot_fixture() -> dict[str, object]:
+    return {
+        "existing_meal_id": "00000000-0000-0000-0000-000000000000",
+        "new_meal": None,
+        "custom_kid_notes": None,
+        "custom_pre_prep_notes": None,
+        "reasoning_badge": "Fresh family favorite",
+        "matched_deal_ids": [],
+    }
+
+
+def default_llm_fixtures() -> dict[str, object]:
+    return {
+        "MealEnrichmentResult": default_meal_enrichment_fixture(),
+        "PlannedWeekDraft": default_planned_week_fixture(),
+        "SingleSlotProposal": default_single_slot_fixture(),
+    }
+
+
 def get_llm_provider() -> LLMProvider:
     settings = get_settings()
     if settings.llm_provider == "openai":
@@ -65,9 +157,7 @@ def get_llm_provider() -> LLMProvider:
             model=settings.llm_model,
             timeout=settings.llm_timeout_seconds,
         )
-    return StubLLMProvider(
-        json_fixtures={"MealEnrichmentResult": default_meal_enrichment_fixture()}
-    )
+    return StubLLMProvider(json_fixtures=default_llm_fixtures())
 
 
 def get_flyer_provider() -> FlyerProvider:
@@ -82,6 +172,13 @@ def get_recipe_fetcher() -> RecipeFetcher:
     return StubRecipeFetcher()
 
 
+def get_search_provider() -> SearchProvider:
+    settings = get_settings()
+    if settings.search_provider == "searxng":
+        return SearXNGSearchAdapter(base_url=settings.searxng_base_url)
+    return StubSearchProvider()
+
+
 def get_session_factory() -> async_sessionmaker[AsyncSession]:
     return SessionLocal
 
@@ -89,6 +186,7 @@ def get_session_factory() -> async_sessionmaker[AsyncSession]:
 LLMProviderDep = Annotated[LLMProvider, Depends(get_llm_provider)]
 FlyerProviderDep = Annotated[FlyerProvider, Depends(get_flyer_provider)]
 RecipeFetcherDep = Annotated[RecipeFetcher, Depends(get_recipe_fetcher)]
+SearchProviderDep = Annotated[SearchProvider, Depends(get_search_provider)]
 SessionFactoryDep = Annotated[async_sessionmaker[AsyncSession], Depends(get_session_factory)]
 
 

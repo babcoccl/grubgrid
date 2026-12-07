@@ -13,6 +13,7 @@ from app.core.logging import configure_logging
 from app.deals.router import deals_router
 from app.households.router import auth_router, households_router
 from app.meals.router import meals_router
+from app.planner.router import planner_router
 from app.staples.router import staples_router
 
 logger = logging.getLogger(__name__)
@@ -64,6 +65,7 @@ def create_app() -> FastAPI:
     api.include_router(staples_router)
     api.include_router(meals_router)
     api.include_router(deals_router)
+    api.include_router(planner_router)
     app.include_router(api)
     return app
 
