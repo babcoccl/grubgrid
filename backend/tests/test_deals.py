@@ -134,6 +134,7 @@ async def test_forced_refresh_preserves_manual_and_starred(
     deals = (await client.get("/api/v1/deals")).json()["deals"]
     assert len(deals) == 2
     chicken = next(d for d in deals if d["item_name"] == "Chicken thighs")
+    chicken_id = chicken["id"]
 
     # star the chicken, add a manual deal
     resp = await client.patch(f"/api/v1/deals/{chicken['id']}", json={"is_featured": True})
@@ -162,6 +163,7 @@ async def test_forced_refresh_preserves_manual_and_starred(
     assert "Stale item" not in names
     assert "My coupon deal" in names  # manual preserved
     chicken = next(d for d in deals if d["item_name"] == "Chicken thighs")
+    assert chicken["id"] == chicken_id  # stable identity preserved for planner references
     assert chicken["is_featured"] is True  # star carried over
     assert chicken["sale_price_text"] == "$2.49/lb"  # updated price
 
