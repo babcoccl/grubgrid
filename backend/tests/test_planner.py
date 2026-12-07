@@ -7,6 +7,7 @@ from app.adapters.llm import LLMOutputError, StubLLMProvider
 from app.adapters.search import StubSearchProvider
 from app.deals.service import current_week_start
 from app.meals.models import Meal
+from app.planner.engine import meal_hits_allergen
 from tests.conftest import TestSession
 
 
@@ -291,6 +292,12 @@ async def test_expired_deals_are_not_matched_after_valid_through(
     by_day = {slot["day_of_week"]: slot for slot in plan["slots"]}
     assert [item["id"] for item in by_day[1]["matched_deals"]] == [deal["id"]]
     assert by_day[2]["matched_deals"] == []
+
+
+def test_allergen_matching_ignores_explicit_allergen_free_claims() -> None:
+    assert meal_hits_allergen("Peanut-Free Pad Thai", [], ["rice noodles"], ["peanuts"]) is None
+    assert meal_hits_allergen("Free of peanuts pad thai", [], ["rice noodles"], ["peanuts"]) is None
+    assert meal_hits_allergen("Pad Thai", [], ["peanut sauce"], ["peanuts"]) == "peanuts"
 
 
 async def test_allergy_gate_filters_corpus_and_drops_allergenic_ai_meal(

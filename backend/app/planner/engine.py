@@ -103,17 +103,30 @@ def _text_variants(value: str) -> set[str]:
     return variants
 
 
+def _term_pattern(term_variant: str) -> str:
+    words = re.escape(term_variant).replace(r"\ ", r"[-\s]+")
+    return rf"{words}(?:es|s)?"
+
+
+def _without_negated_mentions(term_variant: str, text_variant: str) -> str:
+    term_pattern = _term_pattern(term_variant)
+    negated = rf"(?:\b{term_pattern}[-\s]+free\b|\bfree\s+(?:of|from)\s+{term_pattern}\b)"
+    return re.sub(negated, " ", text_variant)
+
+
 def _term_in_text(term: str, text: str) -> bool:
     term_variants = _text_variants(term)
     text_variants = _text_variants(text)
     if not term_variants or not text_variants:
         return False
     for term_variant in term_variants:
+        term_pattern = _term_pattern(term_variant)
         for text_variant in text_variants:
+            unnegated_text = _without_negated_mentions(term_variant, text_variant)
             if " " in term_variant:
-                if term_variant in text_variant:
+                if term_variant in unnegated_text:
                     return True
-            elif re.search(rf"\b{re.escape(term_variant)}(?:es|s)?\b", text_variant):
+            elif re.search(rf"\b{term_pattern}\b", unnegated_text):
                 return True
     return False
 
