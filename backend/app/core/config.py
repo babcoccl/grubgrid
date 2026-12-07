@@ -56,8 +56,11 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def _apply_env_rules(self) -> Self:
         production = self.app_env == "production"
-        if production and self.jwt_secret_key == DEV_JWT_SECRET:
-            raise ValueError("JWT_SECRET_KEY must be set when APP_ENV=production")
+        # "change-me" is the prefix of every placeholder in .env.example.
+        if production and (
+            self.jwt_secret_key == DEV_JWT_SECRET or self.jwt_secret_key.startswith("change-me")
+        ):
+            raise ValueError("JWT_SECRET_KEY must be set to a real secret when APP_ENV=production")
         if self.cookie_secure is None:
             self.cookie_secure = production
         return self

@@ -283,6 +283,12 @@ def test_production_requires_jwt_secret_and_secure_cookies(
     monkeypatch.delenv("COOKIE_SECURE")
     with pytest.raises(ValueError, match="JWT_SECRET_KEY"):
         Settings(_env_file=None, app_env="production")
+    with pytest.raises(ValueError, match="JWT_SECRET_KEY"):
+        Settings(
+            _env_file=None,
+            app_env="production",
+            jwt_secret_key="change-me-generate-with-openssl-rand-hex-32",
+        )
 
     production = Settings(
         _env_file=None,
