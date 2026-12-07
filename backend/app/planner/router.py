@@ -71,7 +71,7 @@ async def generate(
 async def _plan_and_slot(
     db: AsyncSession, ctx: AuthContext, plan_id: uuid.UUID, slot_id: uuid.UUID
 ) -> tuple[MealPlan, MealPlanSlot]:
-    plan = await service.get_plan_or_404(db, ctx, plan_id)
+    plan = await service.get_plan_or_404(db, ctx, plan_id, for_update=True)
     slot = await service.get_slot_or_404(db, ctx, plan, slot_id)
     return plan, slot
 
@@ -120,13 +120,13 @@ async def reroll(
 
 @planner_router.post("/{plan_id}/lock")
 async def lock(plan_id: uuid.UUID, ctx: CurrentContext, db: DbSession) -> MealPlanOut:
-    plan = await service.get_plan_or_404(db, ctx, plan_id)
+    plan = await service.get_plan_or_404(db, ctx, plan_id, for_update=True)
     locked = await service.lock_plan(db, ctx, plan)
     return await service.hydrate_plan(db, ctx, locked)
 
 
 @planner_router.post("/{plan_id}/unlock")
 async def unlock(plan_id: uuid.UUID, ctx: CurrentContext, db: DbSession) -> MealPlanOut:
-    plan = await service.get_plan_or_404(db, ctx, plan_id)
+    plan = await service.get_plan_or_404(db, ctx, plan_id, for_update=True)
     unlocked = await service.unlock_plan(db, ctx, plan)
     return await service.hydrate_plan(db, ctx, unlocked)

@@ -23,13 +23,16 @@ from app.planner.schemas import (
 )
 
 
-async def get_plan_or_404(db: AsyncSession, ctx: AuthContext, plan_id: uuid.UUID) -> MealPlan:
-    plan = await db.scalar(
-        select(MealPlan).where(
-            MealPlan.id == plan_id,
-            MealPlan.household_id == ctx.household_id,
-        )
+async def get_plan_or_404(
+    db: AsyncSession, ctx: AuthContext, plan_id: uuid.UUID, *, for_update: bool = False
+) -> MealPlan:
+    stmt = select(MealPlan).where(
+        MealPlan.id == plan_id,
+        MealPlan.household_id == ctx.household_id,
     )
+    if for_update:
+        stmt = stmt.with_for_update()
+    plan = await db.scalar(stmt)
     if plan is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Meal plan not found")
     return plan
