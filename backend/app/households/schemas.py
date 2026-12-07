@@ -2,6 +2,7 @@ import re
 import uuid
 from datetime import datetime
 from typing import Annotated, Literal
+from urllib.parse import urlparse
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, field_validator
 
@@ -131,8 +132,18 @@ def validate_url_template(value: str | None) -> str | None:
     trimmed = value.strip()
     if trimmed == "":
         return None
-    if not trimmed.startswith(("http://", "https://")):
-        raise ValueError("URL must start with http:// or https://")
+    try:
+        parsed = urlparse(trimmed)
+        hostname = parsed.hostname
+        _port = parsed.port
+    except ValueError:
+        raise ValueError("URL must be a valid http:// or https:// URL") from None
+    if (
+        parsed.scheme not in {"http", "https"}
+        or not hostname
+        or any(char.isspace() for char in parsed.netloc)
+    ):
+        raise ValueError("URL must be a valid http:// or https:// URL")
     return trimmed
 
 

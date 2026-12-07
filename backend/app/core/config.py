@@ -24,11 +24,14 @@ class Settings(BaseSettings):
     cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:5173"]
     allow_public_registration: bool = True
 
+    llm_provider: Literal["stub", "openai"] = "stub"
     llm_base_url: str = "http://localhost:11434/v1"
     llm_api_key: str = "not-set"
     llm_model: str = "qwen2.5:27b"
     llm_fast_model: str | None = None
     llm_vision_model: str | None = None
+    llm_timeout_seconds: float = 60.0
+    recipe_fetcher: Literal["stub", "http"] = "http"
 
     search_provider: Literal["stub", "searxng"] = "stub"
     searxng_base_url: str = "http://searxng:8080"

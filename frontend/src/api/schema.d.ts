@@ -229,6 +229,77 @@ export interface paths {
         patch: operations["update_store_api_v1_households_stores__store_id__patch"];
         trace?: never;
     };
+    "/api/v1/meals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Meals */
+        get: operations["list_meals_api_v1_meals_get"];
+        put?: never;
+        /** Create Meal */
+        post: operations["create_meal_api_v1_meals_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/meals/bulk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Bulk Create Meals */
+        post: operations["bulk_create_meals_api_v1_meals_bulk_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/meals/{meal_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Meal */
+        get: operations["get_meal_api_v1_meals__meal_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete Meal */
+        delete: operations["delete_meal_api_v1_meals__meal_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Meal */
+        patch: operations["update_meal_api_v1_meals__meal_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/meals/{meal_id}/enrich": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Enrich Meal */
+        post: operations["enrich_meal_api_v1_meals__meal_id__enrich_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/staples": {
         parameters: {
             query?: never;
@@ -437,6 +508,293 @@ export interface components {
             email: string;
             /** Password */
             password: string;
+        };
+        /** MealBulkCreateRequest */
+        MealBulkCreateRequest: {
+            /**
+             * Auto Enrich
+             * @default true
+             */
+            auto_enrich: boolean;
+            /** Entries */
+            entries: string[];
+        };
+        /** MealBulkCreateResponse */
+        MealBulkCreateResponse: {
+            /** Created */
+            created: components["schemas"]["MealSummaryOut"][];
+        };
+        /** MealComponentIn */
+        MealComponentIn: {
+            /** Instructions */
+            instructions?: string | null;
+            /** Name */
+            name: string;
+            /**
+             * Prep Style
+             * @default from_scratch
+             * @enum {string}
+             */
+            prep_style: "from_scratch" | "semi_prepared" | "store_bought";
+            /** Recipe Url */
+            recipe_url?: string | null;
+            /**
+             * Role
+             * @default main
+             * @enum {string}
+             */
+            role: "main" | "side" | "kid_fork" | "sauce_topping";
+        };
+        /** MealComponentOut */
+        MealComponentOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Instructions */
+            instructions: string | null;
+            /** Name */
+            name: string;
+            /** Prep Style */
+            prep_style: string;
+            /** Recipe Url */
+            recipe_url: string | null;
+            /** Role */
+            role: string;
+            /** Sort Order */
+            sort_order: number;
+        };
+        /** MealCreateRequest */
+        MealCreateRequest: {
+            /** Allergen Flags */
+            allergen_flags?: string[] | null;
+            /**
+             * Auto Enrich
+             * @default true
+             */
+            auto_enrich: boolean;
+            /** Components */
+            components?: components["schemas"]["MealComponentIn"][] | null;
+            /** Cook Minutes */
+            cook_minutes?: number | null;
+            /** Ingredients */
+            ingredients?: components["schemas"]["MealIngredientIn"][] | null;
+            /** Kid Variation Notes */
+            kid_variation_notes?: string | null;
+            /** Pre Prep Notes */
+            pre_prep_notes?: string | null;
+            /** Prep Minutes */
+            prep_minutes?: number | null;
+            /** Raw Input */
+            raw_input?: string | null;
+            /** Source Type */
+            source_type?: ("text_casual" | "recipe_url" | "ai_discovered" | "meal_helper") | null;
+            /** Source Url */
+            source_url?: string | null;
+            tags?: components["schemas"]["MealTags"] | null;
+            /** Title */
+            title?: string | null;
+        };
+        /** MealDetailOut */
+        MealDetailOut: {
+            /** Allergen Flags */
+            allergen_flags: string[];
+            /** Avg Rating */
+            avg_rating: number | null;
+            /** Component Count */
+            component_count: number;
+            /** Components */
+            components: components["schemas"]["MealComponentOut"][];
+            /** Cook Minutes */
+            cook_minutes: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Enrichment Error */
+            enrichment_error: string | null;
+            /** Enrichment Status */
+            enrichment_status: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Ingredient Count */
+            ingredient_count: number;
+            /** Ingredients */
+            ingredients: components["schemas"]["MealIngredientOut"][];
+            /** Kid Variation Notes */
+            kid_variation_notes: string | null;
+            /** Last Planned At */
+            last_planned_at: string | null;
+            /** Pre Prep Notes */
+            pre_prep_notes: string | null;
+            /** Prep Minutes */
+            prep_minutes: number | null;
+            /** Raw Input */
+            raw_input: string | null;
+            /** Source Type */
+            source_type: string;
+            /** Source Url */
+            source_url: string | null;
+            /** Status */
+            status: string;
+            tags: components["schemas"]["MealTags"];
+            /** Times Planned */
+            times_planned: number;
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** MealIngredientIn */
+        MealIngredientIn: {
+            /**
+             * Category
+             * @default other
+             * @enum {string}
+             */
+            category: "produce" | "meat" | "dairy" | "pantry" | "frozen" | "bakery" | "household" | "other";
+            /** Default Store Id */
+            default_store_id?: string | null;
+            /** Display Name */
+            display_name: string;
+            /**
+             * For Kid Variation
+             * @default false
+             */
+            for_kid_variation: boolean;
+            /**
+             * Is Optional
+             * @default false
+             */
+            is_optional: boolean;
+            /** Quantity */
+            quantity?: number | null;
+            /** Unit */
+            unit?: string | null;
+        };
+        /** MealIngredientOut */
+        MealIngredientOut: {
+            /** Canonical Name */
+            canonical_name: string;
+            /** Category */
+            category: string;
+            /** Default Store Id */
+            default_store_id: string | null;
+            /** Display Name */
+            display_name: string;
+            /** For Kid Variation */
+            for_kid_variation: boolean;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Is Optional */
+            is_optional: boolean;
+            /** Quantity */
+            quantity: number | null;
+            /** Sort Order */
+            sort_order: number;
+            /** Unit */
+            unit: string | null;
+        };
+        /** MealSummaryOut */
+        MealSummaryOut: {
+            /** Allergen Flags */
+            allergen_flags: string[];
+            /** Avg Rating */
+            avg_rating: number | null;
+            /** Component Count */
+            component_count: number;
+            /** Cook Minutes */
+            cook_minutes: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Enrichment Error */
+            enrichment_error: string | null;
+            /** Enrichment Status */
+            enrichment_status: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Ingredient Count */
+            ingredient_count: number;
+            /** Kid Variation Notes */
+            kid_variation_notes: string | null;
+            /** Last Planned At */
+            last_planned_at: string | null;
+            /** Pre Prep Notes */
+            pre_prep_notes: string | null;
+            /** Prep Minutes */
+            prep_minutes: number | null;
+            /** Source Type */
+            source_type: string;
+            /** Source Url */
+            source_url: string | null;
+            /** Status */
+            status: string;
+            tags: components["schemas"]["MealTags"];
+            /** Times Planned */
+            times_planned: number;
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** MealTags */
+        MealTags: {
+            /** Cooking Methods */
+            cooking_methods?: string[];
+            /** Cuisines */
+            cuisines?: string[];
+            /** Effort Level */
+            effort_level?: ("quick" | "medium" | "project") | null;
+            /** Proteins */
+            proteins?: string[];
+        };
+        /** MealUpdateRequest */
+        MealUpdateRequest: {
+            /** Allergen Flags */
+            allergen_flags?: string[] | null;
+            /** Components */
+            components?: components["schemas"]["MealComponentIn"][] | null;
+            /** Cook Minutes */
+            cook_minutes?: number | null;
+            /** Ingredients */
+            ingredients?: components["schemas"]["MealIngredientIn"][] | null;
+            /** Kid Variation Notes */
+            kid_variation_notes?: string | null;
+            /** Pre Prep Notes */
+            pre_prep_notes?: string | null;
+            /** Prep Minutes */
+            prep_minutes?: number | null;
+            /** Raw Input */
+            raw_input?: string | null;
+            /** Source Type */
+            source_type?: ("text_casual" | "recipe_url" | "ai_discovered" | "meal_helper") | null;
+            /** Source Url */
+            source_url?: string | null;
+            /** Status */
+            status?: ("active" | "candidate" | "archived" | "blocked") | null;
+            tags?: components["schemas"]["MealTags"] | null;
+            /** Title */
+            title?: string | null;
         };
         /** MemberOut */
         MemberOut: {
@@ -1206,6 +1564,233 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StoreOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_meals_api_v1_meals_get: {
+        parameters: {
+            query?: {
+                q?: string | null;
+                status?: "active" | "candidate" | "archived" | "blocked" | "all";
+                source_type?: ("text_casual" | "recipe_url" | "ai_discovered" | "meal_helper") | null;
+                has_kid_fork?: boolean | null;
+                tag?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MealSummaryOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_meal_api_v1_meals_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MealCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MealDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bulk_create_meals_api_v1_meals_bulk_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MealBulkCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MealBulkCreateResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_meal_api_v1_meals__meal_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MealDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_meal_api_v1_meals__meal_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_meal_api_v1_meals__meal_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MealUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MealDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    enrich_meal_api_v1_meals__meal_id__enrich_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MealDetailOut"];
                 };
             };
             /** @description Validation Error */

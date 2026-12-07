@@ -18,8 +18,11 @@ from sqlalchemy import make_url, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
+from app.adapters.llm.stub import StubLLMProvider
+from app.adapters.recipes.stub import StubRecipeFetcher
 from app.core.config import Settings, get_settings
 from app.core.database import Base, get_db
+from app.core.deps import get_llm_provider, get_recipe_fetcher, get_session_factory
 from app.main import app
 
 ClientFactory = Callable[[], AbstractAsyncContextManager[AsyncClient]]
@@ -57,9 +60,83 @@ async def _override_get_db() -> AsyncIterator[AsyncSession]:
         yield session
 
 
+def meal_enrichment_fixture() -> dict[str, object]:
+    return {
+        "title": "Tacos with Plain Beef Kid Fork",
+        "source_type": "text_casual",
+        "prep_minutes": 10,
+        "cook_minutes": 20,
+        "pre_prep_notes": "Chop toppings ahead.",
+        "kid_variation_notes": "Set aside plain browned beef before adding taco seasoning.",
+        "tags": {
+            "proteins": ["beef"],
+            "cuisines": ["mexican"],
+            "cooking_methods": ["stovetop"],
+            "effort_level": "quick",
+        },
+        "allergen_flags": ["gluten"],
+        "components": [
+            {
+                "role": "main",
+                "name": "Seasoned taco beef",
+                "prep_style": "from_scratch",
+                "instructions": "Brown and season.",
+                "recipe_url": None,
+            },
+            {
+                "role": "side",
+                "name": "Frozen Spanish rice",
+                "prep_style": "store_bought",
+                "instructions": "Heat according to package.",
+                "recipe_url": None,
+            },
+            {
+                "role": "kid_fork",
+                "name": "Plain beef tacos",
+                "prep_style": "from_scratch",
+                "instructions": "Use reserved plain beef.",
+                "recipe_url": None,
+            },
+        ],
+        "ingredients": [
+            {
+                "display_name": "Ground beef",
+                "quantity": 1,
+                "unit": "lb",
+                "category": "meat",
+                "is_optional": False,
+                "for_kid_variation": False,
+            },
+            {
+                "display_name": "Frozen Spanish rice",
+                "quantity": 1,
+                "unit": "package",
+                "category": "frozen",
+                "is_optional": False,
+                "for_kid_variation": False,
+            },
+        ],
+    }
+
+
+@pytest.fixture
+def llm_provider() -> StubLLMProvider:
+    return StubLLMProvider(json_fixtures={"MealEnrichmentResult": meal_enrichment_fixture()})
+
+
+@pytest.fixture
+def recipe_fetcher() -> StubRecipeFetcher:
+    return StubRecipeFetcher()
+
+
 @pytest.fixture(autouse=True)
-async def _clean_state() -> AsyncIterator[None]:
+async def _clean_state(
+    llm_provider: StubLLMProvider, recipe_fetcher: StubRecipeFetcher
+) -> AsyncIterator[None]:
     app.dependency_overrides[get_db] = _override_get_db
+    app.dependency_overrides[get_session_factory] = lambda: TestSession
+    app.dependency_overrides[get_llm_provider] = lambda: llm_provider
+    app.dependency_overrides[get_recipe_fetcher] = lambda: recipe_fetcher
     yield
     app.dependency_overrides.clear()
     tables = ", ".join(table.name for table in Base.metadata.sorted_tables)

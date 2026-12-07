@@ -11,7 +11,11 @@ class StubLLMProvider:
     ) -> None:
         self._json_fixtures = json_fixtures or {}
         self._text = text
+        self.error: Exception | None = None
         self.calls: list[dict[str, str | None]] = []
+
+    def set_json_fixture(self, response_model_name: str, fixture: Any) -> None:
+        self._json_fixtures[response_model_name] = fixture
 
     async def complete_json(
         self,
@@ -22,6 +26,8 @@ class StubLLMProvider:
         model: str | None = None,
     ) -> T:
         self._record(system_prompt, user_prompt, model)
+        if self.error is not None:
+            raise self.error
         return response_model.model_validate(self._json_fixtures[response_model.__name__])
 
     async def complete_text(
