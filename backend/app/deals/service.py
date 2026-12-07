@@ -82,11 +82,12 @@ async def list_deals(
     if featured_only:
         stmt = stmt.where(StoreDeal.is_featured.is_(True))
     if q:
-        pattern = f"%{q.strip().lower()}%"
+        escaped = q.strip().lower().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        pattern = f"%{escaped}%"
         stmt = stmt.where(
             or_(
-                StoreDeal.item_name.ilike(pattern),
-                StoreDeal.normalized_ingredient.ilike(pattern),
+                StoreDeal.item_name.ilike(pattern, escape="\\"),
+                StoreDeal.normalized_ingredient.ilike(pattern, escape="\\"),
             )
         )
     stmt = stmt.order_by(
@@ -180,9 +181,12 @@ async def refresh_deals(
 
     for store in to_refresh:
         store_raws = [deal for deal in raw_deals if deal.store_slug == store.chain_slug]
+        fetch_failed = any(store.chain_slug in warning for warning in warnings)
         if not store_raws:
+            if fetch_failed:
+                # Keep prior rows rather than wiping deals on a transient error.
+                continue
             warnings.append(f"No flyer deals returned for {store.name}.")
-            continue
         # Starred flipp items that survive the refresh keep their star.
         starred = set(
             (
