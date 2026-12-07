@@ -283,7 +283,7 @@ function DinnerSlotCard({
 export function WeeklyPlanSection() {
   const { session } = useAuth()
   const queryClient = useQueryClient()
-  const [weekStart, setWeekStart] = useState(() => toDateInput(currentSunday()))
+  const [weekStart, setWeekStart] = useState<string | null>(null)
   const [customizeOpen, setCustomizeOpen] = useState(false)
   const [dinnerCount, setDinnerCount] = useState(session?.household.default_dinners_per_week ?? 5)
   const [useDeals, setUseDeals] = useState(true)
@@ -292,26 +292,27 @@ export function WeeklyPlanSection() {
     defaultDayTypes(session?.household.default_dinners_per_week ?? 5),
   )
 
-  const navigateWeeks = (weeks: number) => {
-    const defaultCount = session?.household.default_dinners_per_week ?? 5
-    setDinnerCount(defaultCount)
-    setUseDeals(true)
-    setNotes('')
-    setDayTypes(defaultDayTypes(defaultCount))
-    setWeekStart(addWeeks(weekStart, weeks))
-  }
-
   const planQuery = useQuery({
-    queryKey: ['meal-plan', 'current', weekStart],
+    queryKey: ['meal-plan', 'current', weekStart ?? 'household-current'],
     queryFn: async () => {
       const { data, error } = await api.GET('/api/v1/meal-plans/current', {
-        params: { query: { week_start: weekStart } },
+        params: { query: { week_start: weekStart ?? undefined } },
       })
       if (error) throw new Error(errorMessage(error))
       return data
     },
   })
   const plan = planQuery.data?.plan ?? null
+  const displayedWeekStart = planQuery.data?.week_start_date ?? weekStart ?? toDateInput(currentSunday())
+
+  const navigateWeeks = (weeks: number) => {
+    const defaultCount = session?.household.default_dinners_per_week ?? 5
+    setDinnerCount(defaultCount)
+    setUseDeals(true)
+    setNotes('')
+    setDayTypes(defaultDayTypes(defaultCount))
+    setWeekStart(addWeeks(displayedWeekStart, weeks))
+  }
 
   const mealsQuery = useQuery({
     queryKey: ['meals', 'planner-active'],
@@ -329,6 +330,8 @@ export function WeeklyPlanSection() {
 
   const generate = useMutation({
     mutationFn: async () => {
+      const currentWeek = planQuery.data ?? (await planQuery.refetch()).data
+      if (!currentWeek) throw new Error('Unable to determine the household week. Try again.')
       const plannedDays = DAY_PRIORITY.filter((day) => dayTypes[day] === 'planned_meal')
       const overrides = Object.fromEntries(
         Object.entries(dayTypes)
@@ -336,7 +339,7 @@ export function WeeklyPlanSection() {
           .map(([day, type]) => [day, type]),
       ) as Schemas['MealPlanGenerateRequest']['slot_overrides']
       const body: Schemas['MealPlanGenerateRequest'] = {
-        week_start_date: weekStart,
+        week_start_date: currentWeek.week_start_date,
         dinners_count: Math.max(1, Math.min(7, plannedDays.length || dinnerCount)),
         days: plannedDays,
         slot_overrides: overrides,
@@ -419,12 +422,12 @@ export function WeeklyPlanSection() {
           <p className="muted mt-1 text-sm">Plan proven favorites and a few sale-inspired new ideas.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" className="btn btn-secondary px-2.5 py-1.5" onClick={() => navigateWeeks(-1)}>
+          <button type="button" className="btn btn-secondary px-2.5 py-1.5" onClick={() => navigateWeeks(-1)} disabled={planQuery.isPending}>
             <ChevronLeft className="size-4" aria-hidden="true" />
             Prev Week
           </button>
-          <span className="min-w-28 text-center text-sm font-medium">{formatWeekLabel(weekStart)}</span>
-          <button type="button" className="btn btn-secondary px-2.5 py-1.5" onClick={() => navigateWeeks(1)}>
+          <span className="min-w-28 text-center text-sm font-medium">{formatWeekLabel(displayedWeekStart)}</span>
+          <button type="button" className="btn btn-secondary px-2.5 py-1.5" onClick={() => navigateWeeks(1)} disabled={planQuery.isPending}>
             Next Week
             <ChevronRight className="size-4" aria-hidden="true" />
           </button>

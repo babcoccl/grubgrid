@@ -207,6 +207,7 @@ describe('weekly meal planner', () => {
     expect(screen.getByText(/Chop toppings ahead/)).toBeInTheDocument()
     expect(screen.getByText('New Idea')).toBeInTheDocument()
     expect(calls.find((call) => call.route === 'POST /api/v1/meal-plans/generate')?.body).toMatchObject({
+      week_start_date: weekStart,
       use_deals: true,
       dinners_count: 5,
     })
