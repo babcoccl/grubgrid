@@ -2310,7 +2310,7 @@
           "raw_input": {
             "anyOf": [
               {
-                "maxLength": 4000,
+                "maxLength": 12000,
                 "type": "string"
               },
               {
