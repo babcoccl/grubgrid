@@ -277,7 +277,7 @@ class FlippFlyerAdapter:
             payload = response.json()
         except ValueError as exc:
             raise ValueError("malformed JSON in Flipp response") from exc
-        if not isinstance(payload, dict):
+        if not isinstance(payload, dict) or not isinstance(payload.get("items"), list):
             raise ValueError("unexpected Flipp response shape")
         return parse_flipp_items(payload, store_slug=slug, aliases=aliases)
 
