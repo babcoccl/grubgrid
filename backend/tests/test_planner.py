@@ -372,6 +372,57 @@ async def test_single_night_reroll_changes_only_target_and_locked_plan_rejects(
     assert locked_reroll.status_code == 409
 
 
+async def test_reroll_modes_reject_wrong_proposal_type(
+    client: AsyncClient, llm_provider: StubLLMProvider
+) -> None:
+    await _register(client, "reroll-modes@example.com")
+    favorites = await _seed_favorites(client, 4)
+    llm_provider.set_json_fixture(
+        "PlannedWeekDraft", _week_fixture([meal["id"] for meal in favorites])
+    )
+    plan = await _generate(client)
+    target = next(slot for slot in plan["slots"] if slot["day_of_week"] == 1)
+
+    llm_provider.set_json_fixture(
+        "SingleSlotProposal",
+        {
+            "existing_meal_id": favorites[3]["id"],
+            "new_meal": None,
+            "custom_kid_notes": None,
+            "custom_pre_prep_notes": None,
+            "reasoning_badge": "Wrong type",
+            "matched_deal_ids": [],
+        },
+    )
+    resp = await client.post(
+        f"/api/v1/meal-plans/{plan['id']}/slots/{target['id']}/reroll",
+        json={"mode": "new"},
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["slot_type"] == "skip"
+    assert resp.json()["meal_id"] is None
+
+    llm_provider.set_json_fixture(
+        "SingleSlotProposal",
+        {
+            "existing_meal_id": None,
+            "new_meal": _new_meal("Mode Mismatch Soup", url="https://recipes.example.com/1"),
+            "custom_kid_notes": None,
+            "custom_pre_prep_notes": None,
+            "reasoning_badge": "Wrong type",
+            "matched_deal_ids": [],
+        },
+    )
+    resp = await client.post(
+        f"/api/v1/meal-plans/{plan['id']}/slots/{target['id']}/reroll",
+        json={"mode": "favorite"},
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["slot_type"] == "planned_meal"
+    assert resp.json()["meal"]["status"] == "active"
+    assert resp.json()["meal"]["title"] != "Mode Mismatch Soup"
+
+
 async def test_manual_slot_edit_assigns_clears_and_switches_type(client: AsyncClient) -> None:
     await _register(client, "edit@example.com")
     favorite = await _add_meal(client, "Editable favorite")

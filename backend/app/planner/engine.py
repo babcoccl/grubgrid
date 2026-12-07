@@ -865,7 +865,13 @@ async def reroll_slot(
     elif proposal.new_meal is not None:
         new_meal = _sanitize_new_meal(proposal.new_meal, context, discovery, warnings)
         proposal_accepted = new_meal is not None
-    if meal_id is None and new_meal is None:
+    if data.mode == "favorite" and new_meal is not None:
+        new_meal = None
+        proposal_accepted = False
+    elif data.mode == "new" and meal_id is not None:
+        meal_id = None
+        proposal_accepted = False
+    if meal_id is None and new_meal is None and data.mode != "new":
         fallback = _unused_favorite(context, used, excluded_ids)
         if fallback is not None:
             meal_id = fallback.id
