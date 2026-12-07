@@ -1,0 +1,46 @@
+# Grubgrid — Project Documentation Index
+
+> **Current Project Stage:** Architecture & Roadmap Approved — Ready for Increment Specs (`docs/specs/`)  
+> **Repository:** `babcoccl/grubgrid`  
+> **Last Updated:** 2026-12-06
+
+This directory is the durable system of record for Grubgrid's product requirements, system architecture, phased roadmap, Devin.ai execution workflow, Architecture Decision Records (ADRs), and implementation specifications.
+
+---
+
+## Guardrails & Planning Documents
+
+| Document | Purpose | Status |
+|---|---|---|
+| [AGENTS.md](../AGENTS.md) | Always-on repository guardrails, branch/PR safety rules, architecture invariants, and required quality gates for Devin.ai | Approved Baseline v1 |
+| [01-product-vision-and-requirements.md](./01-product-vision-and-requirements.md) | Vision, target users, core/NFR/nice-to-have requirements, MVP weekly user journey | Approved Baseline v1 |
+| [02-architecture-and-data-model.md](./02-architecture-and-data-model.md) | System topology (DS920+ / Cloudflare → AWS), stack, adapters, PostgreSQL data model, staged LLM pipeline, open smart-board interfaces | Approved Baseline v1 |
+| [03-phased-roadmap.md](./03-phased-roadmap.md) | Phases 0–6 delivery plan, MVP vertical increments (1A–1E), and Devin.ai Max Lite/Pro execution strategy | Approved Baseline v1 |
+| [04-devin-execution-playbook.md](./04-devin-execution-playbook.md) | Standardized Devin.ai prompt template (`babcoccl/grubgrid`), skill & model matrix, self-review checklist, and human PR approval gate | Approved Baseline v1 |
+
+---
+
+## Architecture Decision Records (ADRs)
+
+| ADR | Decision | Status |
+|---|---|---|
+| [ADR-0001](./adr/0001-tech-stack-fastapi-react.md) | Python FastAPI backend + React TypeScript SPA + OpenAPI-generated TS client | Accepted |
+| [ADR-0002](./adr/0002-hosting-synology-cloudflare-to-aws.md) | Synology DS920+ isolated Docker stack (dedicated Postgres 16 container) + Cloudflare Pages/Tunnel → AWS SaaS path | Accepted |
+| [ADR-0003](./adr/0003-flexible-meal-and-kid-fork-model.md) | Composite casual/recipe meals, first-class kid forks, low-friction staples | Accepted |
+| [ADR-0004](./adr/0004-grocery-flyers-and-curbside-handoff.md) | Weekly flyers (`FlyerProvider` w/ Flipp + LLM fallback) & phased Hannaford To Go handoff | Accepted |
+| [ADR-0005](./adr/0005-multi-tenant-and-allergy-readiness.md) | `household_id` multi-tenancy from day one & phased allergy safety engine | Accepted |
+| [ADR-0006](./adr/0006-staged-llm-pipeline-and-provider-abstraction.md) | Staged hybrid AI planner (Python + SearXNG + OpenAI-compatible Qwen 27B/cloud gateway) | Accepted |
+| [ADR-0007](./adr/0007-devin-workflow-and-guardrails.md) | Devin.ai workflow: `AGENTS.md`, templated prompts, feature branches, mandatory self-review, human-gated PR merges | Accepted |
+
+---
+
+## Implementation Specs Roadmap (`docs/specs/`)
+
+| Spec File | Scope | Status |
+|---|---|---|
+| [phase-0-foundation.md](./specs/phase-0-foundation.md) | Monorepo scaffold, Docker Compose (DS920+/dev), isolated Postgres, Auth, Alembic, CI, Light/Dark shell & OpenAPI codegen | Ready for Devin |
+| `phase-1a-onboarding-stores-staples.md` | Household onboarding, allergy gate, stores & low-friction recurring staples | Planned *(after Phase 0 PR)* |
+| `phase-1b-meal-corpus-enrichment.md` | Casual text & URL meal ingestion, `recipe-scrapers`, background LLM enrichment & kid-fork notes | Planned |
+| `phase-1c-weekly-flyers.md` | `FlyerProvider` interface, cached ZIP-code Flipp fetcher & manual/LLM flyer importer | Planned |
+| `phase-1d-staged-ai-planner.md` | 4-stage AI weekly meal planner, SearXNG discovery, 1-click night reroll & plan locking | Planned |
+| `phase-1e-shopping-list-feedback.md` | Merged store-grouped shopping list, "already have" toggle, Hannaford search deep-links & 1-tap meal ratings | Planned |
