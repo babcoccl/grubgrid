@@ -12,7 +12,7 @@ from app.adapters.recipes.base import ScrapedRecipe
 
 MAX_REDIRECTS = 3
 MAX_RESPONSE_BYTES = 2 * 1024 * 1024
-USER_AGENT = "GrubgridRecipeFetcher/1.0 (+https://github.com/babcoccl/grubgrid)"
+USER_AGENT = "GrubgridRecipeFetcher/1.0"
 
 
 async def validate_public_http_url(url: str) -> str:
