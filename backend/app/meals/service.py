@@ -34,14 +34,20 @@ def derive_title(raw_input: str | None, source_url: str | None, title: str | Non
         lead = parts[0].strip() or text
         return (lead[:57].rstrip() + "…" if len(lead) > 60 else lead)[:200]
     if source_url:
-        parsed = urlparse(source_url)
-        slug = parsed.path.rstrip("/").split("/")[-1] or parsed.hostname or "Recipe"
+        try:
+            parsed = urlparse(source_url)
+            hostname = parsed.hostname
+        except ValueError:
+            return "Recipe"
+        slug = parsed.path.rstrip("/").split("/")[-1] or hostname or "Recipe"
         return slug.replace("-", " ").replace("_", " ").strip().title()[:200] or "Recipe"
     return "Untitled meal"
 
 
 def is_probable_url(entry: str) -> bool:
-    return entry.startswith(("http://", "https://")) and not any(char.isspace() for char in entry)
+    return entry.lower().startswith(("http://", "https://")) and not any(
+        char.isspace() for char in entry
+    )
 
 
 async def validate_ingredient_stores(
@@ -224,12 +230,13 @@ async def list_meals(
     elif has_kid_fork is False:
         stmt = stmt.where(or_(Meal.kid_variation_notes.is_(None), Meal.kid_variation_notes == ""))
     if q:
-        pattern = f"%{q.strip()}%"
+        escaped = q.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        pattern = f"%{escaped}%"
         stmt = stmt.where(
             or_(
-                Meal.title.ilike(pattern),
-                Meal.raw_input.ilike(pattern),
-                Meal.kid_variation_notes.ilike(pattern),
+                Meal.title.ilike(pattern, escape="\\"),
+                Meal.raw_input.ilike(pattern, escape="\\"),
+                Meal.kid_variation_notes.ilike(pattern, escape="\\"),
             )
         )
     stmt = stmt.order_by(Meal.updated_at.desc(), Meal.title.asc())

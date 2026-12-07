@@ -230,13 +230,25 @@ describe('meal detail editor', () => {
     await user.click(screen.getByRole('button', { name: 'Remove ingredient 1' }))
     await user.click(screen.getByRole('button', { name: /Add ingredient/ }))
     await user.type(screen.getByLabelText('Ingredient 1 name'), 'Parmesan')
+    await user.type(screen.getByLabelText('Ingredient 1 quantity'), '1/2')
     await user.click(screen.getByRole('button', { name: 'Save Changes' }))
 
     await waitFor(() => expect(calls.some((call) => call.route === 'PATCH /api/v1/meals/m1')).toBe(true))
     const patch = calls.find((call) => call.route === 'PATCH /api/v1/meals/m1')?.body as Schemas['MealUpdateRequest']
     expect(patch.kid_variation_notes).toBe('Serve butter noodles before adding sauce.')
     expect(patch.ingredients).toHaveLength(1)
-    expect(patch.ingredients?.[0]).toMatchObject({ display_name: 'Parmesan', category: 'other' })
+    expect(patch.ingredients?.[0]).toMatchObject({ display_name: 'Parmesan', category: 'other', quantity: 0.5 })
     expect(await screen.findByText('Saved changes.')).toBeInTheDocument()
+  })
+
+  it('shows a not-found error instead of loading forever', async () => {
+    mockApi(routes([], {
+      'GET /api/v1/meals/missing': () => ({ status: 404, body: { detail: 'Meal not found' } }),
+    }))
+    renderApp('/meals/missing')
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Meal not found or could not be loaded.')
+    expect(screen.getByRole('link', { name: /Back to Meals/ })).toBeInTheDocument()
+    expect(screen.queryByText('Loading meal…')).not.toBeInTheDocument()
   })
 })

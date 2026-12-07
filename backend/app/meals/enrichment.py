@@ -2,12 +2,13 @@ import uuid
 from collections.abc import Callable
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.adapters.llm.base import LLMProvider
 from app.adapters.recipes.base import RecipeFetcher
+from app.households.schemas import validate_url_template
 from app.meals.models import Meal, MealComponent, MealIngredient
 from app.meals.schemas import ComponentRole, MealTags, PrepStyle
 from app.staples.schemas import Category, canonicalize
@@ -19,14 +20,19 @@ class EnrichedComponent(BaseModel):
     role: ComponentRole = "main"
     name: str = Field(min_length=1, max_length=200)
     prep_style: PrepStyle = "from_scratch"
-    instructions: str | None = None
-    recipe_url: str | None = None
+    instructions: str | None = Field(default=None, max_length=4000)
+    recipe_url: str | None = Field(default=None, max_length=1000)
+
+    @field_validator("recipe_url")
+    @classmethod
+    def _validate_recipe_url(cls, value: str | None) -> str | None:
+        return validate_url_template(value)
 
 
 class EnrichedIngredient(BaseModel):
     display_name: str = Field(min_length=1, max_length=200)
     quantity: float | None = Field(default=None, ge=0)
-    unit: str | None = None
+    unit: str | None = Field(default=None, max_length=32)
     category: Category = "other"
     is_optional: bool = False
     for_kid_variation: bool = False
@@ -37,12 +43,12 @@ class MealEnrichmentResult(BaseModel):
     source_type: Literal["text_casual", "recipe_url", "meal_helper"] = "text_casual"
     prep_minutes: int | None = Field(default=None, ge=0, le=1440)
     cook_minutes: int | None = Field(default=None, ge=0, le=1440)
-    pre_prep_notes: str | None = None
-    kid_variation_notes: str | None = None
+    pre_prep_notes: str | None = Field(default=None, max_length=4000)
+    kid_variation_notes: str | None = Field(default=None, max_length=4000)
     tags: MealTags = Field(default_factory=MealTags)
-    allergen_flags: list[str] = Field(default_factory=list)
-    components: list[EnrichedComponent] = Field(default_factory=list)
-    ingredients: list[EnrichedIngredient] = Field(default_factory=list)
+    allergen_flags: list[str] = Field(default_factory=list, max_length=30)
+    components: list[EnrichedComponent] = Field(default_factory=list, max_length=30)
+    ingredients: list[EnrichedIngredient] = Field(default_factory=list, max_length=100)
 
 
 def _sanitized_error(exc: Exception) -> str:
@@ -94,6 +100,26 @@ async def _replace_children(
         )
 
 
+async def _get_meal(
+    session: AsyncSession, meal_id: uuid.UUID, household_id: uuid.UUID, *, for_update: bool = False
+) -> Meal | None:
+    stmt = select(Meal).where(Meal.id == meal_id, Meal.household_id == household_id)
+    if for_update:
+        stmt = stmt.with_for_update()
+    return await session.scalar(stmt)
+
+
+async def _mark_failed(
+    session_factory: SessionFactory, meal_id: uuid.UUID, household_id: uuid.UUID, exc: Exception
+) -> None:
+    async with session_factory() as session:
+        meal = await _get_meal(session, meal_id, household_id)
+        if meal is not None:
+            meal.enrichment_status = "failed"
+            meal.enrichment_error = _sanitized_error(exc)
+            await session.commit()
+
+
 async def enrich_meal_task(
     meal_id: uuid.UUID,
     household_id: uuid.UUID,
@@ -102,45 +128,60 @@ async def enrich_meal_task(
     recipe_fetcher: RecipeFetcher,
 ) -> None:
     async with session_factory() as session:
-        try:
-            meal = await session.scalar(
-                select(Meal).where(Meal.id == meal_id, Meal.household_id == household_id)
+        meal = await _get_meal(session, meal_id, household_id)
+        if meal is None:
+            return
+        raw_input = meal.raw_input
+        source_url = meal.source_url
+        initial_updated_at = meal.updated_at
+
+    try:
+        scraped = None
+        if source_url:
+            scraped = await recipe_fetcher.fetch(source_url)
+
+        scraped_text = ""
+        if scraped is not None:
+            scraped_text = (
+                f"\nScraped recipe URL: {scraped.url}"
+                f"\nScraped title: {scraped.title or ''}"
+                f"\nScraped ingredients: {scraped.raw_ingredients}"
+                f"\nScraped instructions: {scraped.instructions or ''}"
+                f"\nScraped prep minutes: {scraped.prep_minutes}"
+                f"\nScraped cook minutes: {scraped.cook_minutes}"
+                f"\nFallback page text: {(scraped.fallback_text or '')[:2000]}"
             )
+        user_prompt = (
+            "Extract a practical family meal into structured JSON. Preserve casual or "
+            "semi-prepared items (frozen rice, store-bought shells, meal helpers) as components "
+            "with prep_style semi_prepared or store_bought. Infer concise kid_variation_notes "
+            "when the text mentions or obviously implies holding back plain protein/sauce for "
+            "children. Normalize ingredients for grocery lists and assign the best category.\n"
+            f"User input: {raw_input or ''}"
+            f"{scraped_text}"
+        )
+        result = await llm.complete_json(
+            system_prompt=(
+                "You are Grubgrid's meal enrichment parser. Return only practical structured "
+                "meal data for a busy family; do not invent precise quantities when unknown."
+            ),
+            user_prompt=user_prompt,
+            response_model=MealEnrichmentResult,
+        )
+    except Exception as exc:
+        await _mark_failed(session_factory, meal_id, household_id, exc)
+        return
+
+    async with session_factory() as session:
+        try:
+            meal = await _get_meal(session, meal_id, household_id, for_update=True)
             if meal is None:
                 return
-            scraped = None
-            if meal.source_url:
-                scraped = await recipe_fetcher.fetch(meal.source_url)
-
-            scraped_text = ""
-            if scraped is not None:
-                scraped_text = (
-                    f"\nScraped recipe URL: {scraped.url}"
-                    f"\nScraped title: {scraped.title or ''}"
-                    f"\nScraped ingredients: {scraped.raw_ingredients}"
-                    f"\nScraped instructions: {scraped.instructions or ''}"
-                    f"\nScraped prep minutes: {scraped.prep_minutes}"
-                    f"\nScraped cook minutes: {scraped.cook_minutes}"
-                    f"\nFallback page text: {(scraped.fallback_text or '')[:2000]}"
-                )
-            user_prompt = (
-                "Extract a practical family meal into structured JSON. Preserve casual or "
-                "semi-prepared items (frozen rice, store-bought shells, meal helpers) as "
-                "components "
-                "with prep_style semi_prepared or store_bought. Infer concise kid_variation_notes "
-                "when the text mentions or obviously implies holding back plain protein/sauce for "
-                "children. Normalize ingredients for grocery lists and assign the best category.\n"
-                f"User input: {meal.raw_input or ''}"
-                f"{scraped_text}"
-            )
-            result = await llm.complete_json(
-                system_prompt=(
-                    "You are Grubgrid's meal enrichment parser. Return only practical structured "
-                    "meal data for a busy family; do not invent precise quantities when unknown."
-                ),
-                user_prompt=user_prompt,
-                response_model=MealEnrichmentResult,
-            )
+            if meal.updated_at != initial_updated_at:
+                meal.enrichment_status = "failed"
+                meal.enrichment_error = "Meal was edited during enrichment; retry AI enrich."
+                await session.commit()
+                return
 
             await _replace_children(session, meal, result)
             meal.title = result.title
@@ -157,9 +198,7 @@ async def enrich_meal_task(
             await session.commit()
         except Exception as exc:
             await session.rollback()
-            meal = await session.scalar(
-                select(Meal).where(Meal.id == meal_id, Meal.household_id == household_id)
-            )
+            meal = await _get_meal(session, meal_id, household_id)
             if meal is not None:
                 meal.enrichment_status = "failed"
                 meal.enrichment_error = _sanitized_error(exc)

@@ -1,9 +1,10 @@
 import asyncio
 import ipaddress
 import socket
-from typing import Any
+from typing import Any, cast
 from urllib.parse import urljoin, urlparse
 
+import httpcore
 import httpx
 from bs4 import BeautifulSoup
 from recipe_scrapers import scrape_html
@@ -12,23 +13,19 @@ from app.adapters.recipes.base import ScrapedRecipe
 
 MAX_REDIRECTS = 3
 MAX_RESPONSE_BYTES = 2 * 1024 * 1024
+FETCH_TIMEOUT_SECONDS = 15.0
 USER_AGENT = "GrubgridRecipeFetcher/1.0"
 
 
-async def validate_public_http_url(url: str) -> str:
-    parsed = urlparse(url)
-    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
-        raise ValueError("Only public http:// and https:// recipe URLs are allowed")
-    hostname = parsed.hostname.rstrip(".").lower()
-    if hostname == "localhost" or hostname.endswith((".local", ".internal")):
-        raise ValueError("Private recipe URL hostnames are not allowed")
-
+async def resolve_public_addresses(
+    hostname: str, port: int | None
+) -> list[ipaddress.IPv4Address | ipaddress.IPv6Address]:
     try:
         addresses = [ipaddress.ip_address(hostname)]
     except ValueError:
         loop = asyncio.get_running_loop()
         try:
-            infos = await loop.getaddrinfo(hostname, parsed.port, type=socket.SOCK_STREAM)
+            infos = await loop.getaddrinfo(hostname, port, type=socket.SOCK_STREAM)
         except socket.gaierror as exc:
             raise ValueError("Recipe URL hostname could not be resolved") from exc
         addresses = []
@@ -40,7 +37,76 @@ async def validate_public_http_url(url: str) -> str:
                 continue
     if not addresses or any(not address.is_global for address in addresses):
         raise ValueError("Private, loopback, link-local, or reserved recipe URLs are not allowed")
+    return addresses
+
+
+async def validate_public_http_url(url: str) -> str:
+    parsed = urlparse(url)
+    try:
+        hostname = parsed.hostname
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError("Recipe URL is malformed") from exc
+    if parsed.scheme not in {"http", "https"} or not hostname:
+        raise ValueError("Only public http:// and https:// recipe URLs are allowed")
+    hostname = hostname.rstrip(".").lower()
+    if hostname == "localhost" or hostname.endswith((".local", ".internal")):
+        raise ValueError("Private recipe URL hostnames are not allowed")
+    await resolve_public_addresses(hostname, port)
     return url
+
+
+class PublicIPNetworkBackend(httpcore.AsyncNetworkBackend):
+    """Connects only to pre-resolved public IPs while httpcore keeps TLS SNI/validation."""
+
+    def __init__(self, delegate: httpcore.AsyncNetworkBackend) -> None:
+        self._delegate = delegate
+
+    async def connect_tcp(
+        self,
+        host: str,
+        port: int,
+        timeout: float | None = None,  # noqa: ASYNC109 - required httpcore interface
+        local_address: str | None = None,
+        socket_options: Any = None,
+    ) -> httpcore.AsyncNetworkStream:
+        try:
+            addresses = await resolve_public_addresses(host.rstrip(".").lower(), port)
+        except ValueError as exc:
+            raise httpcore.ConnectError(str(exc)) from exc
+        last_error: Exception | None = None
+        for address in addresses:
+            try:
+                return await self._delegate.connect_tcp(
+                    str(address),
+                    port,
+                    timeout=timeout,
+                    local_address=local_address,
+                    socket_options=socket_options,
+                )
+            except (httpcore.ConnectError, httpcore.ConnectTimeout) as exc:
+                last_error = exc
+        if last_error is not None:
+            raise last_error
+        raise httpcore.ConnectError("Could not connect to a public recipe host")
+
+    async def connect_unix_socket(
+        self,
+        path: str,
+        timeout: float | None = None,  # noqa: ASYNC109 - required httpcore interface
+        socket_options: Any = None,
+    ) -> httpcore.AsyncNetworkStream:
+        raise httpcore.ConnectError("Unix sockets are not allowed for recipe fetching")
+
+    async def sleep(self, seconds: float) -> None:
+        await self._delegate.sleep(seconds)
+
+
+def ssrf_safe_transport() -> httpx.AsyncHTTPTransport:
+    transport = httpx.AsyncHTTPTransport(trust_env=False)
+    pool = cast(Any, transport)._pool
+    pool._network_backend = PublicIPNetworkBackend(pool._network_backend)
+    return transport
 
 
 def _minutes(value: Any) -> int | None:
@@ -108,32 +174,41 @@ class HttpRecipeFetcher:
 
     async def fetch(self, url: str) -> ScrapedRecipe:
         current_url = await validate_public_http_url(url)
-        timeout = httpx.Timeout(15.0)
-        async with httpx.AsyncClient(
-            timeout=timeout,
-            follow_redirects=False,
-            headers={"User-Agent": USER_AGENT, "Accept": "text/html,application/xhtml+xml"},
-        ) as client:
-            for _ in range(MAX_REDIRECTS + 1):
-                async with client.stream("GET", current_url) as response:
-                    if response.status_code in {301, 302, 303, 307, 308}:
-                        location = response.headers.get("location")
-                        if not location:
-                            raise ValueError("Recipe redirect missing location")
-                        current_url = await validate_public_http_url(urljoin(current_url, location))
-                        continue
-                    if response.status_code >= 400:
-                        raise ValueError(f"Recipe fetch failed with status {response.status_code}")
-                    content_length = response.headers.get("content-length")
-                    if content_length and int(content_length) > MAX_RESPONSE_BYTES:
-                        raise ValueError("Recipe page is too large")
-                    chunks: list[bytes] = []
-                    size = 0
-                    async for chunk in response.aiter_bytes():
-                        size += len(chunk)
-                        if size > MAX_RESPONSE_BYTES:
+        timeout = httpx.Timeout(FETCH_TIMEOUT_SECONDS)
+        async with asyncio.timeout(FETCH_TIMEOUT_SECONDS):
+            async with httpx.AsyncClient(
+                timeout=timeout,
+                follow_redirects=False,
+                headers={"User-Agent": USER_AGENT, "Accept": "text/html,application/xhtml+xml"},
+                transport=ssrf_safe_transport(),
+                trust_env=False,
+            ) as client:
+                for _ in range(MAX_REDIRECTS + 1):
+                    async with client.stream("GET", current_url) as response:
+                        if response.status_code in {301, 302, 303, 307, 308}:
+                            location = response.headers.get("location")
+                            if not location:
+                                raise ValueError("Recipe redirect missing location")
+                            current_url = await validate_public_http_url(
+                                urljoin(current_url, location)
+                            )
+                            continue
+                        if response.status_code >= 400:
+                            raise ValueError(
+                                f"Recipe fetch failed with status {response.status_code}"
+                            )
+                        content_length = response.headers.get("content-length")
+                        if content_length and int(content_length) > MAX_RESPONSE_BYTES:
                             raise ValueError("Recipe page is too large")
-                        chunks.append(chunk)
-                    html = b"".join(chunks).decode(response.encoding or "utf-8", errors="replace")
-                    return parse_recipe_html(html, current_url)
-            raise ValueError("Too many recipe redirects")
+                        chunks: list[bytes] = []
+                        size = 0
+                        async for chunk in response.aiter_bytes():
+                            size += len(chunk)
+                            if size > MAX_RESPONSE_BYTES:
+                                raise ValueError("Recipe page is too large")
+                            chunks.append(chunk)
+                        html = b"".join(chunks).decode(
+                            response.encoding or "utf-8", errors="replace"
+                        )
+                        return parse_recipe_html(html, current_url)
+                raise ValueError("Too many recipe redirects")

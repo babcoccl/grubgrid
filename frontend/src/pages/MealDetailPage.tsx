@@ -56,6 +56,24 @@ const label = (value: string) => value.replace(/_/g, ' ').replace(/\b\w/g, (char
 const csv = (value: unknown) => (Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string').join(', ') : '')
 const tagsFromCsv = (value: string) => value.split(',').map((item) => item.trim().toLowerCase()).filter(Boolean)
 
+function parseQuantity(value: string): number | null {
+  const trimmed = value.trim()
+  if (!trimmed) return null
+  const mixed = trimmed.match(/^(\d+(?:\.\d+)?)\s+(\d+)\/(\d+)$/)
+  if (mixed) {
+    const denominator = Number(mixed[3])
+    if (denominator !== 0) return Number(mixed[1]) + Number(mixed[2]) / denominator
+  }
+  const fraction = trimmed.match(/^([+-]?\d+(?:\.\d+)?)\/(\d+)$/)
+  if (fraction) {
+    const denominator = Number(fraction[2])
+    if (denominator !== 0) return Number(fraction[1]) / denominator
+  }
+  const numeric = Number(trimmed)
+  if (Number.isFinite(numeric)) return numeric
+  throw new Error(`Quantity must be a number or fraction: ${trimmed}`)
+}
+
 function blankComponent(): EditableComponent {
   return { role: 'main', name: '', prep_style: 'from_scratch', instructions: '', recipe_url: '' }
 }
@@ -168,7 +186,7 @@ export function MealDetailPage() {
         })),
         ingredients: form.ingredients.filter((ingredient) => ingredient.display_name.trim()).map((ingredient) => ({
           display_name: ingredient.display_name.trim(),
-          quantity: ingredient.quantity ? Number(ingredient.quantity) : null,
+          quantity: parseQuantity(ingredient.quantity),
           unit: ingredient.unit || null,
           category: ingredient.category,
           default_store_id: ingredient.default_store_id || null,
@@ -213,8 +231,18 @@ export function MealDetailPage() {
   })
 
   const meal = mealQuery.data
-  if (mealQuery.isLoading || !meal || !form) {
+  if (mealQuery.isLoading || (meal && !form)) {
     return <p className="muted">Loading meal…</p>
+  }
+  if (!meal || !form) {
+    return (
+      <div>
+        <Link to="/meals" className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-emerald-700 dark:text-emerald-400">
+          <ArrowLeft className="size-4" aria-hidden="true" /> Back to Meals
+        </Link>
+        <p role="alert" className="error-banner">Meal not found or could not be loaded.</p>
+      </div>
+    )
   }
 
   const updateComponent = (index: number, patch: Partial<EditableComponent>) => {

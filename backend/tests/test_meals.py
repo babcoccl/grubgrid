@@ -1,3 +1,4 @@
+import asyncio
 import uuid
 
 from httpx import AsyncClient
@@ -6,7 +7,8 @@ from sqlalchemy import select
 from app.adapters.llm.stub import StubLLMProvider
 from app.adapters.recipes.base import ScrapedRecipe
 from app.adapters.recipes.stub import StubRecipeFetcher
-from app.meals.models import MealComponent, MealIngredient
+from app.meals.enrichment import enrich_meal_task
+from app.meals.models import Meal, MealComponent, MealIngredient
 from tests.conftest import TestSession
 
 
@@ -237,6 +239,78 @@ async def test_meal_create_validation(client: AsyncClient) -> None:
     assert resp.status_code == 422
     resp = await client.post("/api/v1/meals/bulk", json={"entries": ["valid", ""]})
     assert resp.status_code == 422
+
+
+async def test_url_validation_and_bulk_detection_handle_case_and_malformed_hosts(
+    client: AsyncClient,
+) -> None:
+    await _register(client, "url-validation@example.com")
+    resp = await client.post(
+        "/api/v1/meals", json={"source_url": "HTTPS://recipes.example.com/chicken-rice"}
+    )
+    assert resp.status_code == 201, resp.text
+    assert resp.json()["source_type"] == "recipe_url"
+
+    resp = await client.post("/api/v1/meals", json={"source_url": "http://[unmatched/path"})
+    assert resp.status_code == 422
+
+    resp = await client.post(
+        "/api/v1/meals/bulk", json={"entries": ["HTTPS://recipes.example.com/bulk-recipe"]}
+    )
+    assert resp.status_code == 201, resp.text
+    assert resp.json()["created"][0]["source_type"] == "recipe_url"
+
+
+async def test_meal_search_treats_sql_wildcards_as_literals(client: AsyncClient) -> None:
+    await _register(client, "search-literal@example.com")
+    percent = await client.post(
+        "/api/v1/meals", json={"title": "2% milk pasta", "auto_enrich": False}
+    )
+    await client.post("/api/v1/meals", json={"title": "2 cups milk pasta", "auto_enrich": False})
+
+    resp = await client.get("/api/v1/meals", params={"q": "2% milk"})
+    assert resp.status_code == 200
+    assert [meal["id"] for meal in resp.json()] == [percent.json()["id"]]
+
+
+async def test_enrichment_does_not_overwrite_intervening_edit(
+    client: AsyncClient, llm_provider: StubLLMProvider, recipe_fetcher: StubRecipeFetcher
+) -> None:
+    await _register(client, "race@example.com")
+    resp = await client.post(
+        "/api/v1/meals",
+        json={"title": "Original", "raw_input": "Tacos", "auto_enrich": False},
+    )
+    assert resp.status_code == 201
+    meal_id = uuid.UUID(resp.json()["id"])
+    async with TestSession() as session:
+        meal = await session.get(Meal, meal_id)
+        assert meal is not None
+        household_id = meal.household_id
+
+    started = asyncio.Event()
+    release = asyncio.Event()
+    original_complete_json = llm_provider.complete_json
+
+    async def blocking_complete_json(**kwargs):
+        started.set()
+        await release.wait()
+        return await original_complete_json(**kwargs)
+
+    llm_provider.complete_json = blocking_complete_json
+    task = asyncio.create_task(
+        enrich_meal_task(meal_id, household_id, TestSession, llm_provider, recipe_fetcher)
+    )
+    await asyncio.wait_for(started.wait(), timeout=1)
+    patch = await client.patch(f"/api/v1/meals/{meal_id}", json={"title": "Edited by user"})
+    assert patch.status_code == 200
+    release.set()
+    await task
+
+    detail = (await client.get(f"/api/v1/meals/{meal_id}")).json()
+    assert detail["title"] == "Edited by user"
+    assert detail["enrichment_status"] == "failed"
+    assert detail["enrichment_error"] == "Meal was edited during enrichment; retry AI enrich."
 
 
 async def test_meal_multi_tenant_isolation(client_factory) -> None:

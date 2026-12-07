@@ -1,6 +1,7 @@
 from pathlib import Path
 from types import SimpleNamespace
 
+import httpcore
 import pytest
 from pydantic import BaseModel, ValidationError
 
@@ -8,6 +9,7 @@ from app.adapters.exports import CartExportAdapter, ExportItem, StubCartExportAd
 from app.adapters.flyers import FlyerProvider, RawStoreDeal, StubFlyerProvider
 from app.adapters.llm import LLMOutputError, LLMProvider, OpenAILLMAdapter, StubLLMProvider
 from app.adapters.recipes import parse_recipe_html, validate_public_http_url
+from app.adapters.recipes.http_fetcher import PublicIPNetworkBackend
 from app.adapters.search import SearchProvider, SearchResult, StubSearchProvider
 from app.adapters.storage import LocalStorageAdapter, StorageProvider, StubStorageProvider
 
@@ -199,3 +201,34 @@ def test_parse_recipe_html_falls_back_to_visible_text() -> None:
     assert recipe.title is None
     assert recipe.raw_ingredients == []
     assert recipe.fallback_text == "Plain page\nSome text"
+
+
+class RecordingNetworkBackend:
+    def __init__(self) -> None:
+        self.hosts: list[str] = []
+
+    async def connect_tcp(self, host: str, port: int, **kwargs):
+        self.hosts.append(host)
+        raise httpcore.ConnectError("recorded")
+
+    async def connect_unix_socket(self, path: str, **kwargs):
+        raise httpcore.ConnectError("unix")
+
+    async def sleep(self, seconds: float) -> None:
+        return None
+
+
+async def test_public_ip_network_backend_rejects_private_ips_before_connecting() -> None:
+    delegate = RecordingNetworkBackend()
+    backend = PublicIPNetworkBackend(delegate)  # type: ignore[arg-type]
+    with pytest.raises(httpcore.ConnectError):
+        await backend.connect_tcp("127.0.0.1", 80)
+    assert delegate.hosts == []
+
+
+async def test_public_ip_network_backend_connects_only_to_literal_public_ip() -> None:
+    delegate = RecordingNetworkBackend()
+    backend = PublicIPNetworkBackend(delegate)  # type: ignore[arg-type]
+    with pytest.raises(httpcore.ConnectError, match="recorded"):
+        await backend.connect_tcp("8.8.8.8", 80)
+    assert delegate.hosts == ["8.8.8.8"]
