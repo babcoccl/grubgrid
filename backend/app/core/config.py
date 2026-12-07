@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     llm_vision_model: str | None = None
     llm_timeout_seconds: float = 60.0
     recipe_fetcher: Literal["stub", "http"] = "http"
+    flyer_provider: Literal["stub", "flipp"] = "stub"
 
     search_provider: Literal["stub", "searxng"] = "stub"
     searxng_base_url: str = "http://searxng:8080"

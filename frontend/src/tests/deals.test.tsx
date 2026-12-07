@@ -1,0 +1,276 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router'
+
+import { App } from '../App'
+import type { Schemas } from '../api/client'
+import { AuthProvider } from '../auth/AuthContext'
+import { ThemeProvider } from '../theme/ThemeProvider'
+
+type Handler = (body: unknown, url: URL) => { status: number; body?: unknown }
+
+type Deal = Schemas['StoreDealOut']
+
+const session = (zip: string | null = '04043'): Schemas['AuthSessionResponse'] => ({
+  user: { id: 'u1', email: 'alex@example.com', display_name: 'Alex' },
+  role: 'owner',
+  household: {
+    id: 'h1',
+    name: 'The Smiths',
+    zip_code: zip,
+    timezone: 'America/New_York',
+    default_dinners_per_week: 5,
+    default_new_meal_ratio: 0.35,
+    allergies_confirmed_at: '2030-01-01T00:00:00Z',
+    allergies: [],
+    dislikes: [],
+    dietary_notes: null,
+  },
+  members: [{ user_id: 'u1', email: 'alex@example.com', display_name: 'Alex', role: 'owner' }],
+})
+
+const hannaford: Schemas['StoreOut'] = {
+  id: 's1',
+  name: 'Hannaford',
+  chain_slug: 'hannaford',
+  is_primary_curbside: true,
+  supports_flyers: true,
+  search_url_template: null,
+  sort_order: 0,
+  created_at: '2030-01-01T00:00:00Z',
+  updated_at: '2030-01-01T00:00:00Z',
+}
+const aldi: Schemas['StoreOut'] = { ...hannaford, id: 's2', name: 'Aldi', chain_slug: 'aldi' }
+
+function dealOut(overrides: Partial<Deal>): Deal {
+  return {
+    id: 'd1',
+    store_id: 's1',
+    store_name: 'Hannaford',
+    store_slug: 'hannaford',
+    week_start_date: '2030-01-05',
+    valid_through: null,
+    item_name: 'Chicken thighs',
+    normalized_ingredient: 'chicken thighs',
+    sale_price_text: '$1.99/lb',
+    category: 'meat',
+    source_adapter: 'flipp',
+    is_featured: false,
+    created_at: '2030-01-05T00:00:00Z',
+    updated_at: '2030-01-05T00:00:00Z',
+    ...overrides,
+  }
+}
+
+function mockApi(routes: Record<string, Handler>) {
+  const calls: { route: string; body: unknown }[] = []
+  vi.mocked(fetch).mockImplementation(async (input) => {
+    const request = input as Request
+    const url = new URL(request.url)
+    const route = `${request.method} ${url.pathname}`
+    const handler = routes[route]
+    if (!handler) throw new Error(`Unmocked API call: ${route}${url.search}`)
+    const body = request.method === 'GET' ? undefined : await request.json().catch(() => undefined)
+    calls.push({ route, body })
+    const result = handler(body, url)
+    return new Response(result.body === undefined ? null : JSON.stringify(result.body), {
+      status: result.status,
+      headers: { 'Content-Type': 'application/json' },
+    })
+  })
+  return calls
+}
+
+function renderApp(path: string) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <ThemeProvider>
+        <AuthProvider>
+          <MemoryRouter initialEntries={[path]}>
+            <App />
+          </MemoryRouter>
+        </AuthProvider>
+      </ThemeProvider>
+    </QueryClientProvider>,
+  )
+}
+
+function dealsRoutes(getDeals: () => Deal[], extra: Record<string, Handler> = {}) {
+  return {
+    'GET /api/v1/auth/me': () => ({ status: 200, body: session() }),
+    'GET /api/v1/households/stores': () => ({ status: 200, body: [hannaford, aldi] }),
+    'GET /api/v1/deals': () => ({
+      status: 200,
+      body: {
+        week_start_date: '2030-01-05',
+        deals: getDeals(),
+        last_refreshed_at: '2030-01-05T08:00:00Z',
+      },
+    }),
+    ...extra,
+  }
+}
+
+describe('weekly deals page', () => {
+  it('refreshes flyers and displays deals with store badges', async () => {
+    const user = userEvent.setup()
+    let deals: Deal[] = []
+    const calls = mockApi(
+      dealsRoutes(() => deals, {
+        'POST /api/v1/deals/refresh': () => {
+          deals = [dealOut({}), dealOut({ id: 'd2', item_name: 'Broccoli crowns', category: 'produce', sale_price_text: '2/$4.00' })]
+          return {
+            status: 200,
+            body: {
+              week_start_date: '2030-01-05',
+              refreshed_count: 1,
+              cached_count: 0,
+              deals_stored: 2,
+              warnings: [],
+            },
+          }
+        },
+      }),
+    )
+    renderApp('/deals')
+    expect(await screen.findByText('No deals yet this week')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /Refresh Flyers/ }))
+    expect(await screen.findByText('Chicken thighs')).toBeInTheDocument()
+    expect(screen.getByText('Broccoli crowns')).toBeInTheDocument()
+    expect(screen.getAllByText('Hannaford').length).toBeGreaterThan(0)
+    expect(screen.getByText('$1.99/lb')).toBeInTheDocument()
+    expect(calls.some((c) => c.route === 'POST /api/v1/deals/refresh')).toBe(true)
+    const refreshCall = calls.find((c) => c.route === 'POST /api/v1/deals/refresh')
+    expect((refreshCall?.body as { force: boolean }).force).toBe(true)
+  })
+
+  it('imports flyer text through the modal and renders extracted deals', async () => {
+    const user = userEvent.setup()
+    let deals: Deal[] = []
+    mockApi(
+      dealsRoutes(() => deals, {
+        'POST /api/v1/deals/import-text': () => {
+          deals = [
+            dealOut({ id: 'd3', item_name: 'Salmon fillet', source_adapter: 'manual_llm', sale_price_text: '$7.99/lb' }),
+          ]
+          return { status: 201, body: { week_start_date: '2030-01-05', created: deals, skipped_count: 0 } }
+        },
+      }),
+    )
+    renderApp('/deals')
+    await screen.findByText('No deals yet this week')
+
+    await user.click(screen.getByRole('button', { name: /Import Flyer Text/ }))
+    await user.type(screen.getByLabelText('Flyer text'), 'Salmon fillet $7.99/lb')
+    await user.click(screen.getByRole('button', { name: 'Extract Deals' }))
+
+    expect(await screen.findByText('Salmon fillet')).toBeInTheDocument()
+    expect(screen.getByText('AI Import')).toBeInTheDocument()
+  })
+
+  it('adds, stars, filters, and deletes a manual deal', async () => {
+    const user = userEvent.setup()
+    let deals: Deal[] = []
+    const calls: { route: string; body: unknown }[] = []
+    // openapi-fetch builds concrete paths, so register patch/delete per id dynamically:
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      const request = input as Request
+      const url = new URL(request.url)
+      if (request.method === 'PATCH' && url.pathname.startsWith('/api/v1/deals/')) {
+        const id = url.pathname.split('/').pop()!
+        const patch = (await request.json()) as { is_featured?: boolean }
+        deals = deals.map((d) => (d.id === id ? { ...d, is_featured: patch.is_featured ?? d.is_featured } : d))
+        return new Response(JSON.stringify(deals.find((d) => d.id === id)), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (request.method === 'DELETE' && url.pathname.startsWith('/api/v1/deals/')) {
+        const id = url.pathname.split('/').pop()!
+        deals = deals.filter((d) => d.id !== id)
+        return new Response(null, { status: 204 })
+      }
+      const route = `${request.method} ${url.pathname}`
+      const handler = {
+        'GET /api/v1/auth/me': () => ({ status: 200, body: session() }),
+        'GET /api/v1/households/stores': () => ({ status: 200, body: [hannaford, aldi] }),
+        'GET /api/v1/deals': (_b: unknown, u: URL) => {
+          let result = deals
+          const storeId = u.searchParams.get('store_id')
+          if (storeId) result = result.filter((d) => d.store_id === storeId)
+          if (u.searchParams.get('featured_only') === 'true') result = result.filter((d) => d.is_featured)
+          return { status: 200, body: { week_start_date: '2030-01-05', deals: result, last_refreshed_at: null } }
+        },
+      }[route] as Handler | undefined
+      if (route === 'POST /api/v1/deals') {
+        const input = (await request.json()) as { item_name: string; sale_price_text: string; category: string }
+        calls.push({ route, body: input })
+        const created = dealOut({
+          id: `d${deals.length + 10}`,
+          item_name: input.item_name,
+          sale_price_text: input.sale_price_text,
+          category: input.category,
+          source_adapter: 'manual',
+        })
+        deals = [...deals, created]
+        return new Response(JSON.stringify(created), { status: 201, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (!handler) throw new Error(`Unmocked API call: ${route}${url.search}`)
+      const result = handler(undefined, url)
+      return new Response(JSON.stringify(result.body), { status: result.status, headers: { 'Content-Type': 'application/json' } })
+    })
+
+    renderApp('/deals')
+    await screen.findByText('No deals yet this week')
+
+    // quick add
+    await user.type(screen.getByLabelText('Item'), 'Pork chops')
+    await user.type(screen.getByLabelText('Price'), '$2.99/lb')
+    await user.click(screen.getByRole('button', { name: 'Add Deal' }))
+    expect(await screen.findByText('Pork chops')).toBeInTheDocument()
+    expect(screen.getByText('Manual')).toBeInTheDocument()
+    expect(calls.some((c) => c.route === 'POST /api/v1/deals')).toBe(true)
+
+    // star it
+    await user.click(screen.getByRole('button', { name: 'Star Pork chops' }))
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Unstar Pork chops' })).toBeInTheDocument(),
+    )
+
+    // starred-only filter
+    await user.click(screen.getByRole('button', { name: /Starred Only/ }))
+    expect(await screen.findByText('Pork chops')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /Starred Only/ }))
+
+    // store filter chip for Aldi shows nothing
+    await user.click(screen.getByRole('button', { name: 'Aldi' }))
+    expect(await screen.findByText('No deals yet this week')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'All Stores' }))
+    expect(await screen.findByText('Pork chops')).toBeInTheDocument()
+
+    // delete
+    await user.click(screen.getByRole('button', { name: 'Delete Pork chops' }))
+    await waitFor(() => expect(screen.queryByText('Pork chops')).not.toBeInTheDocument())
+  })
+
+  it('shows a settings prompt when the household has no zip code', async () => {
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      const request = input as Request
+      const url = new URL(request.url)
+      const route = `${request.method} ${url.pathname}`
+      const bodies: Record<string, unknown> = {
+        'GET /api/v1/auth/me': session(null),
+        'GET /api/v1/households/stores': [hannaford],
+        'GET /api/v1/deals': { week_start_date: '2030-01-05', deals: [], last_refreshed_at: null },
+      }
+      if (!(route in bodies)) throw new Error(`Unmocked API call: ${route}`)
+      return new Response(JSON.stringify(bodies[route]), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    })
+    renderApp('/deals')
+    expect(await screen.findByText(/Set your household ZIP code/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Open Settings' })).toHaveAttribute('href', '/settings')
+  })
+})

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, Copy, Trash2 } from 'lucide-react'
+import { Check, Copy, Tag, Trash2 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 
@@ -160,6 +160,34 @@ function InviteCard() {
   )
 }
 
+function WeeklyDealsCard() {
+  const deals = useQuery({
+    queryKey: ['deals', 'summary'],
+    queryFn: async () => (await api.GET('/api/v1/deals')).data,
+    retry: false,
+  })
+  const count = deals.data?.deals.length ?? 0
+  const starred = deals.data?.deals.filter((deal) => deal.is_featured).length ?? 0
+  return (
+    <section className="card" aria-labelledby="deals-heading">
+      <h2 id="deals-heading" className="flex items-center gap-2 font-semibold">
+        <Tag className="size-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+        Weekly Deals
+      </h2>
+      <p className="muted mt-1 text-sm">
+        {deals.isPending
+          ? 'Loading this week\u2019s deals\u2026'
+          : count
+            ? `${count} deal${count === 1 ? '' : 's'} on sale this week${starred ? `, ${starred} starred` : ''}.`
+            : 'No deals yet this week. Refresh flyers to see what is on sale.'}
+      </p>
+      <Link to="/deals" className="btn btn-secondary mt-3 inline-flex">
+        Browse Weekly Deals
+      </Link>
+    </section>
+  )
+}
+
 export function DashboardPage() {
   const { session } = useAuth()
   if (!session) return null
@@ -194,6 +222,8 @@ export function DashboardPage() {
           </Link>
         </section>
       )}
+
+      <WeeklyDealsCard />
 
       <section className="card" aria-labelledby="members-heading">
         <h2 id="members-heading" className="font-semibold">

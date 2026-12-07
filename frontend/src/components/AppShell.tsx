@@ -1,4 +1,4 @@
-import { CalendarDays, CookingPot, LogOut, Settings, ShoppingCart, Sprout } from 'lucide-react'
+import { CalendarDays, CookingPot, LogOut, Settings, ShoppingCart, Sprout, Tag } from 'lucide-react'
 import { NavLink, Outlet } from 'react-router'
 
 import { useAuth } from '../auth/AuthContext'
@@ -25,7 +25,14 @@ export function AppShell() {
           Grubgrid
         </span>
         <nav aria-label="Main" className="flex flex-1 flex-col gap-1">
-          {NAV_ITEMS.map(({ to, label, Icon }) => (
+          {NAV_ITEMS.flatMap(({ to, label, Icon }) =>
+            to === '/meals'
+              ? [
+                  { to, label, Icon },
+                  { to: '/deals', label: 'Deals', Icon: Tag },
+                ]
+              : [{ to, label, Icon }],
+          ).map(({ to, label, Icon }) => (
             <NavLink
               key={to}
               to={to}
@@ -56,6 +63,13 @@ export function AppShell() {
           Grubgrid
         </span>
         <div className="flex items-center gap-1">
+          <NavLink
+            to="/deals"
+            aria-label="Deals"
+            className={({ isActive }) => `btn px-2 ${isActive ? active : inactive}`}
+          >
+            <Tag className="size-4" aria-hidden="true" />
+          </NavLink>
           <ThemeToggle />
           <button
             type="button"

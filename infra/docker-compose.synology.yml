@@ -45,6 +45,7 @@ services:
       LLM_VISION_MODEL: ${LLM_VISION_MODEL:-}
       LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-60}
       RECIPE_FETCHER: ${RECIPE_FETCHER:-http}
+      FLYER_PROVIDER: ${FLYER_PROVIDER:-flipp}
       SEARCH_PROVIDER: ${SEARCH_PROVIDER:-stub}
       SEARXNG_BASE_URL: http://grubgrid-searxng:8080
       STORAGE_LOCAL_PATH: /app/data/storage

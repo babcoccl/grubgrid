@@ -18,11 +18,17 @@ from sqlalchemy import make_url, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
+from app.adapters.flyers.stub import StubFlyerProvider
 from app.adapters.llm.stub import StubLLMProvider
 from app.adapters.recipes.stub import StubRecipeFetcher
 from app.core.config import Settings, get_settings
 from app.core.database import Base, get_db
-from app.core.deps import get_llm_provider, get_recipe_fetcher, get_session_factory
+from app.core.deps import (
+    get_flyer_provider,
+    get_llm_provider,
+    get_recipe_fetcher,
+    get_session_factory,
+)
 from app.main import app
 
 ClientFactory = Callable[[], AbstractAsyncContextManager[AsyncClient]]
@@ -119,9 +125,40 @@ def meal_enrichment_fixture() -> dict[str, object]:
     }
 
 
+def extracted_deals_fixture() -> dict[str, object]:
+    return {
+        "deals": [
+            {
+                "item_name": "Chicken thighs",
+                "normalized_ingredient": "chicken thighs",
+                "sale_price_text": "$1.99/lb",
+                "category": "meat",
+                "valid_through": None,
+            },
+            {
+                "item_name": "Broccoli crowns",
+                "normalized_ingredient": "broccoli",
+                "sale_price_text": "2/$4.00",
+                "category": "produce",
+                "valid_through": None,
+            },
+        ]
+    }
+
+
 @pytest.fixture
 def llm_provider() -> StubLLMProvider:
-    return StubLLMProvider(json_fixtures={"MealEnrichmentResult": meal_enrichment_fixture()})
+    return StubLLMProvider(
+        json_fixtures={
+            "MealEnrichmentResult": meal_enrichment_fixture(),
+            "ExtractedDealsResult": extracted_deals_fixture(),
+        }
+    )
+
+
+@pytest.fixture
+def flyer_provider() -> StubFlyerProvider:
+    return StubFlyerProvider()
 
 
 @pytest.fixture
@@ -131,12 +168,15 @@ def recipe_fetcher() -> StubRecipeFetcher:
 
 @pytest.fixture(autouse=True)
 async def _clean_state(
-    llm_provider: StubLLMProvider, recipe_fetcher: StubRecipeFetcher
+    llm_provider: StubLLMProvider,
+    recipe_fetcher: StubRecipeFetcher,
+    flyer_provider: StubFlyerProvider,
 ) -> AsyncIterator[None]:
     app.dependency_overrides[get_db] = _override_get_db
     app.dependency_overrides[get_session_factory] = lambda: TestSession
     app.dependency_overrides[get_llm_provider] = lambda: llm_provider
     app.dependency_overrides[get_recipe_fetcher] = lambda: recipe_fetcher
+    app.dependency_overrides[get_flyer_provider] = lambda: flyer_provider
     yield
     app.dependency_overrides.clear()
     tables = ", ".join(table.name for table in Base.metadata.sorted_tables)
