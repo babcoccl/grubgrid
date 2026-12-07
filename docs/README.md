@@ -1,8 +1,8 @@
 # Grubgrid — Project Documentation Index
 
-> **Current Project Stage:** Architecture & Roadmap Approved — Ready for Increment Specs (`docs/specs/`)  
+> **Current Project Stage:** Phase 1 MVP Complete (`7b31ae4`) — Ready for DS920+ & Cloudflare Deployment Testing  
 > **Repository:** `babcoccl/grubgrid`  
-> **Last Updated:** 2026-12-06
+> **Last Updated:** 2026-12-07
 
 This directory is the durable system of record for Grubgrid's product requirements, system architecture, phased roadmap, Devin.ai execution workflow, Architecture Decision Records (ADRs), and implementation specifications.
 
@@ -31,6 +31,7 @@ This directory is the durable system of record for Grubgrid's product requiremen
 | [ADR-0005](./adr/0005-multi-tenant-and-allergy-readiness.md) | `household_id` multi-tenancy from day one & phased allergy safety engine | Accepted |
 | [ADR-0006](./adr/0006-staged-llm-pipeline-and-provider-abstraction.md) | Staged hybrid AI planner (Python + SearXNG + OpenAI-compatible Qwen 27B/cloud gateway) | Accepted |
 | [ADR-0007](./adr/0007-devin-workflow-and-guardrails.md) | Devin.ai workflow: `AGENTS.md`, templated prompts, feature branches, mandatory self-review, human-gated PR merges | Accepted |
+| [ADR-0008](./adr/0008-rebrand-to-suppergrid.md) | Rebrand application & infrastructure from Grubgrid to **SupperGrid** (`suppergrid.com`) prior to initial deployment | Accepted |
 
 ---
 
@@ -43,4 +44,5 @@ This directory is the durable system of record for Grubgrid's product requiremen
 | [phase-1b-meal-corpus-enrichment.md](./specs/phase-1b-meal-corpus-enrichment.md) | Casual & URL meal intake, bulk seeding, composite components & kid forks, SSRF-safe `recipe-scrapers`, hardened `LLMProvider` & background auto-enrichment | Completed & Merged (`b6bf2bd`) |
 | [phase-1c-weekly-flyers.md](./specs/phase-1c-weekly-flyers.md) | Cached `store_deals`, `FlippFlyerAdapter` (Southern Maine aliases), manual/LLM flyer text importer, deal starring & `/deals` UI | Completed & Merged (`8de1fff`) |
 | [phase-1d-staged-ai-planner.md](./specs/phase-1d-staged-ai-planner.md) | 4-stage hybrid AI weekly meal planner, `SearXNGSearchAdapter`, 1-click night reroll, lock/unlock & "This Week" hero UI | Completed & Merged (`efe91e4`) |
-| [phase-1e-shopping-list-feedback.md](./specs/phase-1e-shopping-list-feedback.md) | Merged store-grouped shopping list, unit aggregation, "Already Have It" toggle, Hannaford search deep-links, `CartExportAdapter` & 1-tap meal feedback | Ready for Devin (Lite) |
+| [phase-1e-shopping-list-feedback.md](./specs/phase-1e-shopping-list-feedback.md) | Merged store-grouped shopping list, unit aggregation, "Already Have It" toggle, Hannaford search deep-links, `CartExportAdapter` & 1-tap meal feedback | Completed & Merged (`7b31ae4`) |
+| [chore-rebrand-suppergrid.md](./specs/chore-rebrand-suppergrid.md) | Full codebase, infra, CI & living-docs rebrand from Grubgrid to **SupperGrid** (`suppergrid.com`) | Ready for Devin (Lite) |
