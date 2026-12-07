@@ -170,7 +170,9 @@ function ItemRow({
 
 export function ShoppingPage() {
   const queryClient = useQueryClient()
-  const [weekStart, setWeekStart] = useState<string | null>(null)
+  const [weekStart, setWeekStart] = useState<string | null>(
+    () => new URLSearchParams(window.location.search).get('week_start'),
+  )
   const [includeStaples, setIncludeStaples] = useState(true)
   const [includeAsNeeded, setIncludeAsNeeded] = useState(false)
   const [hideHaveAtHome, setHideHaveAtHome] = useState(false)
@@ -211,7 +213,7 @@ export function ShoppingPage() {
         : ['weekly', 'biweekly']
       const body: Schemas['ShoppingListGenerateRequest'] = {
         week_start_date: displayedWeek,
-        include_staples: includeStaples,
+        include_staples: includeStaples || includeAsNeeded,
         include_optional_ingredients: true,
         staple_cadences: cadences,
       }
