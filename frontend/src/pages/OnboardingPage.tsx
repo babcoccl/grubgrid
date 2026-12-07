@@ -140,10 +140,23 @@ export function OnboardingPage() {
 
   const saveAllergies = useMutation({
     mutationFn: async (none: boolean) => {
+      // Fold anything still sitting in the inputs into the saved lists so a
+      // user who types but forgets to click Add doesn't lose entries.
+      const pendingAllergen = customAllergen.trim().toLowerCase()
+      const pendingDislike = dislikeInput.trim().toLowerCase()
+      const finalAllergies = none
+        ? []
+        : pendingAllergen && !allergies.includes(pendingAllergen)
+          ? [...allergies, pendingAllergen]
+          : allergies
+      const finalDislikes =
+        pendingDislike && !dislikes.includes(pendingDislike)
+          ? [...dislikes, pendingDislike]
+          : dislikes
       const { error: patchError } = await api.PATCH('/api/v1/households/current', {
         body: {
-          allergies: none ? [] : allergies,
-          dislikes,
+          allergies: finalAllergies,
+          dislikes: finalDislikes,
           confirm_allergies: true,
         },
       })
