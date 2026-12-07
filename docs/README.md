@@ -39,8 +39,8 @@ This directory is the durable system of record for Grubgrid's product requiremen
 | Spec File | Scope | Status |
 |---|---|---|
 | [phase-0-foundation.md](./specs/phase-0-foundation.md) | Monorepo scaffold, Docker Compose (DS920+/dev), isolated Postgres, Auth, Alembic, CI, Light/Dark shell & OpenAPI codegen | Completed & Merged (`2ee49d5`) |
-| [phase-1a-onboarding-stores-staples.md](./specs/phase-1a-onboarding-stores-staples.md) | Household onboarding, required allergy gate, 8 regional store presets + custom stores, low-friction staples & Quick-Pick starter pack | Ready for Devin (Lite) |
-| `phase-1b-meal-corpus-enrichment.md` | Casual text & URL meal ingestion, `recipe-scrapers`, background LLM enrichment & kid-fork notes | Planned |
+| [phase-1a-onboarding-stores-staples.md](./specs/phase-1a-onboarding-stores-staples.md) | Household onboarding, required allergy gate, 8 regional store presets + custom stores, low-friction staples & Quick-Pick starter pack | Completed & Merged (`2161123`) |
+| [phase-1b-meal-corpus-enrichment.md](./specs/phase-1b-meal-corpus-enrichment.md) | Casual & URL meal intake, bulk seeding, composite components & kid forks, SSRF-safe `recipe-scrapers`, hardened `LLMProvider` & background auto-enrichment | Ready for Devin (Lite) |
 | `phase-1c-weekly-flyers.md` | `FlyerProvider` interface, cached ZIP-code Flipp fetcher & manual/LLM flyer importer | Planned |
 | `phase-1d-staged-ai-planner.md` | 4-stage AI weekly meal planner, SearXNG discovery, 1-click night reroll & plan locking | Planned |
 | `phase-1e-shopping-list-feedback.md` | Merged store-grouped shopping list, "already have" toggle, Hannaford search deep-links & 1-tap meal ratings | Planned |
