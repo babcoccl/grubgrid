@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.meals.enrichment import EnrichedComponent, EnrichedIngredient
 from app.meals.schemas import MealTags
+from app.shopping.schemas import SlotFeedbackSummaryOut
 
 SlotType = Literal["planned_meal", "leftovers", "eat_out", "skip"]
 OverrideSlotType = Literal["leftovers", "eat_out", "skip"]
@@ -134,6 +135,7 @@ class PlanSlotMealOut(BaseModel):
     pre_prep_notes: str | None
     tags: MealTags
     ingredient_count: int
+    avg_rating: float | None = None
 
 
 class SlotDealBadgeOut(BaseModel):
@@ -155,6 +157,7 @@ class MealPlanSlotOut(BaseModel):
     custom_pre_prep_notes: str | None
     reasoning_badge: str | None
     matched_deals: list[SlotDealBadgeOut]
+    latest_feedback: "SlotFeedbackSummaryOut | None" = None
 
 
 class MealPlanOut(BaseModel):

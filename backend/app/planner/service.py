@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.deps import AuthContext
 from app.deals.models import StoreDeal
 from app.households.models import HouseholdStore
-from app.meals.models import Meal
+from app.meals.models import Meal, MealFeedback
 from app.meals.schemas import MealTags, empty_tags
 from app.meals.service import count_children
 from app.planner.models import MealPlan, MealPlanSlot
@@ -21,6 +21,7 @@ from app.planner.schemas import (
     SlotDealBadgeOut,
     SlotUpdateRequest,
 )
+from app.shopping.schemas import SlotFeedbackSummaryOut
 
 
 async def get_plan_or_404(
@@ -118,6 +119,28 @@ async def hydrate_plan(db: AsyncSession, ctx: AuthContext, plan: MealPlan) -> Me
             for deal, store_name in rows
         }
 
+    slot_ids = [slot.id for slot in slots]
+    feedback_rows = (
+        list(
+            (
+                await db.scalars(
+                    select(MealFeedback)
+                    .where(
+                        MealFeedback.household_id == ctx.household_id,
+                        MealFeedback.meal_plan_slot_id.in_(slot_ids),
+                    )
+                    .order_by(MealFeedback.created_at.desc())
+                )
+            ).all()
+        )
+        if slot_ids
+        else []
+    )
+    latest_by_slot: dict[uuid.UUID, MealFeedback] = {}
+    for fb in feedback_rows:
+        if fb.meal_plan_slot_id is not None and fb.meal_plan_slot_id not in latest_by_slot:
+            latest_by_slot[fb.meal_plan_slot_id] = fb
+
     slot_outs: list[MealPlanSlotOut] = []
     for slot in slots:
         meal = meals_by_id.get(slot.meal_id) if slot.meal_id else None
@@ -135,6 +158,7 @@ async def hydrate_plan(db: AsyncSession, ctx: AuthContext, plan: MealPlan) -> Me
                 pre_prep_notes=meal.pre_prep_notes,
                 tags=MealTags.model_validate(meal.tags or empty_tags()),
                 ingredient_count=child_counts.get(meal.id, (0, 0))[0],
+                avg_rating=meal.avg_rating,
             )
         matched = [
             deal_badges[deal_id]
@@ -154,6 +178,16 @@ async def hydrate_plan(db: AsyncSession, ctx: AuthContext, plan: MealPlan) -> Me
                 custom_pre_prep_notes=slot.custom_pre_prep_notes,
                 reasoning_badge=slot.reasoning_badge,
                 matched_deals=matched,
+                latest_feedback=(
+                    SlotFeedbackSummaryOut(
+                        id=latest_by_slot[slot.id].id,
+                        rating=latest_by_slot[slot.id].rating,
+                        notes=latest_by_slot[slot.id].notes,
+                        created_at=latest_by_slot[slot.id].created_at,
+                    )
+                    if slot.id in latest_by_slot
+                    else None
+                ),
             )
         )
     return MealPlanOut(

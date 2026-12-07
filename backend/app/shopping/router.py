@@ -1,0 +1,526 @@
+import uuid
+from datetime import date
+from typing import Annotated
+
+from fastapi import APIRouter, HTTPException, Query, status
+from sqlalchemy import delete, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.adapters.exports.base import ExportItem
+from app.adapters.exports.search_links import build_item_search_url
+from app.core.deps import AuthContext, CartExportAdapterDep, CurrentContext, DbSession
+from app.deals.models import StoreDeal
+from app.deals.service import current_week_start
+from app.households.models import Household, HouseholdStore
+from app.meals.models import Meal, MealIngredient
+from app.planner.models import MealPlan, MealPlanSlot
+from app.shopping.aggregator import IngredientInput, aggregate_items, normalize_unit
+from app.shopping.models import ShoppingList, ShoppingListItem
+from app.shopping.schemas import (
+    CurrentShoppingListResponse,
+    ShoppingItemCreateRequest,
+    ShoppingItemUpdateRequest,
+    ShoppingListCounts,
+    ShoppingListExportResponse,
+    ShoppingListGenerateRequest,
+    ShoppingListItemOut,
+    ShoppingListOut,
+    ShoppingListUpdateRequest,
+)
+from app.staples.models import PantryStaple
+from app.staples.schemas import canonicalize
+from app.staples.service import verify_store_in_household
+
+shopping_router = APIRouter(prefix="/shopping-lists", tags=["shopping"])
+
+CATEGORY_ORDER = {
+    name: index
+    for index, name in enumerate(
+        ("produce", "meat", "dairy", "bakery", "frozen", "pantry", "household", "other")
+    )
+}
+
+
+async def _week(db: AsyncSession, ctx: AuthContext, requested: date | None) -> date:
+    tz = (
+        await db.scalar(select(Household.timezone).where(Household.id == ctx.household_id))
+        or "America/New_York"
+    )
+    return current_week_start(tz, requested)
+
+
+async def _get_list(db: AsyncSession, ctx: AuthContext, list_id: uuid.UUID) -> ShoppingList:
+    obj = await db.scalar(
+        select(ShoppingList).where(
+            ShoppingList.id == list_id,
+            ShoppingList.household_id == ctx.household_id,
+        )
+    )
+    if obj is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Shopping list not found")
+    return obj
+
+
+def _store_for(
+    stores: dict[uuid.UUID, HouseholdStore], store_id: uuid.UUID | None
+) -> HouseholdStore | None:
+    return stores.get(store_id) if store_id is not None else None
+
+
+async def _hydrate(db: AsyncSession, ctx: AuthContext, shopping: ShoppingList) -> ShoppingListOut:
+    rows = list(
+        (
+            await db.scalars(
+                select(ShoppingListItem).where(
+                    ShoppingListItem.shopping_list_id == shopping.id,
+                    ShoppingListItem.household_id == ctx.household_id,
+                )
+            )
+        ).all()
+    )
+    stores = {
+        store.id: store
+        for store in (
+            await db.scalars(
+                select(HouseholdStore).where(HouseholdStore.household_id == ctx.household_id)
+            )
+        ).all()
+    }
+    meal_ids = {uuid.UUID(str(mid)) for row in rows for mid in (row.source_meal_ids or [])}
+    meals = (
+        {
+            meal.id: meal
+            for meal in (
+                await db.scalars(
+                    select(Meal).where(
+                        Meal.household_id == ctx.household_id,
+                        Meal.id.in_(meal_ids),
+                    )
+                )
+            ).all()
+        }
+        if meal_ids
+        else {}
+    )
+
+    def key(row: ShoppingListItem) -> tuple[object, ...]:
+        store = _store_for(stores, row.store_id)
+        return (
+            0 if store and store.is_primary_curbside else 1,
+            store.sort_order if store else 999,
+            store.name if store else "",
+            CATEGORY_ORDER.get(row.category, 99),
+            row.display_name.lower(),
+        )
+
+    rows.sort(key=key)
+    items: list[ShoppingListItemOut] = []
+    for row in rows:
+        store = _store_for(stores, row.store_id)
+        search_url = build_item_search_url(
+            row.display_name,
+            store.search_url_template if store else None,
+            row.preferred_product_url,
+        )
+        row_meal_ids = [uuid.UUID(str(value)) for value in row.source_meal_ids or []]
+        items.append(
+            ShoppingListItemOut(
+                id=row.id,
+                store_id=row.store_id,
+                store_name=store.name if store else None,
+                store_slug=store.chain_slug if store else None,
+                is_primary_curbside=bool(store and store.is_primary_curbside),
+                store_search_url=search_url,
+                canonical_name=row.canonical_name,
+                display_name=row.display_name,
+                quantity=float(row.quantity) if row.quantity is not None else None,
+                unit=row.unit,
+                quantity_display=row.quantity_display,
+                category=row.category,
+                source_type=row.source_type,
+                source_meal_ids=row_meal_ids,
+                source_meal_titles=[meals[mid].title for mid in row_meal_ids if mid in meals],
+                deal_badge=row.deal_badge,
+                status=row.status,
+                preferred_product_url=row.preferred_product_url,
+                sort_order=row.sort_order,
+            )
+        )
+    counts = {
+        value: sum(row.status == value for row in rows)
+        for value in ("needed", "have_at_home", "in_cart", "purchased")
+    }
+    return ShoppingListOut(
+        id=shopping.id,
+        meal_plan_id=shopping.meal_plan_id,
+        title=shopping.title,
+        week_start_date=shopping.week_start_date,
+        status=shopping.status,
+        created_at=shopping.created_at,
+        updated_at=shopping.updated_at,
+        items=items,
+        counts=ShoppingListCounts(**counts, total=len(rows)),
+    )
+
+
+@shopping_router.get("/current")
+async def current(
+    ctx: CurrentContext,
+    db: DbSession,
+    week_start: Annotated[date | None, Query()] = None,
+) -> CurrentShoppingListResponse:
+    week = await _week(db, ctx, week_start)
+    shopping = await db.scalar(
+        select(ShoppingList)
+        .where(
+            ShoppingList.household_id == ctx.household_id,
+            ShoppingList.week_start_date == week,
+        )
+        .order_by(
+            ShoppingList.meal_plan_id.is_not(None).desc(),
+            ShoppingList.created_at.desc(),
+        )
+    )
+    return CurrentShoppingListResponse(
+        week_start_date=week,
+        shopping_list=await _hydrate(db, ctx, shopping) if shopping else None,
+    )
+
+
+@shopping_router.post("/generate", status_code=status.HTTP_201_CREATED)
+async def generate(
+    data: ShoppingListGenerateRequest, ctx: CurrentContext, db: DbSession
+) -> ShoppingListOut:
+    week = await _week(db, ctx, data.week_start_date)
+    stmt = select(MealPlan).where(MealPlan.household_id == ctx.household_id)
+    if data.meal_plan_id is not None:
+        stmt = stmt.where(MealPlan.id == data.meal_plan_id)
+    else:
+        stmt = stmt.where(MealPlan.week_start_date == week)
+    plan = await db.scalar(stmt)
+    if plan is None:
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND,
+            "Generate a meal plan for this week before building a shopping list.",
+        )
+    existing = await db.scalar(
+        select(ShoppingList)
+        .where(
+            ShoppingList.household_id == ctx.household_id,
+            ShoppingList.meal_plan_id == plan.id,
+        )
+        .with_for_update()
+    )
+    if existing is None:
+        existing = ShoppingList(
+            household_id=ctx.household_id,
+            meal_plan_id=plan.id,
+            title="Weekly Shopping List",
+            week_start_date=plan.week_start_date,
+            status="draft",
+        )
+        db.add(existing)
+        await db.flush()
+    old = list(
+        (
+            await db.scalars(
+                select(ShoppingListItem).where(
+                    ShoppingListItem.shopping_list_id == existing.id,
+                    ShoppingListItem.household_id == ctx.household_id,
+                )
+            )
+        ).all()
+    )
+    preserved = {
+        row.canonical_name: (row.status, row.store_id) for row in old if row.source_type != "manual"
+    }
+    await db.execute(
+        delete(ShoppingListItem).where(
+            ShoppingListItem.shopping_list_id == existing.id,
+            ShoppingListItem.household_id == ctx.household_id,
+            ShoppingListItem.source_type != "manual",
+        )
+    )
+    slots = list(
+        (
+            await db.scalars(
+                select(MealPlanSlot).where(
+                    MealPlanSlot.household_id == ctx.household_id,
+                    MealPlanSlot.meal_plan_id == plan.id,
+                    MealPlanSlot.slot_type == "planned_meal",
+                    MealPlanSlot.meal_id.is_not(None),
+                )
+            )
+        ).all()
+    )
+    meals = (
+        list(
+            (
+                await db.scalars(
+                    select(Meal).where(
+                        Meal.household_id == ctx.household_id,
+                        Meal.id.in_([slot.meal_id for slot in slots]),
+                    )
+                )
+            ).all()
+        )
+        if slots
+        else []
+    )
+    inputs: list[IngredientInput] = []
+    for meal in meals:
+        ingredients = (
+            await db.scalars(
+                select(MealIngredient).where(
+                    MealIngredient.household_id == ctx.household_id,
+                    MealIngredient.meal_id == meal.id,
+                )
+            )
+        ).all()
+        inputs.extend(
+            IngredientInput(
+                canonical_name=ingredient.canonical_name,
+                display_name=ingredient.display_name,
+                quantity=float(ingredient.quantity) if ingredient.quantity is not None else None,
+                unit=ingredient.unit,
+                category=ingredient.category,
+                source_type="meal",
+                meal_id=meal.id,
+                default_store_id=ingredient.default_store_id,
+            )
+            for ingredient in ingredients
+            if data.include_optional_ingredients or not ingredient.is_optional
+        )
+    if data.include_staples:
+        staples = (
+            await db.scalars(
+                select(PantryStaple).where(
+                    PantryStaple.household_id == ctx.household_id,
+                    PantryStaple.is_active.is_(True),
+                    PantryStaple.cadence.in_(data.staple_cadences),
+                )
+            )
+        ).all()
+        inputs.extend(
+            IngredientInput(
+                canonical_name=staple.canonical_name,
+                display_name=staple.display_name,
+                quantity=(
+                    float(staple.default_quantity) if staple.default_quantity is not None else None
+                ),
+                unit=staple.default_unit,
+                category=staple.category,
+                source_type="staple",
+                meal_id=None,
+                default_store_id=staple.default_store_id,
+                preferred_product_url=staple.preferred_product_url,
+            )
+            for staple in staples
+        )
+    aggregated = aggregate_items(inputs)
+    stores = list(
+        (
+            await db.scalars(
+                select(HouseholdStore).where(HouseholdStore.household_id == ctx.household_id)
+            )
+        ).all()
+    )
+    store_names = {store.id: store.name for store in stores}
+    primary = next((store.id for store in stores if store.is_primary_curbside), None)
+    deals = list(
+        (
+            await db.scalars(
+                select(StoreDeal).where(
+                    StoreDeal.household_id == ctx.household_id,
+                    StoreDeal.week_start_date == plan.week_start_date,
+                )
+            )
+        ).all()
+    )
+    for item in aggregated:
+        deal = next(
+            (d for d in deals if d.normalized_ingredient == item.canonical_name),
+            None,
+        )
+        store_id = item.default_store_id or (deal.store_id if deal else primary)
+        old_status, old_store = preserved.get(item.canonical_name, ("needed", None))
+        badge = None
+        if deal is not None:
+            badge = f"{store_names.get(deal.store_id, '')} {deal.sale_price_text}"[:160]
+        db.add(
+            ShoppingListItem(
+                household_id=ctx.household_id,
+                shopping_list_id=existing.id,
+                store_id=old_store or store_id,
+                canonical_name=item.canonical_name,
+                display_name=item.display_name,
+                quantity=item.quantity,
+                unit=item.unit,
+                quantity_display=item.quantity_display,
+                category=item.category,
+                source_type=item.source_type,
+                source_meal_ids=[str(value) for value in item.source_meal_ids],
+                deal_badge=badge,
+                status=old_status,
+                preferred_product_url=item.preferred_product_url,
+            )
+        )
+    await db.commit()
+    return await _hydrate(db, ctx, existing)
+
+
+@shopping_router.patch("/{list_id}")
+async def update_list(
+    list_id: uuid.UUID, data: ShoppingListUpdateRequest, ctx: CurrentContext, db: DbSession
+) -> ShoppingListOut:
+    obj = await _get_list(db, ctx, list_id)
+    for field in data.model_fields_set:
+        setattr(obj, field, getattr(data, field))
+    await db.commit()
+    return await _hydrate(db, ctx, obj)
+
+
+async def _item_out(
+    db: AsyncSession, ctx: AuthContext, shopping: ShoppingList, item_id: uuid.UUID
+) -> ShoppingListItemOut:
+    out = await _hydrate(db, ctx, shopping)
+    return next(item for item in out.items if item.id == item_id)
+
+
+@shopping_router.post("/{list_id}/items", status_code=status.HTTP_201_CREATED)
+async def add_item(
+    list_id: uuid.UUID, data: ShoppingItemCreateRequest, ctx: CurrentContext, db: DbSession
+) -> ShoppingListItemOut:
+    shopping = await _get_list(db, ctx, list_id)
+    if data.store_id is not None:
+        await verify_store_in_household(db, ctx, data.store_id)
+    row = ShoppingListItem(
+        household_id=ctx.household_id,
+        shopping_list_id=shopping.id,
+        store_id=data.store_id,
+        canonical_name=canonicalize(data.display_name),
+        display_name=data.display_name,
+        quantity=data.quantity,
+        unit=normalize_unit(data.unit),
+        category=data.category,
+        source_type="manual",
+        source_meal_ids=[],
+    )
+    db.add(row)
+    await db.commit()
+    await db.refresh(row)
+    return await _item_out(db, ctx, shopping, row.id)
+
+
+@shopping_router.patch("/{list_id}/items/{item_id}")
+async def update_item(
+    list_id: uuid.UUID,
+    item_id: uuid.UUID,
+    data: ShoppingItemUpdateRequest,
+    ctx: CurrentContext,
+    db: DbSession,
+) -> ShoppingListItemOut:
+    shopping = await _get_list(db, ctx, list_id)
+    row = await db.scalar(
+        select(ShoppingListItem).where(
+            ShoppingListItem.id == item_id,
+            ShoppingListItem.shopping_list_id == shopping.id,
+            ShoppingListItem.household_id == ctx.household_id,
+        )
+    )
+    if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Shopping item not found")
+    if "store_id" in data.model_fields_set and data.store_id is not None:
+        await verify_store_in_household(db, ctx, data.store_id)
+    for field in data.model_fields_set:
+        if field == "unit":
+            row.unit = normalize_unit(data.unit)
+        else:
+            setattr(row, field, getattr(data, field))
+    if "display_name" in data.model_fields_set:
+        row.canonical_name = canonicalize(data.display_name or "")
+    await db.commit()
+    return await _item_out(db, ctx, shopping, row.id)
+
+
+@shopping_router.delete("/{list_id}/items/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_item(
+    list_id: uuid.UUID, item_id: uuid.UUID, ctx: CurrentContext, db: DbSession
+) -> None:
+    shopping = await _get_list(db, ctx, list_id)
+    row = await db.scalar(
+        select(ShoppingListItem.id).where(
+            ShoppingListItem.id == item_id,
+            ShoppingListItem.shopping_list_id == shopping.id,
+            ShoppingListItem.household_id == ctx.household_id,
+        )
+    )
+    if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Shopping item not found")
+    await db.execute(
+        delete(ShoppingListItem).where(
+            ShoppingListItem.id == item_id,
+            ShoppingListItem.household_id == ctx.household_id,
+        )
+    )
+    await db.commit()
+
+
+@shopping_router.get("/{list_id}/export")
+async def export_list(
+    list_id: uuid.UUID,
+    ctx: CurrentContext,
+    db: DbSession,
+    adapter: CartExportAdapterDep,
+    store_id: uuid.UUID | None = None,
+    include_in_cart: bool = True,
+) -> ShoppingListExportResponse:
+    shopping = await _get_list(db, ctx, list_id)
+    rows = list(
+        (
+            await db.scalars(
+                select(ShoppingListItem).where(
+                    ShoppingListItem.shopping_list_id == shopping.id,
+                    ShoppingListItem.household_id == ctx.household_id,
+                )
+            )
+        ).all()
+    )
+    rows = [
+        row
+        for row in rows
+        if row.status == "needed" or (include_in_cart and row.status == "in_cart")
+    ]
+    stores = {
+        store.id: store
+        for store in (
+            await db.scalars(
+                select(HouseholdStore).where(HouseholdStore.household_id == ctx.household_id)
+            )
+        ).all()
+    }
+    if store_id is not None:
+        rows = [row for row in rows if row.store_id == store_id]
+    grouped: dict[uuid.UUID | None, list[ShoppingListItem]] = {}
+    for row in rows:
+        grouped.setdefault(row.store_id, []).append(row)
+    results: list[dict[str, object]] = []
+    for sid, values in grouped.items():
+        store = stores.get(sid) if sid else None
+        result = adapter.export_items(
+            store_name=store.name if store else "Unassigned",
+            search_url_template=store.search_url_template if store else None,
+            items=[
+                ExportItem(
+                    display_name=row.display_name,
+                    quantity=float(row.quantity) if row.quantity is not None else None,
+                    unit=row.unit,
+                    quantity_display=row.quantity_display,
+                    preferred_product_url=row.preferred_product_url,
+                )
+                for row in values
+            ],
+        )
+        results.append(result.model_dump())
+    full_text = "\n\n".join(f"{result['store_name']}\n{result['content']}" for result in results)
+    return ShoppingListExportResponse(results=results, full_text=full_text)

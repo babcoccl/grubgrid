@@ -59,6 +59,31 @@
         "title": "CurrentMealPlanResponse",
         "type": "object"
       },
+      "CurrentShoppingListResponse": {
+        "properties": {
+          "shopping_list": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ShoppingListOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "week_start_date": {
+            "format": "date",
+            "title": "Week Start Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "week_start_date",
+          "shopping_list"
+        ],
+        "title": "CurrentShoppingListResponse",
+        "type": "object"
+      },
       "DealCreateRequest": {
         "properties": {
           "category": {
@@ -1289,6 +1314,152 @@
         "title": "MealDetailOut",
         "type": "object"
       },
+      "MealFeedbackCreateRequest": {
+        "properties": {
+          "meal_plan_slot_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meal Plan Slot Id"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "rating": {
+            "enum": [
+              "loved",
+              "ok",
+              "skip_for_now",
+              "never_again"
+            ],
+            "title": "Rating",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rating"
+        ],
+        "title": "MealFeedbackCreateRequest",
+        "type": "object"
+      },
+      "MealFeedbackCreateResponse": {
+        "properties": {
+          "feedback": {
+            "$ref": "#/components/schemas/MealFeedbackOut"
+          },
+          "meal_avg_rating": {
+            "title": "Meal Avg Rating",
+            "type": "number"
+          },
+          "meal_status": {
+            "title": "Meal Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "feedback",
+          "meal_avg_rating",
+          "meal_status"
+        ],
+        "title": "MealFeedbackCreateResponse",
+        "type": "object"
+      },
+      "MealFeedbackOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "meal_id": {
+            "format": "uuid",
+            "title": "Meal Id",
+            "type": "string"
+          },
+          "meal_plan_slot_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meal Plan Slot Id"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "rating": {
+            "title": "Rating",
+            "type": "string"
+          },
+          "user_display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Display Name"
+          },
+          "user_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id"
+          }
+        },
+        "required": [
+          "id",
+          "meal_id",
+          "meal_plan_slot_id",
+          "user_id",
+          "user_display_name",
+          "rating",
+          "notes",
+          "created_at"
+        ],
+        "title": "MealFeedbackOut",
+        "type": "object"
+      },
       "MealIngredientIn": {
         "properties": {
           "category": {
@@ -1636,6 +1807,16 @@
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "latest_feedback": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SlotFeedbackSummaryOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "matched_deals": {
             "items": {
@@ -2189,6 +2370,17 @@
       },
       "PlanSlotMealOut": {
         "properties": {
+          "avg_rating": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Rating"
+          },
           "cook_minutes": {
             "anyOf": [
               {
@@ -2355,6 +2547,532 @@
         "title": "RegisterRequest",
         "type": "object"
       },
+      "ShoppingItemCreateRequest": {
+        "properties": {
+          "category": {
+            "default": "other",
+            "title": "Category",
+            "type": "string"
+          },
+          "display_name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Display Name",
+            "type": "string"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "store_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Store Id"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          }
+        },
+        "required": [
+          "display_name"
+        ],
+        "title": "ShoppingItemCreateRequest",
+        "type": "object"
+      },
+      "ShoppingItemUpdateRequest": {
+        "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "needed",
+                  "have_at_home",
+                  "in_cart",
+                  "purchased"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "store_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Store Id"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          }
+        },
+        "title": "ShoppingItemUpdateRequest",
+        "type": "object"
+      },
+      "ShoppingListCounts": {
+        "properties": {
+          "have_at_home": {
+            "title": "Have At Home",
+            "type": "integer"
+          },
+          "in_cart": {
+            "title": "In Cart",
+            "type": "integer"
+          },
+          "needed": {
+            "title": "Needed",
+            "type": "integer"
+          },
+          "purchased": {
+            "title": "Purchased",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "needed",
+          "have_at_home",
+          "in_cart",
+          "purchased",
+          "total"
+        ],
+        "title": "ShoppingListCounts",
+        "type": "object"
+      },
+      "ShoppingListExportResponse": {
+        "properties": {
+          "full_text": {
+            "title": "Full Text",
+            "type": "string"
+          },
+          "results": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Results",
+            "type": "array"
+          }
+        },
+        "required": [
+          "results",
+          "full_text"
+        ],
+        "title": "ShoppingListExportResponse",
+        "type": "object"
+      },
+      "ShoppingListGenerateRequest": {
+        "properties": {
+          "include_optional_ingredients": {
+            "default": true,
+            "title": "Include Optional Ingredients",
+            "type": "boolean"
+          },
+          "include_staples": {
+            "default": true,
+            "title": "Include Staples",
+            "type": "boolean"
+          },
+          "meal_plan_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meal Plan Id"
+          },
+          "staple_cadences": {
+            "items": {
+              "enum": [
+                "weekly",
+                "biweekly",
+                "as_needed"
+              ],
+              "type": "string"
+            },
+            "title": "Staple Cadences",
+            "type": "array"
+          },
+          "week_start_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Week Start Date"
+          }
+        },
+        "title": "ShoppingListGenerateRequest",
+        "type": "object"
+      },
+      "ShoppingListItemOut": {
+        "properties": {
+          "canonical_name": {
+            "title": "Canonical Name",
+            "type": "string"
+          },
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "deal_badge": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deal Badge"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_primary_curbside": {
+            "title": "Is Primary Curbside",
+            "type": "boolean"
+          },
+          "preferred_product_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preferred Product Url"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "quantity_display": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity Display"
+          },
+          "sort_order": {
+            "title": "Sort Order",
+            "type": "integer"
+          },
+          "source_meal_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Source Meal Ids",
+            "type": "array"
+          },
+          "source_meal_titles": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Source Meal Titles",
+            "type": "array"
+          },
+          "source_type": {
+            "title": "Source Type",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "needed",
+              "have_at_home",
+              "in_cart",
+              "purchased"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "store_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Store Id"
+          },
+          "store_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Store Name"
+          },
+          "store_search_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Store Search Url"
+          },
+          "store_slug": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Store Slug"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          }
+        },
+        "required": [
+          "id",
+          "store_id",
+          "store_name",
+          "store_slug",
+          "is_primary_curbside",
+          "store_search_url",
+          "canonical_name",
+          "display_name",
+          "quantity",
+          "unit",
+          "quantity_display",
+          "category",
+          "source_type",
+          "source_meal_ids",
+          "source_meal_titles",
+          "deal_badge",
+          "status",
+          "preferred_product_url",
+          "sort_order"
+        ],
+        "title": "ShoppingListItemOut",
+        "type": "object"
+      },
+      "ShoppingListOut": {
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/ShoppingListCounts"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ShoppingListItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "meal_plan_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meal Plan Id"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "week_start_date": {
+            "format": "date",
+            "title": "Week Start Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "meal_plan_id",
+          "title",
+          "week_start_date",
+          "status",
+          "created_at",
+          "updated_at",
+          "items",
+          "counts"
+        ],
+        "title": "ShoppingListOut",
+        "type": "object"
+      },
+      "ShoppingListUpdateRequest": {
+        "properties": {
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "draft",
+                  "ready",
+                  "completed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 160,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "title": "ShoppingListUpdateRequest",
+        "type": "object"
+      },
       "SlotDealBadgeOut": {
         "properties": {
           "id": {
@@ -2382,6 +3100,43 @@
           "sale_price_text"
         ],
         "title": "SlotDealBadgeOut",
+        "type": "object"
+      },
+      "SlotFeedbackSummaryOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "rating": {
+            "title": "Rating",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "rating",
+          "notes",
+          "created_at"
+        ],
+        "title": "SlotFeedbackSummaryOut",
         "type": "object"
       },
       "SlotRerollRequest": {
@@ -5041,6 +5796,478 @@
         "summary": "Enrich Meal",
         "tags": [
           "meals"
+        ]
+      }
+    },
+    "/api/v1/meals/{meal_id}/feedback": {
+      "get": {
+        "operationId": "list_feedback_api_v1_meals__meal_id__feedback_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "meal_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Meal Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MealFeedbackOut"
+                  },
+                  "title": "Response List Feedback Api V1 Meals  Meal Id  Feedback Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Feedback",
+        "tags": [
+          "meals"
+        ]
+      },
+      "post": {
+        "operationId": "create_feedback_api_v1_meals__meal_id__feedback_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "meal_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Meal Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MealFeedbackCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MealFeedbackCreateResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Feedback",
+        "tags": [
+          "meals"
+        ]
+      }
+    },
+    "/api/v1/shopping-lists/current": {
+      "get": {
+        "operationId": "current_api_v1_shopping_lists_current_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "week_start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Week Start"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentShoppingListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Current",
+        "tags": [
+          "shopping"
+        ]
+      }
+    },
+    "/api/v1/shopping-lists/generate": {
+      "post": {
+        "operationId": "generate_api_v1_shopping_lists_generate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShoppingListGenerateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShoppingListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Generate",
+        "tags": [
+          "shopping"
+        ]
+      }
+    },
+    "/api/v1/shopping-lists/{list_id}": {
+      "patch": {
+        "operationId": "update_list_api_v1_shopping_lists__list_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "list_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "List Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShoppingListUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShoppingListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update List",
+        "tags": [
+          "shopping"
+        ]
+      }
+    },
+    "/api/v1/shopping-lists/{list_id}/export": {
+      "get": {
+        "operationId": "export_list_api_v1_shopping_lists__list_id__export_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "list_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "List Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "store_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Store Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_in_cart",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Include In Cart",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShoppingListExportResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export List",
+        "tags": [
+          "shopping"
+        ]
+      }
+    },
+    "/api/v1/shopping-lists/{list_id}/items": {
+      "post": {
+        "operationId": "add_item_api_v1_shopping_lists__list_id__items_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "list_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "List Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShoppingItemCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShoppingListItemOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Item",
+        "tags": [
+          "shopping"
+        ]
+      }
+    },
+    "/api/v1/shopping-lists/{list_id}/items/{item_id}": {
+      "delete": {
+        "operationId": "delete_item_api_v1_shopping_lists__list_id__items__item_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "list_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "List Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Item",
+        "tags": [
+          "shopping"
+        ]
+      },
+      "patch": {
+        "operationId": "update_item_api_v1_shopping_lists__list_id__items__item_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "list_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "List Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShoppingItemUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShoppingListItemOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Item",
+        "tags": [
+          "shopping"
         ]
       }
     },

@@ -7,6 +7,8 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.adapters.exports.base import CartExportAdapter
+from app.adapters.exports.search_links import StoreSearchExportAdapter
 from app.adapters.flyers.base import FlyerProvider
 from app.adapters.flyers.flipp_adapter import FlippFlyerAdapter
 from app.adapters.flyers.stub import StubFlyerProvider
@@ -183,11 +185,16 @@ def get_session_factory() -> async_sessionmaker[AsyncSession]:
     return SessionLocal
 
 
+def get_cart_export_adapter() -> CartExportAdapter:
+    return StoreSearchExportAdapter()
+
+
 LLMProviderDep = Annotated[LLMProvider, Depends(get_llm_provider)]
 FlyerProviderDep = Annotated[FlyerProvider, Depends(get_flyer_provider)]
 RecipeFetcherDep = Annotated[RecipeFetcher, Depends(get_recipe_fetcher)]
 SearchProviderDep = Annotated[SearchProvider, Depends(get_search_provider)]
 SessionFactoryDep = Annotated[async_sessionmaker[AsyncSession], Depends(get_session_factory)]
+CartExportAdapterDep = Annotated[CartExportAdapter, Depends(get_cart_export_adapter)]
 
 
 class AuthContext(BaseModel):

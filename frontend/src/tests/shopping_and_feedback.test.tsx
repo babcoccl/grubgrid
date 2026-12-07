@@ -1,0 +1,391 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router'
+
+import { App } from '../App'
+import type { Schemas } from '../api/client'
+import { AuthProvider } from '../auth/AuthContext'
+import { ThemeProvider } from '../theme/ThemeProvider'
+
+type Handler = (body: unknown) => { status: number; body?: unknown }
+
+const weekStart = '2030-01-06'
+const hannaford = {
+  id: 'store-hannaford',
+  name: 'Hannaford',
+  chain_slug: 'hannaford',
+  is_primary_curbside: true,
+  supports_flyers: true,
+  search_url_template: 'https://www.hannaford.com/search/product?keyword={query}',
+  sort_order: 0,
+  created_at: '2030-01-01T00:00:00Z',
+  updated_at: '2030-01-01T00:00:00Z',
+}
+
+function session(): Schemas['AuthSessionResponse'] {
+  return {
+    user: { id: 'u1', email: 'alex@example.com', display_name: 'Alex' },
+    role: 'owner',
+    household: {
+      id: 'h1',
+      name: 'The Smiths',
+      zip_code: '04043',
+      timezone: 'America/New_York',
+      default_dinners_per_week: 5,
+      default_new_meal_ratio: 0.35,
+      allergies_confirmed_at: '2030-01-01T00:00:00Z',
+      allergies: [],
+      dislikes: [],
+      dietary_notes: null,
+    },
+    members: [{ user_id: 'u1', email: 'alex@example.com', display_name: 'Alex', role: 'owner' }],
+  }
+}
+
+function item(partial: Partial<Schemas['ShoppingListItemOut']>): Schemas['ShoppingListItemOut'] {
+  return {
+    id: partial.id ?? `item-${partial.canonical_name ?? 'x'}`,
+    store_id: hannaford.id,
+    store_name: 'Hannaford',
+    store_slug: 'hannaford',
+    is_primary_curbside: true,
+    store_search_url: `https://www.hannaford.com/search/product?keyword=${encodeURIComponent(partial.display_name ?? 'x').replace(/%20/g, '+')}`,
+    canonical_name: 'item',
+    display_name: 'Item',
+    quantity: null,
+    unit: null,
+    quantity_display: null,
+    category: 'pantry',
+    source_type: 'meal',
+    source_meal_ids: [],
+    source_meal_titles: [],
+    deal_badge: null,
+    status: 'needed',
+    preferred_product_url: null,
+    sort_order: 0,
+    ...partial,
+  } as Schemas['ShoppingListItemOut']
+}
+
+function makeList(items: Schemas['ShoppingListItemOut'][]): Schemas['ShoppingListOut'] {
+  const count = (status: string) => items.filter((entry) => entry.status === status).length
+  return {
+    id: 'list-1',
+    meal_plan_id: 'plan-1',
+    title: 'Weekly Shopping List',
+    week_start_date: weekStart,
+    status: 'draft',
+    created_at: '2030-01-01T00:00:00Z',
+    updated_at: '2030-01-01T00:00:00Z',
+    items,
+    counts: {
+      needed: count('needed'),
+      have_at_home: count('have_at_home'),
+      in_cart: count('in_cart'),
+      purchased: count('purchased'),
+      total: items.length,
+    },
+  }
+}
+
+function mockApi(routes: Record<string, Handler>) {
+  const calls: { route: string; body: unknown }[] = []
+  vi.mocked(fetch).mockImplementation(async (input) => {
+    const request = input as Request
+    const route = `${request.method} ${new URL(request.url).pathname}`
+    const handler = routes[route]
+    if (!handler) throw new Error(`Unmocked API call: ${route}`)
+    const body = request.method === 'GET' ? undefined : await request.json().catch(() => undefined)
+    calls.push({ route, body })
+    const result = handler(body)
+    return new Response(result.body === undefined ? null : JSON.stringify(result.body), {
+      status: result.status,
+      headers: { 'Content-Type': 'application/json' },
+    })
+  })
+  return calls
+}
+
+function renderApp(path: string) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <ThemeProvider>
+        <AuthProvider>
+          <MemoryRouter initialEntries={[path]}>
+            <App />
+          </MemoryRouter>
+        </AuthProvider>
+      </ThemeProvider>
+    </QueryClientProvider>,
+  )
+}
+
+describe('shopping list page', () => {
+  it('builds the list, shows store groups with deals and search links, and supports interactions', async () => {
+    const user = userEvent.setup()
+    const beef = item({
+      id: 'item-beef',
+      canonical_name: 'ground beef',
+      display_name: 'Ground beef',
+      quantity: 2.5,
+      unit: 'lb',
+      quantity_display: '2.5 lb',
+      category: 'meat',
+      source_meal_ids: ['meal-1'],
+      source_meal_titles: ['Tacos'],
+      deal_badge: 'Hannaford $3.99/lb',
+    })
+    let items = [beef]
+    let list: Schemas['ShoppingListOut'] | null = null
+    const calls = mockApi({
+      'GET /api/v1/auth/me': () => ({ status: 200, body: session() }),
+      'GET /api/v1/households/stores': () => ({ status: 200, body: [hannaford] }),
+      'GET /api/v1/shopping-lists/current': () => ({
+        status: 200,
+        body: { week_start_date: weekStart, shopping_list: list },
+      }),
+      'POST /api/v1/shopping-lists/generate': () => {
+        list = makeList(items)
+        return { status: 201, body: list }
+      },
+      'POST /api/v1/shopping-lists/list-1/items': (body) => {
+        const data = body as { display_name: string; category: string }
+        items = [
+          ...items,
+          item({
+            id: 'item-manual',
+            canonical_name: data.display_name.toLowerCase(),
+            display_name: data.display_name,
+            category: data.category,
+            source_type: 'manual',
+          }),
+        ]
+        list = makeList(items)
+        return { status: 201, body: items.at(-1) }
+      },
+      'PATCH /api/v1/shopping-lists/list-1/items/item-beef': (body) => {
+        const patch = body as { status?: string }
+        items = items.map((entry) =>
+          entry.id === 'item-beef' ? { ...entry, status: (patch.status ?? entry.status) as never } : entry,
+        )
+        list = makeList(items)
+        return { status: 200, body: items.find((entry) => entry.id === 'item-beef') }
+      },
+      'PATCH /api/v1/shopping-lists/list-1/items/item-manual': (body) => {
+        const patch = body as { status?: string }
+        items = items.map((entry) =>
+          entry.id === 'item-manual' ? { ...entry, status: (patch.status ?? entry.status) as never } : entry,
+        )
+        list = makeList(items)
+        return { status: 200, body: items.find((entry) => entry.id === 'item-manual') }
+      },
+      'GET /api/v1/shopping-lists/list-1/export': () => ({
+        status: 200,
+        body: {
+          results: [{ store_name: 'Hannaford', content: '- Ground beef (2.5 lb)', links: [] }],
+          full_text: 'Hannaford\n- Ground beef (2.5 lb)',
+        },
+      }),
+    })
+    renderApp('/shopping')
+
+    expect(
+      await screen.findByRole('heading', { name: 'Weekly Shopping List' }),
+    ).toBeInTheDocument()
+    expect(await screen.findByText(/Build this week/)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /Build List|Sync List/ }))
+    expect(await screen.findByText('Ground beef')).toBeInTheDocument()
+    expect(screen.getByText('2.5 lb')).toBeInTheDocument()
+    expect(screen.getByText('For: Tacos')).toBeInTheDocument()
+    expect(screen.getByText('Hannaford $3.99/lb')).toBeInTheDocument()
+
+    const searchLink = screen.getByRole('link', { name: 'Search Ground beef on Hannaford' })
+    expect(searchLink).toHaveAttribute('href', expect.stringContaining('hannaford.com/search/product?keyword='))
+    expect(searchLink).toHaveAttribute('target', '_blank')
+
+    // Store group heading with counts
+    expect(screen.getByRole('heading', { name: /Hannaford/ })).toBeInTheDocument()
+
+    // Toggle have-at-home
+    await user.click(screen.getByRole('button', { name: 'Have it' }))
+    await waitFor(() =>
+      expect(calls.some((call) => call.route.includes('PATCH') && (call.body as { status?: string } | undefined)?.status === 'have_at_home')).toBe(true),
+    )
+
+    // Check off the item (purchased)
+    await user.click(screen.getByRole('checkbox', { name: 'Check off Ground beef' }))
+    await waitFor(() =>
+      expect(calls.some((call) => call.route.includes('PATCH') && (call.body as { status?: string } | undefined)?.status === 'purchased')).toBe(true),
+    )
+
+    // Manual add
+    await user.type(screen.getByLabelText('Item name'), 'Paper towels')
+    await user.click(screen.getByRole('button', { name: 'Add Item' }))
+    await waitFor(() => expect(screen.getByText('Paper towels')).toBeInTheDocument())
+
+    // Hide have-at-home filter toggle exists and can be checked
+    await user.click(screen.getByLabelText(/Hide 'Have at Home'/))
+
+    // Copy list
+    await user.click(screen.getAllByRole('button', { name: /Copy List/ })[0]!)
+    await waitFor(async () =>
+      expect((await navigator.clipboard.readText()).length).toBeGreaterThan(0),
+    )
+    expect(await navigator.clipboard.readText()).toContain('Ground beef')
+  })
+})
+
+function planWithSlot(): Schemas['MealPlanOut'] {
+  return {
+    id: 'plan-1',
+    week_start_date: weekStart,
+    status: 'locked',
+    locked_at: '2030-01-06T12:00:00Z',
+    generation_summary: { dinners_requested: 1, favorites_count: 1, new_meals_count: 0, deals_considered: 0, warnings: [] },
+    slots: [
+      {
+        id: 'slot-1',
+        day_of_week: 1,
+        slot_date: '2030-01-07',
+        meal_period: 'dinner',
+        slot_type: 'planned_meal',
+        meal_id: 'meal-1',
+        meal: {
+          id: 'meal-1',
+          title: 'Taco Night',
+          source_type: 'text_casual',
+          source_url: null,
+          status: 'active',
+          prep_minutes: 10,
+          cook_minutes: 20,
+          kid_variation_notes: null,
+          pre_prep_notes: null,
+          tags: { proteins: [], cuisines: [], cooking_methods: [], effort_level: null },
+          ingredient_count: 2,
+        },
+        custom_kid_notes: null,
+        custom_pre_prep_notes: null,
+        reasoning_badge: null,
+        matched_deals: [],
+      },
+    ],
+    created_at: '2030-01-01T00:00:00Z',
+    updated_at: '2030-01-01T00:00:00Z',
+  }
+}
+
+describe('meal feedback', () => {
+  it('submits 1-tap feedback from the weekly plan', async () => {
+    const user = userEvent.setup()
+    const plan = planWithSlot()
+    const calls = mockApi({
+      'GET /api/v1/auth/me': () => ({ status: 200, body: session() }),
+      'GET /api/v1/health/ready': () => ({ status: 200, body: { status: 'ready', database: 'ok' } }),
+      'GET /api/v1/meal-plans/current': () => ({
+        status: 200,
+        body: { week_start_date: weekStart, plan },
+      }),
+      'GET /api/v1/households/invites': () => ({ status: 200, body: [] }),
+      'POST /api/v1/meals/meal-1/feedback': (body) => {
+        const data = body as { rating: string; notes: string | null }
+        return {
+          status: 201,
+          body: {
+            feedback: {
+              id: 'fb-1',
+              meal_id: 'meal-1',
+              meal_plan_slot_id: 'slot-1',
+              user_id: 'u1',
+              user_display_name: 'Alex',
+              rating: data.rating,
+              notes: data.notes,
+              created_at: '2030-01-07T20:00:00Z',
+            },
+            meal_avg_rating: data.rating === 'loved' ? 5.0 : 1.0,
+            meal_status: data.rating === 'never_again' ? 'blocked' : 'active',
+          },
+        }
+      },
+    })
+    renderApp('/')
+
+    expect(await screen.findByText('Taco Night')).toBeInTheDocument()
+    // Build Shopping List link visible for locked plan
+    expect(screen.getAllByRole('link', { name: /Shopping List/ }).length).toBeGreaterThan(0)
+
+    await user.click(screen.getByRole('button', { name: 'Loved' }))
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (call) =>
+            call.route === 'POST /api/v1/meals/meal-1/feedback' &&
+            (call.body as { rating?: string }).rating === 'loved' &&
+            (call.body as { meal_plan_slot_id?: string }).meal_plan_slot_id === 'slot-1',
+        ),
+      ).toBe(true),
+    )
+
+    // Never Again with a note shows the blocked notice
+    await user.click(screen.getByRole('button', { name: 'Add note' }))
+    await user.type(screen.getByLabelText('Feedback note'), 'kids hated it')
+    await user.click(screen.getByRole('button', { name: 'Never Again' }))
+    expect(await screen.findByText('Blocked from future plans')).toBeInTheDocument()
+  })
+
+  it('shows feedback history on the meal detail page', async () => {
+    const detail = {
+      id: 'meal-1',
+      title: 'Taco Night',
+      source_type: 'text_casual',
+      source_url: null,
+      raw_input: null,
+      prep_minutes: 10,
+      cook_minutes: 20,
+      pre_prep_notes: null,
+      kid_variation_notes: null,
+      tags: { proteins: [], cuisines: [], cooking_methods: [], effort_level: null },
+      allergen_flags: [],
+      status: 'active',
+      enrichment_status: 'ready',
+      enrichment_error: null,
+      ingredient_count: 1,
+      component_count: 1,
+      last_planned_at: null,
+      times_planned: 1,
+      avg_rating: 4.0,
+      created_at: '2030-01-01T00:00:00Z',
+      updated_at: '2030-01-01T00:00:00Z',
+      components: [],
+      ingredients: [],
+    }
+    mockApi({
+      'GET /api/v1/auth/me': () => ({ status: 200, body: session() }),
+      'GET /api/v1/meals/meal-1': () => ({ status: 200, body: detail }),
+      'GET /api/v1/households/stores': () => ({ status: 200, body: [hannaford] }),
+      'GET /api/v1/meals/meal-1/feedback': () => ({
+        status: 200,
+        body: [
+          {
+            id: 'fb-1',
+            meal_id: 'meal-1',
+            meal_plan_slot_id: null,
+            user_id: 'u1',
+            user_display_name: 'Alex',
+            rating: 'loved',
+            notes: 'kids ate plain beef',
+            created_at: '2030-01-07T20:00:00Z',
+          },
+        ],
+      }),
+    })
+    renderApp('/meals/meal-1')
+
+    expect(await screen.findByText('Family Feedback')).toBeInTheDocument()
+    expect(screen.getByText(/Average rating: 4.0/)).toBeInTheDocument()
+    expect(screen.getByText('kids ate plain beef')).toBeInTheDocument()
+    expect(within(screen.getByLabelText('Meal feedback')).getByRole('button', { name: 'Loved' })).toBeInTheDocument()
+  })
+})

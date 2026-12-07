@@ -191,6 +191,11 @@ describe('auth flows', () => {
         return { status: 204 }
       },
       'POST /api/v1/auth/logout': () => ({ status: 204 }),
+      'GET /api/v1/shopping-lists/current': () => ({
+        status: 200,
+        body: { week_start_date: '2030-01-06', shopping_list: null },
+      }),
+      'GET /api/v1/households/stores': () => ({ status: 200, body: [] }),
     })
     renderApp('/')
 
@@ -208,7 +213,9 @@ describe('auth flows', () => {
     expect(await screen.findByText('No active invites.')).toBeInTheDocument()
 
     await user.click(screen.getAllByRole('link', { name: 'Shopping' })[0]!)
-    expect(screen.getByText('Coming in Phase 1')).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { name: 'Weekly Shopping List' }),
+    ).toBeInTheDocument()
 
     await user.click(screen.getAllByRole('button', { name: 'Sign out' })[0]!)
     await waitFor(() =>
