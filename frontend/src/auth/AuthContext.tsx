@@ -11,6 +11,7 @@ interface AuthValue {
   login: (body: Schemas['LoginRequest']) => Promise<void>
   register: (body: Schemas['RegisterRequest']) => Promise<void>
   logout: () => Promise<void>
+  refreshSession: () => Promise<void>
 }
 
 const SESSION_KEY = ['session']
@@ -35,6 +36,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     isLoading,
     login: async (body) => start(await api.POST('/api/v1/auth/login', { body })),
     register: async (body) => start(await api.POST('/api/v1/auth/register', { body })),
+    refreshSession: async () => {
+      const { data: fresh } = await api.GET('/api/v1/auth/me')
+      // A refresh started before sign-out must never resurrect the old session.
+      if (queryClient.getQueryData(SESSION_KEY) === null) return
+      queryClient.setQueryData(SESSION_KEY, fresh ?? null)
+    },
     logout: async () => {
       await api.POST('/api/v1/auth/logout')
       queryClient.setQueryData(SESSION_KEY, null)

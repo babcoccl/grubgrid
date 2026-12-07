@@ -13,7 +13,18 @@ type Handler = (body: unknown) => { status: number; body?: unknown }
 const session = (role: 'owner' | 'member' = 'owner'): Schemas['AuthSessionResponse'] => ({
   user: { id: 'u1', email: 'alex@example.com', display_name: 'Alex' },
   role,
-  household: { id: 'h1', name: 'The Smiths', zip_code: null, timezone: 'America/New_York' },
+  household: {
+    id: 'h1',
+    name: 'The Smiths',
+    zip_code: null,
+    timezone: 'America/New_York',
+    default_dinners_per_week: 5,
+    default_new_meal_ratio: 0.35,
+    allergies_confirmed_at: '2030-01-01T00:00:00Z',
+    allergies: [],
+    dislikes: [],
+    dietary_notes: null,
+  },
   members: [
     { user_id: 'u1', email: 'alex@example.com', display_name: 'Alex', role },
     { user_id: 'u2', email: 'sam@example.com', display_name: 'Sam', role: 'member' },

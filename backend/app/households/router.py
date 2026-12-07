@@ -1,20 +1,30 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+from sqlalchemy import select
 
 from app.core.config import Settings, get_settings
 from app.core.deps import CurrentContext, DbSession, OwnerContext
 from app.core.security import create_session_token
 from app.households import service
-from app.households.models import HouseholdMember
+from app.households.models import Household, HouseholdMember
+from app.households.presets import STORE_PRESETS
 from app.households.schemas import (
     AuthSessionResponse,
+    HouseholdOut,
+    HouseholdUpdateRequest,
     InviteCreatedResponse,
     InviteCreateRequest,
     InviteOut,
     LoginRequest,
     RegisterRequest,
+    StoreBulkCreateRequest,
+    StoreBulkCreateResponse,
+    StoreCreateRequest,
+    StoreOut,
+    StorePresetOut,
+    StoreUpdateRequest,
 )
 
 auth_router = APIRouter(prefix="/auth", tags=["auth"])
@@ -90,3 +100,63 @@ async def list_invites(ctx: CurrentContext, db: DbSession) -> object:
 @households_router.delete("/invites/{invite_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def revoke_invite(invite_id: uuid.UUID, ctx: OwnerContext, db: DbSession) -> None:
     await service.revoke_invite(db, ctx, invite_id)
+
+
+# --- Phase 1A: household profile & stores ---------------------------------
+
+
+@households_router.get("/current")
+async def get_current_household(ctx: CurrentContext, db: DbSession) -> HouseholdOut:
+    household = await db.scalar(select(Household).where(Household.id == ctx.household_id))
+    if household is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Household not found")
+    return HouseholdOut.model_validate(household)
+
+
+@households_router.patch("/current")
+async def update_current_household(
+    data: HouseholdUpdateRequest, ctx: CurrentContext, db: DbSession
+) -> HouseholdOut:
+    household = await service.update_household(db, ctx, data)
+    return HouseholdOut.model_validate(household)
+
+
+@households_router.get("/store-presets")
+async def store_presets(ctx: CurrentContext) -> list[StorePresetOut]:
+    return STORE_PRESETS
+
+
+@households_router.get("/stores")
+async def list_stores(ctx: CurrentContext, db: DbSession) -> list[StoreOut]:
+    return [StoreOut.model_validate(store) for store in await service.list_stores(db, ctx)]
+
+
+@households_router.post("/stores", status_code=status.HTTP_201_CREATED)
+async def create_store(data: StoreCreateRequest, ctx: CurrentContext, db: DbSession) -> StoreOut:
+    store = await service.create_store(db, ctx, data)
+    return StoreOut.model_validate(store)
+
+
+@households_router.post("/stores/bulk", status_code=status.HTTP_201_CREATED)
+async def bulk_create_stores(
+    data: StoreBulkCreateRequest, ctx: CurrentContext, db: DbSession
+) -> StoreBulkCreateResponse:
+    created, skipped = await service.bulk_create_stores(db, ctx, data)
+    return StoreBulkCreateResponse(
+        stores=[StoreOut.model_validate(store) for store in created],
+        created_count=len(created),
+        skipped_count=skipped,
+    )
+
+
+@households_router.patch("/stores/{store_id}")
+async def update_store(
+    store_id: uuid.UUID, data: StoreUpdateRequest, ctx: CurrentContext, db: DbSession
+) -> StoreOut:
+    store = await service.update_store(db, ctx, store_id, data)
+    return StoreOut.model_validate(store)
+
+
+@households_router.delete("/stores/{store_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_store(store_id: uuid.UUID, ctx: CurrentContext, db: DbSession) -> None:
+    await service.delete_store(db, ctx, store_id)

@@ -9,6 +9,7 @@ from alembic import context
 from app.core.config import get_settings
 from app.core.database import Base
 from app.households import models  # noqa: F401  (registers tables on Base.metadata)
+from app.staples import models as staples_models  # noqa: F401  (registers tables on Base.metadata)
 
 config = context.config
 if config.config_file_name is not None:

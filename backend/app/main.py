@@ -11,6 +11,7 @@ from app.core.config import get_settings
 from app.core.deps import DbSession
 from app.core.logging import configure_logging
 from app.households.router import auth_router, households_router
+from app.staples.router import staples_router
 
 logger = logging.getLogger(__name__)
 
@@ -58,6 +59,7 @@ def create_app() -> FastAPI:
     api.include_router(health_router)
     api.include_router(auth_router)
     api.include_router(households_router)
+    api.include_router(staples_router)
     app.include_router(api)
     return app
 
