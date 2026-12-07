@@ -33,8 +33,10 @@ def normalize_unit(unit: str | None) -> str | None:
 
 
 def format_number(value: Decimal | float | int) -> str:
-    decimal = Decimal(str(value)).normalize()
-    return format(decimal, "f").rstrip("0").rstrip(".") or "0"
+    text = format(Decimal(str(value)), "f")
+    if "." in text:
+        text = text.rstrip("0").rstrip(".")
+    return text or "0"
 
 
 @dataclass
