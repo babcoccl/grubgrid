@@ -1,10 +1,11 @@
 import uuid
-from datetime import date
+from datetime import date, timedelta
 
 from httpx import AsyncClient
 
 from app.adapters.llm import LLMOutputError, StubLLMProvider
 from app.adapters.search import StubSearchProvider
+from app.deals.service import current_week_start
 from app.meals.models import Meal
 from tests.conftest import TestSession
 
@@ -70,7 +71,10 @@ async def _add_meal(
 
 
 async def _add_store_and_deal(
-    client: AsyncClient, item_name: str = "Chicken thighs"
+    client: AsyncClient,
+    item_name: str = "Chicken thighs",
+    *,
+    valid_through: str | None = None,
 ) -> tuple[dict, dict]:
     resp = await client.post(
         "/api/v1/households/stores",
@@ -78,16 +82,16 @@ async def _add_store_and_deal(
     )
     assert resp.status_code == 201, resp.text
     store = resp.json()
-    resp = await client.post(
-        "/api/v1/deals",
-        json={
-            "store_id": store["id"],
-            "item_name": item_name,
-            "sale_price_text": "$1.99/lb",
-            "category": "meat",
-            "is_featured": True,
-        },
-    )
+    deal_payload = {
+        "store_id": store["id"],
+        "item_name": item_name,
+        "sale_price_text": "$1.99/lb",
+        "category": "meat",
+        "is_featured": True,
+    }
+    if valid_through is not None:
+        deal_payload["valid_through"] = valid_through
+    resp = await client.post("/api/v1/deals", json=deal_payload)
     assert resp.status_code == 201, resp.text
     return store, resp.json()
 
@@ -255,6 +259,38 @@ async def test_generate_weekly_plan_mixes_favorites_candidates_overrides_and_dea
     summaries = await client.get("/api/v1/meal-plans")
     assert summaries.status_code == 200
     assert summaries.json()[0]["planned_dinner_count"] == 5
+
+
+async def test_expired_deals_are_not_matched_after_valid_through(
+    client: AsyncClient, llm_provider: StubLLMProvider
+) -> None:
+    await _register(client, "expiring-deal@example.com", dinners=2)
+    favorites = await _seed_favorites(client, 2)
+    week = current_week_start("America/New_York")
+    valid_through = (week + timedelta(days=1)).isoformat()
+    _store, deal = await _add_store_and_deal(client, valid_through=valid_through)
+    llm_provider.set_json_fixture(
+        "PlannedWeekDraft",
+        {
+            "slots": [
+                _slot(
+                    1,
+                    existing_meal_id=favorites[0]["id"],
+                    matched_deal_ids=[deal["id"]],
+                ),
+                _slot(
+                    2,
+                    existing_meal_id=favorites[1]["id"],
+                    matched_deal_ids=[deal["id"]],
+                ),
+            ]
+        },
+    )
+
+    plan = await _generate(client, {"dinners_count": 2})
+    by_day = {slot["day_of_week"]: slot for slot in plan["slots"]}
+    assert [item["id"] for item in by_day[1]["matched_deals"]] == [deal["id"]]
+    assert by_day[2]["matched_deals"] == []
 
 
 async def test_allergy_gate_filters_corpus_and_drops_allergenic_ai_meal(

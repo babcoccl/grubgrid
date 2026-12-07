@@ -7,7 +7,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from fastapi import HTTPException, status
-from sqlalchemy import delete, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.adapters.llm.base import LLMProvider
@@ -216,6 +216,10 @@ async def load_planner_context(
                         StoreDeal.household_id == ctx.household_id,
                         StoreDeal.week_start_date == week_start_date,
                         StoreDeal.category.in_(sorted(DINNER_DEAL_CATEGORIES)),
+                        or_(
+                            StoreDeal.valid_through.is_(None),
+                            StoreDeal.valid_through >= week_start_date,
+                        ),
                     )
                     .order_by(StoreDeal.is_featured.desc(), StoreDeal.category.asc())
                     .limit(25)
@@ -378,7 +382,8 @@ def _deal_prompt_lines(context: PlannerContext) -> str:
     return (
         "\n".join(
             f"- id={deal.id} {deal.item_name} ({deal.normalized_ingredient}) "
-            f"{deal.sale_price_text} category={deal.category} featured={deal.is_featured}"
+            f"{deal.sale_price_text} category={deal.category} featured={deal.is_featured} "
+            f"valid_through={deal.valid_through.isoformat() if deal.valid_through else 'unknown'}"
             for deal in context.deals
         )
         or "- none"
@@ -471,8 +476,18 @@ async def _complete_weekly_draft(
         ) from None
 
 
-def _valid_deal_ids(raw_ids: list[uuid.UUID], context: PlannerContext) -> list[str]:
-    valid = context.deal_ids
+def _valid_deal_ids(
+    raw_ids: list[uuid.UUID], context: PlannerContext, *, day_of_week: int | None = None
+) -> list[str]:
+    if day_of_week is None:
+        valid = context.deal_ids
+    else:
+        slot_date = context.week_start_date + timedelta(days=day_of_week)
+        valid = {
+            deal.id
+            for deal in context.deals
+            if deal.valid_through is None or deal.valid_through >= slot_date
+        }
     return [str(deal_id) for deal_id in dict.fromkeys(raw_ids) if deal_id in valid]
 
 
@@ -539,7 +554,7 @@ def _resolve_weekly_choices(
             custom_kid_notes = proposal.custom_kid_notes
             custom_pre_prep_notes = proposal.custom_pre_prep_notes
             reasoning_badge = proposal.reasoning_badge[:160]
-            matched_ids = _valid_deal_ids(proposal.matched_deal_ids, context)
+            matched_ids = _valid_deal_ids(proposal.matched_deal_ids, context, day_of_week=day)
             if proposal.existing_meal_id is not None:
                 candidate_id = proposal.existing_meal_id
                 if candidate_id in context.eligible_by_id and candidate_id not in used_meal_ids:
@@ -889,7 +904,9 @@ async def reroll_slot(
         slot.slot_type = "planned_meal"
         slot.meal_id = meal_id
         if proposal_accepted:
-            slot.matched_deal_ids = _valid_deal_ids(proposal.matched_deal_ids, context)
+            slot.matched_deal_ids = _valid_deal_ids(
+                proposal.matched_deal_ids, context, day_of_week=slot.day_of_week
+            )
             slot.custom_kid_notes = proposal.custom_kid_notes
             slot.custom_pre_prep_notes = proposal.custom_pre_prep_notes
             slot.reasoning_badge = proposal.reasoning_badge[:160]
