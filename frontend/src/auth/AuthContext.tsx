@@ -1,0 +1,52 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { createContext, useContext, type ReactNode } from 'react'
+
+import { api, errorMessage, type Schemas } from '../api/client'
+
+type Session = Schemas['AuthSessionResponse']
+
+interface AuthValue {
+  session: Session | null
+  isLoading: boolean
+  login: (body: Schemas['LoginRequest']) => Promise<void>
+  register: (body: Schemas['RegisterRequest']) => Promise<void>
+  logout: () => Promise<void>
+}
+
+const SESSION_KEY = ['session']
+const AuthContext = createContext<AuthValue | null>(null)
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient()
+  const { data, isLoading } = useQuery({
+    queryKey: SESSION_KEY,
+    queryFn: async () => (await api.GET('/api/v1/auth/me')).data ?? null,
+    retry: false,
+    staleTime: Infinity,
+  })
+
+  const start = (result: { data?: Session; error?: unknown }) => {
+    if (!result.data) throw new Error(errorMessage(result.error))
+    queryClient.setQueryData(SESSION_KEY, result.data)
+  }
+
+  const value: AuthValue = {
+    session: data ?? null,
+    isLoading,
+    login: async (body) => start(await api.POST('/api/v1/auth/login', { body })),
+    register: async (body) => start(await api.POST('/api/v1/auth/register', { body })),
+    logout: async () => {
+      await api.POST('/api/v1/auth/logout')
+      queryClient.setQueryData(SESSION_KEY, null)
+      // Drop every other cached query so the next user never sees this household's data.
+      queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== SESSION_KEY[0] })
+    },
+  }
+  return <AuthContext value={value}>{children}</AuthContext>
+}
+
+export function useAuth() {
+  const context = useContext(AuthContext)
+  if (!context) throw new Error('useAuth must be used inside AuthProvider')
+  return context
+}

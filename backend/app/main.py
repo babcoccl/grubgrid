@@ -1,0 +1,65 @@
+import logging
+from typing import Literal
+
+from fastapi import APIRouter, FastAPI, HTTPException, status
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+from sqlalchemy import text
+
+from app import __version__
+from app.core.config import get_settings
+from app.core.deps import DbSession
+from app.core.logging import configure_logging
+from app.households.router import auth_router, households_router
+
+logger = logging.getLogger(__name__)
+
+
+class HealthResponse(BaseModel):
+    status: Literal["ok"] = "ok"
+    version: str = __version__
+
+
+class ReadyResponse(BaseModel):
+    status: Literal["ready"] = "ready"
+    database: Literal["ok"] = "ok"
+
+
+health_router = APIRouter(prefix="/health", tags=["health"])
+
+
+@health_router.get("")
+async def health() -> HealthResponse:
+    return HealthResponse()
+
+
+@health_router.get("/ready")
+async def ready(db: DbSession) -> ReadyResponse:
+    try:
+        await db.execute(text("SELECT 1"))
+    except Exception:
+        logger.exception("Readiness check failed")
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Database unavailable") from None
+    return ReadyResponse()
+
+
+def create_app() -> FastAPI:
+    settings = get_settings()
+    configure_logging(settings.app_env)
+    app = FastAPI(title=settings.app_name, version=__version__)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+    api = APIRouter(prefix="/api/v1")
+    api.include_router(health_router)
+    api.include_router(auth_router)
+    api.include_router(households_router)
+    app.include_router(api)
+    return app
+
+
+app = create_app()

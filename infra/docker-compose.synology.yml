@@ -1,0 +1,81 @@
+# Synology DS920+ (Container Manager) production stack. Run from the repo root:
+#   docker compose --env-file .env -f infra/docker-compose.synology.yml up -d --build
+#
+# Fully isolated: Grubgrid has its own PostgreSQL 16 container, volume and network.
+# No ports are published on the NAS; the only ingress is the Cloudflare Tunnel.
+name: grubgrid
+
+services:
+  grubgrid-db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      POSTGRES_USER: grubgrid
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: grubgrid
+    volumes:
+      - grubgrid_pgdata:/var/lib/postgresql/data
+    networks: [grubgrid]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U grubgrid -d grubgrid"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  grubgrid-api:
+    build: ../backend
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      APP_ENV: production
+      DATABASE_URL: postgresql+asyncpg://grubgrid:${POSTGRES_PASSWORD}@grubgrid-db:5432/grubgrid
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?set JWT_SECRET_KEY in .env}
+      JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-10080}
+      COOKIE_DOMAIN: ${COOKIE_DOMAIN:-}
+      COOKIE_SECURE: "true"
+      COOKIE_SAMESITE: ${COOKIE_SAMESITE:-lax}
+      CORS_ORIGINS: ${CORS_ORIGINS:?set CORS_ORIGINS in .env}
+      ALLOW_PUBLIC_REGISTRATION: ${ALLOW_PUBLIC_REGISTRATION:-true}
+      LLM_BASE_URL: ${LLM_BASE_URL:-http://localhost:11434/v1}
+      LLM_API_KEY: ${LLM_API_KEY:-not-set}
+      LLM_MODEL: ${LLM_MODEL:-qwen2.5:27b}
+      LLM_FAST_MODEL: ${LLM_FAST_MODEL:-}
+      LLM_VISION_MODEL: ${LLM_VISION_MODEL:-}
+      SEARCH_PROVIDER: ${SEARCH_PROVIDER:-stub}
+      SEARXNG_BASE_URL: http://grubgrid-searxng:8080
+      STORAGE_LOCAL_PATH: /app/data/storage
+    volumes:
+      - grubgrid_storage:/app/data
+    networks: [grubgrid]
+    depends_on:
+      grubgrid-db:
+        condition: service_healthy
+
+  grubgrid-searxng:
+    image: searxng/searxng:latest
+    profiles: ["search"]
+    restart: unless-stopped
+    mem_limit: 256m
+    environment:
+      SEARXNG_SECRET: ${SEARXNG_SECRET:-}
+    volumes:
+      - ./searxng/settings.yml:/etc/searxng/settings.yml:ro
+    networks: [grubgrid]
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?set CLOUDFLARE_TUNNEL_TOKEN in .env}
+    networks: [grubgrid]
+    depends_on:
+      - grubgrid-api
+
+networks:
+  grubgrid:
+
+volumes:
+  grubgrid_pgdata:
+  grubgrid_storage:

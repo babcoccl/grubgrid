@@ -1,0 +1,13 @@
+# Minimal SearXNG config for Grubgrid's SearchProvider (JSON API enabled).
+use_default_settings: true
+
+server:
+  # Placeholder only: the real key is injected via the SEARXNG_SECRET env var,
+  # which SearXNG gives precedence over this value.
+  secret_key: "overridden-by-SEARXNG_SECRET-env-var"
+  limiter: false
+
+search:
+  formats:
+    - html
+    - json
