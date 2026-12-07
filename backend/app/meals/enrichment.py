@@ -12,10 +12,10 @@ from app.adapters.recipes.base import RecipeFetcher
 from app.households.schemas import validate_url_template
 from app.meals.models import Meal, MealComponent, MealIngredient
 from app.meals.schemas import (
+    MAX_INGREDIENT_QUANTITY,
     ComponentRole,
     MealTags,
     PrepStyle,
-    validate_quantity_precision,
 )
 from app.staples.schemas import Category, canonicalize
 
@@ -38,16 +38,11 @@ class EnrichedComponent(BaseModel):
 
 class EnrichedIngredient(BaseModel):
     display_name: str = Field(min_length=1, max_length=200)
-    quantity: float | None = Field(default=None, ge=0)
+    quantity: float | None = Field(default=None, ge=0, le=MAX_INGREDIENT_QUANTITY, multiple_of=0.01)
     unit: str | None = Field(default=None, max_length=32)
     category: Category = "other"
     is_optional: bool = False
     for_kid_variation: bool = False
-
-    @field_validator("quantity")
-    @classmethod
-    def _validate_quantity_precision(cls, value: float | None) -> float | None:
-        return validate_quantity_precision(value)
 
 
 class MealEnrichmentResult(BaseModel):

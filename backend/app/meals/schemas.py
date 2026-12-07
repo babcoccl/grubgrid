@@ -1,6 +1,5 @@
 import uuid
 from datetime import datetime
-from decimal import Decimal
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -14,6 +13,7 @@ EnrichmentStatus = Literal["pending", "ready", "failed"]
 ComponentRole = Literal["main", "side", "kid_fork", "sauce_topping"]
 PrepStyle = Literal["from_scratch", "semi_prepared", "store_bought"]
 EffortLevel = Literal["quick", "medium", "project"]
+MAX_INGREDIENT_QUANTITY = 99_999_999.99
 
 
 class MealTags(BaseModel):
@@ -37,14 +37,6 @@ def empty_tags() -> dict[str, object]:
     return MealTags().model_dump()
 
 
-def validate_quantity_precision(value: float | None) -> float | None:
-    if value is not None:
-        scaled = Decimal(str(value)) * 100
-        if scaled != scaled.to_integral_value():
-            raise ValueError("Quantity must have at most two decimal places")
-    return value
-
-
 class MealComponentIn(BaseModel):
     role: ComponentRole = "main"
     name: str = Field(min_length=1, max_length=200)
@@ -60,17 +52,12 @@ class MealComponentIn(BaseModel):
 
 class MealIngredientIn(BaseModel):
     display_name: str = Field(min_length=1, max_length=200)
-    quantity: float | None = Field(default=None, ge=0)
+    quantity: float | None = Field(default=None, ge=0, le=MAX_INGREDIENT_QUANTITY, multiple_of=0.01)
     unit: str | None = Field(default=None, max_length=32)
     category: Category = "other"
     is_optional: bool = False
     for_kid_variation: bool = False
     default_store_id: uuid.UUID | None = None
-
-    @field_validator("quantity")
-    @classmethod
-    def _validate_quantity_precision(cls, value: float | None) -> float | None:
-        return validate_quantity_precision(value)
 
 
 class MealCreateRequest(BaseModel):

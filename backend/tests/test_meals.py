@@ -9,6 +9,7 @@ from app.adapters.recipes.base import ScrapedRecipe
 from app.adapters.recipes.stub import StubRecipeFetcher
 from app.meals.enrichment import enrich_meal_task
 from app.meals.models import Meal, MealComponent, MealIngredient
+from app.meals.schemas import MealIngredientIn
 from tests.conftest import TestSession
 
 
@@ -248,6 +249,10 @@ async def test_meal_create_validation(client: AsyncClient) -> None:
         },
     )
     assert resp.status_code == 422
+    quantity_schema = MealIngredientIn.model_json_schema()["properties"]["quantity"]
+    number_schema = next(item for item in quantity_schema["anyOf"] if item.get("type") == "number")
+    assert number_schema["multipleOf"] == 0.01
+    assert number_schema["maximum"] == 99999999.99
 
 
 async def test_url_validation_and_bulk_detection_handle_case_and_malformed_hosts(

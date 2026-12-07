@@ -964,7 +964,9 @@
           "quantity": {
             "anyOf": [
               {
+                "maximum": 99999999.99,
                 "minimum": 0.0,
+                "multipleOf": 0.01,
                 "type": "number"
               },
               {
