@@ -2,6 +2,7 @@ import logging
 import re
 from datetime import date, datetime
 from typing import Any
+from urllib.parse import urlparse
 
 import httpx
 
@@ -186,6 +187,23 @@ def _format_price(item: dict[str, Any]) -> str:
     return parts or "On Sale"
 
 
+def _extract_image_url(item: dict[str, Any]) -> str | None:
+    for key in ("clean_image_url", "clipping_image_url", "large_image_url", "image_url"):
+        value = item.get(key)
+        if not isinstance(value, str):
+            continue
+        candidate = value.strip()
+        if not candidate or len(candidate) > 1000 or any(char.isspace() for char in candidate):
+            continue
+        try:
+            parsed = urlparse(candidate)
+        except ValueError:
+            continue
+        if parsed.scheme == "https" and parsed.hostname:
+            return candidate
+    return None
+
+
 def parse_flipp_items(
     payload: dict[str, Any], *, store_slug: str, aliases: list[str]
 ) -> list[RawStoreDeal]:
@@ -217,6 +235,7 @@ def parse_flipp_items(
                 category=categorize_item(category_text),
                 valid_through=_parse_valid_to(item.get("valid_to")),
                 normalized_ingredient=normalize_ingredient(name)[:160],
+                image_url=_extract_image_url(item),
                 raw_payload={
                     "flyer_item_id": item.get("flyer_item_id") or item.get("id"),
                     "merchant_name": merchant,

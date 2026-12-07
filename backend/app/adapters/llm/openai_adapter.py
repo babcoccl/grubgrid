@@ -14,7 +14,8 @@ class LLMOutputError(ValueError):
 
 
 def _strip_json_fences(content: str) -> str:
-    stripped = content.strip()
+    without_thinking = re.sub(r"<think>.*?</think>", "", content, flags=re.DOTALL | re.IGNORECASE)
+    stripped = without_thinking.strip()
     match = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", stripped, flags=re.DOTALL | re.IGNORECASE)
     return (match.group(1) if match else stripped).strip()
 

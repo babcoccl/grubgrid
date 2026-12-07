@@ -344,6 +344,96 @@ function AllergiesCard() {
   )
 }
 
+function FavoriteBlogsCard() {
+  const { session, refreshSession } = useAuth()
+  const [sites, setSites] = useState<string[]>(session?.household.preferred_recipe_sites ?? [])
+  const [input, setInput] = useState('')
+  const [saved, setSaved] = useState(false)
+
+  const save = useMutation({
+    mutationFn: async () => {
+      const { data, error } = await api.PATCH('/api/v1/households/current', {
+        body: { preferred_recipe_sites: sites },
+      })
+      if (!data) throw new Error(errorMessage(error))
+      return data
+    },
+    onSuccess: async (data) => {
+      setSites(data.preferred_recipe_sites ?? [])
+      setSaved(true)
+      await refreshSession()
+    },
+  })
+
+  const addSite = (event: FormEvent) => {
+    event.preventDefault()
+    const value = input.trim().toLowerCase()
+    if (value && !sites.includes(value)) setSites((prev) => [...prev, value])
+    setInput('')
+  }
+
+  return (
+    <section className="card" aria-labelledby="favorite-blogs-settings">
+      <h2 id="favorite-blogs-settings" className="font-semibold">
+        Favorite Food Blogs
+      </h2>
+      <p className="muted mt-1 text-sm">
+        Recipe discovery checks these trusted sites first when planning new dinners.
+      </p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {sites.map((site) => (
+          <span
+            key={site}
+            className="inline-flex items-center gap-1 rounded-full bg-zinc-100 px-3 py-1 text-sm dark:bg-zinc-800"
+          >
+            {site}
+            <button
+              type="button"
+              aria-label={`Remove ${site}`}
+              onClick={() => setSites((prev) => prev.filter((item) => item !== site))}
+            >
+              <X className="size-3" aria-hidden="true" />
+            </button>
+          </span>
+        ))}
+        {sites.length === 0 && <span className="muted text-sm">No favorite blogs yet.</span>}
+      </div>
+      <form onSubmit={addSite} className="mt-3 flex gap-2">
+        <input
+          className="input"
+          placeholder="budgetbytes.com"
+          aria-label="Favorite food blog domain"
+          value={input}
+          onChange={(event) => setInput(event.target.value)}
+        />
+        <button type="submit" className="btn btn-secondary shrink-0">
+          <Plus className="size-4" aria-hidden="true" />
+          Add Blog
+        </button>
+      </form>
+      {save.error && (
+        <p role="alert" className="error-banner mt-3">
+          {save.error.message}
+        </p>
+      )}
+      <div className="mt-4 flex items-center gap-3">
+        <button
+          type="button"
+          className="btn btn-primary"
+          disabled={save.isPending}
+          onClick={() => {
+            setSaved(false)
+            save.mutate()
+          }}
+        >
+          Save Favorite Blogs
+        </button>
+        {saved && !save.isPending && <span className="muted text-sm">Saved.</span>}
+      </div>
+    </section>
+  )
+}
+
 function StoresCard() {
   const queryClient = useQueryClient()
   const [customName, setCustomName] = useState('')
@@ -575,6 +665,7 @@ export function SettingsPage() {
       <div className="space-y-6">
         <HouseholdCard />
         <AllergiesCard />
+        <FavoriteBlogsCard />
         <StoresCard />
       </div>
     </div>

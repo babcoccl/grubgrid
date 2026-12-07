@@ -88,16 +88,29 @@ export function OnboardingPage() {
 
   const presets = useQuery({
     queryKey: ['store-presets'],
-    queryFn: async () => (await api.GET('/api/v1/households/store-presets')).data ?? [],
+    queryFn: async () => {
+      const { data, error: queryError } = await api.GET('/api/v1/households/store-presets')
+      if (queryError) throw new Error(errorMessage(queryError))
+      return data ?? []
+    },
   })
   const stores = useQuery({
     queryKey: ['stores'],
-    queryFn: async () => (await api.GET('/api/v1/households/stores')).data ?? [],
+    queryFn: async () => {
+      const { data, error: queryError } = await api.GET('/api/v1/households/stores')
+      if (queryError) throw new Error(errorMessage(queryError))
+      return data ?? []
+    },
   })
   const starterPack = useQuery({
     queryKey: ['starter-pack'],
-    queryFn: async () => (await api.GET('/api/v1/staples/starter-pack')).data ?? [],
+    queryFn: async () => {
+      const { data, error: queryError } = await api.GET('/api/v1/staples/starter-pack')
+      if (queryError) throw new Error(errorMessage(queryError))
+      return data ?? []
+    },
   })
+  const loadError = presets.error ?? stores.error ?? starterPack.error
 
   const saveStep1 = useMutation({
     mutationFn: async () => {
@@ -255,6 +268,22 @@ export function OnboardingPage() {
         <p role="alert" className="error-banner mb-4">
           {error}
         </p>
+      )}
+      {loadError && (
+        <div role="alert" className="error-banner mb-4 flex flex-wrap items-center justify-between gap-2">
+          <span>Could not load onboarding options: {loadError.message}</span>
+          <button
+            type="button"
+            className="btn btn-secondary px-2.5 py-1 text-sm"
+            onClick={() => {
+              void presets.refetch()
+              void stores.refetch()
+              void starterPack.refetch()
+            }}
+          >
+            Retry
+          </button>
+        </div>
       )}
 
       {step === 1 && (

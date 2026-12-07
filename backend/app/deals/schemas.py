@@ -1,7 +1,8 @@
 import uuid
 from datetime import date, datetime
+from urllib.parse import urlparse
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.staples.schemas import Category
 
@@ -19,6 +20,7 @@ class StoreDealOut(BaseModel):
     normalized_ingredient: str
     sale_price_text: str
     category: str
+    image_url: str | None = None
     source_adapter: str
     is_featured: bool
     created_at: datetime
@@ -51,9 +53,23 @@ class DealCreateRequest(BaseModel):
     normalized_ingredient: str | None = Field(default=None, max_length=160)
     sale_price_text: str = Field(default="On Sale", min_length=1, max_length=64)
     category: Category = "other"
+    image_url: str | None = Field(default=None, max_length=1000)
     week_start_date: date | None = None
     valid_through: date | None = None
     is_featured: bool = False
+
+    @field_validator("image_url")
+    @classmethod
+    def _validate_image_url(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        try:
+            parsed = urlparse(value)
+        except ValueError:
+            raise ValueError("image_url must be a valid https:// URL") from None
+        if parsed.scheme != "https" or not parsed.hostname:
+            raise ValueError("image_url must be a valid https:// URL")
+        return value
 
 
 class DealTextImportRequest(BaseModel):
