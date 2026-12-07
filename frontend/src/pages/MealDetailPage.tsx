@@ -137,6 +137,7 @@ export function MealDetailPage() {
   const [form, setForm] = useState<MealForm | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [feedback, setFeedback] = useState<string | null>(null)
+  const [ratingOverride, setRatingOverride] = useState<number | null>(null)
 
   const mealQuery = useQuery({
     queryKey: ['meal', mealId],
@@ -423,14 +424,14 @@ export function MealDetailPage() {
 
       <section className="card mt-4" aria-label="Family feedback">
         <h2 className="mb-2 font-semibold">Family Feedback</h2>
-        {meal.avg_rating != null && (
-          <p className="muted mb-2 text-sm">Average rating: {meal.avg_rating.toFixed(1)} / 5</p>
+        {(ratingOverride ?? meal.avg_rating) != null && (
+          <p className="muted mb-2 text-sm">Average rating: {(ratingOverride ?? meal.avg_rating)!.toFixed(1)} / 5</p>
         )}
         <FeedbackBar
           mealId={mealId}
-          onSaved={() => {
+          onSaved={(result) => {
+            setRatingOverride(result.meal_avg_rating)
             void feedbackQuery.refetch()
-            void queryClient.invalidateQueries({ queryKey: ['meal', mealId] })
           }}
         />
         <ul className="mt-3 space-y-2">
