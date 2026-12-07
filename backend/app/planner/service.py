@@ -185,7 +185,7 @@ async def hydrate_plan(db: AsyncSession, ctx: AuthContext, plan: MealPlan) -> Me
                         notes=latest_by_slot[slot.id].notes,
                         created_at=latest_by_slot[slot.id].created_at,
                     )
-                    if slot.id in latest_by_slot
+                    if slot.id in latest_by_slot and latest_by_slot[slot.id].meal_id == slot.meal_id
                     else None
                 ),
             )
