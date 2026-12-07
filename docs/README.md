@@ -17,6 +17,7 @@ This directory is the durable system of record for SupperGrid's product requirem
 | [02-architecture-and-data-model.md](./02-architecture-and-data-model.md) | System topology (DS920+ / Cloudflare → AWS), stack, adapters, PostgreSQL data model, staged LLM pipeline, open smart-board interfaces | Approved Baseline v1 |
 | [03-phased-roadmap.md](./03-phased-roadmap.md) | Phases 0–6 delivery plan, MVP vertical increments (1A–1E), and Devin.ai Max Lite/Pro execution strategy | Approved Baseline v1 |
 | [04-devin-execution-playbook.md](./04-devin-execution-playbook.md) | Standardized Devin.ai prompt template (`babcoccl/grubgrid`), skill & model matrix, self-review checklist, and human PR approval gate | Approved Baseline v1 |
+| [05-ux-refinement-design-brief.md](./05-ux-refinement-design-brief.md) | "Plan First, Configure Later" UX Refinement Sprint brief & consolidated live-testing feedback (#1–#16) for dedicated UX spec session | Ready for UX Session |
 
 ---
 
@@ -31,7 +32,8 @@ This directory is the durable system of record for SupperGrid's product requirem
 | [ADR-0005](./adr/0005-multi-tenant-and-allergy-readiness.md) | `household_id` multi-tenancy from day one & phased allergy safety engine | Accepted |
 | [ADR-0006](./adr/0006-staged-llm-pipeline-and-provider-abstraction.md) | Staged hybrid AI planner (Python + SearXNG + OpenAI-compatible Qwen 27B/cloud gateway) | Accepted |
 | [ADR-0007](./adr/0007-devin-workflow-and-guardrails.md) | Devin.ai workflow: `AGENTS.md`, templated prompts, feature branches, mandatory self-review, human-gated PR merges | Accepted |
-| [ADR-0008](./adr/0008-rebrand-to-suppergrid.md) | Rebrand application & infrastructure from SupperGrid to **SupperGrid** (`suppergrid.com`) prior to initial deployment | Accepted |
+| [ADR-0008](./adr/0008-rebrand-to-suppergrid.md) | Rebrand application & infrastructure from Grubgrid to **SupperGrid** (`suppergrid.com`) prior to initial deployment | Accepted |
+| [ADR-0009](./adr/0009-plan-first-ux-and-read-first-cards.md) | "Plan First, Configure Later" UX paradigm, read-first recipe cards & progressive disclosure | Accepted |
 
 ---
 
@@ -45,4 +47,5 @@ This directory is the durable system of record for SupperGrid's product requirem
 | [phase-1c-weekly-flyers.md](./specs/phase-1c-weekly-flyers.md) | Cached `store_deals`, `FlippFlyerAdapter` (Southern Maine aliases), manual/LLM flyer text importer, deal starring & `/deals` UI | Completed & Merged (`8de1fff`) |
 | [phase-1d-staged-ai-planner.md](./specs/phase-1d-staged-ai-planner.md) | 4-stage hybrid AI weekly meal planner, `SearXNGSearchAdapter`, 1-click night reroll, lock/unlock & "This Week" hero UI | Completed & Merged (`efe91e4`) |
 | [phase-1e-shopping-list-feedback.md](./specs/phase-1e-shopping-list-feedback.md) | Merged store-grouped shopping list, unit aggregation, "Already Have It" toggle, Hannaford search deep-links, `CartExportAdapter` & 1-tap meal feedback | Completed & Merged (`7b31ae4`) |
-| [chore-rebrand-suppergrid.md](./specs/chore-rebrand-suppergrid.md) | Full codebase, infra, CI & living-docs rebrand from SupperGrid to **SupperGrid** (`suppergrid.com`) | Ready for Devin (Lite) |
+| [chore-rebrand-suppergrid.md](./specs/chore-rebrand-suppergrid.md) | Full codebase, infra, CI & living-docs rebrand from Grubgrid to **SupperGrid** (`suppergrid.com`) | Completed & Merged (`ca6da81`) |
+| [phase-1f-mvp-functional-polish.md](./specs/phase-1f-mvp-functional-polish.md) | Hannaford `/search?keyword=` fix, Flipp food photos, `<think>` stripping, "less is more" enrichment, `403` paste/title fallbacks, staples-only list & preferred food blogs | Ready for Devin (Higher) |
