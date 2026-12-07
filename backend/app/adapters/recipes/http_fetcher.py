@@ -15,13 +15,6 @@ MAX_RESPONSE_BYTES = 2 * 1024 * 1024
 USER_AGENT = "GrubgridRecipeFetcher/1.0 (+https://github.com/babcoccl/grubgrid)"
 
 
-def _blocked_ip(ip: str) -> bool:
-    try:
-        return not ipaddress.ip_address(ip).is_global
-    except ValueError:
-        return True
-
-
 async def validate_public_http_url(url: str) -> str:
     parsed = urlparse(url)
     if parsed.scheme not in {"http", "https"} or not parsed.hostname:
