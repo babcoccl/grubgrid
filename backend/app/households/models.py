@@ -82,3 +82,22 @@ class HouseholdInvite(TenantMixin, Base):
         ForeignKey("users.id", ondelete="SET NULL")
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class HouseholdStore(TenantMixin, TimestampMixin, Base):
+    __tablename__ = "household_stores"
+    __table_args__ = (
+        UniqueConstraint("household_id", "chain_slug", name="uq_household_stores_household_slug"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    name: Mapped[str] = mapped_column(String(120))
+    chain_slug: Mapped[str] = mapped_column(String(64))
+    is_primary_curbside: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false")
+    )
+    supports_flyers: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default=text("true")
+    )
+    search_url_template: Mapped[str | None] = mapped_column(String(512))
+    sort_order: Mapped[int] = mapped_column(Integer, default=0, server_default="0")

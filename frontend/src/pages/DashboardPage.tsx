@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Copy, Trash2 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
+import { Link } from 'react-router'
 
 import { api, errorMessage } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
@@ -178,6 +179,21 @@ export function DashboardPage() {
         </div>
         <HealthBadge />
       </header>
+
+      {household.allergies_confirmed_at === null && (
+        <section
+          className="card border-emerald-300 bg-emerald-50/60 dark:border-emerald-800 dark:bg-emerald-950/30"
+          aria-label="Finish setup"
+        >
+          <h2 className="font-semibold">Finish setting up {household.name}</h2>
+          <p className="muted mt-1 text-sm">
+            Two minutes: confirm allergies, pick your stores, and grab starter staples.
+          </p>
+          <Link to="/onboarding" className="btn btn-primary mt-3 inline-flex">
+            Finish setup
+          </Link>
+        </section>
+      )}
 
       <section className="card" aria-labelledby="members-heading">
         <h2 id="members-heading" className="font-semibold">

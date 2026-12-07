@@ -5,7 +5,10 @@ import { ProtectedRoute } from './auth/ProtectedRoute'
 import { RegisterPage } from './auth/RegisterPage'
 import { AppShell } from './components/AppShell'
 import { DashboardPage } from './pages/DashboardPage'
+import { OnboardingPage } from './pages/OnboardingPage'
 import { PlaceholderPage } from './pages/PlaceholderPage'
+import { SettingsPage } from './pages/SettingsPage'
+import { StaplesPage } from './pages/StaplesPage'
 
 export function App() {
   return (
@@ -15,10 +18,11 @@ export function App() {
       <Route element={<ProtectedRoute />}>
         <Route element={<AppShell />}>
           <Route index element={<DashboardPage />} />
+          <Route path="/onboarding" element={<OnboardingPage />} />
           <Route path="/meals" element={<PlaceholderPage title="Meals" />} />
           <Route path="/shopping" element={<PlaceholderPage title="Shopping" />} />
-          <Route path="/staples" element={<PlaceholderPage title="Staples" />} />
-          <Route path="/settings" element={<PlaceholderPage title="Settings" />} />
+          <Route path="/staples" element={<StaplesPage />} />
+          <Route path="/settings" element={<SettingsPage />} />
         </Route>
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

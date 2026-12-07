@@ -1,0 +1,567 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Check, Plus, Star, Trash2, TriangleAlert, X } from 'lucide-react'
+import { useState, type FormEvent } from 'react'
+
+import { api, errorMessage, type Schemas } from '../api/client'
+import { useAuth } from '../auth/AuthContext'
+
+type Store = Schemas['StoreOut']
+type StorePreset = Schemas['StorePresetOut']
+
+const FDA_TOP_9 = [
+  'peanuts',
+  'tree nuts',
+  'milk',
+  'eggs',
+  'wheat',
+  'soy',
+  'fish',
+  'shellfish',
+  'sesame',
+]
+
+const RATIO_PRESETS = [
+  { label: 'Mostly Favorites (20%)', value: 0.2 },
+  { label: 'Balanced (35%)', value: 0.35 },
+  { label: 'Adventurous (60%)', value: 0.6 },
+]
+
+function chipClass(selected: boolean) {
+  return `rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${
+    selected
+      ? 'border-emerald-600 bg-emerald-50 text-emerald-800 dark:border-emerald-500 dark:bg-emerald-950/50 dark:text-emerald-300'
+      : 'border-zinc-300 text-zinc-700 hover:border-zinc-400 dark:border-zinc-700 dark:text-zinc-300 dark:hover:border-zinc-500'
+  }`
+}
+
+function HouseholdCard() {
+  const { session, refreshSession } = useAuth()
+  const household = session?.household
+  const [form, setForm] = useState({
+    name: household?.name ?? '',
+    zip_code: household?.zip_code ?? '',
+    timezone: household?.timezone ?? 'America/New_York',
+    default_dinners_per_week: household?.default_dinners_per_week ?? 5,
+    default_new_meal_ratio: household?.default_new_meal_ratio ?? 0.35,
+  })
+  const [saved, setSaved] = useState(false)
+
+  const save = useMutation({
+    mutationFn: async () => {
+      const { error } = await api.PATCH('/api/v1/households/current', {
+        body: {
+          name: form.name,
+          zip_code: form.zip_code.trim() || null,
+          timezone: form.timezone,
+          default_dinners_per_week: form.default_dinners_per_week,
+          default_new_meal_ratio: form.default_new_meal_ratio,
+        },
+      })
+      if (error) throw new Error(errorMessage(error))
+    },
+    onSuccess: async () => {
+      setSaved(true)
+      await refreshSession()
+    },
+  })
+
+  return (
+    <section className="card" aria-labelledby="household-settings">
+      <h2 id="household-settings" className="font-semibold">
+        Household & Planning Defaults
+      </h2>
+      <form
+        className="mt-4 grid gap-3 sm:grid-cols-2"
+        onSubmit={(e) => {
+          e.preventDefault()
+          setSaved(false)
+          save.mutate()
+        }}
+      >
+        <label className="text-sm font-medium">
+          Household name
+          <input
+            className="input mt-1"
+            value={form.name}
+            onChange={(e) => setForm({ ...form, name: e.target.value })}
+          />
+        </label>
+        <label className="text-sm font-medium">
+          ZIP code
+          <input
+            className="input mt-1"
+            value={form.zip_code}
+            onChange={(e) => setForm({ ...form, zip_code: e.target.value })}
+          />
+        </label>
+        <label className="text-sm font-medium">
+          Timezone
+          <input
+            className="input mt-1"
+            value={form.timezone}
+            onChange={(e) => setForm({ ...form, timezone: e.target.value })}
+          />
+        </label>
+        <label className="text-sm font-medium">
+          Dinners per week (1–7)
+          <input
+            type="number"
+            min={1}
+            max={7}
+            className="input mt-1"
+            value={form.default_dinners_per_week}
+            onChange={(e) =>
+              setForm({ ...form, default_dinners_per_week: Number(e.target.value) })
+            }
+          />
+        </label>
+        <div className="sm:col-span-2">
+          <span className="text-sm font-medium">New meal ratio</span>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {RATIO_PRESETS.map((preset) => (
+              <button
+                key={preset.value}
+                type="button"
+                className={chipClass(form.default_new_meal_ratio === preset.value)}
+                onClick={() => setForm({ ...form, default_new_meal_ratio: preset.value })}
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        {save.error && (
+          <p role="alert" className="error-banner sm:col-span-2">
+            {save.error.message}
+          </p>
+        )}
+        <div className="flex items-center gap-3 sm:col-span-2">
+          <button type="submit" className="btn btn-primary" disabled={save.isPending}>
+            Save defaults
+          </button>
+          {saved && !save.isPending && <span className="muted text-sm">Saved.</span>}
+        </div>
+      </form>
+    </section>
+  )
+}
+
+function AllergiesCard() {
+  const { session, refreshSession } = useAuth()
+  const household = session?.household
+  const [allergies, setAllergies] = useState<string[]>(household?.allergies ?? [])
+  const [dislikes, setDislikes] = useState<string[]>(household?.dislikes ?? [])
+  const [notes, setNotes] = useState(household?.dietary_notes ?? '')
+  const [customAllergen, setCustomAllergen] = useState('')
+  const [dislikeInput, setDislikeInput] = useState('')
+  const [saved, setSaved] = useState(false)
+
+  const confirmed = household?.allergies_confirmed_at != null
+
+  const save = useMutation({
+    mutationFn: async (none: boolean) => {
+      const { error } = await api.PATCH('/api/v1/households/current', {
+        body: {
+          allergies: none ? [] : allergies,
+          dislikes,
+          dietary_notes: notes || null,
+          confirm_allergies: true,
+        },
+      })
+      if (error) throw new Error(errorMessage(error))
+      if (none) setAllergies([])
+    },
+    onSuccess: async () => {
+      setSaved(true)
+      await refreshSession()
+    },
+  })
+
+  const toggleAllergen = (allergen: string) =>
+    setAllergies((prev) =>
+      prev.includes(allergen) ? prev.filter((a) => a !== allergen) : [...prev, allergen],
+    )
+
+  const addCustomAllergen = (event: FormEvent) => {
+    event.preventDefault()
+    const value = customAllergen.trim().toLowerCase()
+    if (value && !allergies.includes(value)) setAllergies((prev) => [...prev, value])
+    setCustomAllergen('')
+  }
+
+  const addDislike = (event: FormEvent) => {
+    event.preventDefault()
+    const value = dislikeInput.trim().toLowerCase()
+    if (value && !dislikes.includes(value)) setDislikes((prev) => [...prev, value])
+    setDislikeInput('')
+  }
+
+  return (
+    <section className="card" aria-labelledby="allergy-settings">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="allergy-settings" className="font-semibold">
+          Allergies & Food Preferences
+        </h2>
+        {confirmed ? (
+          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-medium text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+            <Check className="size-3" aria-hidden="true" />
+            {allergies.length ? 'Allergies confirmed' : 'Confirmed: No allergies'}
+          </span>
+        ) : (
+          <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+            <TriangleAlert className="size-3" aria-hidden="true" />
+            Not yet confirmed
+          </span>
+        )}
+      </div>
+
+      {confirmed && allergies.length > 0 && (
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          {allergies.map((a) => (
+            <span
+              key={a}
+              className="rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-medium text-red-800 dark:bg-red-950 dark:text-red-300"
+            >
+              {a}
+            </span>
+          ))}
+        </div>
+      )}
+
+      <div className="mt-4 flex flex-wrap gap-2">
+        {FDA_TOP_9.map((allergen) => (
+          <button
+            key={allergen}
+            type="button"
+            className={chipClass(allergies.includes(allergen))}
+            onClick={() => toggleAllergen(allergen)}
+          >
+            {allergen}
+          </button>
+        ))}
+        {allergies
+          .filter((a) => !FDA_TOP_9.includes(a))
+          .map((a) => (
+            <button
+              key={a}
+              type="button"
+              className={chipClass(true)}
+              onClick={() => toggleAllergen(a)}
+            >
+              {a} <X className="inline size-3" aria-hidden="true" />
+            </button>
+          ))}
+      </div>
+      <form onSubmit={addCustomAllergen} className="mt-3 flex gap-2">
+        <input
+          className="input"
+          placeholder="Add custom allergen…"
+          aria-label="Custom allergen"
+          value={customAllergen}
+          onChange={(e) => setCustomAllergen(e.target.value)}
+        />
+        <button type="submit" className="btn btn-secondary shrink-0">
+          <Plus className="size-4" aria-hidden="true" />
+          Add
+        </button>
+      </form>
+
+      <div className="mt-5">
+        <span className="text-sm font-medium">Dislikes</span>
+        <div className="mt-2 flex flex-wrap gap-2">
+          {dislikes.map((item) => (
+            <span
+              key={item}
+              className="inline-flex items-center gap-1 rounded-full bg-zinc-100 px-3 py-1 text-sm dark:bg-zinc-800"
+            >
+              {item}
+              <button
+                type="button"
+                aria-label={`Remove ${item}`}
+                onClick={() => setDislikes((prev) => prev.filter((d) => d !== item))}
+              >
+                <X className="size-3" aria-hidden="true" />
+              </button>
+            </span>
+          ))}
+        </div>
+        <form onSubmit={addDislike} className="mt-2 flex gap-2">
+          <input
+            className="input"
+            placeholder='e.g. "onions"'
+            aria-label="Add a dislike"
+            value={dislikeInput}
+            onChange={(e) => setDislikeInput(e.target.value)}
+          />
+          <button type="submit" className="btn btn-secondary shrink-0">
+            <Plus className="size-4" aria-hidden="true" />
+            Add
+          </button>
+        </form>
+      </div>
+
+      <label className="mt-4 block text-sm font-medium">
+        Dietary notes
+        <textarea
+          className="input mt-1"
+          rows={3}
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+        />
+      </label>
+
+      {save.error && (
+        <p role="alert" className="error-banner mt-3">
+          {save.error.message}
+        </p>
+      )}
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          className="btn btn-primary"
+          disabled={save.isPending}
+          onClick={() => {
+            setSaved(false)
+            save.mutate(false)
+          }}
+        >
+          Save & Confirm Allergies
+        </button>
+        <button
+          type="button"
+          className="btn btn-secondary"
+          disabled={save.isPending}
+          onClick={() => {
+            setSaved(false)
+            save.mutate(true)
+          }}
+        >
+          No known allergies
+        </button>
+        {saved && !save.isPending && <span className="muted text-sm">Saved.</span>}
+      </div>
+    </section>
+  )
+}
+
+function StoresCard() {
+  const queryClient = useQueryClient()
+  const [customName, setCustomName] = useState('')
+  const stores = useQuery({
+    queryKey: ['stores'],
+    queryFn: async () => (await api.GET('/api/v1/households/stores')).data ?? [],
+  })
+  const presets = useQuery({
+    queryKey: ['store-presets'],
+    queryFn: async () => (await api.GET('/api/v1/households/store-presets')).data ?? [],
+  })
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['stores'] })
+
+  const patchStore = useMutation({
+    mutationFn: ({ id, body }: { id: string; body: Record<string, unknown> }) =>
+      api.PATCH('/api/v1/households/stores/{store_id}', {
+        params: { path: { store_id: id } },
+        body: body as never,
+      }),
+    onSuccess: refresh,
+  })
+  const deleteStore = useMutation({
+    mutationFn: (id: string) =>
+      api.DELETE('/api/v1/households/stores/{store_id}', { params: { path: { store_id: id } } }),
+    onSuccess: refresh,
+  })
+  const addPreset = useMutation({
+    mutationFn: async (preset: StorePreset) => {
+      const { error } = await api.POST('/api/v1/households/stores', {
+        body: {
+          name: preset.name,
+          chain_slug: preset.chain_slug,
+          is_primary_curbside: false,
+          supports_flyers: preset.supports_flyers,
+          search_url_template: preset.search_url_template,
+          sort_order: 0,
+        },
+      })
+      if (error) throw new Error(errorMessage(error))
+    },
+    onSuccess: refresh,
+  })
+  const addCustom = useMutation({
+    mutationFn: async () => {
+      const { error } = await api.POST('/api/v1/households/stores', {
+        body: { name: customName.trim(), is_primary_curbside: false, supports_flyers: true, sort_order: 0 },
+      })
+      if (error) throw new Error(errorMessage(error))
+    },
+    onSuccess: async () => {
+      setCustomName('')
+      await refresh()
+    },
+  })
+
+  const existingSlugs = new Set((stores.data ?? []).map((s) => s.chain_slug))
+  const remainingPresets = (presets.data ?? []).filter((p) => !existingSlugs.has(p.chain_slug))
+
+  return (
+    <section className="card" aria-labelledby="store-settings">
+      <h2 id="store-settings" className="font-semibold">
+        Grocery Stores
+      </h2>
+      <ul className="mt-3 divide-y divide-zinc-200 dark:divide-zinc-800">
+        {(stores.data ?? []).map((store) => (
+          <StoreRow
+            key={store.id}
+            store={store}
+            onPatch={(body) => patchStore.mutate({ id: store.id, body })}
+            onDelete={() => deleteStore.mutate(store.id)}
+          />
+        ))}
+      </ul>
+      {!(stores.data ?? []).length && (
+        <p className="muted mt-2 text-sm">No stores configured yet.</p>
+      )}
+
+      {remainingPresets.length > 0 && (
+        <div className="mt-4">
+          <span className="text-sm font-medium">Quick-add regional stores</span>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {remainingPresets.map((preset) => (
+              <button
+                key={preset.chain_slug}
+                type="button"
+                className="rounded-full border border-zinc-300 px-3 py-1.5 text-sm font-medium text-zinc-700 hover:border-emerald-500 dark:border-zinc-700 dark:text-zinc-300"
+                disabled={addPreset.isPending}
+                onClick={() => addPreset.mutate(preset)}
+              >
+                <Plus className="inline size-3" aria-hidden="true" /> {preset.name}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <form
+        className="mt-4 flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (customName.trim()) addCustom.mutate()
+        }}
+      >
+        <input
+          className="input"
+          placeholder="Add custom store…"
+          aria-label="Custom store name"
+          value={customName}
+          onChange={(e) => setCustomName(e.target.value)}
+        />
+        <button type="submit" className="btn btn-secondary shrink-0" disabled={addCustom.isPending}>
+          <Plus className="size-4" aria-hidden="true" />
+          Add Custom Store
+        </button>
+      </form>
+      {(addPreset.error ?? addCustom.error) && (
+        <p role="alert" className="error-banner mt-3">
+          {(addPreset.error ?? addCustom.error)?.message}
+        </p>
+      )}
+    </section>
+  )
+}
+
+function StoreRow({
+  store,
+  onPatch,
+  onDelete,
+}: {
+  store: Store
+  onPatch: (body: Record<string, unknown>) => void
+  onDelete: () => void
+}) {
+  const [url, setUrl] = useState(store.search_url_template ?? '')
+  const [editingUrl, setEditingUrl] = useState(false)
+  return (
+    <li className="py-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-medium">{store.name}</span>
+        {store.is_primary_curbside && (
+          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+            <Star className="size-3" aria-hidden="true" />
+            Primary curbside
+          </span>
+        )}
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          {!store.is_primary_curbside && (
+            <button
+              type="button"
+              className="btn btn-secondary px-2.5 py-1 text-xs"
+              onClick={() => onPatch({ is_primary_curbside: true })}
+            >
+              Make primary curbside
+            </button>
+          )}
+          <label className="flex items-center gap-1.5 text-xs font-medium">
+            <input
+              type="checkbox"
+              checked={store.supports_flyers}
+              onChange={(e) => onPatch({ supports_flyers: e.target.checked })}
+            />
+            Weekly flyer
+          </label>
+          <button
+            type="button"
+            className="btn btn-secondary px-2.5 py-1 text-xs"
+            onClick={() => setEditingUrl((prev) => !prev)}
+          >
+            {editingUrl ? 'Close URL' : 'Search URL'}
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary px-2.5 py-1 text-xs"
+            aria-label={`Delete ${store.name}`}
+            onClick={onDelete}
+          >
+            <Trash2 className="size-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+      {editingUrl && (
+        <form
+          className="mt-2 flex gap-2"
+          onSubmit={(e) => {
+            e.preventDefault()
+            onPatch(
+              url.trim()
+                ? { search_url_template: url.trim() }
+                : { clear_search_url_template: true },
+            )
+            setEditingUrl(false)
+          }}
+        >
+          <input
+            className="input font-mono text-xs"
+            placeholder="https://example.com/search?q={query}"
+            aria-label={`${store.name} search URL template`}
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+          />
+          <button type="submit" className="btn btn-secondary shrink-0 px-2.5 py-1 text-xs">
+            Save
+          </button>
+        </form>
+      )}
+    </li>
+  )
+}
+
+export function SettingsPage() {
+  return (
+    <div>
+      <h1 className="mb-4 text-2xl font-semibold">Settings</h1>
+      <div className="space-y-6">
+        <HouseholdCard />
+        <AllergiesCard />
+        <StoresCard />
+      </div>
+    </div>
+  )
+}

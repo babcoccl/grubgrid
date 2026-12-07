@@ -106,6 +106,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/households/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Current Household */
+        get: operations["get_current_household_api_v1_households_current_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Current Household */
+        patch: operations["update_current_household_api_v1_households_current_patch"];
+        trace?: never;
+    };
     "/api/v1/households/invites": {
         parameters: {
             query?: never;
@@ -139,6 +157,146 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/households/store-presets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Store Presets */
+        get: operations["store_presets_api_v1_households_store_presets_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/households/stores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Stores */
+        get: operations["list_stores_api_v1_households_stores_get"];
+        put?: never;
+        /** Create Store */
+        post: operations["create_store_api_v1_households_stores_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/households/stores/bulk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Bulk Create Stores */
+        post: operations["bulk_create_stores_api_v1_households_stores_bulk_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/households/stores/{store_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Store */
+        delete: operations["delete_store_api_v1_households_stores__store_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Store */
+        patch: operations["update_store_api_v1_households_stores__store_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/staples": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Staples */
+        get: operations["list_staples_api_v1_staples_get"];
+        put?: never;
+        /** Create Staple */
+        post: operations["create_staple_api_v1_staples_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/staples/bulk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Bulk Create Staples */
+        post: operations["bulk_create_staples_api_v1_staples_bulk_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/staples/starter-pack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Starter Pack */
+        get: operations["starter_pack_api_v1_staples_starter_pack_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/staples/{staple_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Staple */
+        delete: operations["delete_staple_api_v1_staples__staple_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Staple */
+        patch: operations["update_staple_api_v1_staples__staple_id__patch"];
         trace?: never;
     };
 }
@@ -178,6 +336,18 @@ export interface components {
         };
         /** HouseholdOut */
         HouseholdOut: {
+            /** Allergies */
+            allergies: string[];
+            /** Allergies Confirmed At */
+            allergies_confirmed_at: string | null;
+            /** Default Dinners Per Week */
+            default_dinners_per_week: number;
+            /** Default New Meal Ratio */
+            default_new_meal_ratio: number;
+            /** Dietary Notes */
+            dietary_notes: string | null;
+            /** Dislikes */
+            dislikes: string[];
             /**
              * Id
              * Format: uuid
@@ -189,6 +359,27 @@ export interface components {
             timezone: string;
             /** Zip Code */
             zip_code: string | null;
+        };
+        /** HouseholdUpdateRequest */
+        HouseholdUpdateRequest: {
+            /** Allergies */
+            allergies?: string[] | null;
+            /** Confirm Allergies */
+            confirm_allergies?: boolean | null;
+            /** Default Dinners Per Week */
+            default_dinners_per_week?: number | null;
+            /** Default New Meal Ratio */
+            default_new_meal_ratio?: number | null;
+            /** Dietary Notes */
+            dietary_notes?: string | null;
+            /** Dislikes */
+            dislikes?: string[] | null;
+            /** Name */
+            name?: string | null;
+            /** Timezone */
+            timezone?: string | null;
+            /** Zip Code */
+            zip_code?: string | null;
         };
         /** InviteCreateRequest */
         InviteCreateRequest: {
@@ -294,6 +485,256 @@ export interface components {
             invite_token?: string | null;
             /** Password */
             password: string;
+        };
+        /** StapleBulkCreateRequest */
+        StapleBulkCreateRequest: {
+            /** Items */
+            items: components["schemas"]["StapleCreateRequest"][];
+        };
+        /** StapleBulkCreateResponse */
+        StapleBulkCreateResponse: {
+            /** Created */
+            created: components["schemas"]["StapleOut"][];
+            /** Skipped Count */
+            skipped_count: number;
+        };
+        /** StapleCreateRequest */
+        StapleCreateRequest: {
+            /**
+             * Cadence
+             * @default weekly
+             * @enum {string}
+             */
+            cadence: "weekly" | "biweekly" | "as_needed";
+            /**
+             * Category
+             * @default other
+             * @enum {string}
+             */
+            category: "produce" | "meat" | "dairy" | "pantry" | "frozen" | "bakery" | "household" | "other";
+            /** Default Quantity */
+            default_quantity?: number | null;
+            /** Default Store Id */
+            default_store_id?: string | null;
+            /** Default Unit */
+            default_unit?: string | null;
+            /** Display Name */
+            display_name: string;
+            /**
+             * Is Active
+             * @default true
+             */
+            is_active: boolean;
+            /** Notes */
+            notes?: string | null;
+            /** Preferred Product Url */
+            preferred_product_url?: string | null;
+            /**
+             * Staple Group
+             * @default pantry_core
+             * @enum {string}
+             */
+            staple_group: "school_lunch" | "breakfast" | "pantry_core" | "household";
+        };
+        /** StapleOut */
+        StapleOut: {
+            /** Cadence */
+            cadence: string;
+            /** Canonical Name */
+            canonical_name: string;
+            /** Category */
+            category: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Default Quantity */
+            default_quantity: number | null;
+            /** Default Store Id */
+            default_store_id: string | null;
+            /** Default Unit */
+            default_unit: string | null;
+            /** Display Name */
+            display_name: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Is Active */
+            is_active: boolean;
+            /** Notes */
+            notes: string | null;
+            /** Preferred Product Url */
+            preferred_product_url: string | null;
+            /** Staple Group */
+            staple_group: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** StaplePresetOut */
+        StaplePresetOut: {
+            /**
+             * Cadence
+             * @enum {string}
+             */
+            cadence: "weekly" | "biweekly" | "as_needed";
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "produce" | "meat" | "dairy" | "pantry" | "frozen" | "bakery" | "household" | "other";
+            /** Default Quantity */
+            default_quantity: number | null;
+            /** Default Unit */
+            default_unit: string | null;
+            /** Display Name */
+            display_name: string;
+            /**
+             * Staple Group
+             * @enum {string}
+             */
+            staple_group: "school_lunch" | "breakfast" | "pantry_core" | "household";
+        };
+        /** StapleUpdateRequest */
+        StapleUpdateRequest: {
+            /** Cadence */
+            cadence?: ("weekly" | "biweekly" | "as_needed") | null;
+            /** Category */
+            category?: ("produce" | "meat" | "dairy" | "pantry" | "frozen" | "bakery" | "household" | "other") | null;
+            /**
+             * Clear Default Store
+             * @default false
+             */
+            clear_default_store: boolean;
+            /**
+             * Clear Preferred Product Url
+             * @default false
+             */
+            clear_preferred_product_url: boolean;
+            /** Default Quantity */
+            default_quantity?: number | null;
+            /** Default Store Id */
+            default_store_id?: string | null;
+            /** Default Unit */
+            default_unit?: string | null;
+            /** Display Name */
+            display_name?: string | null;
+            /** Is Active */
+            is_active?: boolean | null;
+            /** Notes */
+            notes?: string | null;
+            /** Preferred Product Url */
+            preferred_product_url?: string | null;
+            /** Staple Group */
+            staple_group?: ("school_lunch" | "breakfast" | "pantry_core" | "household") | null;
+        };
+        /** StoreBulkCreateRequest */
+        StoreBulkCreateRequest: {
+            /** Stores */
+            stores: components["schemas"]["StoreCreateRequest"][];
+        };
+        /** StoreBulkCreateResponse */
+        StoreBulkCreateResponse: {
+            /** Created Count */
+            created_count: number;
+            /** Skipped Count */
+            skipped_count: number;
+            /** Stores */
+            stores: components["schemas"]["StoreOut"][];
+        };
+        /** StoreCreateRequest */
+        StoreCreateRequest: {
+            /** Chain Slug */
+            chain_slug?: string | null;
+            /**
+             * Is Primary Curbside
+             * @default false
+             */
+            is_primary_curbside: boolean;
+            /** Name */
+            name: string;
+            /** Search Url Template */
+            search_url_template?: string | null;
+            /**
+             * Sort Order
+             * @default 0
+             */
+            sort_order: number;
+            /**
+             * Supports Flyers
+             * @default true
+             */
+            supports_flyers: boolean;
+        };
+        /** StoreOut */
+        StoreOut: {
+            /** Chain Slug */
+            chain_slug: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Is Primary Curbside */
+            is_primary_curbside: boolean;
+            /** Name */
+            name: string;
+            /** Search Url Template */
+            search_url_template: string | null;
+            /** Sort Order */
+            sort_order: number;
+            /** Supports Flyers */
+            supports_flyers: boolean;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** StorePresetOut */
+        StorePresetOut: {
+            /** Chain Slug */
+            chain_slug: string;
+            /** Is Primary Curbside */
+            is_primary_curbside: boolean;
+            /** Name */
+            name: string;
+            /** Note */
+            note?: string | null;
+            /** Search Url Template */
+            search_url_template: string | null;
+            /** Supports Flyers */
+            supports_flyers: boolean;
+        };
+        /** StoreUpdateRequest */
+        StoreUpdateRequest: {
+            /** Chain Slug */
+            chain_slug?: string | null;
+            /**
+             * Clear Search Url Template
+             * @default false
+             */
+            clear_search_url_template: boolean;
+            /** Is Primary Curbside */
+            is_primary_curbside?: boolean | null;
+            /** Name */
+            name?: string | null;
+            /** Search Url Template */
+            search_url_template?: string | null;
+            /** Sort Order */
+            sort_order?: number | null;
+            /** Supports Flyers */
+            supports_flyers?: boolean | null;
         };
         /** UserOut */
         UserOut: {
@@ -473,6 +914,59 @@ export interface operations {
             };
         };
     };
+    get_current_household_api_v1_households_current_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HouseholdOut"];
+                };
+            };
+        };
+    };
+    update_current_household_api_v1_households_current_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HouseholdUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HouseholdOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_invites_api_v1_households_invites_get: {
         parameters: {
             query?: never;
@@ -543,6 +1037,360 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    store_presets_api_v1_households_store_presets_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorePresetOut"][];
+                };
+            };
+        };
+    };
+    list_stores_api_v1_households_stores_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreOut"][];
+                };
+            };
+        };
+    };
+    create_store_api_v1_households_stores_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StoreCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bulk_create_stores_api_v1_households_stores_bulk_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StoreBulkCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreBulkCreateResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_store_api_v1_households_stores__store_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                store_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_store_api_v1_households_stores__store_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                store_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StoreUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_staples_api_v1_staples_get: {
+        parameters: {
+            query?: {
+                group?: ("school_lunch" | "breakfast" | "pantry_core" | "household") | null;
+                store_id?: string | null;
+                active_only?: boolean;
+                q?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StapleOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_staple_api_v1_staples_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StapleCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StapleOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bulk_create_staples_api_v1_staples_bulk_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StapleBulkCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StapleBulkCreateResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    starter_pack_api_v1_staples_starter_pack_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaplePresetOut"][];
+                };
+            };
+        };
+    };
+    delete_staple_api_v1_staples__staple_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                staple_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_staple_api_v1_staples__staple_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                staple_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StapleUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StapleOut"];
+                };
             };
             /** @description Validation Error */
             422: {

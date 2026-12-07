@@ -66,6 +66,51 @@
       },
       "HouseholdOut": {
         "properties": {
+          "allergies": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Allergies",
+            "type": "array"
+          },
+          "allergies_confirmed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allergies Confirmed At"
+          },
+          "default_dinners_per_week": {
+            "title": "Default Dinners Per Week",
+            "type": "integer"
+          },
+          "default_new_meal_ratio": {
+            "title": "Default New Meal Ratio",
+            "type": "number"
+          },
+          "dietary_notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dietary Notes"
+          },
+          "dislikes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Dislikes",
+            "type": "array"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -95,9 +140,136 @@
           "id",
           "name",
           "zip_code",
-          "timezone"
+          "timezone",
+          "default_dinners_per_week",
+          "default_new_meal_ratio",
+          "allergies_confirmed_at",
+          "allergies",
+          "dislikes",
+          "dietary_notes"
         ],
         "title": "HouseholdOut",
+        "type": "object"
+      },
+      "HouseholdUpdateRequest": {
+        "properties": {
+          "allergies": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 50,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allergies"
+          },
+          "confirm_allergies": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirm Allergies"
+          },
+          "default_dinners_per_week": {
+            "anyOf": [
+              {
+                "maximum": 7.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Dinners Per Week"
+          },
+          "default_new_meal_ratio": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default New Meal Ratio"
+          },
+          "dietary_notes": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dietary Notes"
+          },
+          "dislikes": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 50,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dislikes"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "timezone": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timezone"
+          },
+          "zip_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zip Code"
+          }
+        },
+        "title": "HouseholdUpdateRequest",
         "type": "object"
       },
       "InviteCreateRequest": {
@@ -321,6 +493,792 @@
           "display_name"
         ],
         "title": "RegisterRequest",
+        "type": "object"
+      },
+      "StapleBulkCreateRequest": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StapleCreateRequest"
+            },
+            "maxItems": 100,
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "StapleBulkCreateRequest",
+        "type": "object"
+      },
+      "StapleBulkCreateResponse": {
+        "properties": {
+          "created": {
+            "items": {
+              "$ref": "#/components/schemas/StapleOut"
+            },
+            "title": "Created",
+            "type": "array"
+          },
+          "skipped_count": {
+            "title": "Skipped Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "created",
+          "skipped_count"
+        ],
+        "title": "StapleBulkCreateResponse",
+        "type": "object"
+      },
+      "StapleCreateRequest": {
+        "properties": {
+          "cadence": {
+            "default": "weekly",
+            "enum": [
+              "weekly",
+              "biweekly",
+              "as_needed"
+            ],
+            "title": "Cadence",
+            "type": "string"
+          },
+          "category": {
+            "default": "other",
+            "enum": [
+              "produce",
+              "meat",
+              "dairy",
+              "pantry",
+              "frozen",
+              "bakery",
+              "household",
+              "other"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
+          "default_quantity": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Quantity"
+          },
+          "default_store_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Store Id"
+          },
+          "default_unit": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Unit"
+          },
+          "display_name": {
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Display Name",
+            "type": "string"
+          },
+          "is_active": {
+            "default": true,
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "preferred_product_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preferred Product Url"
+          },
+          "staple_group": {
+            "default": "pantry_core",
+            "enum": [
+              "school_lunch",
+              "breakfast",
+              "pantry_core",
+              "household"
+            ],
+            "title": "Staple Group",
+            "type": "string"
+          }
+        },
+        "required": [
+          "display_name"
+        ],
+        "title": "StapleCreateRequest",
+        "type": "object"
+      },
+      "StapleOut": {
+        "properties": {
+          "cadence": {
+            "title": "Cadence",
+            "type": "string"
+          },
+          "canonical_name": {
+            "title": "Canonical Name",
+            "type": "string"
+          },
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "default_quantity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Quantity"
+          },
+          "default_store_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Store Id"
+          },
+          "default_unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Unit"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "preferred_product_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preferred Product Url"
+          },
+          "staple_group": {
+            "title": "Staple Group",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "canonical_name",
+          "display_name",
+          "default_quantity",
+          "default_unit",
+          "category",
+          "staple_group",
+          "cadence",
+          "default_store_id",
+          "is_active",
+          "preferred_product_url",
+          "notes",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "StapleOut",
+        "type": "object"
+      },
+      "StaplePresetOut": {
+        "properties": {
+          "cadence": {
+            "enum": [
+              "weekly",
+              "biweekly",
+              "as_needed"
+            ],
+            "title": "Cadence",
+            "type": "string"
+          },
+          "category": {
+            "enum": [
+              "produce",
+              "meat",
+              "dairy",
+              "pantry",
+              "frozen",
+              "bakery",
+              "household",
+              "other"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
+          "default_quantity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Quantity"
+          },
+          "default_unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Unit"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "staple_group": {
+            "enum": [
+              "school_lunch",
+              "breakfast",
+              "pantry_core",
+              "household"
+            ],
+            "title": "Staple Group",
+            "type": "string"
+          }
+        },
+        "required": [
+          "display_name",
+          "default_quantity",
+          "default_unit",
+          "category",
+          "staple_group",
+          "cadence"
+        ],
+        "title": "StaplePresetOut",
+        "type": "object"
+      },
+      "StapleUpdateRequest": {
+        "properties": {
+          "cadence": {
+            "anyOf": [
+              {
+                "enum": [
+                  "weekly",
+                  "biweekly",
+                  "as_needed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cadence"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "enum": [
+                  "produce",
+                  "meat",
+                  "dairy",
+                  "pantry",
+                  "frozen",
+                  "bakery",
+                  "household",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "clear_default_store": {
+            "default": false,
+            "title": "Clear Default Store",
+            "type": "boolean"
+          },
+          "clear_preferred_product_url": {
+            "default": false,
+            "title": "Clear Preferred Product Url",
+            "type": "boolean"
+          },
+          "default_quantity": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Quantity"
+          },
+          "default_store_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Store Id"
+          },
+          "default_unit": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Unit"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "maxLength": 160,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "is_active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Active"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "preferred_product_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preferred Product Url"
+          },
+          "staple_group": {
+            "anyOf": [
+              {
+                "enum": [
+                  "school_lunch",
+                  "breakfast",
+                  "pantry_core",
+                  "household"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Staple Group"
+          }
+        },
+        "title": "StapleUpdateRequest",
+        "type": "object"
+      },
+      "StoreBulkCreateRequest": {
+        "properties": {
+          "stores": {
+            "items": {
+              "$ref": "#/components/schemas/StoreCreateRequest"
+            },
+            "maxItems": 25,
+            "title": "Stores",
+            "type": "array"
+          }
+        },
+        "required": [
+          "stores"
+        ],
+        "title": "StoreBulkCreateRequest",
+        "type": "object"
+      },
+      "StoreBulkCreateResponse": {
+        "properties": {
+          "created_count": {
+            "title": "Created Count",
+            "type": "integer"
+          },
+          "skipped_count": {
+            "title": "Skipped Count",
+            "type": "integer"
+          },
+          "stores": {
+            "items": {
+              "$ref": "#/components/schemas/StoreOut"
+            },
+            "title": "Stores",
+            "type": "array"
+          }
+        },
+        "required": [
+          "stores",
+          "created_count",
+          "skipped_count"
+        ],
+        "title": "StoreBulkCreateResponse",
+        "type": "object"
+      },
+      "StoreCreateRequest": {
+        "properties": {
+          "chain_slug": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chain Slug"
+          },
+          "is_primary_curbside": {
+            "default": false,
+            "title": "Is Primary Curbside",
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "search_url_template": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Search Url Template"
+          },
+          "sort_order": {
+            "default": 0,
+            "title": "Sort Order",
+            "type": "integer"
+          },
+          "supports_flyers": {
+            "default": true,
+            "title": "Supports Flyers",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "StoreCreateRequest",
+        "type": "object"
+      },
+      "StoreOut": {
+        "properties": {
+          "chain_slug": {
+            "title": "Chain Slug",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_primary_curbside": {
+            "title": "Is Primary Curbside",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "search_url_template": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Search Url Template"
+          },
+          "sort_order": {
+            "title": "Sort Order",
+            "type": "integer"
+          },
+          "supports_flyers": {
+            "title": "Supports Flyers",
+            "type": "boolean"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "chain_slug",
+          "is_primary_curbside",
+          "supports_flyers",
+          "search_url_template",
+          "sort_order",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "StoreOut",
+        "type": "object"
+      },
+      "StorePresetOut": {
+        "properties": {
+          "chain_slug": {
+            "title": "Chain Slug",
+            "type": "string"
+          },
+          "is_primary_curbside": {
+            "title": "Is Primary Curbside",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "search_url_template": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Search Url Template"
+          },
+          "supports_flyers": {
+            "title": "Supports Flyers",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "chain_slug",
+          "name",
+          "is_primary_curbside",
+          "supports_flyers",
+          "search_url_template"
+        ],
+        "title": "StorePresetOut",
+        "type": "object"
+      },
+      "StoreUpdateRequest": {
+        "properties": {
+          "chain_slug": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chain Slug"
+          },
+          "clear_search_url_template": {
+            "default": false,
+            "title": "Clear Search Url Template",
+            "type": "boolean"
+          },
+          "is_primary_curbside": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Primary Curbside"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "search_url_template": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Search Url Template"
+          },
+          "sort_order": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sort Order"
+          },
+          "supports_flyers": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supports Flyers"
+          }
+        },
+        "title": "StoreUpdateRequest",
         "type": "object"
       },
       "UserOut": {
@@ -554,6 +1512,66 @@
         ]
       }
     },
+    "/api/v1/households/current": {
+      "get": {
+        "operationId": "get_current_household_api_v1_households_current_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HouseholdOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Current Household",
+        "tags": [
+          "households"
+        ]
+      },
+      "patch": {
+        "operationId": "update_current_household_api_v1_households_current_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HouseholdUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HouseholdOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Current Household",
+        "tags": [
+          "households"
+        ]
+      }
+    },
     "/api/v1/households/invites": {
       "get": {
         "operationId": "list_invites_api_v1_households_invites_get",
@@ -651,6 +1669,518 @@
         "summary": "Revoke Invite",
         "tags": [
           "households"
+        ]
+      }
+    },
+    "/api/v1/households/store-presets": {
+      "get": {
+        "operationId": "store_presets_api_v1_households_store_presets_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/StorePresetOut"
+                  },
+                  "title": "Response Store Presets Api V1 Households Store Presets Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Store Presets",
+        "tags": [
+          "households"
+        ]
+      }
+    },
+    "/api/v1/households/stores": {
+      "get": {
+        "operationId": "list_stores_api_v1_households_stores_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/StoreOut"
+                  },
+                  "title": "Response List Stores Api V1 Households Stores Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Stores",
+        "tags": [
+          "households"
+        ]
+      },
+      "post": {
+        "operationId": "create_store_api_v1_households_stores_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StoreCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Store",
+        "tags": [
+          "households"
+        ]
+      }
+    },
+    "/api/v1/households/stores/bulk": {
+      "post": {
+        "operationId": "bulk_create_stores_api_v1_households_stores_bulk_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StoreBulkCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreBulkCreateResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Bulk Create Stores",
+        "tags": [
+          "households"
+        ]
+      }
+    },
+    "/api/v1/households/stores/{store_id}": {
+      "delete": {
+        "operationId": "delete_store_api_v1_households_stores__store_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Store",
+        "tags": [
+          "households"
+        ]
+      },
+      "patch": {
+        "operationId": "update_store_api_v1_households_stores__store_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StoreUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Store",
+        "tags": [
+          "households"
+        ]
+      }
+    },
+    "/api/v1/staples": {
+      "get": {
+        "operationId": "list_staples_api_v1_staples_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "group",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "school_lunch",
+                    "breakfast",
+                    "pantry_core",
+                    "household"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Group"
+            }
+          },
+          {
+            "in": "query",
+            "name": "store_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Store Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "active_only",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Active Only",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 160,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/StapleOut"
+                  },
+                  "title": "Response List Staples Api V1 Staples Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Staples",
+        "tags": [
+          "staples"
+        ]
+      },
+      "post": {
+        "operationId": "create_staple_api_v1_staples_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StapleCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StapleOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Staple",
+        "tags": [
+          "staples"
+        ]
+      }
+    },
+    "/api/v1/staples/bulk": {
+      "post": {
+        "operationId": "bulk_create_staples_api_v1_staples_bulk_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StapleBulkCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StapleBulkCreateResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Bulk Create Staples",
+        "tags": [
+          "staples"
+        ]
+      }
+    },
+    "/api/v1/staples/starter-pack": {
+      "get": {
+        "operationId": "starter_pack_api_v1_staples_starter_pack_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/StaplePresetOut"
+                  },
+                  "title": "Response Starter Pack Api V1 Staples Starter Pack Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Starter Pack",
+        "tags": [
+          "staples"
+        ]
+      }
+    },
+    "/api/v1/staples/{staple_id}": {
+      "delete": {
+        "operationId": "delete_staple_api_v1_staples__staple_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "staple_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Staple Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Staple",
+        "tags": [
+          "staples"
+        ]
+      },
+      "patch": {
+        "operationId": "update_staple_api_v1_staples__staple_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "staple_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Staple Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StapleUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StapleOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Staple",
+        "tags": [
+          "staples"
         ]
       }
     }

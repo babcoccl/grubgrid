@@ -4,22 +4,26 @@ from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 
 from fastapi import HTTPException, status
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.core.deps import AuthContext
 from app.core.security import hash_invite_token, hash_password, needs_rehash, verify_password
-from app.households.models import Household, HouseholdInvite, HouseholdMember, User
+from app.households.models import Household, HouseholdInvite, HouseholdMember, HouseholdStore, User
 from app.households.schemas import (
     AuthSessionResponse,
     HouseholdOut,
+    HouseholdUpdateRequest,
     InviteCreatedResponse,
     InviteCreateRequest,
     LoginRequest,
     MemberOut,
     RegisterRequest,
+    StoreBulkCreateRequest,
+    StoreCreateRequest,
+    StoreUpdateRequest,
     UserOut,
 )
 
@@ -168,4 +172,213 @@ async def revoke_invite(db: AsyncSession, ctx: AuthContext, invite_id: uuid.UUID
     )
     if deleted is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Invite not found")
+    await db.commit()
+
+
+# --- Phase 1A: household profile & stores ---------------------------------
+
+
+def _slugify(name: str) -> str:
+    import re
+
+    return re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")[:64]
+
+
+async def update_household(
+    db: AsyncSession, ctx: AuthContext, data: HouseholdUpdateRequest
+) -> Household:
+    household = await db.scalar(select(Household).where(Household.id == ctx.household_id))
+    if household is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Household not found")
+    if data.name is not None:
+        household.name = data.name
+    if data.zip_code is not None:
+        household.zip_code = data.zip_code or None
+    if data.timezone is not None:
+        household.timezone = data.timezone
+    if data.default_dinners_per_week is not None:
+        household.default_dinners_per_week = data.default_dinners_per_week
+    if data.default_new_meal_ratio is not None:
+        household.default_new_meal_ratio = data.default_new_meal_ratio
+    if data.allergies is not None:
+        household.allergies = data.allergies
+    if data.dislikes is not None:
+        household.dislikes = data.dislikes
+    if data.dietary_notes is not None:
+        household.dietary_notes = data.dietary_notes
+    if data.confirm_allergies:
+        household.allergies_confirmed_at = datetime.now(UTC)
+    await db.commit()
+    await db.refresh(household)
+    return household
+
+
+async def _clear_other_primary(
+    db: AsyncSession, ctx: AuthContext, keep_store_id: uuid.UUID | None
+) -> None:
+    stmt = (
+        update(HouseholdStore)
+        .where(
+            HouseholdStore.household_id == ctx.household_id,
+            HouseholdStore.is_primary_curbside.is_(True),
+        )
+        .values(is_primary_curbside=False)
+    )
+    if keep_store_id is not None:
+        stmt = stmt.where(HouseholdStore.id != keep_store_id)
+    await db.execute(stmt)
+
+
+async def list_stores(db: AsyncSession, ctx: AuthContext) -> Sequence[HouseholdStore]:
+    result = await db.scalars(
+        select(HouseholdStore)
+        .where(HouseholdStore.household_id == ctx.household_id)
+        .order_by(HouseholdStore.sort_order, HouseholdStore.name)
+    )
+    return result.all()
+
+
+def _resolve_slug(data: StoreCreateRequest) -> str:
+    if data.chain_slug:
+        return data.chain_slug
+    slug = _slugify(data.name)
+    if not slug:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY, "Could not derive a chain_slug from name"
+        )
+    return slug
+
+
+async def create_store(
+    db: AsyncSession, ctx: AuthContext, data: StoreCreateRequest
+) -> HouseholdStore:
+    slug = _resolve_slug(data)
+    existing = await db.scalar(
+        select(HouseholdStore.id).where(
+            HouseholdStore.household_id == ctx.household_id,
+            HouseholdStore.chain_slug == slug,
+        )
+    )
+    if existing is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Store with this slug already exists")
+    store = HouseholdStore(
+        household_id=ctx.household_id,
+        name=data.name,
+        chain_slug=slug,
+        is_primary_curbside=data.is_primary_curbside,
+        supports_flyers=data.supports_flyers,
+        search_url_template=data.search_url_template,
+        sort_order=data.sort_order,
+    )
+    db.add(store)
+    await db.flush()
+    if store.is_primary_curbside:
+        await _clear_other_primary(db, ctx, keep_store_id=store.id)
+    await db.commit()
+    await db.refresh(store)
+    return store
+
+
+async def bulk_create_stores(
+    db: AsyncSession, ctx: AuthContext, data: StoreBulkCreateRequest
+) -> tuple[list[HouseholdStore], int]:
+    existing_slugs = set(
+        (
+            await db.scalars(
+                select(HouseholdStore.chain_slug).where(
+                    HouseholdStore.household_id == ctx.household_id
+                )
+            )
+        ).all()
+    )
+    has_primary = await db.scalar(
+        select(HouseholdStore.id).where(
+            HouseholdStore.household_id == ctx.household_id,
+            HouseholdStore.is_primary_curbside.is_(True),
+        )
+    )
+    created: list[HouseholdStore] = []
+    skipped = 0
+    primary_assigned = has_primary is not None
+    seen: set[str] = set()
+    for item in data.stores:
+        slug = _resolve_slug(item)
+        if slug in existing_slugs or slug in seen:
+            skipped += 1
+            continue
+        seen.add(slug)
+        is_primary = item.is_primary_curbside and not primary_assigned
+        if item.is_primary_curbside and not primary_assigned:
+            primary_assigned = True
+        store = HouseholdStore(
+            household_id=ctx.household_id,
+            name=item.name,
+            chain_slug=slug,
+            is_primary_curbside=is_primary,
+            supports_flyers=item.supports_flyers,
+            search_url_template=item.search_url_template,
+            sort_order=item.sort_order,
+        )
+        db.add(store)
+        created.append(store)
+    await db.flush()
+    await db.commit()
+    for store in created:
+        await db.refresh(store)
+    return created, skipped
+
+
+async def update_store(
+    db: AsyncSession, ctx: AuthContext, store_id: uuid.UUID, data: StoreUpdateRequest
+) -> HouseholdStore:
+    store = await db.scalar(
+        select(HouseholdStore).where(
+            HouseholdStore.id == store_id,
+            HouseholdStore.household_id == ctx.household_id,
+        )
+    )
+    if store is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Store not found")
+    if data.chain_slug is not None and data.chain_slug != store.chain_slug:
+        existing = await db.scalar(
+            select(HouseholdStore.id).where(
+                HouseholdStore.household_id == ctx.household_id,
+                HouseholdStore.chain_slug == data.chain_slug,
+                HouseholdStore.id != store.id,
+            )
+        )
+        if existing is not None:
+            raise HTTPException(status.HTTP_409_CONFLICT, "Store with this slug already exists")
+        store.chain_slug = data.chain_slug
+    if data.name is not None:
+        store.name = data.name
+    if data.is_primary_curbside is not None:
+        store.is_primary_curbside = data.is_primary_curbside
+    if data.supports_flyers is not None:
+        store.supports_flyers = data.supports_flyers
+    if data.clear_search_url_template:
+        store.search_url_template = None
+    elif data.search_url_template is not None:
+        store.search_url_template = data.search_url_template
+    if data.sort_order is not None:
+        store.sort_order = data.sort_order
+    await db.flush()
+    if store.is_primary_curbside:
+        await _clear_other_primary(db, ctx, keep_store_id=store.id)
+    await db.commit()
+    await db.refresh(store)
+    return store
+
+
+async def delete_store(db: AsyncSession, ctx: AuthContext, store_id: uuid.UUID) -> None:
+    deleted = await db.scalar(
+        delete(HouseholdStore)
+        .where(
+            HouseholdStore.id == store_id,
+            HouseholdStore.household_id == ctx.household_id,
+        )
+        .returning(HouseholdStore.id)
+    )
+    if deleted is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Store not found")
     await db.commit()
