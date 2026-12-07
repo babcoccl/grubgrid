@@ -1,14 +1,16 @@
 import uuid
 from datetime import date, timedelta
+from types import SimpleNamespace
 
 from httpx import AsyncClient
 
 from app.adapters.llm import LLMOutputError, StubLLMProvider
+from app.adapters.recipes import StubRecipeFetcher
 from app.adapters.search import StubSearchProvider
 from app.deals.service import current_week_start
 from app.households.models import Household
 from app.meals.models import Meal
-from app.planner.engine import PlannerContext, _search_queries, meal_hits_allergen
+from app.planner.engine import PlannerContext, _search_queries, discover_recipes, meal_hits_allergen
 from tests.conftest import TestSession
 
 
@@ -240,6 +242,50 @@ def test_preferred_recipe_sites_scope_stage_two_queries_with_open_fallback() -> 
     assert "easy family weeknight dinner chicken" in queries[0]
     assert "site:" not in queries[1]
     assert queries[1] == "easy family weeknight dinner chicken recipe"
+
+
+class RecordingSearchProvider:
+    def __init__(self) -> None:
+        self.queries: list[str] = []
+
+    async def search(self, query: str, *, max_results: int = 5) -> list:
+        self.queries.append(query)
+        return []
+
+
+async def test_sale_reroll_preserves_preferred_site_queries() -> None:
+    household = Household(
+        name="Planner House",
+        settings_json={"preferred_recipe_sites": ["budgetbytes.com"]},
+    )
+    deal = SimpleNamespace(
+        is_featured=True,
+        category="meat",
+        normalized_ingredient="chicken thighs",
+        item_name="Chicken thighs",
+    )
+    context = PlannerContext(
+        household=household,
+        week_start_date=date(2026, 12, 6),
+        deals=[deal],
+        eligible_favorites=[],
+        ingredient_names={},
+        allergies=[],
+        dislikes=[],
+    )
+    search_provider = RecordingSearchProvider()
+
+    await discover_recipes(
+        context,
+        search_provider,  # type: ignore[arg-type]
+        StubRecipeFetcher(),
+        desired_new=1,
+        deal_focused=True,
+    )
+
+    assert len(search_provider.queries) == 2
+    assert search_provider.queries[0].startswith("(site:budgetbytes.com)")
+    assert all("recipe sale" not in query for query in search_provider.queries)
 
 
 async def test_generate_requires_confirmed_allergies(client: AsyncClient) -> None:

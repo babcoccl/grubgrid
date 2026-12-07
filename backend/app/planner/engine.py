@@ -363,7 +363,8 @@ async def discover_recipes(
     if desired_new <= 0:
         return DiscoveryContext(results=[], scraped={}, allowed_urls=set())
     queries = _search_queries(context, desired_new)
-    if deal_focused and context.deals:
+    preferred_sites = (context.household.settings_json or {}).get("preferred_recipe_sites", [])
+    if deal_focused and context.deals and not preferred_sites:
         ingredients = _deal_ingredients(context.deals, context.allergies + context.dislikes)
         if ingredients:
             queries.insert(0, f"easy family dinner {ingredients[0]} recipe sale")
