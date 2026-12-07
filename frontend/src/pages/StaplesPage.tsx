@@ -610,7 +610,7 @@ export function StaplesPage() {
       )}
 
       {editing && (
-        <EditStapleModal staple={editing} stores={stores.data ?? []} onClose={() => setEditing(null)} />
+        <EditStapleModal key={editing.id} staple={editing} stores={stores.data ?? []} onClose={() => setEditing(null)} />
       )}
     </div>
   )
