@@ -221,6 +221,41 @@ async def test_generate_staples_only_without_meal_plan(client: AsyncClient) -> N
     )
 
 
+async def test_first_planned_list_reuses_staples_only_list(client: AsyncClient) -> None:
+    await _register(client, "staples-transition@example.com")
+    await _add_staple(client, display_name="Milk", cadence="weekly")
+    resp = await client.post("/api/v1/shopping-lists/generate", json={"allow_staples_only": True})
+    assert resp.status_code == 201, resp.text
+    original = resp.json()
+    milk = next(item for item in original["items"] if item["canonical_name"] == "milk")
+    resp = await client.patch(
+        f"/api/v1/shopping-lists/{original['id']}/items/{milk['id']}",
+        json={"status": "have_at_home"},
+    )
+    assert resp.status_code == 200
+    resp = await client.post(
+        f"/api/v1/shopping-lists/{original['id']}/items",
+        json={"display_name": "Paper towels", "category": "household"},
+    )
+    assert resp.status_code == 201
+
+    meal = await _add_meal(
+        client,
+        "Tacos",
+        [{"display_name": "Ground beef", "quantity": 1.0, "unit": "lb", "category": "meat"}],
+    )
+    plan = await _generate_plan(client, [meal["id"]])
+    resp = await client.post("/api/v1/shopping-lists/generate", json={})
+    assert resp.status_code == 201, resp.text
+    shopping = resp.json()
+    assert shopping["id"] == original["id"]
+    assert shopping["meal_plan_id"] == plan["id"]
+    items = {item["canonical_name"]: item for item in shopping["items"]}
+    assert items["milk"]["status"] == "have_at_home"
+    assert "paper towels" in items
+    assert "ground beef" in items
+
+
 async def test_starred_deal_wins_over_unstarred_same_ingredient(client: AsyncClient) -> None:
     await _register(client, "featured-deal@example.com")
     hannaford = await _add_hannaford(client)

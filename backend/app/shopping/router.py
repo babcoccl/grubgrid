@@ -215,6 +215,7 @@ async def generate(
         )
         list_week = week
     else:
+        list_week = plan.week_start_date
         existing = await db.scalar(
             select(ShoppingList)
             .where(
@@ -223,7 +224,19 @@ async def generate(
             )
             .with_for_update()
         )
-        list_week = plan.week_start_date
+        if existing is None:
+            existing = await db.scalar(
+                select(ShoppingList)
+                .where(
+                    ShoppingList.household_id == ctx.household_id,
+                    ShoppingList.week_start_date == list_week,
+                    ShoppingList.meal_plan_id.is_(None),
+                )
+                .with_for_update()
+            )
+            if existing is not None:
+                existing.meal_plan_id = plan.id
+                await db.flush()
     if existing is None:
         existing = ShoppingList(
             household_id=ctx.household_id,
@@ -403,6 +416,7 @@ async def generate(
             )
         )
     await db.commit()
+    await db.refresh(existing)
     return await _hydrate(db, ctx, existing)
 
 
