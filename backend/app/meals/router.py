@@ -1,7 +1,8 @@
 import uuid
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, BackgroundTasks, Query, status
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, status
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.adapters.llm.base import LLMProvider
@@ -13,8 +14,10 @@ from app.core.deps import (
     RecipeFetcherDep,
     SessionFactoryDep,
 )
+from app.households.models import User
 from app.meals import service
 from app.meals.enrichment import enrich_meal_task
+from app.meals.models import Meal, MealFeedback
 from app.meals.schemas import (
     MealBulkCreateRequest,
     MealBulkCreateResponse,
@@ -22,6 +25,12 @@ from app.meals.schemas import (
     MealDetailOut,
     MealSummaryOut,
     MealUpdateRequest,
+)
+from app.planner.models import MealPlanSlot
+from app.shopping.schemas import (
+    MealFeedbackCreateRequest,
+    MealFeedbackCreateResponse,
+    MealFeedbackOut,
 )
 
 meals_router = APIRouter(prefix="/meals", tags=["meals"])
@@ -135,3 +144,100 @@ async def enrich_meal(
 @meals_router.delete("/{meal_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_meal(meal_id: uuid.UUID, ctx: CurrentContext, db: DbSession) -> None:
     await service.delete_meal(db, ctx, meal_id)
+
+
+RATING_SCORES = {"loved": 5.0, "ok": 3.0, "skip_for_now": 2.0, "never_again": 1.0}
+
+
+async def _feedback_out(db: DbSession, row: MealFeedback) -> MealFeedbackOut:
+    name = None
+    if row.user_id is not None:
+        name = await db.scalar(select(User.display_name).where(User.id == row.user_id))
+    return MealFeedbackOut(
+        id=row.id,
+        meal_id=row.meal_id,
+        meal_plan_slot_id=row.meal_plan_slot_id,
+        user_id=row.user_id,
+        user_display_name=name,
+        rating=row.rating,
+        notes=row.notes,
+        created_at=row.created_at,
+    )
+
+
+@meals_router.post("/{meal_id}/feedback", status_code=status.HTTP_201_CREATED)
+async def create_feedback(
+    meal_id: uuid.UUID, data: MealFeedbackCreateRequest, ctx: CurrentContext, db: DbSession
+) -> MealFeedbackCreateResponse:
+    meal = await db.scalar(
+        select(Meal)
+        .where(Meal.id == meal_id, Meal.household_id == ctx.household_id)
+        .with_for_update()
+    )
+    if meal is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Meal not found")
+    if data.meal_plan_slot_id is not None:
+        slot_exists = await db.scalar(
+            select(MealPlanSlot.id).where(
+                MealPlanSlot.id == data.meal_plan_slot_id,
+                MealPlanSlot.household_id == ctx.household_id,
+            )
+        )
+        if slot_exists is None:
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST, "Meal plan slot not found in household"
+            )
+    row = MealFeedback(
+        household_id=ctx.household_id,
+        meal_id=meal.id,
+        meal_plan_slot_id=data.meal_plan_slot_id,
+        user_id=ctx.user_id,
+        rating=data.rating,
+        notes=data.notes,
+    )
+    db.add(row)
+    await db.flush()
+    ratings = list(
+        (
+            await db.scalars(
+                select(MealFeedback.rating).where(
+                    MealFeedback.household_id == ctx.household_id, MealFeedback.meal_id == meal.id
+                )
+            )
+        ).all()
+    )
+    meal.avg_rating = round(sum(RATING_SCORES[r] for r in ratings) / len(ratings), 2)
+    if data.rating == "never_again":
+        meal.status = "blocked"
+    elif data.rating in {"loved", "ok"} and meal.status == "blocked":
+        meal.status = "active"
+    await db.commit()
+    await db.refresh(row)
+    return MealFeedbackCreateResponse(
+        feedback=await _feedback_out(db, row),
+        meal_avg_rating=meal.avg_rating,
+        meal_status=meal.status,
+    )
+
+
+@meals_router.get("/{meal_id}/feedback")
+async def list_feedback(
+    meal_id: uuid.UUID, ctx: CurrentContext, db: DbSession
+) -> list[MealFeedbackOut]:
+    meal_exists = await db.scalar(
+        select(Meal.id).where(Meal.id == meal_id, Meal.household_id == ctx.household_id)
+    )
+    if meal_exists is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Meal not found")
+    rows = list(
+        (
+            await db.scalars(
+                select(MealFeedback)
+                .where(
+                    MealFeedback.household_id == ctx.household_id, MealFeedback.meal_id == meal_id
+                )
+                .order_by(MealFeedback.created_at.desc())
+            )
+        ).all()
+    )
+    return [await _feedback_out(db, row) for row in rows]

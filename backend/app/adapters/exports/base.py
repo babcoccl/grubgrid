@@ -7,6 +7,8 @@ class ExportItem(BaseModel):
     display_name: str
     quantity: float | None = None
     unit: str | None = None
+    quantity_display: str | None = None
+    preferred_product_url: str | None = None
 
 
 class CartExportResult(BaseModel):

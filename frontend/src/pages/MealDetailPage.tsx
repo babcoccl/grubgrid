@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 
 import { api, errorMessage, type Schemas } from '../api/client'
+import { FeedbackBar } from '../components/FeedbackBar'
 
 type Meal = Schemas['MealDetailOut']
 type ComponentRole = NonNullable<Schemas['MealComponentIn']['role']>
@@ -136,6 +137,7 @@ export function MealDetailPage() {
   const [form, setForm] = useState<MealForm | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [feedback, setFeedback] = useState<string | null>(null)
+  const [ratingOverride, setRatingOverride] = useState<number | null>(null)
 
   const mealQuery = useQuery({
     queryKey: ['meal', mealId],
@@ -151,6 +153,16 @@ export function MealDetailPage() {
   const storesQuery = useQuery({
     queryKey: ['stores'],
     queryFn: async () => (await api.GET('/api/v1/households/stores')).data ?? [],
+  })
+  const feedbackQuery = useQuery({
+    queryKey: ['meal-feedback', mealId],
+    queryFn: async () => {
+      const { data, error } = await api.GET('/api/v1/meals/{meal_id}/feedback', {
+        params: { path: { meal_id: mealId } },
+      })
+      if (error) throw new Error(errorMessage(error))
+      return data ?? []
+    },
   })
 
   useEffect(() => {
@@ -409,6 +421,31 @@ export function MealDetailPage() {
           <button type="submit" className="btn btn-primary" disabled={save.isPending}>Save Changes</button>
         </div>
       </form>
+
+      <section className="card mt-4" aria-label="Family feedback">
+        <h2 className="mb-2 font-semibold">Family Feedback</h2>
+        {(ratingOverride ?? meal.avg_rating) != null && (
+          <p className="muted mb-2 text-sm">Average rating: {(ratingOverride ?? meal.avg_rating)!.toFixed(1)} / 5</p>
+        )}
+        <FeedbackBar
+          mealId={mealId}
+          onSaved={(result) => {
+            setRatingOverride(result.meal_avg_rating)
+            void feedbackQuery.refetch()
+          }}
+        />
+        <ul className="mt-3 space-y-2">
+          {(feedbackQuery.data ?? []).map((entry) => (
+            <li key={entry.id} className="rounded-lg border border-zinc-200 px-3 py-2 text-sm dark:border-zinc-800">
+              <span className="font-medium capitalize">{entry.rating.replace(/_/g, ' ')}</span>
+              {entry.user_display_name && <span className="muted"> by {entry.user_display_name}</span>}
+              <span className="muted"> — {new Date(entry.created_at).toLocaleDateString()}</span>
+              {entry.notes && <p className="muted mt-0.5">{entry.notes}</p>}
+            </li>
+          ))}
+          {feedbackQuery.data?.length === 0 && <li className="muted text-sm">No feedback yet.</li>}
+        </ul>
+      </section>
     </div>
   )
 }

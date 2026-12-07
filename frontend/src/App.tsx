@@ -9,7 +9,7 @@ import { DealsPage } from './pages/DealsPage'
 import { MealDetailPage } from './pages/MealDetailPage'
 import { MealsPage } from './pages/MealsPage'
 import { OnboardingPage } from './pages/OnboardingPage'
-import { PlaceholderPage } from './pages/PlaceholderPage'
+import { ShoppingPage } from './pages/ShoppingPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { StaplesPage } from './pages/StaplesPage'
 
@@ -25,7 +25,7 @@ export function App() {
           <Route path="/meals" element={<MealsPage />} />
           <Route path="/meals/:mealId" element={<MealDetailPage />} />
           <Route path="/deals" element={<DealsPage />} />
-          <Route path="/shopping" element={<PlaceholderPage title="Shopping" />} />
+          <Route path="/shopping" element={<ShoppingPage />} />
           <Route path="/staples" element={<StaplesPage />} />
           <Route path="/settings" element={<SettingsPage />} />
         </Route>

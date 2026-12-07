@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 
 import { api, errorMessage, type Schemas } from '../api/client'
+import { FeedbackBar } from './FeedbackBar'
 import { useAuth } from '../auth/AuthContext'
 
 type Plan = Schemas['MealPlanOut']
@@ -84,6 +85,7 @@ function DinnerSlotCard({
   disabled,
   onPatch,
   onReroll,
+  onFeedbackSaved,
 }: {
   plan: Plan
   slot: Slot
@@ -91,6 +93,7 @@ function DinnerSlotCard({
   disabled: boolean
   onPatch: (slot: Slot, body: Schemas['SlotUpdateRequest']) => void
   onReroll: (slot: Slot, mode: RerollMode) => void
+  onFeedbackSaved: () => void
 }) {
   const [rerollMode, setRerollMode] = useState<RerollMode>('any')
   const [editing, setEditing] = useState(false)
@@ -162,6 +165,12 @@ function DinnerSlotCard({
               <span className="font-medium">Pre-Prep:</span> {slot.custom_pre_prep_notes ?? meal.pre_prep_notes}
             </p>
           )}
+          <FeedbackBar
+            mealId={meal.id}
+            slotId={slot.id}
+            latestRating={slot.latest_feedback?.rating ?? null}
+            onSaved={onFeedbackSaved}
+          />
         </div>
       ) : (
         slot.slot_type === 'planned_meal' && <p className="muted mt-3 text-sm">No meal assigned yet.</p>
@@ -474,6 +483,11 @@ export function WeeklyPlanSection() {
             Unlock to Edit
           </button>
         )}
+        {plan && (
+          <Link to={`/shopping?week_start=${displayedWeekStart}`} className="btn btn-secondary">
+            {plan.status === 'locked' ? 'Build Shopping List' : 'View Shopping List'}
+          </Link>
+        )}
         <button
           type="button"
           className="btn btn-secondary"
@@ -487,7 +501,10 @@ export function WeeklyPlanSection() {
 
       {plan?.status === 'locked' && (
         <div className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-300">
-          This week's plan is locked
+          <span>This week&apos;s plan is locked</span>{' '}
+          <Link to={`/shopping?week_start=${displayedWeekStart}`} className="underline">
+            Build Shopping List
+          </Link>
         </div>
       )}
       {plan && (plan.generation_summary.warnings?.length ?? 0) > 0 && (
@@ -579,6 +596,7 @@ export function WeeklyPlanSection() {
               disabled={busy}
               onPatch={(target, body) => patchSlot.mutate({ slot: target, body })}
               onReroll={(target, mode) => reroll.mutate({ slot: target, mode })}
+              onFeedbackSaved={() => void invalidatePlan()}
             />
           ))}
         </div>

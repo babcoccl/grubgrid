@@ -489,6 +489,127 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/meals/{meal_id}/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Feedback */
+        get: operations["list_feedback_api_v1_meals__meal_id__feedback_get"];
+        put?: never;
+        /** Create Feedback */
+        post: operations["create_feedback_api_v1_meals__meal_id__feedback_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/shopping-lists/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Current */
+        get: operations["current_api_v1_shopping_lists_current_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/shopping-lists/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Generate */
+        post: operations["generate_api_v1_shopping_lists_generate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/shopping-lists/{list_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update List */
+        patch: operations["update_list_api_v1_shopping_lists__list_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/shopping-lists/{list_id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export List */
+        get: operations["export_list_api_v1_shopping_lists__list_id__export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/shopping-lists/{list_id}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add Item */
+        post: operations["add_item_api_v1_shopping_lists__list_id__items_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/shopping-lists/{list_id}/items/{item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Item */
+        delete: operations["delete_item_api_v1_shopping_lists__list_id__items__item_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Item */
+        patch: operations["update_item_api_v1_shopping_lists__list_id__items__item_id__patch"];
+        trace?: never;
+    };
     "/api/v1/staples": {
         parameters: {
             query?: never;
@@ -578,6 +699,15 @@ export interface components {
         /** CurrentMealPlanResponse */
         CurrentMealPlanResponse: {
             plan: components["schemas"]["MealPlanOut"] | null;
+            /**
+             * Week Start Date
+             * Format: date
+             */
+            week_start_date: string;
+        };
+        /** CurrentShoppingListResponse */
+        CurrentShoppingListResponse: {
+            shopping_list: components["schemas"]["ShoppingListOut"] | null;
             /**
              * Week Start Date
              * Format: date
@@ -968,6 +1098,54 @@ export interface components {
              */
             updated_at: string;
         };
+        /** MealFeedbackCreateRequest */
+        MealFeedbackCreateRequest: {
+            /** Meal Plan Slot Id */
+            meal_plan_slot_id?: string | null;
+            /** Notes */
+            notes?: string | null;
+            /**
+             * Rating
+             * @enum {string}
+             */
+            rating: "loved" | "ok" | "skip_for_now" | "never_again";
+        };
+        /** MealFeedbackCreateResponse */
+        MealFeedbackCreateResponse: {
+            feedback: components["schemas"]["MealFeedbackOut"];
+            /** Meal Avg Rating */
+            meal_avg_rating: number;
+            /** Meal Status */
+            meal_status: string;
+        };
+        /** MealFeedbackOut */
+        MealFeedbackOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Meal Id
+             * Format: uuid
+             */
+            meal_id: string;
+            /** Meal Plan Slot Id */
+            meal_plan_slot_id: string | null;
+            /** Notes */
+            notes: string | null;
+            /** Rating */
+            rating: string;
+            /** User Display Name */
+            user_display_name: string | null;
+            /** User Id */
+            user_id: string | null;
+        };
         /** MealIngredientIn */
         MealIngredientIn: {
             /**
@@ -1091,6 +1269,7 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            latest_feedback?: components["schemas"]["SlotFeedbackSummaryOut"] | null;
             /** Matched Deals */
             matched_deals: components["schemas"]["SlotDealBadgeOut"][];
             meal: components["schemas"]["PlanSlotMealOut"] | null;
@@ -1241,6 +1420,8 @@ export interface components {
         };
         /** PlanSlotMealOut */
         PlanSlotMealOut: {
+            /** Avg Rating */
+            avg_rating?: number | null;
             /** Cook Minutes */
             cook_minutes: number | null;
             /**
@@ -1297,6 +1478,164 @@ export interface components {
             /** Password */
             password: string;
         };
+        /** ShoppingItemCreateRequest */
+        ShoppingItemCreateRequest: {
+            /**
+             * Category
+             * @default other
+             */
+            category: string;
+            /** Display Name */
+            display_name: string;
+            /** Quantity */
+            quantity?: number | null;
+            /** Store Id */
+            store_id?: string | null;
+            /** Unit */
+            unit?: string | null;
+        };
+        /** ShoppingItemUpdateRequest */
+        ShoppingItemUpdateRequest: {
+            /** Category */
+            category?: string | null;
+            /** Display Name */
+            display_name?: string | null;
+            /** Quantity */
+            quantity?: number | null;
+            /** Status */
+            status?: ("needed" | "have_at_home" | "in_cart" | "purchased") | null;
+            /** Store Id */
+            store_id?: string | null;
+            /** Unit */
+            unit?: string | null;
+        };
+        /** ShoppingListCounts */
+        ShoppingListCounts: {
+            /** Have At Home */
+            have_at_home: number;
+            /** In Cart */
+            in_cart: number;
+            /** Needed */
+            needed: number;
+            /** Purchased */
+            purchased: number;
+            /** Total */
+            total: number;
+        };
+        /** ShoppingListExportResponse */
+        ShoppingListExportResponse: {
+            /** Full Text */
+            full_text: string;
+            /** Results */
+            results: {
+                [key: string]: unknown;
+            }[];
+        };
+        /** ShoppingListGenerateRequest */
+        ShoppingListGenerateRequest: {
+            /**
+             * Include Optional Ingredients
+             * @default true
+             */
+            include_optional_ingredients: boolean;
+            /**
+             * Include Staples
+             * @default true
+             */
+            include_staples: boolean;
+            /** Meal Plan Id */
+            meal_plan_id?: string | null;
+            /** Staple Cadences */
+            staple_cadences?: ("weekly" | "biweekly" | "as_needed")[];
+            /** Week Start Date */
+            week_start_date?: string | null;
+        };
+        /** ShoppingListItemOut */
+        ShoppingListItemOut: {
+            /** Canonical Name */
+            canonical_name: string;
+            /** Category */
+            category: string;
+            /** Deal Badge */
+            deal_badge: string | null;
+            /** Display Name */
+            display_name: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Is Primary Curbside */
+            is_primary_curbside: boolean;
+            /** Preferred Product Url */
+            preferred_product_url: string | null;
+            /** Quantity */
+            quantity: number | null;
+            /** Quantity Display */
+            quantity_display: string | null;
+            /** Sort Order */
+            sort_order: number;
+            /** Source Meal Ids */
+            source_meal_ids: string[];
+            /** Source Meal Titles */
+            source_meal_titles: string[];
+            /** Source Type */
+            source_type: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "needed" | "have_at_home" | "in_cart" | "purchased";
+            /** Store Id */
+            store_id: string | null;
+            /** Store Name */
+            store_name: string | null;
+            /** Store Search Url */
+            store_search_url: string | null;
+            /** Store Slug */
+            store_slug: string | null;
+            /** Unit */
+            unit: string | null;
+        };
+        /** ShoppingListOut */
+        ShoppingListOut: {
+            counts: components["schemas"]["ShoppingListCounts"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Items */
+            items: components["schemas"]["ShoppingListItemOut"][];
+            /** Meal Plan Id */
+            meal_plan_id: string | null;
+            /** Status */
+            status: string;
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /**
+             * Week Start Date
+             * Format: date
+             */
+            week_start_date: string;
+        };
+        /** ShoppingListUpdateRequest */
+        ShoppingListUpdateRequest: {
+            /** Status */
+            status?: ("draft" | "ready" | "completed") | null;
+            /** Title */
+            title?: string | null;
+        };
         /** SlotDealBadgeOut */
         SlotDealBadgeOut: {
             /**
@@ -1310,6 +1649,23 @@ export interface components {
             sale_price_text: string;
             /** Store Name */
             store_name: string;
+        };
+        /** SlotFeedbackSummaryOut */
+        SlotFeedbackSummaryOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Notes */
+            notes: string | null;
+            /** Rating */
+            rating: string;
         };
         /** SlotRerollRequest */
         SlotRerollRequest: {
@@ -2756,6 +3112,306 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MealDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_feedback_api_v1_meals__meal_id__feedback_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MealFeedbackOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_feedback_api_v1_meals__meal_id__feedback_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MealFeedbackCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MealFeedbackCreateResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    current_api_v1_shopping_lists_current_get: {
+        parameters: {
+            query?: {
+                week_start?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentShoppingListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    generate_api_v1_shopping_lists_generate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShoppingListGenerateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShoppingListOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_list_api_v1_shopping_lists__list_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                list_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShoppingListUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShoppingListOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_list_api_v1_shopping_lists__list_id__export_get: {
+        parameters: {
+            query?: {
+                store_id?: string | null;
+                include_in_cart?: boolean;
+            };
+            header?: never;
+            path: {
+                list_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShoppingListExportResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_item_api_v1_shopping_lists__list_id__items_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                list_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShoppingItemCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShoppingListItemOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_item_api_v1_shopping_lists__list_id__items__item_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                list_id: string;
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_item_api_v1_shopping_lists__list_id__items__item_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                list_id: string;
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShoppingItemUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShoppingListItemOut"];
                 };
             };
             /** @description Validation Error */

@@ -12,6 +12,7 @@ from sqlalchemy import (
     Numeric,
     String,
     Text,
+    func,
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -88,3 +89,22 @@ class MealIngredient(TenantMixin, Base):
         ForeignKey("household_stores.id", ondelete="SET NULL"), index=True
     )
     sort_order: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+
+
+class MealFeedback(TenantMixin, Base):
+    __tablename__ = "meal_feedback"
+    __table_args__ = (Index("ix_meal_feedback_household_meal", "household_id", "meal_id"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    meal_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("meals.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    meal_plan_slot_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("meal_plan_slots.id", ondelete="SET NULL"), index=True
+    )
+    user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    rating: Mapped[str] = mapped_column(String(24), nullable=False)
+    notes: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
