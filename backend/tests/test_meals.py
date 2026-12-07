@@ -193,6 +193,24 @@ async def test_enrich_with_pasted_text_and_title_only_skip_url_fetch(
     assert recipe_fetcher.fetched_urls == []
 
 
+async def test_long_pasted_recipe_can_be_resaved_during_edit(client: AsyncClient) -> None:
+    await _register(client, "long-paste@example.com")
+    long_recipe = "Chicken tacos\n" + "1 lb chicken\n" * 400
+    resp = await client.post("/api/v1/meals", json={"title": "Long chicken", "auto_enrich": False})
+    assert resp.status_code == 201, resp.text
+    meal_id = resp.json()["id"]
+
+    resp = await client.post(f"/api/v1/meals/{meal_id}/enrich", json={"pasted_text": long_recipe})
+    assert resp.status_code == 202, resp.text
+
+    resp = await client.patch(
+        f"/api/v1/meals/{meal_id}",
+        json={"title": "Long chicken tacos", "raw_input": long_recipe},
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["title"] == "Long chicken tacos"
+
+
 async def test_retry_failed_meals_requeues_only_current_household(
     client_factory, llm_provider: StubLLMProvider
 ) -> None:

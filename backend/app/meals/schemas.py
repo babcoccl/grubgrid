@@ -104,7 +104,7 @@ class MealBulkCreateRequest(BaseModel):
 
 class MealUpdateRequest(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=200)
-    raw_input: str | None = Field(default=None, max_length=4000)
+    raw_input: str | None = Field(default=None, max_length=12000)
     source_url: str | None = Field(default=None, max_length=1000)
     source_type: MealSourceType | None = None
     prep_minutes: int | None = Field(default=None, ge=0, le=1440)
