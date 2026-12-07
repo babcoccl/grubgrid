@@ -480,3 +480,55 @@ async def test_shopping_multi_tenant_isolation(client_factory: ClientFactory) ->
                 json={"rating": "loved", "meal_plan_slot_id": slot_a["id"]},
             )
         ).status_code == 400
+
+
+async def test_update_list_title_and_status(client: AsyncClient) -> None:
+    await _register(client, "patchlist@example.com")
+    await _add_hannaford(client)
+    meal = await _add_meal(client, "Tacos", [])
+    await _generate_plan(client, [meal["id"]])
+    resp = await client.post("/api/v1/shopping-lists/generate", json={})
+    list_id = resp.json()["id"]
+
+    resp = await client.patch(
+        f"/api/v1/shopping-lists/{list_id}", json={"title": "Costco Run", "status": "ready"}
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["title"] == "Costco Run"
+    assert resp.json()["status"] == "ready"
+
+
+async def test_repeated_dinner_doubles_ingredients(client: AsyncClient) -> None:
+    await _register(client, "repeat@example.com")
+    await _add_hannaford(client)
+    meal = await _add_meal(
+        client,
+        "Tacos",
+        [{"display_name": "Ground beef", "quantity": 1.0, "unit": "lb", "category": "meat"}],
+    )
+    other = await _add_meal(client, "Chili", [])
+    plan = await _generate_plan(client, [meal["id"], other["id"]])
+    slot_ids = [slot["id"] for slot in plan["slots"] if slot["meal_id"] != meal["id"]]
+    # Reassign every non-Tacos slot to Tacos so it occupies multiple dinners
+    for slot_id in slot_ids:
+        resp = await client.patch(
+            f"/api/v1/meal-plans/{plan['id']}/slots/{slot_id}", json={"meal_id": meal["id"]}
+        )
+        assert resp.status_code == 200, resp.text
+    resp = await client.get("/api/v1/meal-plans/current")
+    tacos_slots = sum(slot["meal_id"] == meal["id"] for slot in resp.json()["plan"]["slots"])
+    assert tacos_slots >= 2
+    resp = await client.post("/api/v1/shopping-lists/generate", json={})
+    beef = next(item for item in resp.json()["items"] if item["canonical_name"] == "ground beef")
+    assert beef["quantity"] == float(tacos_slots)
+    assert beef["quantity_display"] == f"{tacos_slots} lb"
+    assert len(set(beef["source_meal_ids"])) == 1
+
+
+def test_format_number_large_whole_quantities() -> None:
+    from app.shopping.aggregator import format_number
+
+    assert format_number(10) == "10"
+    assert format_number(100) == "100"
+    assert format_number(2.0) == "2"
+    assert format_number(0.25) == "0.25"

@@ -253,18 +253,22 @@ async def generate(
             )
         ).all()
     )
+    slot_counts: dict[uuid.UUID, int] = {}
+    for slot in slots:
+        if slot.meal_id is not None:
+            slot_counts[slot.meal_id] = slot_counts.get(slot.meal_id, 0) + 1
     meals = (
         list(
             (
                 await db.scalars(
                     select(Meal).where(
                         Meal.household_id == ctx.household_id,
-                        Meal.id.in_([slot.meal_id for slot in slots]),
+                        Meal.id.in_(list(slot_counts)),
                     )
                 )
             ).all()
         )
-        if slots
+        if slot_counts
         else []
     )
     inputs: list[IngredientInput] = []
@@ -290,6 +294,7 @@ async def generate(
             )
             for ingredient in ingredients
             if data.include_optional_ingredients or not ingredient.is_optional
+            for _ in range(slot_counts.get(meal.id, 1))
         )
     if data.include_staples:
         staples = (
@@ -342,8 +347,13 @@ async def generate(
             (d for d in deals if d.normalized_ingredient == item.canonical_name),
             None,
         )
-        store_id = item.default_store_id or (deal.store_id if deal else primary)
-        old_status, old_store = preserved.get(item.canonical_name, ("needed", None))
+        auto_store_id = item.default_store_id or (deal.store_id if deal else primary)
+        if item.canonical_name in preserved:
+            # Surviving items keep their exact prior store assignment,
+            # including an explicit Unassigned (None) selection.
+            old_status, store_id = preserved[item.canonical_name]
+        else:
+            old_status, store_id = "needed", auto_store_id
         badge = None
         if deal is not None:
             badge = f"{store_names.get(deal.store_id, '')} {deal.sale_price_text}"[:160]
@@ -351,7 +361,7 @@ async def generate(
             ShoppingListItem(
                 household_id=ctx.household_id,
                 shopping_list_id=existing.id,
-                store_id=old_store or store_id,
+                store_id=store_id,
                 canonical_name=item.canonical_name,
                 display_name=item.display_name,
                 quantity=item.quantity,
@@ -377,6 +387,7 @@ async def update_list(
     for field in data.model_fields_set:
         setattr(obj, field, getattr(data, field))
     await db.commit()
+    await db.refresh(obj)
     return await _hydrate(db, ctx, obj)
 
 
