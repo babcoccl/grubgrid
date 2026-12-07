@@ -358,11 +358,13 @@ function StoresCard() {
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['stores'] })
 
   const patchStore = useMutation({
-    mutationFn: ({ id, body }: { id: string; body: Record<string, unknown> }) =>
-      api.PATCH('/api/v1/households/stores/{store_id}', {
+    mutationFn: async ({ id, body }: { id: string; body: Record<string, unknown> }) => {
+      const { error } = await api.PATCH('/api/v1/households/stores/{store_id}', {
         params: { path: { store_id: id } },
         body: body as never,
-      }),
+      })
+      if (error) throw new Error(errorMessage(error))
+    },
     onSuccess: refresh,
   })
   const deleteStore = useMutation({
@@ -412,7 +414,9 @@ function StoresCard() {
           <StoreRow
             key={store.id}
             store={store}
-            onPatch={(body) => patchStore.mutate({ id: store.id, body })}
+            onPatch={async (body) => {
+              await patchStore.mutateAsync({ id: store.id, body })
+            }}
             onDelete={() => deleteStore.mutate(store.id)}
           />
         ))}
@@ -459,9 +463,9 @@ function StoresCard() {
           Add Custom Store
         </button>
       </form>
-      {(addPreset.error ?? addCustom.error) && (
+      {(addPreset.error ?? addCustom.error ?? patchStore.error) && (
         <p role="alert" className="error-banner mt-3">
-          {(addPreset.error ?? addCustom.error)?.message}
+          {(addPreset.error ?? addCustom.error ?? patchStore.error)?.message}
         </p>
       )}
     </section>
@@ -474,11 +478,12 @@ function StoreRow({
   onDelete,
 }: {
   store: Store
-  onPatch: (body: Record<string, unknown>) => void
+  onPatch: (body: Record<string, unknown>) => Promise<void>
   onDelete: () => void
 }) {
   const [url, setUrl] = useState(store.search_url_template ?? '')
   const [editingUrl, setEditingUrl] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
   return (
     <li className="py-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -527,14 +532,19 @@ function StoreRow({
       {editingUrl && (
         <form
           className="mt-2 flex gap-2"
-          onSubmit={(e) => {
+          onSubmit={async (e) => {
             e.preventDefault()
-            onPatch(
-              url.trim()
-                ? { search_url_template: url.trim() }
-                : { clear_search_url_template: true },
-            )
-            setEditingUrl(false)
+            try {
+              await onPatch(
+                url.trim()
+                  ? { search_url_template: url.trim() }
+                  : { clear_search_url_template: true },
+              )
+              setEditingUrl(false)
+              setSaveError(null)
+            } catch (err) {
+              setSaveError(err instanceof Error ? err.message : 'Could not save URL')
+            }
           }}
         >
           <input
@@ -547,6 +557,11 @@ function StoreRow({
           <button type="submit" className="btn btn-secondary shrink-0 px-2.5 py-1 text-xs">
             Save
           </button>
+          {saveError && (
+            <p role="alert" className="error-banner mt-2 w-full">
+              {saveError}
+            </p>
+          )}
         </form>
       )}
     </li>
