@@ -14,7 +14,7 @@ from app.adapters.recipes.base import ScrapedRecipe
 MAX_REDIRECTS = 3
 MAX_RESPONSE_BYTES = 2 * 1024 * 1024
 FETCH_TIMEOUT_SECONDS = 15.0
-USER_AGENT = "GrubgridRecipeFetcher/1.0"
+USER_AGENT = "SupperGridRecipeFetcher/1.0"
 
 
 async def resolve_public_addresses(

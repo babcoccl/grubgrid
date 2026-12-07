@@ -22,7 +22,7 @@ export function AppShell() {
       <aside className="hidden w-56 shrink-0 flex-col border-r border-zinc-200 bg-white p-4 md:flex dark:border-zinc-800 dark:bg-zinc-900">
         <span className="mb-6 flex items-center gap-2 px-2 text-lg font-semibold">
           <img src="/favicon.svg" alt="" className="size-7" />
-          Grubgrid
+          SupperGrid
         </span>
         <nav aria-label="Main" className="flex flex-1 flex-col gap-1">
           {NAV_ITEMS.flatMap(({ to, label, Icon }) =>
@@ -60,7 +60,7 @@ export function AppShell() {
       <header className="sticky top-0 z-10 flex items-center justify-between border-b border-zinc-200 bg-white/90 px-4 py-2.5 backdrop-blur md:hidden dark:border-zinc-800 dark:bg-zinc-900/90">
         <span className="flex items-center gap-2 font-semibold">
           <img src="/favicon.svg" alt="" className="size-6" />
-          Grubgrid
+          SupperGrid
         </span>
         <div className="flex items-center gap-1">
           <NavLink

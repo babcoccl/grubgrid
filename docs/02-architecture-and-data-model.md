@@ -1,4 +1,4 @@
-# Grubgrid — System Architecture & Core Data Model
+# SupperGrid — System Architecture & Core Data Model
 
 > **Status:** Approved Baseline v1  
 > **Last Updated:** 2026-12-06
@@ -29,8 +29,8 @@ flowchart LR
     end
 
     subgraph Synology["Synology DS920+ (Docker Compose Stack)"]
-        API["Grubgrid FastAPI Backend (Modular Monolith)"]
-        DB[("PostgreSQL (Dedicated Grubgrid Container)")]
+        API["SupperGrid FastAPI Backend (Modular Monolith)"]
+        DB[("PostgreSQL (Dedicated SupperGrid Container)")]
         SearX["SearXNG (Local Web Search)"]
     end
 
@@ -56,7 +56,7 @@ flowchart LR
 ```
 
 ### Operational Isolation Note (Synology DS920+)
-Because the DS920+ already hosts a PostgreSQL instance supporting an automated low-frequency trading application, Grubgrid will run in its **own isolated Docker Compose stack** with a **dedicated PostgreSQL 16 container** (capped at modest memory/CPU limits, e.g., 256–512 MB RAM) and its own named volume/backup schedule. Grubgrid restarts, migrations, or heavy queries will never touch the trading database.
+Because the DS920+ already hosts a PostgreSQL instance supporting an automated low-frequency trading application, SupperGrid will run in its **own isolated Docker Compose stack** with a **dedicated PostgreSQL 16 container** (capped at modest memory/CPU limits, e.g., 256–512 MB RAM) and its own named volume/backup schedule. SupperGrid restarts, migrations, or heavy queries will never touch the trading database.
 
 ### Future AWS Multi-Tenant Migration Path (Zero App Rewrite)
 
@@ -157,7 +157,7 @@ erDiagram
 2. **`household_stores`**
    - `id`, `household_id`, `name` (e.g., `"Hannaford"`, `"Aldi"`, `"Trader Joe's"`, `"Costco"`), `chain_slug`, `is_primary_curbside` (`bool`), `supports_flyers` (`bool`), `search_url_template` (e.g., `https://www.hannaford.com/search/product?keyword={query}`), `sort_order`
 
-3. **`meals`** *(The heart of Grubgrid — supports both formal recipes and casual assemblies)*
+3. **`meals`** *(The heart of SupperGrid — supports both formal recipes and casual assemblies)*
    - `id`, `household_id`, `title`, `source_type` (`text_casual` | `recipe_url` | `ai_discovered` | `meal_helper`), `source_url` (nullable)
    - `raw_input` (`text` — preserves user's exact words, e.g., *"tacos: ground beef plain for kids, seasoned for adults, soft shells, frozen spanish rice, veggie"*)
    - `prep_minutes`, `cook_minutes`, `pre_prep_notes` (`text` — e.g., *"chop veggies in morning"* or *"load Instant Pot"*)

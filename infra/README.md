@@ -1,4 +1,4 @@
-# Grubgrid infrastructure runbook
+# SupperGrid infrastructure runbook
 
 All commands run from the repository root. They are the same in PowerShell and
 Unix shells unless both are shown.
@@ -13,7 +13,7 @@ docker compose -f infra/docker-compose.dev.yml up -d --build
 ```
 
 This starts a dedicated PostgreSQL 16 container (`localhost:5432`, named volume
-`grubgrid_dev_pgdata`) and the API on <http://localhost:8000>. The API container
+`suppergrid_dev_pgdata`) and the API on <http://localhost:8000>. The API container
 applies Alembic migrations on start. Add `--profile search` to also start SearXNG.
 
 Frontend:
@@ -41,16 +41,16 @@ Check: `curl http://localhost:8000/api/v1/health/ready` returns
 
 ## 2. Synology DS920+ (Container Manager)
 
-**Isolation:** the stack runs its own `grubgrid-db` PostgreSQL 16 container with
-its own volume (`grubgrid_pgdata`) and its own Docker network. It publishes no
+**Isolation:** the stack runs its own `suppergrid-db` PostgreSQL 16 container with
+its own volume (`suppergrid_pgdata`) and its own Docker network. It publishes no
 ports on the NAS and never connects to any other PostgreSQL instance on the
 host. Do not point `DATABASE_URL` at a shared database.
 
-1. Copy the repository to the NAS (for example `/volume1/docker/grubgrid`).
+1. Copy the repository to the NAS (for example `/volume1/docker/suppergrid`).
 2. Create `.env` from `.env.example` and set at least:
    - `POSTGRES_PASSWORD` (URL-safe characters)
    - `JWT_SECRET_KEY` (`openssl rand -hex 32`)
-   - `CORS_ORIGINS` (the frontend origin, e.g. `https://grubgrid.<domain>`)
+   - `CORS_ORIGINS` (the frontend origin, e.g. `https://suppergrid.com`)
    - `COOKIE_DOMAIN` (see section 4)
    - `CLOUDFLARE_TUNNEL_TOKEN` (see section 4)
 3. In Container Manager create a Project from
@@ -69,7 +69,7 @@ SearXNG container. Set `SEARXNG_SECRET` to a non-empty random value whenever the
 `search` profile is enabled; the compose file intentionally keeps an inert empty
 fallback because Docker Compose evaluates interpolation even for inactive profiles.
 
-Backup: `docker compose -f infra/docker-compose.synology.yml exec grubgrid-db pg_dump -U grubgrid grubgrid > grubgrid.sql`
+Backup: `docker compose -f infra/docker-compose.synology.yml exec suppergrid-db pg_dump -U suppergrid suppergrid > suppergrid.sql`
 
 ## 3. Cloudflare Pages (static frontend)
 
@@ -80,21 +80,21 @@ Create a Pages project connected to the repository:
 | Root directory | `frontend` |
 | Build command | `npm ci && npm run build` |
 | Build output directory | `dist` |
-| Environment variable | `VITE_API_BASE_URL=https://api.grubgrid.<domain>` |
+| Environment variables | `VITE_API_BASE_URL=https://api.suppergrid.com`, `NODE_VERSION=22` |
 
-Attach the custom domain `grubgrid.<domain>`. `VITE_API_BASE_URL` is read at
+Attach the custom domain `suppergrid.com`. `VITE_API_BASE_URL` is read at
 build time, so redeploy after changing it.
 
 ## 4. Cloudflare Tunnel and cookie domain
 
 1. In Cloudflare Zero Trust create a tunnel and copy its token into
    `CLOUDFLARE_TUNNEL_TOKEN`.
-2. Add a public hostname `api.grubgrid.<domain>` with service
-   `http://grubgrid-api:8000`.
+2. Add a public hostname `api.suppergrid.com` with service
+   `http://suppergrid-api:8000`.
 3. Align cookies and CORS so the browser sends the session cookie from the
    frontend to the API:
-   - `COOKIE_DOMAIN=.grubgrid.<domain>` (parent domain shared by both hosts)
-   - `CORS_ORIGINS=https://grubgrid.<domain>` (exact frontend origin)
+   - `COOKIE_DOMAIN=.suppergrid.com` (parent domain shared by both hosts)
+   - `CORS_ORIGINS=https://suppergrid.com` (exact frontend origin)
    - `COOKIE_SAMESITE=lax` (both hosts are the same site)
    - `COOKIE_SECURE` is forced to `true` by the Synology stack.
 

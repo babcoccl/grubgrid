@@ -1,6 +1,6 @@
 {
-  "name": "Grubgrid",
-  "short_name": "Grubgrid",
+  "name": "SupperGrid",
+  "short_name": "SupperGrid",
   "description": "Weekly family meal planning and shopping.",
   "start_url": "/",
   "display": "standalone",

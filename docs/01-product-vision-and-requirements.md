@@ -1,4 +1,4 @@
-# Grubgrid — Product Vision & Requirements
+# SupperGrid — Product Vision & Requirements
 
 > **Status:** Approved Baseline v1  
 > **Last Updated:** 2026-12-06
@@ -7,7 +7,7 @@
 
 ## 1. Product Vision
 
-**Grubgrid** is a low-friction, web-based meal planning and grocery list application built for busy families. Unlike traditional recipe managers (e.g., Paprika, Plan to Eat, Mealime, eMeals) that assume every dinner is a formal multi-step food-blog recipe, Grubgrid models how real families actually cook and shop:
+**SupperGrid** is a low-friction, web-based meal planning and grocery list application built for busy families. Unlike traditional recipe managers (e.g., Paprika, Plan to Eat, Mealime, eMeals) that assume every dinner is a formal multi-step food-blog recipe, SupperGrid models how real families actually cook and shop:
 
 - A mix of **from-scratch recipes**, **casual assemblies** (e.g., browned beef + soft taco shells + frozen Spanish rice + steamed veggie), and **meal-helper shortcuts**.
 - **Shared-ingredient parallel meals for kids** (e.g., setting aside plain browned beef for the kids before seasoning the rest for adults).
@@ -16,7 +16,7 @@
 - **LLM + web-search assisted discovery** that learns from past meals and post-meal feedback to break families out of the "same five dinners every week" rut.
 
 ### Guiding Design Principle: Radical Low Friction
-Whatever Grubgrid becomes, **using it must require less mental effort than planning meals and groceries manually.** The UI should aggressively infer, prefill, and assume sensible defaults (e.g., entering 10 casual meal descriptions or recipe URLs should be enough to start generating great weekly plans without filling out long configuration forms).
+Whatever SupperGrid becomes, **using it must require less mental effort than planning meals and groceries manually.** The UI should aggressively infer, prefill, and assume sensible defaults (e.g., entering 10 casual meal descriptions or recipe URLs should be enough to start generating great weekly plans without filling out long configuration forms).
 
 ---
 
@@ -69,6 +69,6 @@ Whatever Grubgrid becomes, **using it must require less mental effort than plann
 ## 6. Reference Weekly User Journey (MVP Target Flow)
 
 1. **Seed (One-Time, <5 min):** Confirm household setup (stores: Hannaford, Aldi, Trader Joe's, Costco; allergies: *"None"* or select; optional dislikes), paste/type ~10 favorite meals (mix of casual notes and URLs), and check off recurring breakfast/lunch/pantry staples.
-2. **Plan (Weekend, <3 min):** Click **Plan My Week**. Grubgrid proposes 5 weeknight dinners (e.g., 3 proven favorites + 2 new or Hannaford/Aldi sale-inspired meals), each noting optional kid variations and pre-prep hints. Toggle any night to *Leftovers* / *Eat Out*, swap or 1-click reroll individual nights, then **Lock Plan**.
+2. **Plan (Weekend, <3 min):** Click **Plan My Week**. SupperGrid proposes 5 weeknight dinners (e.g., 3 proven favorites + 2 new or Hannaford/Aldi sale-inspired meals), each noting optional kid variations and pre-prep hints. Toggle any night to *Leftovers* / *Eat Out*, swap or 1-click reroll individual nights, then **Lock Plan**.
 3. **Shop (<5 min):** View the auto-merged weekly shopping list (meal ingredients + recurring staples), grouped by store. Tap off items already on hand. For **Hannaford**, use 1-click search links (MVP) or the browser helper (Phase 2) to populate Hannaford To Go; for **Aldi / Trader Joe's / Costco**, check off on mobile in-store.
 4. **Cook & Rate (<30 sec/night):** View tonight's meal card (ingredients, recipe link/notes, kid-fork instructions, pre-prep checklist). After dinner, tap **Loved / OK / Skip / Never Again** + optional note to sharpen next week's plan.

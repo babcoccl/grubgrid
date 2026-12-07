@@ -31,7 +31,7 @@ export function AuthCard({
       <div className="flex w-full max-w-sm items-center justify-between">
         <span className="flex items-center gap-2 text-lg font-semibold">
           <img src="/favicon.svg" alt="" className="size-7" />
-          Grubgrid
+          SupperGrid
         </span>
         <ThemeToggle />
       </div>

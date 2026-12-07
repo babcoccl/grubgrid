@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 
 export type Theme = 'light' | 'dark' | 'system'
 
-export const THEME_STORAGE_KEY = 'grubgrid-theme'
+export const THEME_STORAGE_KEY = 'suppergrid-theme'
 const DARK_QUERY = '(prefers-color-scheme: dark)'
 
 function storedTheme(): Theme {

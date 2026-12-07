@@ -1,4 +1,4 @@
-# AGENTS.md — Grubgrid Repository Instructions
+# AGENTS.md — SupperGrid Repository Instructions
 
 > **Audience:** Devin.ai and any AI coding agent operating in `babcoccl/grubgrid`.  
 > Keep this file concise and well under 16 KiB so critical rules are always auto-injected into context.
@@ -23,7 +23,7 @@
 - **Multi-Tenancy Always:** Every domain table (`meals`, `pantry_staples`, `store_deals`, `meal_plans`, `shopping_lists`, `meal_feedback`, `household_stores`, etc.) MUST include and filter by `household_id` derived from the authenticated user—never from an untrusted client body.
 - **Adapter Boundaries:** Never call external LLMs, web search (SearXNG), weekly flyer sources, or storage directly inside route handlers or core domain services. Always code against the protocol interfaces in `backend/app/adapters/` (`LLMProvider`, `SearchProvider`, `FlyerProvider`, `CartExportAdapter`, `StorageProvider`).
 - **Deterministic Tests:** Unit and integration tests MUST run offline using injected stub/fixture adapters. Never make live internet, Flipp, SearXNG, or LLM API calls inside `pytest`.
-- **Operational Isolation:** Docker Compose runs a **dedicated PostgreSQL 16 container** for Grubgrid. Never assume a shared host Postgres instance.
+- **Operational Isolation:** Docker Compose runs a **dedicated PostgreSQL 16 container** for SupperGrid. Never assume a shared host Postgres instance.
 - **Record Design Changes:** If an implementation reveals a necessary architectural change, document it in the PR description and flag whether a new ADR in `docs/adr/` is needed.
 
 ---

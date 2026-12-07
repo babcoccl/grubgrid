@@ -1,20 +1,20 @@
 # Local development stack. Run from the repo root:
 #   docker compose -f infra/docker-compose.dev.yml up --build
-name: grubgrid-dev
+name: suppergrid-dev
 
 services:
   db:
     image: postgres:16-alpine
     environment:
-      POSTGRES_USER: grubgrid
-      POSTGRES_PASSWORD: grubgrid
-      POSTGRES_DB: grubgrid
+      POSTGRES_USER: suppergrid
+      POSTGRES_PASSWORD: suppergrid
+      POSTGRES_DB: suppergrid
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
-      - grubgrid_dev_pgdata:/var/lib/postgresql/data
+      - suppergrid_dev_pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U grubgrid -d grubgrid"]
+      test: ["CMD-SHELL", "pg_isready -U suppergrid -d suppergrid"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -26,7 +26,7 @@ services:
              uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
     environment:
       APP_ENV: development
-      DATABASE_URL: postgresql+asyncpg://grubgrid:grubgrid@db:5432/grubgrid
+      DATABASE_URL: postgresql+asyncpg://suppergrid:suppergrid@db:5432/suppergrid
       CORS_ORIGINS: http://localhost:5173
       SEARXNG_BASE_URL: http://searxng:8080
     ports:
@@ -49,4 +49,4 @@ services:
       - ./searxng/settings.yml:/etc/searxng/settings.yml:ro
 
 volumes:
-  grubgrid_dev_pgdata:
+  suppergrid_dev_pgdata:

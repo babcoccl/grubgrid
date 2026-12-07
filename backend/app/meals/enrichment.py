@@ -169,7 +169,7 @@ async def _enrich_meal_task(
         )
         result = await llm.complete_json(
             system_prompt=(
-                "You are Grubgrid's meal enrichment parser. Return only practical structured "
+                "You are SupperGrid's meal enrichment parser. Return only practical structured "
                 "meal data for a busy family; do not invent precise quantities when unknown."
             ),
             user_prompt=user_prompt,
