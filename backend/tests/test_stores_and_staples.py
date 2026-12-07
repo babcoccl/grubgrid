@@ -60,6 +60,14 @@ async def test_household_profile_update_and_allergy_gate(client: AsyncClient) ->
     )
     assert resp.json()["allergies"] == ["peanuts", "milk"]
 
+    # explicit null clears zip_code and dietary_notes
+    resp = await client.patch(
+        "/api/v1/households/current", json={"zip_code": None, "dietary_notes": None}
+    )
+    assert resp.status_code == 200
+    assert resp.json()["zip_code"] is None
+    assert resp.json()["dietary_notes"] is None
+
 
 async def test_store_presets(client: AsyncClient) -> None:
     await _register(client, "presets@example.com")
@@ -138,7 +146,7 @@ async def test_store_crud_and_invariants(client: AsyncClient) -> None:
     )
     assert resp.status_code == 422
 
-    # bulk respects existing primary
+    # explicit primary in bulk overrides the existing one (first in payload wins)
     resp = await client.post(
         "/api/v1/households/stores/bulk",
         json={
@@ -149,8 +157,11 @@ async def test_store_crud_and_invariants(client: AsyncClient) -> None:
         },
     )
     assert resp.status_code == 201
-    for s in resp.json()["stores"]:
-        assert s["is_primary_curbside"] is False
+    result = {s["chain_slug"]: s["is_primary_curbside"] for s in resp.json()["stores"]}
+    assert result == {"target": True, "walmart": False}
+    resp = await client.get("/api/v1/households/stores")
+    primaries = [s["chain_slug"] for s in resp.json() if s["is_primary_curbside"]]
+    assert primaries == ["target"]
 
     # multiple primaries in one bulk payload: only first gets it (no existing primary case)
     resp = await client.get("/api/v1/households/stores")
@@ -260,6 +271,14 @@ async def test_staple_crud(client: AsyncClient) -> None:
 
     resp = await client.get("/api/v1/staples?q=egg")
     assert {s["display_name"] for s in resp.json()} == {"Eggs"}
+
+    # explicit null clears quantity/unit/notes
+    resp = await client.patch(
+        f"/api/v1/staples/{staple_id}",
+        json={"default_quantity": None, "default_unit": None, "notes": None},
+    )
+    assert resp.status_code == 200
+    assert resp.json()["default_quantity"] is None
 
     # rename collision 409
     milk_id = next(

@@ -7,6 +7,7 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
@@ -88,6 +89,12 @@ class HouseholdStore(TenantMixin, TimestampMixin, Base):
     __tablename__ = "household_stores"
     __table_args__ = (
         UniqueConstraint("household_id", "chain_slug", name="uq_household_stores_household_slug"),
+        Index(
+            "uq_household_stores_primary_curbside",
+            "household_id",
+            unique=True,
+            postgresql_where=text("is_primary_curbside"),
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)

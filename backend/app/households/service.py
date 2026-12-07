@@ -190,9 +190,10 @@ async def update_household(
     household = await db.scalar(select(Household).where(Household.id == ctx.household_id))
     if household is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Household not found")
+    fields = data.model_fields_set
     if data.name is not None:
         household.name = data.name
-    if data.zip_code is not None:
+    if "zip_code" in fields:
         household.zip_code = data.zip_code or None
     if data.timezone is not None:
         household.timezone = data.timezone
@@ -204,7 +205,7 @@ async def update_household(
         household.allergies = data.allergies
     if data.dislikes is not None:
         household.dislikes = data.dislikes
-    if data.dietary_notes is not None:
+    if "dietary_notes" in fields:
         household.dietary_notes = data.dietary_notes
     if data.confirm_allergies:
         household.allergies_confirmed_at = datetime.now(UTC)
@@ -226,7 +227,10 @@ async def _clear_other_primary(
     )
     if keep_store_id is not None:
         stmt = stmt.where(HouseholdStore.id != keep_store_id)
-    await db.execute(stmt)
+    # no_autoflush: a pending new/updated primary must not be inserted before
+    # the UPDATE runs, or the partial unique index would fire out of order.
+    with db.no_autoflush:
+        await db.execute(stmt)
 
 
 async def list_stores(db: AsyncSession, ctx: AuthContext) -> Sequence[HouseholdStore]:
@@ -271,9 +275,9 @@ async def create_store(
         sort_order=data.sort_order,
     )
     db.add(store)
-    await db.flush()
     if store.is_primary_curbside:
         await _clear_other_primary(db, ctx, keep_store_id=store.id)
+    await db.flush()
     await db.commit()
     await db.refresh(store)
     return store
@@ -291,15 +295,9 @@ async def bulk_create_stores(
             )
         ).all()
     )
-    has_primary = await db.scalar(
-        select(HouseholdStore.id).where(
-            HouseholdStore.household_id == ctx.household_id,
-            HouseholdStore.is_primary_curbside.is_(True),
-        )
-    )
     created: list[HouseholdStore] = []
     skipped = 0
-    primary_assigned = has_primary is not None
+    primary_taken = False
     seen: set[str] = set()
     for item in data.stores:
         slug = _resolve_slug(item)
@@ -307,9 +305,12 @@ async def bulk_create_stores(
             skipped += 1
             continue
         seen.add(slug)
-        is_primary = item.is_primary_curbside and not primary_assigned
-        if item.is_primary_curbside and not primary_assigned:
-            primary_assigned = True
+        # An explicitly requested primary overrides any existing one; only the
+        # first such item in the payload gets it so the invariant holds.
+        is_primary = item.is_primary_curbside and not primary_taken
+        if is_primary:
+            primary_taken = True
+            await _clear_other_primary(db, ctx, keep_store_id=None)
         store = HouseholdStore(
             household_id=ctx.household_id,
             name=item.name,
@@ -362,9 +363,9 @@ async def update_store(
         store.search_url_template = data.search_url_template
     if data.sort_order is not None:
         store.sort_order = data.sort_order
-    await db.flush()
     if store.is_primary_curbside:
         await _clear_other_primary(db, ctx, keep_store_id=store.id)
+    await db.flush()
     await db.commit()
     await db.refresh(store)
     return store
