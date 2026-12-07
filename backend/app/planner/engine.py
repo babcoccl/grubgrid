@@ -83,14 +83,39 @@ def _compact_text(value: str) -> str:
     return re.sub(r"\s+", " ", value.lower()).strip()
 
 
+def _text_variants(value: str) -> set[str]:
+    compact = _compact_text(value)
+    if not compact:
+        return set()
+    singular_words: list[str] = []
+    changed = False
+    for word in compact.split():
+        singular = word
+        if len(word) > 4 and word.endswith("ies"):
+            singular = f"{word[:-3]}y"
+        elif len(word) > 3 and word.endswith("s") and not word.endswith(("ss", "us", "is")):
+            singular = word[:-1]
+        changed = changed or singular != word
+        singular_words.append(singular)
+    variants = {compact}
+    if changed:
+        variants.add(" ".join(singular_words))
+    return variants
+
+
 def _term_in_text(term: str, text: str) -> bool:
-    term = _compact_text(term)
-    text = _compact_text(text)
-    if not term or not text:
+    term_variants = _text_variants(term)
+    text_variants = _text_variants(text)
+    if not term_variants or not text_variants:
         return False
-    if " " in term:
-        return term in text
-    return re.search(rf"\b{re.escape(term)}(?:es|s)?\b", text) is not None
+    for term_variant in term_variants:
+        for text_variant in text_variants:
+            if " " in term_variant:
+                if term_variant in text_variant:
+                    return True
+            elif re.search(rf"\b{re.escape(term_variant)}(?:es|s)?\b", text_variant):
+                return True
+    return False
 
 
 def meal_hits_allergen(

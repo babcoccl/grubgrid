@@ -260,7 +260,7 @@ async def test_generate_weekly_plan_mixes_favorites_candidates_overrides_and_dea
 async def test_allergy_gate_filters_corpus_and_drops_allergenic_ai_meal(
     client: AsyncClient, llm_provider: StubLLMProvider
 ) -> None:
-    await _register(client, "allergy@example.com", allergies=["peanut"], dinners=2)
+    await _register(client, "allergy@example.com", allergies=["peanuts"], dinners=2)
     unsafe = await _add_meal(
         client, "Peanut noodles", ingredients=["Peanut butter"], protein="peanut"
     )
