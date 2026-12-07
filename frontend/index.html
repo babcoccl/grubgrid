@@ -3,16 +3,16 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="description" content="Grubgrid: weekly family meal planning and shopping." />
+    <meta name="description" content="SupperGrid: weekly family meal planning and shopping." />
     <meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#09090b" media="(prefers-color-scheme: dark)" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <title>Grubgrid</title>
+    <title>SupperGrid</title>
     <script>
       // Apply the saved theme before React renders to avoid a flash of the wrong theme.
       try {
-        var theme = localStorage.getItem('grubgrid-theme')
+        var theme = localStorage.getItem('suppergrid-theme')
         var dark =
           theme === 'dark' ||
           (theme !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches)

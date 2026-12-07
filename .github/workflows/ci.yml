@@ -19,19 +19,19 @@ jobs:
       postgres:
         image: postgres:16-alpine
         env:
-          POSTGRES_USER: grubgrid
-          POSTGRES_PASSWORD: grubgrid
-          POSTGRES_DB: grubgrid
+          POSTGRES_USER: suppergrid
+          POSTGRES_PASSWORD: suppergrid
+          POSTGRES_DB: suppergrid
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U grubgrid -d grubgrid"
+          --health-cmd "pg_isready -U suppergrid -d suppergrid"
           --health-interval 5s
           --health-timeout 3s
           --health-retries 10
     env:
       APP_ENV: test
-      DATABASE_URL: postgresql+asyncpg://grubgrid:grubgrid@localhost:5432/grubgrid
+      DATABASE_URL: postgresql+asyncpg://suppergrid:suppergrid@localhost:5432/suppergrid
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

@@ -1,4 +1,4 @@
-# Minimal SearXNG config for Grubgrid's SearchProvider (JSON API enabled).
+# Minimal SearXNG config for SupperGrid's SearchProvider (JSON API enabled).
 use_default_settings: true
 
 server:

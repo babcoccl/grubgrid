@@ -13,7 +13,7 @@ JWT_ALGORITHM = "HS256"
 
 _hasher = PasswordHasher()
 # Verified against when the email is unknown so both failure paths cost the same.
-_DUMMY_HASH = _hasher.hash("grubgrid-dummy-password")
+_DUMMY_HASH = _hasher.hash("suppergrid-dummy-password")
 
 
 def hash_password(password: str) -> str:

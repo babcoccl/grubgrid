@@ -1,4 +1,4 @@
-# Grubgrid — Devin.ai Execution Playbook & Prompt Template
+# SupperGrid — Devin.ai Execution Playbook & Prompt Template
 
 > **Status:** Approved Baseline v1  
 > **Repository:** `babcoccl/grubgrid`  
@@ -8,7 +8,7 @@
 
 ## 1. Workflow Overview
 
-Every implementation increment in Grubgrid follows a repeatable, human-gated loop:
+Every implementation increment in SupperGrid follows a repeatable, human-gated loop:
 
 1. **Spec Authoring:** Draft a focused, PR-sized specification in `docs/specs/<increment>.md` and commit it to `main` (or the planning branch).
 2. **Launch Devin Session:** Select repository `babcoccl/grubgrid`, choose the recommended model tier (default: **Lite**; escalate to **Higher** only where marked), and paste the **Templated Devin Prompt** below with the bracketed fields filled in.

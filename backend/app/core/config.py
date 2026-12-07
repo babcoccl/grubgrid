@@ -12,12 +12,12 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=("../.env", ".env"), extra="ignore")
 
     app_env: Literal["development", "production", "test"] = "development"
-    app_name: str = "Grubgrid"
-    database_url: str = "postgresql+asyncpg://grubgrid:grubgrid@localhost:5432/grubgrid"
+    app_name: str = "SupperGrid"
+    database_url: str = "postgresql+asyncpg://suppergrid:suppergrid@localhost:5432/suppergrid"
 
     jwt_secret_key: str = DEV_JWT_SECRET
     jwt_expire_minutes: int = 10080
-    session_cookie_name: str = "grubgrid_session"
+    session_cookie_name: str = "suppergrid_session"
     cookie_domain: str | None = None
     cookie_secure: bool | None = None
     cookie_samesite: Literal["lax", "strict", "none"] = "lax"

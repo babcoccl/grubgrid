@@ -11,8 +11,8 @@ COPY alembic.ini ./
 COPY alembic ./alembic
 COPY scripts ./scripts
 
-RUN useradd --create-home grubgrid && mkdir -p /app/data && chown grubgrid /app/data
-USER grubgrid
+RUN useradd --create-home suppergrid && mkdir -p /app/data && chown suppergrid /app/data
+USER suppergrid
 
 EXPOSE 8000
 CMD ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"]

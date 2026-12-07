@@ -450,7 +450,7 @@ def _weekly_prompt(
 
 
 PLANNER_SYSTEM_PROMPT = (
-    "You are Grubgrid's weekly dinner planner. Return only schema-valid JSON. "
+    "You are SupperGrid's weekly dinner planner. Return only schema-valid JSON. "
     "Never include allergens from HARD ALLERGY EXCLUSIONS. Avoid consecutive identical main "
     "proteins. Include practical shared-ingredient kid_variation_notes and realistic "
     "morning/night-before pre_prep_notes. Set new_meal.source_url only to an exact URL from "

@@ -1,35 +1,35 @@
 # Synology DS920+ (Container Manager) production stack. Run from the repo root:
 #   docker compose --env-file .env -f infra/docker-compose.synology.yml up -d --build
 #
-# Fully isolated: Grubgrid has its own PostgreSQL 16 container, volume and network.
+# Fully isolated: SupperGrid has its own PostgreSQL 16 container, volume and network.
 # No ports are published on the NAS; the only ingress is the Cloudflare Tunnel.
-name: grubgrid
+name: suppergrid
 
 services:
-  grubgrid-db:
+  suppergrid-db:
     image: postgres:16-alpine
     restart: unless-stopped
     mem_limit: 512m
     environment:
-      POSTGRES_USER: grubgrid
+      POSTGRES_USER: suppergrid
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
-      POSTGRES_DB: grubgrid
+      POSTGRES_DB: suppergrid
     volumes:
-      - grubgrid_pgdata:/var/lib/postgresql/data
-    networks: [grubgrid]
+      - suppergrid_pgdata:/var/lib/postgresql/data
+    networks: [suppergrid]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U grubgrid -d grubgrid"]
+      test: ["CMD-SHELL", "pg_isready -U suppergrid -d suppergrid"]
       interval: 10s
       timeout: 5s
       retries: 10
 
-  grubgrid-api:
+  suppergrid-api:
     build: ../backend
     restart: unless-stopped
     mem_limit: 512m
     environment:
       APP_ENV: production
-      DATABASE_URL: postgresql+asyncpg://grubgrid:${POSTGRES_PASSWORD}@grubgrid-db:5432/grubgrid
+      DATABASE_URL: postgresql+asyncpg://suppergrid:${POSTGRES_PASSWORD}@suppergrid-db:5432/suppergrid
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?set JWT_SECRET_KEY in .env}
       JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-10080}
       COOKIE_DOMAIN: ${COOKIE_DOMAIN:-}
@@ -43,20 +43,20 @@ services:
       LLM_MODEL: ${LLM_MODEL:-qwen2.5:27b}
       LLM_FAST_MODEL: ${LLM_FAST_MODEL:-}
       LLM_VISION_MODEL: ${LLM_VISION_MODEL:-}
-      LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-60}
+      LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-120}
       RECIPE_FETCHER: ${RECIPE_FETCHER:-http}
       FLYER_PROVIDER: ${FLYER_PROVIDER:-flipp}
       SEARCH_PROVIDER: ${SEARCH_PROVIDER:-stub}
-      SEARXNG_BASE_URL: http://grubgrid-searxng:8080
+      SEARXNG_BASE_URL: http://suppergrid-searxng:8080
       STORAGE_LOCAL_PATH: /app/data/storage
     volumes:
-      - grubgrid_storage:/app/data
-    networks: [grubgrid]
+      - suppergrid_storage:/app/data
+    networks: [suppergrid]
     depends_on:
-      grubgrid-db:
+      suppergrid-db:
         condition: service_healthy
 
-  grubgrid-searxng:
+  suppergrid-searxng:
     image: searxng/searxng:latest
     profiles: ["search"]
     restart: unless-stopped
@@ -65,7 +65,7 @@ services:
       SEARXNG_SECRET: ${SEARXNG_SECRET:-}
     volumes:
       - ./searxng/settings.yml:/etc/searxng/settings.yml:ro
-    networks: [grubgrid]
+    networks: [suppergrid]
 
   cloudflared:
     image: cloudflare/cloudflared:latest
@@ -73,13 +73,13 @@ services:
     command: tunnel --no-autoupdate run
     environment:
       TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?set CLOUDFLARE_TUNNEL_TOKEN in .env}
-    networks: [grubgrid]
+    networks: [suppergrid]
     depends_on:
-      - grubgrid-api
+      - suppergrid-api
 
 networks:
-  grubgrid:
+  suppergrid:
 
 volumes:
-  grubgrid_pgdata:
-  grubgrid_storage:
+  suppergrid_pgdata:
+  suppergrid_storage:
