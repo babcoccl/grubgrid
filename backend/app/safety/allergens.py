@@ -87,8 +87,12 @@ class _Rule:
 
 def _normalize(value: str) -> str:
     decomposed = unicodedata.normalize("NFKD", value.lower())
-    ascii_text = "".join(char for char in decomposed if not unicodedata.combining(char))
-    return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9]+", " ", ascii_text)).strip()
+    chars: list[str] = []
+    for char in decomposed:
+        if unicodedata.combining(char):
+            continue
+        chars.append(char if char.isalnum() else " ")
+    return re.sub(r"\s+", " ", "".join(chars)).strip()
 
 
 def _singular_words(value: str) -> str:

@@ -90,6 +90,18 @@ def test_custom_allergen_blocks_with_singular_plural_matching() -> None:
     assert "custom household allergen" in result.hits[0].reason
 
 
+def test_non_latin_custom_allergen_matches_exact_ingredient_text() -> None:
+    result = assess_meal_safety(
+        title="Dinner",
+        ingredients=["そば"],
+        components=[],
+        llm_allergen_flags=[],
+        household_allergies=["そば"],
+    )
+    assert result.status == "blocked_allergen"
+    assert result.hits[0].ingredient == "そば"
+
+
 def test_packaged_items_warn_only_when_household_has_allergies() -> None:
     result = assess("taco seasoning", ["wheat"])
     assert result.status == "warning"
