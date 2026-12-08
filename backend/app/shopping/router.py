@@ -41,6 +41,19 @@ CATEGORY_ORDER = {
 }
 
 
+def _completed_quantity_covers(
+    old_quantity: float | None,
+    old_unit: str | None,
+    new_quantity: float | None,
+    new_unit: str | None,
+) -> bool:
+    if old_unit != new_unit:
+        return False
+    if old_quantity is None or new_quantity is None:
+        return old_quantity == new_quantity
+    return new_quantity <= old_quantity
+
+
 async def _week(db: AsyncSession, ctx: AuthContext, requested: date | None) -> date:
     tz = (
         await db.scalar(select(Household.timezone).where(Household.id == ctx.household_id))
@@ -198,25 +211,51 @@ async def generate(
     else:
         stmt = stmt.where(MealPlan.week_start_date == week)
     plan = await db.scalar(stmt)
-    if plan is None:
+    if plan is None and not data.allow_staples_only:
         raise HTTPException(
             status.HTTP_404_NOT_FOUND,
             "Generate a meal plan for this week before building a shopping list.",
         )
-    existing = await db.scalar(
-        select(ShoppingList)
-        .where(
-            ShoppingList.household_id == ctx.household_id,
-            ShoppingList.meal_plan_id == plan.id,
+    if plan is None:
+        existing = await db.scalar(
+            select(ShoppingList)
+            .where(
+                ShoppingList.household_id == ctx.household_id,
+                ShoppingList.week_start_date == week,
+                ShoppingList.meal_plan_id.is_(None),
+            )
+            .with_for_update()
         )
-        .with_for_update()
-    )
+        list_week = week
+    else:
+        list_week = plan.week_start_date
+        existing = await db.scalar(
+            select(ShoppingList)
+            .where(
+                ShoppingList.household_id == ctx.household_id,
+                ShoppingList.meal_plan_id == plan.id,
+            )
+            .with_for_update()
+        )
+        if existing is None:
+            existing = await db.scalar(
+                select(ShoppingList)
+                .where(
+                    ShoppingList.household_id == ctx.household_id,
+                    ShoppingList.week_start_date == list_week,
+                    ShoppingList.meal_plan_id.is_(None),
+                )
+                .with_for_update()
+            )
+            if existing is not None:
+                existing.meal_plan_id = plan.id
+                await db.flush()
     if existing is None:
         existing = ShoppingList(
             household_id=ctx.household_id,
-            meal_plan_id=plan.id,
+            meal_plan_id=plan.id if plan else None,
             title="Weekly Shopping List",
-            week_start_date=plan.week_start_date,
+            week_start_date=list_week,
             status="draft",
         )
         db.add(existing)
@@ -232,7 +271,14 @@ async def generate(
         ).all()
     )
     preserved = {
-        row.canonical_name: (row.status, row.store_id) for row in old if row.source_type != "manual"
+        row.canonical_name: (
+            row.status,
+            row.store_id,
+            float(row.quantity) if row.quantity is not None else None,
+            row.unit,
+        )
+        for row in old
+        if row.source_type != "manual"
     }
     await db.execute(
         delete(ShoppingListItem).where(
@@ -241,22 +287,28 @@ async def generate(
             ShoppingListItem.source_type != "manual",
         )
     )
-    slots = list(
-        (
-            await db.scalars(
-                select(MealPlanSlot).where(
-                    MealPlanSlot.household_id == ctx.household_id,
-                    MealPlanSlot.meal_plan_id == plan.id,
-                    MealPlanSlot.slot_type == "planned_meal",
-                    MealPlanSlot.meal_id.is_not(None),
+    slots = (
+        list(
+            (
+                await db.scalars(
+                    select(MealPlanSlot).where(
+                        MealPlanSlot.household_id == ctx.household_id,
+                        MealPlanSlot.meal_plan_id == plan.id,
+                        MealPlanSlot.slot_type == "planned_meal",
+                        MealPlanSlot.meal_id.is_not(None),
+                    )
                 )
-            )
-        ).all()
+            ).all()
+        )
+        if plan is not None
+        else []
     )
     slot_counts: dict[uuid.UUID, int] = {}
+    plan_matched_deal_ids: set[str] = set()
     for slot in slots:
         if slot.meal_id is not None:
             slot_counts[slot.meal_id] = slot_counts.get(slot.meal_id, 0) + 1
+        plan_matched_deal_ids.update(str(deal_id) for deal_id in slot.matched_deal_ids or [])
     meals = (
         list(
             (
@@ -337,10 +389,18 @@ async def generate(
             await db.scalars(
                 select(StoreDeal).where(
                     StoreDeal.household_id == ctx.household_id,
-                    StoreDeal.week_start_date == plan.week_start_date,
+                    StoreDeal.week_start_date == list_week,
                 )
             )
         ).all()
+    )
+    deals.sort(
+        key=lambda deal: (
+            str(deal.id) in plan_matched_deal_ids,
+            deal.is_featured,
+            deal.updated_at,
+        ),
+        reverse=True,
     )
     for item in aggregated:
         deal = next(
@@ -351,7 +411,11 @@ async def generate(
         if item.canonical_name in preserved:
             # Surviving items keep their exact prior store assignment,
             # including an explicit Unassigned (None) selection.
-            old_status, store_id = preserved[item.canonical_name]
+            old_status, store_id, old_quantity, old_unit = preserved[item.canonical_name]
+            if old_status in {"have_at_home", "purchased"} and not _completed_quantity_covers(
+                old_quantity, old_unit, item.quantity, item.unit
+            ):
+                old_status = "needed"
         else:
             old_status, store_id = "needed", auto_store_id
         badge = None
@@ -376,6 +440,7 @@ async def generate(
             )
         )
     await db.commit()
+    await db.refresh(existing)
     return await _hydrate(db, ctx, existing)
 
 

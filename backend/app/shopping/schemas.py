@@ -63,6 +63,7 @@ class ShoppingListGenerateRequest(BaseModel):
         default_factory=lambda: list[Cadence](["weekly", "biweekly"])
     )
     include_optional_ingredients: bool = True
+    allow_staples_only: bool = False
 
 
 class ShoppingListUpdateRequest(BaseModel):

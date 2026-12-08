@@ -158,6 +158,118 @@ async def test_recipe_fetch_failure_marks_meal_failed(
     assert "blocked recipe host" in detail["enrichment_error"]
 
 
+async def test_enrich_with_pasted_text_and_title_only_skip_url_fetch(
+    client: AsyncClient, recipe_fetcher: StubRecipeFetcher
+) -> None:
+    await _register(client, "fallbacks@example.com")
+    source_url = "https://recipes.example.com/blocked"
+    resp = await client.post(
+        "/api/v1/meals",
+        json={"title": "Blocked chicken", "source_url": source_url, "auto_enrich": False},
+    )
+    assert resp.status_code == 201, resp.text
+    meal_id = resp.json()["id"]
+
+    resp = await client.post(
+        f"/api/v1/meals/{meal_id}/enrich",
+        json={"pasted_text": "Chicken tacos\n1 lb chicken\n8 tortillas\nBake and serve."},
+    )
+    assert resp.status_code == 202, resp.text
+    detail = (await client.get(f"/api/v1/meals/{meal_id}")).json()
+    assert detail["enrichment_status"] == "ready"
+    assert detail["source_url"] == source_url
+    assert detail["raw_input"] == "Chicken tacos\n1 lb chicken\n8 tortillas\nBake and serve."
+    assert recipe_fetcher.fetched_urls == []
+
+    resp = await client.post(
+        "/api/v1/meals", json={"title": "Cheese burgers", "auto_enrich": False}
+    )
+    assert resp.status_code == 201, resp.text
+    title_meal_id = resp.json()["id"]
+    resp = await client.post(f"/api/v1/meals/{title_meal_id}/enrich", json={"title_only": True})
+    assert resp.status_code == 202, resp.text
+    detail = (await client.get(f"/api/v1/meals/{title_meal_id}")).json()
+    assert detail["enrichment_status"] == "ready"
+    assert recipe_fetcher.fetched_urls == []
+
+
+async def test_long_pasted_recipe_can_be_resaved_during_edit(client: AsyncClient) -> None:
+    await _register(client, "long-paste@example.com")
+    long_recipe = "Chicken tacos\n" + "1 lb chicken\n" * 400
+    resp = await client.post("/api/v1/meals", json={"title": "Long chicken", "auto_enrich": False})
+    assert resp.status_code == 201, resp.text
+    meal_id = resp.json()["id"]
+
+    resp = await client.post(f"/api/v1/meals/{meal_id}/enrich", json={"pasted_text": long_recipe})
+    assert resp.status_code == 202, resp.text
+
+    resp = await client.patch(
+        f"/api/v1/meals/{meal_id}",
+        json={"title": "Long chicken tacos", "raw_input": long_recipe},
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["title"] == "Long chicken tacos"
+
+
+async def test_retry_failed_meals_requeues_only_current_household(
+    client_factory, llm_provider: StubLLMProvider
+) -> None:
+    async with client_factory() as client_a, client_factory() as client_b:
+        await _register(client_a, "retry-a@example.com", "House A")
+        await _register(client_b, "retry-b@example.com", "House B")
+        llm_provider.error = RuntimeError("model unavailable")
+        resp_a = await client_a.post("/api/v1/meals", json={"raw_input": "Tacos"})
+        resp_b = await client_b.post("/api/v1/meals", json={"raw_input": "Pasta"})
+        assert resp_a.status_code == 201
+        assert resp_b.status_code == 201
+        meal_a = resp_a.json()["id"]
+        meal_b = resp_b.json()["id"]
+        llm_provider.error = None
+
+        resp = await client_a.post("/api/v1/meals/retry-failed")
+        assert resp.status_code == 202, resp.text
+        assert resp.json()["queued_count"] == 1
+        assert resp.json()["meal_ids"] == [meal_a]
+
+        detail_a = (await client_a.get(f"/api/v1/meals/{meal_a}")).json()
+        detail_b = (await client_b.get(f"/api/v1/meals/{meal_b}")).json()
+        assert detail_a["enrichment_status"] == "ready"
+        assert detail_b["enrichment_status"] == "failed"
+
+
+async def test_retry_failed_preserves_pasted_text_fallback(
+    client: AsyncClient, llm_provider: StubLLMProvider, recipe_fetcher: StubRecipeFetcher
+) -> None:
+    await _register(client, "retry-fallback@example.com")
+    recipe_fetcher.error = RuntimeError("blocked recipe host")
+    llm_provider.error = RuntimeError("model unavailable")
+    resp = await client.post(
+        "/api/v1/meals",
+        json={
+            "title": "Blocked chicken",
+            "source_url": "https://recipes.example.com/blocked",
+            "auto_enrich": False,
+        },
+    )
+    assert resp.status_code == 201, resp.text
+    meal_id = resp.json()["id"]
+    resp = await client.post(
+        f"/api/v1/meals/{meal_id}/enrich",
+        json={"pasted_text": "Chicken tacos\n1 lb chicken\n8 tortillas"},
+    )
+    assert resp.status_code == 202, resp.text
+    detail = (await client.get(f"/api/v1/meals/{meal_id}")).json()
+    assert detail["enrichment_status"] == "failed"
+    assert "model unavailable" in detail["enrichment_error"]
+
+    llm_provider.error = None
+    resp = await client.post("/api/v1/meals/retry-failed")
+    assert resp.status_code == 202, resp.text
+    detail = (await client.get(f"/api/v1/meals/{meal_id}")).json()
+    assert detail["enrichment_status"] == "ready"
+    assert recipe_fetcher.fetched_urls == []
+
+
 async def test_patch_updates_scalars_and_replaces_children(client: AsyncClient) -> None:
     await _register(client, "patch@example.com")
     resp = await client.post(

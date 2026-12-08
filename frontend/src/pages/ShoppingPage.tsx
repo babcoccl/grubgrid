@@ -198,16 +198,28 @@ export function ShoppingPage() {
     queryKey: ['stores'],
     queryFn: async () => (await api.GET('/api/v1/households/stores')).data ?? [],
   })
+  const displayedWeek = listQuery.data?.week_start_date ?? weekStart ?? toDateInput(currentSunday())
+  const mealPlanQuery = useQuery({
+    queryKey: ['meal-plan', 'current', displayedWeek],
+    queryFn: async () => {
+      const { data, error } = await api.GET('/api/v1/meal-plans/current', {
+        params: { query: { week_start: displayedWeek } },
+      })
+      if (error) throw new Error(errorMessage(error))
+      return data
+    },
+    enabled: Boolean(displayedWeek),
+  })
   const stores = storesQuery.data ?? []
   const shoppingList = listQuery.data?.shopping_list ?? null
-  const displayedWeek = listQuery.data?.week_start_date ?? weekStart ?? toDateInput(currentSunday())
+  const hasMealPlan = Boolean(mealPlanQuery.data?.plan)
 
   const invalidate = async () => {
     await queryClient.invalidateQueries({ queryKey: ['shopping-list'] })
   }
 
   const generate = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (staplesOnly: boolean) => {
       const cadences: Schemas['ShoppingListGenerateRequest']['staple_cadences'] = includeAsNeeded
         ? ['weekly', 'biweekly', 'as_needed']
         : ['weekly', 'biweekly']
@@ -216,6 +228,7 @@ export function ShoppingPage() {
         include_staples: includeStaples || includeAsNeeded,
         include_optional_ingredients: true,
         staple_cadences: cadences,
+        allow_staples_only: staplesOnly,
       }
       const { data, error } = await api.POST('/api/v1/shopping-lists/generate', { body })
       if (!data) throw new Error(errorMessage(error))
@@ -344,8 +357,8 @@ export function ShoppingPage() {
           <button
             type="button"
             className="btn btn-primary"
-            onClick={() => generate.mutate()}
-            disabled={generate.isPending}
+            onClick={() => generate.mutate(!hasMealPlan)}
+            disabled={generate.isPending || mealPlanQuery.isPending}
           >
             <ShoppingCart className="size-4" aria-hidden="true" />
             {generate.isPending ? 'Building…' : shoppingList ? 'Sync List' : 'Build List'}
@@ -379,16 +392,42 @@ export function ShoppingPage() {
         </div>
       </section>
 
-      {!shoppingList && !listQuery.isPending && (
+      {!shoppingList && !listQuery.isPending && !mealPlanQuery.isPending && (
         <section className="card flex flex-col items-center gap-3 py-12 text-center">
           <ShoppingCart className="size-8 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-          <p className="font-medium">Build this week&apos;s shopping list from your meal plan</p>
-          <p className="muted text-sm">
-            No meal plan yet?{' '}
-            <Link to="/" className="text-emerald-700 underline dark:text-emerald-400">
-              Plan this week&apos;s dinners first
-            </Link>
-          </p>
+          {hasMealPlan ? (
+            <>
+              <p className="font-medium">Build this week&apos;s shopping list from your meal plan</p>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={generate.isPending}
+                onClick={() => generate.mutate(false)}
+              >
+                Build List
+              </button>
+            </>
+          ) : (
+            <>
+              <p className="font-medium">No meal plan for this week yet</p>
+              <p className="muted text-sm">
+                Build a staples-only list now, or plan dinners first for a full weekly list.
+              </p>
+              <div className="flex flex-wrap justify-center gap-2">
+                <Link to="/" className="btn btn-primary">
+                  Plan My Week
+                </Link>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={generate.isPending}
+                  onClick={() => generate.mutate(true)}
+                >
+                  Build Staples-Only List
+                </button>
+              </div>
+            </>
+          )}
         </section>
       )}
 

@@ -56,6 +56,11 @@ class Household(TimestampMixin, Base):
         JSONB, default=dict, server_default=text("'{}'::jsonb")
     )
 
+    @property
+    def preferred_recipe_sites(self) -> list[str]:
+        value = (self.settings_json or {}).get("preferred_recipe_sites", [])
+        return [str(item) for item in value] if isinstance(value, list) else []
+
 
 class HouseholdMember(TenantMixin, Base):
     __tablename__ = "household_members"

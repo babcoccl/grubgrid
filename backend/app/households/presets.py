@@ -6,7 +6,7 @@ STORE_PRESETS: list[StorePresetOut] = [
         name="Hannaford",
         is_primary_curbside=True,
         supports_flyers=True,
-        search_url_template="https://www.hannaford.com/search/product?keyword={query}",
+        search_url_template="https://www.hannaford.com/search?keyword={query}",
         note="Hannaford To Go curbside + weekly flyer",
     ),
     StorePresetOut(

@@ -185,18 +185,54 @@ describe('meals library', () => {
     const user = userEvent.setup()
     const meals = [
       mealSummary({ id: 'm-pending', title: 'Pending pasta', enrichment_status: 'pending' }),
-      mealSummary({ id: 'm-failed', title: 'Failed chicken', enrichment_status: 'failed' }),
+      mealSummary({
+        id: 'm-failed',
+        title: 'Failed chicken',
+        enrichment_status: 'failed',
+        enrichment_error: 'Recipe site returned 403 Forbidden',
+      }),
     ]
     const calls = mockApi(routes(meals, {
       'POST /api/v1/meals/m-failed/enrich': () => ({ status: 202, body: mealDetail({ id: 'm-failed' }) }),
+      'POST /api/v1/meals/retry-failed': () => ({ status: 202, body: { queued_count: 1, meal_ids: ['m-failed'] } }),
     }))
     renderApp('/meals')
 
     expect(await screen.findByText('Enriching with AI…')).toBeInTheDocument()
     expect(screen.getByText('AI enrich failed')).toBeInTheDocument()
+    expect(screen.getByText(/403 Forbidden/)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Retry' }))
     await waitFor(() =>
       expect(calls.some((call) => call.route === 'POST /api/v1/meals/m-failed/enrich')).toBe(true),
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Retry All Failed' }))
+    await waitFor(() =>
+      expect(calls.some((call) => call.route === 'POST /api/v1/meals/retry-failed')).toBe(true),
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Paste Recipe Text' }))
+    await user.type(screen.getByLabelText('Paste recipe text'), 'Chicken and rice ingredients')
+    await user.click(screen.getByRole('button', { name: 'Enrich Pasted Recipe' }))
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (call) =>
+            call.route === 'POST /api/v1/meals/m-failed/enrich' &&
+            (call.body as { pasted_text?: string } | undefined)?.pasted_text === 'Chicken and rice ingredients',
+        ),
+      ).toBe(true),
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Enrich from Title' }))
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (call) =>
+            call.route === 'POST /api/v1/meals/m-failed/enrich' &&
+            (call.body as { title_only?: boolean } | undefined)?.title_only === true,
+        ),
+      ).toBe(true),
     )
 
     await user.type(screen.getByLabelText('Search meals'), 'pasta')

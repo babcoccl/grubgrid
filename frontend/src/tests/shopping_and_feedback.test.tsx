@@ -17,7 +17,7 @@ const hannaford = {
   chain_slug: 'hannaford',
   is_primary_curbside: true,
   supports_flyers: true,
-  search_url_template: 'https://www.hannaford.com/search/product?keyword={query}',
+  search_url_template: 'https://www.hannaford.com/search?keyword={query}',
   sort_order: 0,
   created_at: '2030-01-01T00:00:00Z',
   updated_at: '2030-01-01T00:00:00Z',
@@ -50,7 +50,7 @@ function item(partial: Partial<Schemas['ShoppingListItemOut']>): Schemas['Shoppi
     store_name: 'Hannaford',
     store_slug: 'hannaford',
     is_primary_curbside: true,
-    store_search_url: `https://www.hannaford.com/search/product?keyword=${encodeURIComponent(partial.display_name ?? 'x').replace(/%20/g, '+')}`,
+    store_search_url: `https://www.hannaford.com/search?keyword=${encodeURIComponent(partial.display_name ?? 'x').replace(/%20/g, '+')}`,
     canonical_name: 'item',
     display_name: 'Item',
     quantity: null,
@@ -146,6 +146,10 @@ describe('shopping list page', () => {
         status: 200,
         body: { week_start_date: weekStart, shopping_list: list },
       }),
+      'GET /api/v1/meal-plans/current': () => ({
+        status: 200,
+        body: { week_start_date: weekStart, plan: { id: 'plan-1' } },
+      }),
       'POST /api/v1/shopping-lists/generate': () => {
         list = makeList(items)
         return { status: 201, body: list }
@@ -196,14 +200,14 @@ describe('shopping list page', () => {
     ).toBeInTheDocument()
     expect(await screen.findByText(/Build this week/)).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: /Build List|Sync List/ }))
+    await user.click(screen.getAllByRole('button', { name: /Build List|Sync List/ })[0]!)
     expect(await screen.findByText('Ground beef')).toBeInTheDocument()
     expect(screen.getByText('2.5 lb')).toBeInTheDocument()
     expect(screen.getByText('For: Tacos')).toBeInTheDocument()
     expect(screen.getByText('Hannaford $3.99/lb')).toBeInTheDocument()
 
     const searchLink = screen.getByRole('link', { name: 'Search Ground beef on Hannaford' })
-    expect(searchLink).toHaveAttribute('href', expect.stringContaining('hannaford.com/search/product?keyword='))
+    expect(searchLink).toHaveAttribute('href', expect.stringContaining('hannaford.com/search?keyword='))
     expect(searchLink).toHaveAttribute('target', '_blank')
 
     // Store group heading with counts
@@ -235,6 +239,35 @@ describe('shopping list page', () => {
       expect((await navigator.clipboard.readText()).length).toBeGreaterThan(0),
     )
     expect(await navigator.clipboard.readText()).toContain('Ground beef')
+  })
+  it('builds a staples-only list without a meal plan', async () => {
+    const user = userEvent.setup()
+    let list: Schemas['ShoppingListOut'] | null = null
+    const calls = mockApi({
+      'GET /api/v1/auth/me': () => ({ status: 200, body: session() }),
+      'GET /api/v1/households/stores': () => ({ status: 200, body: [hannaford] }),
+      'GET /api/v1/shopping-lists/current': () => ({
+        status: 200,
+        body: { week_start_date: weekStart, shopping_list: list },
+      }),
+      'GET /api/v1/meal-plans/current': () => ({
+        status: 200,
+        body: { week_start_date: weekStart, plan: null },
+      }),
+      'POST /api/v1/shopping-lists/generate': () => {
+        list = { ...makeList([item({ display_name: 'Milk', canonical_name: 'milk', source_type: 'staple' })]), meal_plan_id: null }
+        return { status: 201, body: list }
+      },
+    })
+    renderApp('/shopping')
+
+    expect(await screen.findByText('No meal plan for this week yet')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Plan My Week' })).toHaveAttribute('href', '/')
+    await user.click(screen.getByRole('button', { name: 'Build Staples-Only List' }))
+
+    await waitFor(() => expect(screen.getByText('Milk')).toBeInTheDocument())
+    const call = calls.find((entry) => entry.route === 'POST /api/v1/shopping-lists/generate')
+    expect((call?.body as { allow_staples_only?: boolean }).allow_staples_only).toBe(true)
   })
 })
 
