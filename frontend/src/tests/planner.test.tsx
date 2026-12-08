@@ -353,6 +353,77 @@ describe('weekly meal planner', () => {
     ).toBe(true)
   })
 
+  it('does not carry fallback notes onto a swapped meal', async () => {
+    const user = userEvent.setup()
+    const currentPlan = makePlan()
+    const calls = mockApi({
+      ...baseRoutes(currentPlan),
+      'PATCH /api/v1/meal-plans/plan-1/slots/slot-1': (body) => {
+        const patch = body as Schemas['SlotUpdateRequest']
+        const target = currentPlan.slots[1]!
+        if (patch.meal_id) {
+          target.meal_id = patch.meal_id
+          target.meal = plannerMeal(patch.meal_id, 'Pasta Night', 'active')
+        }
+        if ('custom_kid_notes' in patch) target.custom_kid_notes = patch.custom_kid_notes ?? null
+        if ('custom_pre_prep_notes' in patch) target.custom_pre_prep_notes = patch.custom_pre_prep_notes ?? null
+        return { status: 200, body: target }
+      },
+    })
+    renderApp()
+
+    const monday = (await screen.findByRole('article', { name: 'Monday dinner' })) as HTMLElement
+    await user.click(within(monday).getByRole('button', { name: 'Edit Night' }))
+    await user.selectOptions(within(monday).getByLabelText('Swap meal for Monday'), 'meal-pasta')
+    expect(await screen.findByRole('link', { name: 'Pasta Night' })).toBeInTheDocument()
+    await user.click(within(screen.getByRole('article', { name: 'Monday dinner' })).getByRole('button', { name: 'Save Notes' }))
+
+    await waitFor(() =>
+      expect(within(screen.getByRole('article', { name: 'Monday dinner' })).queryByLabelText('Kid Fork note')).not.toBeInTheDocument(),
+    )
+    const patchCalls = calls.filter((call) => call.route === 'PATCH /api/v1/meal-plans/plan-1/slots/slot-1')
+    expect(patchCalls).toHaveLength(1)
+    expect(patchCalls[0]?.body).toEqual({ meal_id: 'meal-pasta' })
+  })
+
+  it('can reroll an unassigned draft dinner', async () => {
+    const user = userEvent.setup()
+    const currentPlan = makePlan()
+    const calls = mockApi({
+      ...baseRoutes(currentPlan),
+      'PATCH /api/v1/meal-plans/plan-1/slots/slot-0': (body) => {
+        const patch = body as Schemas['SlotUpdateRequest']
+        const target = currentPlan.slots[0]!
+        if (patch.slot_type) target.slot_type = patch.slot_type
+        return { status: 200, body: target }
+      },
+      'POST /api/v1/meal-plans/plan-1/slots/slot-0/reroll': () => {
+        const target = currentPlan.slots[0]!
+        target.meal = plannerMeal('meal-rerolled-sunday', 'Sunday Salmon', 'candidate')
+        target.meal_id = 'meal-rerolled-sunday'
+        return { status: 200, body: target }
+      },
+    })
+    renderApp()
+
+    const skippedSunday = await screen.findByRole('article', { name: 'Sunday dinner' })
+    await user.click(within(skippedSunday).getByRole('button', { name: 'Edit Night' }))
+    await user.selectOptions(within(skippedSunday).getByLabelText('Dinner type for Sunday'), 'planned_meal')
+
+    expect(await screen.findByText('No meal assigned yet.')).toBeInTheDocument()
+    const unassignedSunday = screen.getByRole('article', { name: 'Sunday dinner' })
+    await user.click(within(unassignedSunday).getByRole('button', { name: 'Reroll' }))
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (call) =>
+            call.route === 'POST /api/v1/meal-plans/plan-1/slots/slot-0/reroll' &&
+            (call.body as { mode?: string }).mode === 'any',
+        ),
+      ).toBe(true),
+    )
+  })
+
   it('renders animated staged progress while generation is in flight', async () => {
     const user = userEvent.setup()
     let currentPlan: Plan | null = null

@@ -360,6 +360,28 @@ describe('meal detail recipe card', () => {
     expect(screen.queryByLabelText('Kid Variation Notes')).not.toBeInTheDocument()
   })
 
+  it('saving only note edits does not replace enriched ingredients or steps', async () => {
+    const user = userEvent.setup()
+    const detail = mealDetail()
+    const calls = mockApi(routes([mealSummary()], {
+      'GET /api/v1/meals/m1': () => ({ status: 200, body: detail }),
+      'PATCH /api/v1/meals/m1': () => ({ status: 200, body: detail }),
+    }))
+    renderApp('/meals/m1')
+
+    await user.click(await screen.findByRole('button', { name: 'Edit Meal' }))
+    const kidNotes = await screen.findByLabelText('Kid Variation Notes')
+    await user.clear(kidNotes)
+    await user.type(kidNotes, 'Keep sauce on the side.')
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }))
+
+    await waitFor(() => expect(calls.some((call) => call.route === 'PATCH /api/v1/meals/m1')).toBe(true))
+    const patch = calls.find((call) => call.route === 'PATCH /api/v1/meals/m1')?.body as Schemas['MealUpdateRequest']
+    expect(patch).toEqual({ kid_variation_notes: 'Keep sauce on the side.' })
+    expect(patch).not.toHaveProperty('ingredients')
+    expect(patch).not.toHaveProperty('components')
+  })
+
   it('rejects quantities the backend cannot store exactly', async () => {
     const user = userEvent.setup()
     const detail = mealDetail()
