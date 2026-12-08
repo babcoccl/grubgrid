@@ -151,7 +151,7 @@ describe('dashboard onboarding prompt', () => {
 
     mockApi({ ...commonRoutes(baseSession('2030-01-01T00:00:00Z')) })
     renderApp('/')
-    await screen.findByRole('heading', { name: 'Welcome to The Smiths' })
+    await screen.findByRole('heading', { name: 'This Week' })
     expect(screen.queryByText(/Finish setting up/)).not.toBeInTheDocument()
   })
 })
@@ -182,19 +182,22 @@ describe('onboarding flow', () => {
     ).toHaveLength(2)
   })
 
-  it('walks through stores, no-known-allergies, and adding starter staples', async () => {
+  it('walks through the 5-step wizard and always lands on This Week', async () => {
     const user = userEvent.setup()
     let session = baseSession(null)
     let staples: Schemas['StapleOut'][] = []
+    const hannaford = { ...storeOut('s1', 'hannaford', 'Hannaford'), is_primary_curbside: true }
+    const aldi = storeOut('s2', 'aldi', 'Aldi')
     const calls = mockApi({
       ...commonRoutes(session),
       'GET /api/v1/households/store-presets': () => ({ status: 200, body: presets }),
-      'GET /api/v1/households/stores': () => ({
-        status: 200,
-        body: [storeOut('s1', 'hannaford', 'Hannaford')],
-      }),
+      'GET /api/v1/households/stores': () => ({ status: 200, body: [hannaford, aldi] }),
       'GET /api/v1/staples/starter-pack': () => ({ status: 200, body: starterPack }),
-      'GET /api/v1/staples': () => ({ status: 200, body: staples }),
+      'GET /api/v1/meal-plans/current': () => ({
+        status: 200,
+        body: { week_start_date: '2030-01-06', plan: null },
+      }),
+      'GET /api/v1/deals': () => ({ status: 200, body: { week_start_date: '2030-01-06', deals: [] } }),
       'PATCH /api/v1/households/current': (body) => {
         const patch = body as Record<string, unknown>
         session = {
@@ -213,42 +216,81 @@ describe('onboarding flow', () => {
       },
       'POST /api/v1/households/stores/bulk': () => ({
         status: 201,
-        body: { stores: [storeOut('s1', 'hannaford', 'Hannaford')], created_count: 1, skipped_count: 0 },
+        body: { stores: [hannaford, aldi], created_count: 2, skipped_count: 0 },
       }),
       'POST /api/v1/staples/bulk': (body) => {
-        const items = (body as { items: { display_name: string }[] }).items
+        const items = (body as { items: { display_name: string; default_store_id: string | null }[] }).items
         staples = items.map((item, index) =>
           stapleOut({ id: `st${index}`, display_name: item.display_name }),
         )
         return { status: 201, body: { created: staples, skipped_count: 0 } }
       },
+      'POST /api/v1/meals/bulk': () => ({
+        status: 201,
+        body: { created_count: 1, skipped_count: 0, meals: [] },
+      }),
     })
 
     renderApp('/onboarding')
 
-    // step 1: enter zip, select Aldi too, continue
+    // Step 1: enter ZIP, toggle Aldi tile, advance
     await user.type(await screen.findByLabelText('ZIP code'), '04101')
-    await user.click(screen.getByRole('button', { name: 'Aldi' }))
+    await user.click(screen.getByRole('button', { name: /Aldi/ }))
     await user.click(screen.getByRole('button', { name: /Next: Allergies/ }))
-    expect(
-      calls.find((c) => c.route === 'PATCH /api/v1/households/current')?.body,
-    ).toMatchObject({ zip_code: '04101' })
-    const bulkCall = calls.find((c) => c.route === 'POST /api/v1/households/stores/bulk')
-    expect((bulkCall?.body as { stores: unknown[] }).stores.length).toBeGreaterThanOrEqual(2)
+    expect(calls.find((c) => c.route === 'PATCH /api/v1/households/current')?.body).toMatchObject({
+      zip_code: '04101',
+    })
 
-    // step 2: no known allergies
+    // Step 2: no known allergies -> advances to Preferences
     await user.click(await screen.findByRole('button', { name: /No known allergies/ }))
+    await waitFor(() =>
+      expect(screen.getByText(/Food preferences & weekly rhythm/)).toBeInTheDocument(),
+    )
+
+    // Step 3: skip preferences -> advances to Staples
+    await user.click(screen.getByRole('button', { name: 'Skip' }))
     await waitFor(() => expect(screen.getByText(/Quick-pick family staples/)).toBeInTheDocument())
 
-    // step 3: pick milk and finish
-    await user.click(screen.getByRole('button', { name: 'Milk' }))
-    await user.click(screen.getByRole('button', { name: /Add Selected Staples & Finish/ }))
-    await waitFor(() =>
-      expect(calls.some((c) => c.route === 'POST /api/v1/staples/bulk')).toBe(true),
-    )
+    // Step 4: check Milk, override its store to Aldi, add freeform Bananas
+    await user.click(screen.getByRole('checkbox', { name: 'Milk' }))
+    await user.selectOptions(screen.getByLabelText('Store for Milk'), 's2')
+    await user.type(screen.getByLabelText('Add custom staple'), 'Bananas')
+    await user.click(screen.getByRole('button', { name: /^Add$/ }))
+    await user.click(screen.getByRole('button', { name: /Save Staples & Continue/ }))
+    await waitFor(() => expect(calls.some((c) => c.route === 'POST /api/v1/staples/bulk')).toBe(true))
     const staplesBulk = calls.find((c) => c.route === 'POST /api/v1/staples/bulk')
-    expect((staplesBulk?.body as { items: { display_name: string }[] }).items).toHaveLength(1)
+    const items = (staplesBulk?.body as { items: { display_name: string; default_store_id: string | null }[] }).items
+    expect(items).toHaveLength(2)
+    expect(items.find((i) => i.display_name === 'Milk')?.default_store_id).toBe('s2')
+    expect(items.find((i) => i.display_name === 'Bananas')?.default_store_id).toBe('s1')
+
+    // Step 5: inspiration chip + finish lands on This Week, never /staples
+    await waitFor(() => expect(screen.getByText(/Add a few favorite dinners/)).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'Beef tacos' }))
+    await user.click(screen.getByRole('button', { name: /Add Dinners & Plan My Week/ }))
+    const mealsBulk = calls.find((c) => c.route === 'POST /api/v1/meals/bulk')
+    expect(mealsBulk?.body).toMatchObject({ auto_enrich: true, entries: ['Beef tacos'] })
+    expect(await screen.findByRole('heading', { name: 'This Week' })).toBeInTheDocument()
   })
+
+  it('shows and dismisses the quick-start banner on This Week', async () => {
+    const user = userEvent.setup()
+    window.localStorage.removeItem('suppergrid-quickstart-dismissed')
+    mockApi({
+      ...commonRoutes(baseSession('2030-01-01T00:00:00Z')),
+      'GET /api/v1/meal-plans/current': () => ({
+        status: 200,
+        body: { week_start_date: '2030-01-06', plan: null },
+      }),
+      'GET /api/v1/deals': () => ({ status: 200, body: { week_start_date: '2030-01-06', deals: [] } }),
+    })
+    renderApp('/')
+    expect(await screen.findByText('Ready to plan your first week')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Dismiss quick start' }))
+    expect(screen.queryByText('Ready to plan your first week')).not.toBeInTheDocument()
+    expect(window.localStorage.getItem('suppergrid-quickstart-dismissed')).toBe('1')
+  })
+
 })
 
 describe('staples page', () => {

@@ -93,6 +93,7 @@ describe('auth flows', () => {
         body: { status: 'ready', database: 'ok' },
       }),
       'GET /api/v1/meal-plans/current': emptyCurrentPlan,
+      'GET /api/v1/deals': () => ({ status: 200, body: { week_start_date: '2030-01-06', deals: [] } }),
     })
     renderApp('/login')
 
@@ -102,12 +103,19 @@ describe('auth flows', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Invalid email or password')
 
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
-    expect(
-      await screen.findByRole('heading', { name: 'Welcome to The Smiths' }),
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'This Week' })).toBeInTheDocument()
+    // Kitchen screen is clean: no admin chrome on `/`.
+    expect(screen.queryByText('Household Members')).not.toBeInTheDocument()
+    expect(screen.queryByText('Invite Household Member')).not.toBeInTheDocument()
+    expect(screen.queryByText(/API online|API unavailable/)).not.toBeInTheDocument()
+    expect(screen.getAllByText(/The Smiths/).length).toBeGreaterThan(0)
+
+    // Admin surfaces live on `/settings`; members never trigger invite API calls.
+    window.history.pushState({}, '', '/settings')
+    await user.click(screen.getAllByRole('link', { name: 'Settings' })[0]!)
+    expect(await screen.findByText('Household Members')).toBeInTheDocument()
     expect(screen.getByText('Sam')).toBeInTheDocument()
     expect(await screen.findByText('API online')).toBeInTheDocument()
-    // Members do not get the invite generator.
     expect(screen.queryByText('Invite Household Member')).not.toBeInTheDocument()
     expect(calls.filter((call) => call.route.includes('/households/invites'))).toEqual([])
   })
@@ -120,6 +128,9 @@ describe('auth flows', () => {
       'GET /api/v1/health/ready': () => ({ status: 503, body: { detail: 'Database unavailable' } }),
       'GET /api/v1/households/invites': () => ({ status: 200, body: [] }),
       'GET /api/v1/meal-plans/current': emptyCurrentPlan,
+      'GET /api/v1/deals': () => ({ status: 200, body: { week_start_date: '2030-01-06', deals: [] } }),
+      'GET /api/v1/households/stores': () => ({ status: 200, body: [] }),
+      'GET /api/v1/households/store-presets': () => ({ status: 200, body: [] }),
     })
     renderApp('/register')
 
@@ -129,9 +140,8 @@ describe('auth flows', () => {
     await user.type(screen.getByLabelText('Password'), 'long-enough-password')
     await user.click(screen.getByRole('button', { name: 'Create account' }))
 
-    expect(
-      await screen.findByRole('heading', { name: 'Welcome to The Smiths' }),
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'This Week' })).toBeInTheDocument()
+    await user.click(screen.getAllByRole('link', { name: 'Settings' })[0]!)
     expect(await screen.findByText('API unavailable')).toBeInTheDocument()
     expect(calls.find((call) => call.route === 'POST /api/v1/auth/register')?.body).toEqual({
       email: 'alex@example.com',
@@ -196,8 +206,9 @@ describe('auth flows', () => {
         body: { week_start_date: '2030-01-06', shopping_list: null },
       }),
       'GET /api/v1/households/stores': () => ({ status: 200, body: [] }),
+      'GET /api/v1/households/store-presets': () => ({ status: 200, body: [] }),
     })
-    renderApp('/')
+    renderApp('/settings')
 
     expect(await screen.findByText('No active invites.')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Generate Invite Link' }))
