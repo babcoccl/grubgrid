@@ -418,7 +418,7 @@ function WeeklyScheduleCard() {
         <button
           type="button"
           className="btn btn-primary"
-          disabled={save.isPending}
+          disabled={save.isPending || scheduleQuery.data === undefined || scheduleQuery.isError}
           onClick={() => save.mutate()}
         >
           Save Schedule
