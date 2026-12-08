@@ -46,13 +46,15 @@ async def _links_out(
     return out
 
 
-async def clear_product_link_dependents(
+async def rewrite_product_link_dependents(
     db: AsyncSession,
     ctx: AuthContext,
     *,
     canonical: str,
     store_id: uuid.UUID | None,
-    product_url: str,
+    old_url: str,
+    new_url: str | None,
+    new_label: str | None = None,
 ) -> None:
     item_stmt = select(ShoppingListItem).where(
         ShoppingListItem.household_id == ctx.household_id,
@@ -62,20 +64,36 @@ async def clear_product_link_dependents(
         PantryStaple.household_id == ctx.household_id,
         PantryStaple.canonical_name == canonical,
     )
-    if store_id is None:
-        item_stmt = item_stmt.where(ShoppingListItem.store_id.is_(None))
-    else:
+    if store_id is not None:
         item_stmt = item_stmt.where(ShoppingListItem.store_id == store_id)
         staple_stmt = staple_stmt.where(
             or_(PantryStaple.default_store_id == store_id, PantryStaple.default_store_id.is_(None))
         )
     for item in (await db.scalars(item_stmt)).all():
-        if item.preferred_product_url == product_url:
-            item.preferred_product_url = None
-            item.preferred_product_label = None
+        if item.preferred_product_url == old_url:
+            item.preferred_product_url = new_url
+            item.preferred_product_label = new_label if new_url else None
     for staple in (await db.scalars(staple_stmt)).all():
-        if staple.preferred_product_url == product_url:
-            staple.preferred_product_url = None
+        if staple.preferred_product_url == old_url:
+            staple.preferred_product_url = new_url
+
+
+async def clear_product_link_dependents(
+    db: AsyncSession,
+    ctx: AuthContext,
+    *,
+    canonical: str,
+    store_id: uuid.UUID | None,
+    product_url: str,
+) -> None:
+    await rewrite_product_link_dependents(
+        db,
+        ctx,
+        canonical=canonical,
+        store_id=store_id,
+        old_url=product_url,
+        new_url=None,
+    )
 
 
 def _link_out(row: HouseholdProductLink, store: HouseholdStore | None) -> ProductLinkOut:
@@ -138,6 +156,7 @@ async def upsert_household_product_link(
     else:
         stmt = stmt.where(HouseholdProductLink.store_id == store_id)
     row = await db.scalar(stmt)
+    previous_url = row.product_url if row is not None else None
     if row is None:
         row = HouseholdProductLink(
             household_id=ctx.household_id,
@@ -154,6 +173,16 @@ async def upsert_household_product_link(
             row.product_label = product_label.strip() or None
         if notes is not None:
             row.notes = notes.strip() or None
+    if previous_url is not None and previous_url != product_url:
+        await rewrite_product_link_dependents(
+            db,
+            ctx,
+            canonical=canonical,
+            store_id=store_id,
+            old_url=previous_url,
+            new_url=product_url,
+            new_label=row.product_label,
+        )
     await db.flush()
     return row
 

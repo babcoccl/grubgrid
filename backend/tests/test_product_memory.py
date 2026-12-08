@@ -291,6 +291,46 @@ async def test_delete_product_link_preserves_different_dependent_urls(client: As
         assert other_url in urls
 
 
+async def test_replacing_then_deleting_product_link_clears_inherited_url(
+    client: AsyncClient,
+) -> None:
+    await _register(client, "replace-delete@example.com")
+    await _add_store(client)
+    shopping, item, _meal = await _setup_list_with_item(client)
+    old_url = "https://www.hannaford.com/product/little-duos/123"
+    new_url = "https://www.hannaford.com/product/little-duos/789"
+    resp = await client.post(
+        f"/api/v1/shopping-lists/{shopping['id']}/items/{item['id']}/product-link",
+        json={"preferred_product_url": old_url, "mark_in_cart": False},
+    )
+    assert resp.status_code == 200
+
+    resp = await client.put(
+        "/api/v1/product-links",
+        json={
+            "item_name": "Baby potatoes",
+            "store_id": item["store_id"],
+            "product_url": new_url,
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    link = resp.json()
+
+    async with TestSession() as db:
+        row = await db.scalar(select(ShoppingListItem).where(ShoppingListItem.id == item["id"]))
+        assert row is not None
+        assert row.preferred_product_url == new_url
+
+    resp = await client.delete(f"/api/v1/product-links/{link['id']}")
+    assert resp.status_code == 204
+
+    async with TestSession() as db:
+        row = await db.scalar(select(ShoppingListItem).where(ShoppingListItem.id == item["id"]))
+        assert row is not None
+        assert row.preferred_product_url is None
+        assert row.preferred_product_label is None
+
+
 async def test_patch_store_change_reresolves_product_link(client: AsyncClient) -> None:
     await _register(client, "patchstore@example.com")
     hannaford = await _add_store(client)
