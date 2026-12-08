@@ -10,7 +10,7 @@ from app.adapters.search import StubSearchProvider
 from app.deals.service import current_week_start
 from app.households.models import Household
 from app.meals.models import Meal
-from app.planner.engine import PlannerContext, _search_queries, discover_recipes, meal_hits_allergen
+from app.planner.engine import PlannerContext, _search_queries, discover_recipes
 from tests.conftest import TestSession
 
 
@@ -230,6 +230,7 @@ def test_preferred_recipe_sites_scope_stage_two_queries_with_open_fallback() -> 
         deals=[],
         eligible_favorites=[],
         ingredient_names={},
+        component_names={},
         allergies=[],
         dislikes=[],
     )
@@ -270,6 +271,7 @@ async def test_sale_reroll_preserves_preferred_site_queries() -> None:
         deals=[deal],
         eligible_favorites=[],
         ingredient_names={},
+        component_names={},
         allergies=[],
         dislikes=[],
     )
@@ -366,12 +368,6 @@ async def test_expired_deals_are_not_matched_after_valid_through(
     assert by_day[2]["matched_deals"] == []
 
 
-def test_allergen_matching_ignores_explicit_allergen_free_claims() -> None:
-    assert meal_hits_allergen("Peanut-Free Pad Thai", [], ["rice noodles"], ["peanuts"]) is None
-    assert meal_hits_allergen("Free of peanuts pad thai", [], ["rice noodles"], ["peanuts"]) is None
-    assert meal_hits_allergen("Pad Thai", [], ["peanut sauce"], ["peanuts"]) == "peanuts"
-
-
 async def test_allergy_gate_filters_corpus_and_drops_allergenic_ai_meal(
     client: AsyncClient, llm_provider: StubLLMProvider
 ) -> None:
@@ -399,7 +395,7 @@ async def test_allergy_gate_filters_corpus_and_drops_allergenic_ai_meal(
     assert "Peanut chicken" not in titles
     assert set(titles) == {safe_one["title"], safe_two["title"]}
     warnings = plan["generation_summary"]["warnings"]
-    assert "Skipped an AI suggestion that conflicted with household allergies" in warnings
+    assert any("conflicts with household allergies" in warning for warning in warnings)
 
 
 async def test_hallucinated_new_meal_url_is_stripped(
@@ -724,3 +720,40 @@ async def test_generate_accepts_empty_week_and_lists_history(client: AsyncClient
     assert resp.status_code == 200
     assert resp.json() == {"week_start_date": week, "plan": None}
     assert (await client.get("/api/v1/meal-plans")).json() == []
+
+
+async def test_hidden_allergens_hard_block_stage_one_corpus_and_stage_four_ai(
+    client: AsyncClient, llm_provider: StubLLMProvider
+) -> None:
+    await _register(
+        client, "hidden-allergy@example.com", allergies=["fish", "tree nuts"], dinners=2
+    )
+    fishy = await _add_meal(
+        client,
+        "Chicken dinner",
+        ingredients=["Chicken", "worcestershire sauce"],
+        protein="chicken",
+    )
+    safe_one = await _add_meal(client, "Safe chicken")
+    safe_two = await _add_meal(client, "Safe beef", protein="beef")
+    pesto_new = _new_meal("Pasta night")
+    pesto_new["ingredients"][0]["display_name"] = "Basil pesto"
+    llm_provider.set_json_fixture(
+        "PlannedWeekDraft",
+        {
+            "slots": [
+                _slot(1, existing_meal_id=fishy["id"]),
+                _slot(2, new_meal=pesto_new),
+            ]
+        },
+    )
+
+    plan = await _generate(client, {"dinners_count": 2})
+    titles = [slot["meal"]["title"] for slot in plan["slots"] if slot["meal"]]
+    assert "Chicken dinner" not in titles
+    assert "Pasta night" not in titles
+    assert set(titles) == {safe_one["title"], safe_two["title"]}
+    assert any(
+        "Pasta night" in warning and "household allergies" in warning
+        for warning in plan["generation_summary"]["warnings"]
+    )

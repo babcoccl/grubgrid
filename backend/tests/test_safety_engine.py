@@ -1,0 +1,198 @@
+import asyncio
+import os
+import sys
+from pathlib import Path
+
+from sqlalchemy import make_url, text
+from sqlalchemy.ext.asyncio import create_async_engine
+
+from app.core.config import get_settings
+from app.safety.allergens import assess_meal_safety, detect_meal_allergens
+
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+
+
+def detected_allergens(*ingredients: str) -> set[str]:
+    metadata = detect_meal_allergens("", list(ingredients), [], [])
+    return {source["allergen"] for source in metadata["detected_sources"]}
+
+
+def assess(
+    ingredient: str,
+    allergies: list[str],
+    *,
+    title: str = "Dinner",
+    ingredients: list[str] | None = None,
+):
+    return assess_meal_safety(
+        title=title,
+        ingredients=[ingredient] if ingredients is None else ingredients,
+        components=[],
+        llm_allergen_flags=[],
+        household_allergies=allergies,
+    )
+
+
+def test_hidden_sources_map_to_canonical_top9_allergens() -> None:
+    assert detected_allergens("soy sauce") == {"wheat", "soy"}
+    assert detected_allergens("basil pesto") == {"tree nuts", "milk"}
+    assert detected_allergens("worcestershire sauce") == {"fish"}
+    assert detected_allergens("caesar dressing") == {"fish"}
+    assert detected_allergens("hummus") == {"sesame"}
+    assert detected_allergens("tahini") == {"sesame"}
+    assert detected_allergens("mayonnaise") == {"eggs"}
+
+
+def test_false_positive_compound_ingredient_guards() -> None:
+    assert detected_allergens("butternut squash") == set()
+    assert detected_allergens("peanut butter") == {"peanuts"}
+    assert detected_allergens("almond milk") == {"tree nuts"}
+    assert detected_allergens("oat milk") == set()
+    assert detected_allergens("coconut cream") == set()
+    assert detected_allergens("rice flour") == set()
+    assert detected_allergens("almond flour") == {"tree nuts"}
+    assert detected_allergens("mixed nuts") == {"tree nuts"}
+
+
+def test_allergen_scoped_negations_clear_only_the_matching_allergen() -> None:
+    assert detected_allergens("gluten-free soy sauce") == {"soy"}
+    assert detected_allergens("dairy-free cheese") == set()
+    assert detected_allergens("peanut-free sunflower butter") == set()
+    assert detected_allergens("vegan mayonnaise") == set()
+    assert detected_allergens("free of peanuts pad thai") == set()
+    assert detected_allergens("peanut-free pad thai") == set()
+
+
+def test_custom_allergen_blocks_with_singular_plural_matching() -> None:
+    result = assess_meal_safety(
+        title="Fresh strawberry salad",
+        ingredients=["sliced strawberries"],
+        components=[],
+        llm_allergen_flags=[],
+        household_allergies=["strawberries"],
+    )
+    assert result.status == "blocked_allergen"
+    assert result.hits[0].allergen == "strawberries"
+    assert "custom household allergen" in result.hits[0].reason
+
+
+def test_packaged_items_warn_only_when_household_has_allergies() -> None:
+    result = assess("taco seasoning", ["wheat"])
+    assert result.status == "warning"
+    assert "verify the label" in result.hits[0].reason
+
+    no_allergies = assess("taco seasoning", [])
+    assert no_allergies.status == "safe"
+    assert no_allergies.hits == []
+
+    unrelated = assess("corn tortilla", ["milk"])
+    assert unrelated.status == "safe"
+
+    wheat = assess("corn tortilla", ["wheat"])
+    assert wheat.status == "warning"
+    assert "corn or flour" in wheat.hits[0].reason
+
+
+def test_zero_ingredients_warns_when_allergies_are_configured() -> None:
+    result = assess_meal_safety(
+        title="Beef tacos",
+        ingredients=[],
+        components=[],
+        llm_allergen_flags=[],
+        household_allergies=["milk"],
+    )
+    assert result.status == "warning"
+    assert "No ingredient list yet" in result.hits[0].reason
+
+
+def test_confirmed_conflict_dominates_ambiguous_warning() -> None:
+    result = assess("soy sauce", ["wheat"])
+    assert result.status == "blocked_allergen"
+    assert {hit.allergen for hit in result.hits} == {"wheat"}
+
+
+def test_allergy_aliases_normalize_to_top9_and_detected_top9_is_informational() -> None:
+    result = assess("cheddar cheese", ["dairy"])
+    assert result.status == "blocked_allergen"
+    assert result.detected_top9 == ["milk"]
+
+    no_allergies = assess("cheddar cheese", [])
+    assert no_allergies.status == "safe"
+    assert no_allergies.detected_top9 == ["milk"]
+    assert no_allergies.hits == []
+
+    unrelated = assess("corn tortilla", ["milk"])
+    assert unrelated.status == "safe"
+
+    wheat = assess("corn tortilla", ["wheat"])
+    assert wheat.status == "warning"
+    assert "corn or flour" in wheat.hits[0].reason
+
+
+def test_ambiguous_title_text_does_not_override_a_clear_ingredient_list() -> None:
+    result = assess("rice", ["wheat"], title="Saucy taco night")
+    assert result.status == "safe"
+
+
+def test_custom_allergen_reports_each_matching_ingredient() -> None:
+    result = assess_meal_safety(
+        title="Dinner",
+        ingredients=["sliced strawberries", "strawberry jam"],
+        components=[],
+        llm_allergen_flags=[],
+        household_allergies=["strawberries"],
+    )
+    assert result.status == "blocked_allergen"
+    assert [hit.ingredient for hit in result.hits] == ["sliced strawberries", "strawberry jam"]
+
+
+def test_store_bought_component_marker_warns_for_packaged_food() -> None:
+    result = assess_meal_safety(
+        title="Rice bowls",
+        ingredients=["chicken"],
+        components=["frozen rice store-bought"],
+        llm_allergen_flags=[],
+        household_allergies=["wheat"],
+    )
+    assert result.status == "warning"
+    assert result.hits[0].ingredient == "frozen rice store-bought"
+
+
+async def test_alembic_0010_upgrade_downgrade_upgrade_cycle() -> None:
+    settings_url = make_url(get_settings().database_url)
+    database = "suppergrid_alembic_migration_test"
+    migration_url = settings_url.set(database=database).render_as_string(hide_password=False)
+    admin = create_async_engine(settings_url, isolation_level="AUTOCOMMIT")
+    try:
+        async with admin.connect() as conn:
+            await conn.execute(text(f'DROP DATABASE IF EXISTS "{database}"'))
+            await conn.execute(text(f'CREATE DATABASE "{database}"'))
+    finally:
+        await admin.dispose()
+
+    env = os.environ.copy()
+    env["DATABASE_URL"] = migration_url
+    backend_dir = BACKEND_DIR
+    try:
+        for args in (("upgrade", "head"), ("downgrade", "-1"), ("upgrade", "head")):
+            process = await asyncio.create_subprocess_exec(
+                sys.executable,
+                "-m",
+                "alembic",
+                *args,
+                cwd=backend_dir,
+                env=env,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+            stdout, stderr = await process.communicate()
+            assert process.returncode == 0, (
+                f"alembic {' '.join(args)} failed\n{stdout.decode()}\n{stderr.decode()}"
+            )
+    finally:
+        admin = create_async_engine(settings_url, isolation_level="AUTOCOMMIT")
+        try:
+            async with admin.connect() as conn:
+                await conn.execute(text(f'DROP DATABASE IF EXISTS "{database}"'))
+        finally:
+            await admin.dispose()

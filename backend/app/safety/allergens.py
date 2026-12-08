@@ -1,0 +1,632 @@
+"""Deterministic FDA Top-9 allergen detection and household safety assessment.
+
+This module is intentionally pure Python: it has no database, network, or LLM
+dependencies so every rule is fast and exhaustively testable offline.
+"""
+
+import re
+import unicodedata
+from dataclasses import dataclass
+from typing import Any, Literal
+
+from pydantic import BaseModel
+
+TOP9_ALLERGENS = [
+    "peanuts",
+    "tree nuts",
+    "milk",
+    "eggs",
+    "wheat",
+    "soy",
+    "fish",
+    "shellfish",
+    "sesame",
+]
+
+ALLERGEN_ALIASES = {
+    "peanut": "peanuts",
+    "peanuts": "peanuts",
+    "tree nut": "tree nuts",
+    "tree nuts": "tree nuts",
+    "nuts": "tree nuts",
+    "almonds": "tree nuts",
+    "walnuts": "tree nuts",
+    "pecans": "tree nuts",
+    "cashews": "tree nuts",
+    "pistachios": "tree nuts",
+    "hazelnuts": "tree nuts",
+    "pine nuts": "tree nuts",
+    "milk": "milk",
+    "dairy": "milk",
+    "lactose": "milk",
+    "casein": "milk",
+    "whey": "milk",
+    "egg": "eggs",
+    "eggs": "eggs",
+    "wheat": "wheat",
+    "gluten": "wheat",
+    "celiac": "wheat",
+    "soy": "soy",
+    "soya": "soy",
+    "soybean": "soy",
+    "soybeans": "soy",
+    "fish": "fish",
+    "finfish": "fish",
+    "shellfish": "shellfish",
+    "crustacean": "shellfish",
+    "crustaceans": "shellfish",
+    "mollusk": "shellfish",
+    "shrimp": "shellfish",
+    "crab": "shellfish",
+    "lobster": "shellfish",
+    "sesame": "sesame",
+    "sesame seed": "sesame",
+    "sesame seeds": "sesame",
+}
+
+
+class AllergenHit(BaseModel):
+    allergen: str
+    ingredient: str
+    reason: str
+    severity: Literal["confirmed", "warning"]
+
+
+class AllergenAssessment(BaseModel):
+    status: Literal["safe", "warning", "blocked_allergen"]
+    hits: list[AllergenHit]
+    detected_top9: list[str]
+
+
+@dataclass(frozen=True)
+class _Rule:
+    allergen: str
+    term: str
+    reason: str
+
+
+def _normalize(value: str) -> str:
+    decomposed = unicodedata.normalize("NFKD", value.lower())
+    ascii_text = "".join(char for char in decomposed if not unicodedata.combining(char))
+    return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9]+", " ", ascii_text)).strip()
+
+
+def _singular_words(value: str) -> str:
+    words: list[str] = []
+    for word in value.split():
+        singular = word
+        if len(word) > 4 and word.endswith("ies"):
+            singular = f"{word[:-3]}y"
+        elif len(word) > 3 and word.endswith("s") and not word.endswith(("ss", "us", "is")):
+            singular = word[:-1]
+        words.append(singular)
+    return " ".join(words)
+
+
+def _text_variants(value: str) -> set[str]:
+    normalized = _normalize(value)
+    if not normalized:
+        return set()
+    return {normalized, _singular_words(normalized)}
+
+
+def _phrase_regex(term: str, *, plural: bool = True) -> re.Pattern[str]:
+    normalized = _normalize(term)
+    words = r"\s+".join(re.escape(word) for word in normalized.split())
+    suffix = r"(?:es|s)?" if plural else ""
+    return re.compile(rf"(?<![a-z0-9]){words}{suffix}(?![a-z0-9])")
+
+
+def canonical_allergen(value: str) -> str:
+    normalized = _normalize(value)
+    singular = _singular_words(normalized)
+    return ALLERGEN_ALIASES.get(normalized, ALLERGEN_ALIASES.get(singular, normalized))
+
+
+def _add_rules(allergen: str, terms: list[str], reason: str) -> None:
+    for term in terms:
+        _RULES.append(_Rule(allergen=allergen, term=term, reason=reason))
+
+
+_RULES: list[_Rule] = []
+_add_rules(
+    "tree nuts",
+    ["pesto"],
+    "pesto usually contains pine nuts or another tree nut",
+)
+_add_rules("milk", ["pesto"], "pesto usually contains parmesan or another milk cheese")
+_add_rules(
+    "wheat",
+    ["soy sauce"],
+    "traditional soy sauce is brewed with wheat",
+)
+_add_rules("soy", ["soy sauce"], "soy sauce is made from soybeans")
+_add_rules("wheat", ["teriyaki"], "teriyaki sauce usually contains soy sauce brewed with wheat")
+_add_rules("soy", ["teriyaki"], "teriyaki sauce usually contains soy sauce")
+_add_rules("wheat", ["hoisin"], "hoisin sauce often contains wheat")
+_add_rules("soy", ["hoisin"], "hoisin sauce is made with soybeans")
+_add_rules("fish", ["worcestershire"], "worcestershire sauce usually contains anchovies")
+_add_rules("fish", ["caesar dressing"], "caesar dressing usually contains anchovies")
+_add_rules("sesame", ["hummus"], "hummus usually contains tahini (sesame)")
+_add_rules("eggs", ["mayonnaise", "mayo", "aioli"], "mayonnaise-style sauces contain egg")
+_add_rules(
+    "peanuts",
+    ["peanut butter", "peanut oil", "peanut", "groundnut", "satay", "arachis"],
+    "contains peanut or a peanut-derived ingredient",
+)
+_add_rules(
+    "tree nuts",
+    [
+        "mixed nuts",
+        "mixed nut",
+        "tree nuts",
+        "tree nut",
+        "almond milk",
+        "almond flour",
+        "cashew cream",
+        "almond",
+        "walnut",
+        "pecan",
+        "cashew",
+        "pistachio",
+        "hazelnut",
+        "filbert",
+        "macadamia",
+        "brazil nut",
+        "pine nut",
+        "marzipan",
+        "praline",
+        "gianduja",
+        "nutella",
+    ],
+    "contains a tree nut or tree-nut-derived ingredient",
+)
+_add_rules(
+    "milk",
+    [
+        "half and half",
+        "half-and-half",
+        "sour cream",
+        "ice cream",
+        "monterey jack",
+        "buttermilk",
+        "mozzarella",
+        "mascarpone",
+        "provolone",
+        "parmesan",
+        "cheddar",
+        "ricotta",
+        "alfredo",
+        "bechamel",
+        "béchamel",
+        "cheese",
+        "butter",
+        "cream",
+        "yogurt",
+        "casein",
+        "whey",
+        "ghee",
+        "feta",
+        "brie",
+        "gouda",
+        "queso",
+        "ranch",
+        "milk",
+    ],
+    "contains milk or a milk-derived ingredient",
+)
+_add_rules(
+    "eggs",
+    [
+        "egg noodles",
+        "egg noodle",
+        "egg yolk",
+        "egg white",
+        "meringue",
+        "hollandaise",
+        "carbonara",
+        "custard",
+        "brioche",
+        "eggs",
+        "egg",
+    ],
+    "contains egg or an egg-derived ingredient",
+)
+_add_rules(
+    "wheat",
+    [
+        "all purpose flour",
+        "all-purpose flour",
+        "bread flour",
+        "white flour",
+        "whole wheat",
+        "flour tortilla",
+        "bread crumbs",
+        "breadcrumbs",
+        "fettuccine",
+        "spaghetti",
+        "macaroni",
+        "lasagna",
+        "semolina",
+        "couscous",
+        "crackers",
+        "croutons",
+        "bulgur",
+        "seitan",
+        "panko",
+        "pasta",
+        "penne",
+        "ramen",
+        "udon",
+        "farro",
+        "roux",
+        "bread",
+        "flour",
+        "wheat",
+    ],
+    "contains wheat or a wheat-derived ingredient",
+)
+_add_rules(
+    "soy",
+    [
+        "textured vegetable protein",
+        "soy milk",
+        "soybean",
+        "edamame",
+        "tempeh",
+        "tamari",
+        "tofu",
+        "miso",
+        "tvp",
+        "soya",
+        "soy",
+    ],
+    "contains soy or a soy-derived ingredient",
+)
+_add_rules(
+    "fish",
+    [
+        "fish sauce",
+        "anchovies",
+        "anchovy",
+        "mackerel",
+        "sardine",
+        "haddock",
+        "halibut",
+        "tilapia",
+        "snapper",
+        "bonito",
+        "salmon",
+        "trout",
+        "dashi",
+        "tuna",
+        "mahi",
+        "cod",
+        "fish",
+    ],
+    "contains fish or a fish-derived ingredient",
+)
+_add_rules(
+    "shellfish",
+    [
+        "shellfish",
+        "calamari",
+        "crawfish",
+        "crayfish",
+        "scallop",
+        "lobster",
+        "mussel",
+        "oyster",
+        "shrimp",
+        "prawn",
+        "squid",
+        "clam",
+        "crab",
+    ],
+    "contains shellfish or a shellfish-derived ingredient",
+)
+_add_rules(
+    "sesame",
+    ["sesame oil", "sesame seed", "tahini", "halvah", "gomashio", "za'atar", "furikake", "sesame"],
+    "contains sesame or a sesame-derived ingredient",
+)
+
+# Longest/most-specific phrases first; first hit wins for an allergen+ingredient pair.
+_RULES.sort(key=lambda rule: len(_normalize(rule.term)), reverse=True)
+
+_SAFE_COMPOUNDS: dict[str, list[str]] = {
+    "milk": [
+        "peanut butter",
+        "almond butter",
+        "cashew butter",
+        "sunflower butter",
+        "apple butter",
+        "cocoa butter",
+        "coconut butter",
+        "coconut milk",
+        "oat milk",
+        "rice milk",
+        "almond milk",
+        "soy milk",
+        "cashew milk",
+        "hemp milk",
+        "pea milk",
+        "coconut cream",
+        "cream of tartar",
+        "butternut squash",
+    ],
+    "wheat": [
+        "gluten free flour",
+        "almond flour",
+        "rice flour",
+        "coconut flour",
+        "corn flour",
+        "oat flour",
+        "chickpea flour",
+        "tapioca flour",
+    ],
+    "tree nuts": ["butternut squash"],
+}
+
+_NEGATION_CLEARS: list[tuple[str, set[str]]] = [
+    ("tree nut", {"tree nuts"}),
+    ("peanut", {"peanuts"}),
+    ("nut", {"peanuts", "tree nuts"}),
+    ("gluten", {"wheat"}),
+    ("wheat", {"wheat"}),
+    ("dairy", {"milk"}),
+    ("milk", {"milk"}),
+    ("egg", {"eggs"}),
+    ("soy", {"soy"}),
+    ("sesame", {"sesame"}),
+    ("fish", {"fish"}),
+    ("shellfish", {"shellfish"}),
+]
+
+_VEGAN_CLEARS = {"milk", "eggs", "fish", "shellfish"}
+
+_AMBIGUOUS_TERMS = [
+    "mixed nuts",
+    "seasoning packet",
+    "curry paste",
+    "store bought",
+    "store-bought",
+    "seasoning",
+    "marinade",
+    "dressing",
+    "bouillon",
+    "premade",
+    "breaded",
+    "battered",
+    "sausage",
+    "tortilla",
+    "noodles",
+    "frozen",
+    "gravy",
+    "sauce",
+    "broth",
+    "stock",
+    "deli",
+    "mix",
+]
+
+
+def _term_spans(term: str, text: str) -> list[tuple[int, int]]:
+    return [(match.start(), match.end()) for match in _phrase_regex(term).finditer(text)]
+
+
+def _within_safe_compound(allergen: str, text: str, span: tuple[int, int]) -> bool:
+    for phrase in _SAFE_COMPOUNDS.get(allergen, []):
+        for match in _phrase_regex(phrase, plural=False).finditer(text):
+            if span[0] >= match.start() and span[1] <= match.end():
+                return True
+    return False
+
+
+def _cleared_allergens(text: str) -> set[str]:
+    normalized = _normalize(text)
+    cleared: set[str] = set()
+    if re.search(r"(?<![a-z0-9])vegan(?![a-z0-9])", normalized):
+        cleared.update(_VEGAN_CLEARS)
+    for phrase, allergens in _NEGATION_CLEARS:
+        words = r"\s+".join(re.escape(word) for word in phrase.split())
+        if re.search(rf"(?<![a-z0-9]){words}(?:es|s)?\s+free(?![a-z0-9])", normalized) or re.search(
+            rf"(?<![a-z0-9])free\s+(?:of|from)\s+{words}(?:es|s)?(?![a-z0-9])", normalized
+        ):
+            cleared.update(allergens)
+    return cleared
+
+
+def _unique_texts(values: list[str]) -> list[str]:
+    seen: set[str] = set()
+    output: list[str] = []
+    for value in values:
+        cleaned = " ".join(str(value).split())
+        key = _normalize(cleaned)
+        if cleaned and key not in seen:
+            seen.add(key)
+            output.append(cleaned)
+    return output
+
+
+def _detect_confirmed_sources(texts: list[str]) -> list[dict[str, str]]:
+    sources: list[dict[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    for ingredient in texts:
+        cleared = _cleared_allergens(ingredient)
+        variants = _text_variants(ingredient)
+        for rule in _RULES:
+            if rule.allergen in cleared or (rule.allergen, _normalize(ingredient)) in seen:
+                continue
+            matched = False
+            for variant in variants:
+                for span in _term_spans(rule.term, variant):
+                    if not _within_safe_compound(rule.allergen, variant, span):
+                        matched = True
+                        break
+                if matched:
+                    break
+            if matched:
+                seen.add((rule.allergen, _normalize(ingredient)))
+                sources.append(
+                    {
+                        "allergen": rule.allergen,
+                        "ingredient": ingredient,
+                        "reason": rule.reason,
+                    }
+                )
+    return sources
+
+
+def _ambiguous_items(texts: list[str]) -> list[str]:
+    ambiguous: list[str] = []
+    for ingredient in texts:
+        variants = _text_variants(ingredient)
+        if any(_term_spans(term, variant) for term in _AMBIGUOUS_TERMS for variant in variants):
+            ambiguous.append(ingredient)
+    return ambiguous
+
+
+def detect_meal_allergens(
+    title: str,
+    ingredients: list[str],
+    components: list[str],
+    llm_allergen_flags: list[str],
+) -> dict[str, Any]:
+    """Detect canonical Top-9 allergens and ambiguous packaged items in a meal."""
+    texts = _unique_texts([title, *ingredients, *components])
+    sources = _detect_confirmed_sources(texts)
+    detected = {source["allergen"] for source in sources}
+    for flag in llm_allergen_flags:
+        canonical = canonical_allergen(str(flag))
+        if canonical in TOP9_ALLERGENS and canonical not in detected:
+            detected.add(canonical)
+            sources.append(
+                {
+                    "allergen": canonical,
+                    "ingredient": "Reported allergen flags",
+                    "reason": f"{flag} was reported during meal enrichment",
+                }
+            )
+    ordered = [allergen for allergen in TOP9_ALLERGENS if allergen in detected]
+    ambiguous_texts = _unique_texts([*ingredients, *components])
+    return {
+        "detected_top9": ordered,
+        "detected_sources": sources,
+        "ambiguous_ingredients": _ambiguous_items(ambiguous_texts),
+    }
+
+
+def _custom_allergen_hits(allergy: str, texts: list[str]) -> list[AllergenHit]:
+    allergy_variants = _text_variants(allergy)
+    if not allergy_variants:
+        return []
+    hits: list[AllergenHit] = []
+    for ingredient in texts:
+        ingredient_variants = _text_variants(ingredient)
+        if any(
+            _term_spans(allergy_variant, variant)
+            for allergy_variant in allergy_variants
+            for variant in ingredient_variants
+        ):
+            hits.append(
+                AllergenHit(
+                    allergen=allergy,
+                    ingredient=ingredient,
+                    reason=f"contains custom household allergen '{allergy}'",
+                    severity="confirmed",
+                )
+            )
+    return hits
+
+
+def _warning_reason(ingredient: str, household_allergies: list[str]) -> str:
+    normalized = _normalize(ingredient)
+    allergies = set(household_allergies)
+    if "tortilla" in normalized and "wheat" in allergies:
+        return "tortillas may be corn or flour — verify the label for wheat"
+    if (
+        re.search(r"(?<![a-z0-9])noodles?(?![a-z0-9])", normalized)
+        and {"wheat", "eggs"} & allergies
+    ):
+        return "noodles may be rice, wheat, or egg noodles — verify the label"
+    return "packaged or composite item — verify the label for hidden allergens"
+
+
+def _ambiguous_relevant(ingredient: str, household_allergies: list[str]) -> bool:
+    normalized = _normalize(ingredient)
+    allergies = set(household_allergies)
+    if "tortilla" in normalized:
+        return "wheat" in allergies
+    if re.search(r"(?<![a-z0-9])noodles?(?![a-z0-9])", normalized):
+        return bool({"wheat", "eggs"} & allergies)
+    return True
+
+
+def assess_meal_safety(
+    *,
+    title: str,
+    ingredients: list[str],
+    components: list[str],
+    llm_allergen_flags: list[str],
+    household_allergies: list[str],
+) -> AllergenAssessment:
+    """Assess a meal against current household allergies using deterministic rules."""
+    metadata = detect_meal_allergens(title, ingredients, components, llm_allergen_flags)
+    detected_top9 = [str(item) for item in metadata["detected_top9"]]
+    canonical_allergies = list(
+        dict.fromkeys(canonical_allergen(item) for item in household_allergies if str(item).strip())
+    )
+    if not canonical_allergies:
+        return AllergenAssessment(status="safe", hits=[], detected_top9=detected_top9)
+
+    texts = _unique_texts(
+        [title, *ingredients, *components, *[str(flag) for flag in llm_allergen_flags]]
+    )
+    confirmed: list[AllergenHit] = []
+    for allergy in canonical_allergies:
+        if allergy in TOP9_ALLERGENS:
+            for source in metadata["detected_sources"]:
+                if source["allergen"] == allergy:
+                    confirmed.append(
+                        AllergenHit(
+                            allergen=allergy,
+                            ingredient=str(source["ingredient"]),
+                            reason=str(source["reason"]),
+                            severity="confirmed",
+                        )
+                    )
+        else:
+            confirmed.extend(_custom_allergen_hits(allergy, texts))
+
+    if confirmed:
+        return AllergenAssessment(
+            status="blocked_allergen", hits=confirmed, detected_top9=detected_top9
+        )
+
+    warnings: list[AllergenHit] = []
+    if not ingredients:
+        warnings.append(
+            AllergenHit(
+                allergen="unknown",
+                ingredient="No ingredient list yet",
+                reason="No ingredient list yet — verify ingredients against household allergies",
+                severity="warning",
+            )
+        )
+    else:
+        for ingredient in metadata["ambiguous_ingredients"]:
+            ingredient_text = str(ingredient)
+            if not _ambiguous_relevant(ingredient_text, canonical_allergies):
+                continue
+            warnings.append(
+                AllergenHit(
+                    allergen="ambiguous",
+                    ingredient=ingredient_text,
+                    reason=_warning_reason(ingredient_text, canonical_allergies),
+                    severity="warning",
+                )
+            )
+    if warnings:
+        return AllergenAssessment(status="warning", hits=warnings, detected_top9=detected_top9)
+    return AllergenAssessment(status="safe", hits=[], detected_top9=detected_top9)

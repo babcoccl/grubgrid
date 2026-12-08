@@ -770,6 +770,32 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AllergenAssessment */
+        AllergenAssessment: {
+            /** Detected Top9 */
+            detected_top9: string[];
+            /** Hits */
+            hits: components["schemas"]["AllergenHit"][];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "safe" | "warning" | "blocked_allergen";
+        };
+        /** AllergenHit */
+        AllergenHit: {
+            /** Allergen */
+            allergen: string;
+            /** Ingredient */
+            ingredient: string;
+            /** Reason */
+            reason: string;
+            /**
+             * Severity
+             * @enum {string}
+             */
+            severity: "confirmed" | "warning";
+        };
         /** AuthSessionResponse */
         AuthSessionResponse: {
             household: components["schemas"]["HouseholdOut"];
@@ -1236,6 +1262,7 @@ export interface components {
             prep_minutes: number | null;
             /** Raw Input */
             raw_input: string | null;
+            safety: components["schemas"]["AllergenAssessment"];
             /** Source Type */
             source_type: string;
             /** Source Url */
@@ -1444,6 +1471,7 @@ export interface components {
             meal_period: string;
             /** Reasoning Badge */
             reasoning_badge: string | null;
+            safety?: components["schemas"]["AllergenAssessment"] | null;
             /**
              * Slot Date
              * Format: date
@@ -1510,6 +1538,7 @@ export interface components {
             pre_prep_notes: string | null;
             /** Prep Minutes */
             prep_minutes: number | null;
+            safety: components["schemas"]["AllergenAssessment"];
             /** Source Type */
             source_type: string;
             /** Source Url */

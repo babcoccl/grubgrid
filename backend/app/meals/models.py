@@ -42,6 +42,10 @@ class Meal(TenantMixin, TimestampMixin, Base):
     allergen_flags: Mapped[list[Any]] = mapped_column(
         JSONB, default=list, server_default=text("'[]'::jsonb")
     )
+    safety_metadata: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, default=dict, server_default=text("'{}'::jsonb")
+    )
+    safety_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     status: Mapped[str] = mapped_column(String(24), default="active", server_default="active")
     enrichment_status: Mapped[str] = mapped_column(
         String(24), default="ready", server_default="ready"

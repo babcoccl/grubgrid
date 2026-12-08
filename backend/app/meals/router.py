@@ -19,6 +19,7 @@ from app.meals import service
 from app.meals.clipper import format_clipped_recipe
 from app.meals.enrichment import enrich_meal_task
 from app.meals.models import Meal, MealFeedback
+from app.meals.safety import apply_safety_metadata
 from app.meals.schemas import (
     MealBulkCreateRequest,
     MealBulkCreateResponse,
@@ -113,6 +114,7 @@ async def clip_meal(
         enrichment_status="pending" if data.auto_enrich else "ready",
         enrichment_skip_url_fetch=True,
     )
+    apply_safety_metadata(meal, [], [])
     db.add(meal)
     await db.commit()
     await db.refresh(meal)
@@ -158,13 +160,12 @@ async def bulk_create_meals(
     recipe_fetcher: RecipeFetcherDep,
 ) -> MealBulkCreateResponse:
     created = await service.bulk_create_meals(db, ctx, data)
-    summaries: list[MealSummaryOut] = []
     for meal, request in created:
         if service.should_enrich(request):
             schedule_enrichment(
                 background_tasks, meal.id, ctx.household_id, session_factory, llm, recipe_fetcher
             )
-        summaries.append(service.summary_out(meal))
+    summaries = await service.summaries_out(db, ctx, [meal for meal, _ in created])
     return MealBulkCreateResponse(created=summaries)
 
 

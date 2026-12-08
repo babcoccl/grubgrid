@@ -9,6 +9,7 @@ from app.core.deps import AuthContext
 from app.deals.models import StoreDeal
 from app.households.models import HouseholdStore
 from app.meals.models import Meal, MealFeedback
+from app.meals.safety import assess_loaded_meal, load_household_allergies, load_meal_safety_texts
 from app.meals.schemas import MealTags, empty_tags
 from app.meals.service import count_children
 from app.planner.models import MealPlan, MealPlanSlot
@@ -94,6 +95,8 @@ async def hydrate_plan(db: AsyncSession, ctx: AuthContext, plan: MealPlan) -> Me
     )
     meals_by_id = {meal.id: meal for meal in meals}
     child_counts = await count_children(db, meals)
+    ingredient_texts, component_texts = await load_meal_safety_texts(db, meals)
+    household_allergies = await load_household_allergies(db, ctx.household_id)
 
     deal_ids = {deal_id for slot in slots for deal_id in _uuid_strings(slot.matched_deal_ids or [])}
     deal_badges: dict[uuid.UUID, SlotDealBadgeOut] = {}
@@ -174,6 +177,16 @@ async def hydrate_plan(db: AsyncSession, ctx: AuthContext, plan: MealPlan) -> Me
                 slot_type=slot.slot_type,
                 meal_id=slot.meal_id,
                 meal=meal_out,
+                safety=(
+                    assess_loaded_meal(
+                        meal,
+                        ingredient_texts.get(meal.id, []),
+                        component_texts.get(meal.id, []),
+                        household_allergies,
+                    )
+                    if meal is not None
+                    else None
+                ),
                 custom_kid_notes=slot.custom_kid_notes,
                 custom_pre_prep_notes=slot.custom_pre_prep_notes,
                 reasoning_badge=slot.reasoning_badge,

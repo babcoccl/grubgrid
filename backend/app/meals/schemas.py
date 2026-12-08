@@ -5,6 +5,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.households.schemas import validate_url_template
+from app.safety.allergens import AllergenAssessment
 from app.staples.schemas import Category
 
 MealSourceType = Literal["text_casual", "recipe_url", "ai_discovered", "meal_helper"]
@@ -196,6 +197,7 @@ class MealSummaryOut(BaseModel):
     kid_variation_notes: str | None
     tags: MealTags
     allergen_flags: list[str]
+    safety: AllergenAssessment
     status: str
     enrichment_status: str
     enrichment_error: str | None

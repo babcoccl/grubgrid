@@ -18,6 +18,7 @@ from app.deals.models import StoreDeal
 from app.deals.service import current_week_start
 from app.households.models import Household
 from app.meals.models import Meal, MealComponent, MealIngredient
+from app.meals.safety import apply_safety_metadata, component_safety_values, load_meal_safety_texts
 from app.planner.models import MealPlan, MealPlanSlot
 from app.planner.schemas import (
     MealPlanGenerateRequest,
@@ -27,6 +28,7 @@ from app.planner.schemas import (
     SingleSlotProposal,
     SlotRerollRequest,
 )
+from app.safety.allergens import assess_meal_safety
 from app.staples.schemas import canonicalize
 
 logger = logging.getLogger(__name__)
@@ -43,6 +45,7 @@ class PlannerContext:
     deals: list[StoreDeal]
     eligible_favorites: list[Meal]
     ingredient_names: dict[uuid.UUID, list[str]]
+    component_names: dict[uuid.UUID, list[str]]
     allergies: list[str]
     dislikes: list[str]
 
@@ -131,20 +134,6 @@ def _term_in_text(term: str, text: str) -> bool:
     return False
 
 
-def meal_hits_allergen(
-    title: str,
-    allergen_flags: list[Any],
-    ingredient_names: list[str],
-    allergies: list[str],
-) -> str | None:
-    """Return the first household allergy directly present in meal text or ingredients."""
-    searchable = [title, *[str(flag) for flag in allergen_flags], *ingredient_names]
-    for allergy in allergies:
-        if any(_term_in_text(allergy, text) for text in searchable):
-            return allergy
-    return None
-
-
 def _as_utc(value: datetime) -> datetime:
     return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
 
@@ -182,25 +171,6 @@ def _taste_profile(meals: list[Meal]) -> str:
         f"Top proteins: {protein_text}. Top cuisines: {cuisine_text}. "
         f"Average total cook time: {average_time} minutes. Household {fork_text} uses kid forks."
     )
-
-
-async def _load_meal_ingredient_names(
-    db: AsyncSession, ctx: AuthContext, meal_ids: list[uuid.UUID]
-) -> dict[uuid.UUID, list[str]]:
-    if not meal_ids:
-        return {}
-    rows = (
-        await db.execute(
-            select(MealIngredient.meal_id, MealIngredient.canonical_name).where(
-                MealIngredient.household_id == ctx.household_id,
-                MealIngredient.meal_id.in_(meal_ids),
-            )
-        )
-    ).all()
-    names: dict[uuid.UUID, list[str]] = {}
-    for meal_id, name in rows:
-        names.setdefault(meal_id, []).append(name)
-    return names
 
 
 async def load_planner_context(
@@ -250,18 +220,19 @@ async def load_planner_context(
             )
         ).all()
     )
-    ingredient_names = await _load_meal_ingredient_names(db, ctx, [meal.id for meal in meals])
+    ingredient_names, component_names = await load_meal_safety_texts(db, meals)
     allergies = _terms(household.allergies or [])
     safe_meals = [
         meal
         for meal in meals
-        if meal_hits_allergen(
-            meal.title,
-            meal.allergen_flags or [],
-            ingredient_names.get(meal.id, []),
-            allergies,
-        )
-        is None
+        if assess_meal_safety(
+            title=meal.title,
+            ingredients=ingredient_names.get(meal.id, []),
+            components=component_names.get(meal.id, []),
+            llm_allergen_flags=[str(item) for item in meal.allergen_flags or []],
+            household_allergies=allergies,
+        ).status
+        != "blocked_allergen"
     ]
     cutoff = datetime.now(UTC) - timedelta(days=REPEAT_COOLDOWN_DAYS)
     fresh = [
@@ -281,6 +252,7 @@ async def load_planner_context(
         deals=deals,
         eligible_favorites=eligible,
         ingredient_names=ingredient_names,
+        component_names=component_names,
         allergies=allergies,
         dislikes=_terms(household.dislikes or []),
     )
@@ -519,13 +491,23 @@ def _sanitize_new_meal(
     discovery: DiscoveryContext,
     warnings: list[str],
 ) -> ProposedNewMeal | None:
-    if meal_hits_allergen(
-        new_meal.title,
-        new_meal.allergen_flags,
-        [ingredient.display_name for ingredient in new_meal.ingredients],
-        context.allergies,
-    ):
-        warnings.append("Skipped an AI suggestion that conflicted with household allergies")
+    assessment = assess_meal_safety(
+        title=new_meal.title,
+        ingredients=[ingredient.display_name for ingredient in new_meal.ingredients],
+        components=[
+            value
+            for component in new_meal.components
+            for value in component_safety_values(component.name, component.prep_style)
+        ],
+        llm_allergen_flags=new_meal.allergen_flags,
+        household_allergies=context.allergies,
+    )
+    if assessment.status == "blocked_allergen":
+        hit = assessment.hits[0]
+        warnings.append(
+            f"Skipped AI suggestion '{new_meal.title}' because it conflicts with "
+            f"household allergies ({hit.allergen}: {hit.ingredient})"
+        )
         return None
     if new_meal.source_url and new_meal.source_url not in discovery.allowed_urls:
         new_meal.source_url = None
@@ -665,6 +647,15 @@ async def _persist_candidate_meal(
                 sort_order=index,
             )
         )
+    apply_safety_metadata(
+        meal,
+        [ingredient.display_name for ingredient in proposed.ingredients],
+        [
+            value
+            for component in proposed.components
+            for value in component_safety_values(component.name, component.prep_style)
+        ],
+    )
     return meal
 
 

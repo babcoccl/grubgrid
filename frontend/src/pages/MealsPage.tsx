@@ -5,6 +5,7 @@ import { Link } from 'react-router'
 
 import { api, errorMessage, type Schemas } from '../api/client'
 import { MealEnrichmentFallbacks } from '../components/MealEnrichmentFallbacks'
+import { SafetyBadge } from '../components/SafetyBadge'
 import { mealTagValues, mealVisual, titleCase } from '../lib/mealVisuals'
 
 type Meal = Schemas['MealSummaryOut']
@@ -330,6 +331,7 @@ export function MealsPage() {
                       <span className="rounded-full bg-stone-100 px-2 py-0.5 text-stone-600 dark:bg-stone-800 dark:text-stone-300">
                         {meal.ingredient_count} ingredients
                       </span>
+                      <SafetyBadge safety={meal.safety} />
                     </div>
                   </div>
                 </div>
