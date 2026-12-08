@@ -34,6 +34,7 @@ AGENTS.md                 # Always-on agent guardrails (this file)
 docs/                     # Approved architecture, roadmap, ADRs, Devin playbook & specs/
 backend/                  # Python FastAPI modular monolith + Alembic + pytest
 frontend/                 # React + TypeScript + Vite SPA + vitest
+extension/                # Chromium MV3 companion extension (Chrome & Edge)
 infra/                    # Docker Compose (local dev + Synology DS920+) & Cloudflare config
 ```
 
@@ -59,6 +60,16 @@ npm run typecheck       # tsc --noEmit
 npm run test            # vitest run
 npm run build           # vite build
 ```
+
+### Extension (`extension/`)
+```bash
+npm run lint
+npm run typecheck       # tsc --noEmit
+npm run test            # vitest run
+npm run build           # vite build into dist/
+```
+- Companion tokens (`sgc_...`) must stay in `chrome.storage.local` and privileged extension contexts only; never inject them into page scripts or retailer sites.
+- Recipe extraction uses on-demand `chrome.scripting.executeScript` after user action—no persistent content scripts.
 
 *(Exact script names are established in Phase 0; if any command differs after Phase 0 setup, update this section in the same PR.)*
 

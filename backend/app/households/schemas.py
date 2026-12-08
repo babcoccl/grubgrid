@@ -238,3 +238,32 @@ class StoreBulkCreateResponse(BaseModel):
     stores: list[StoreOut]
     created_count: int
     skipped_count: int
+
+
+class CompanionTokenCreateRequest(BaseModel):
+    label: str = Field(min_length=1, max_length=120)
+
+    @field_validator("label")
+    @classmethod
+    def _strip_label(cls, value: str) -> str:
+        stripped = " ".join(value.strip().split())
+        if not stripped:
+            raise ValueError("Label cannot be blank")
+        return stripped
+
+
+class CompanionTokenCreatedResponse(BaseModel):
+    id: uuid.UUID
+    label: str
+    token_prefix: str
+    token: str
+    created_at: datetime
+
+
+class CompanionTokenOut(BaseModel):
+    id: uuid.UUID
+    label: str
+    token_prefix: str
+    user_display_name: str
+    last_used_at: datetime | None
+    created_at: datetime

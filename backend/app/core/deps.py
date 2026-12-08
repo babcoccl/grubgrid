@@ -1,10 +1,11 @@
 import uuid
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
 
 import jwt
 from fastapi import Depends, HTTPException, Request, status
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.adapters.exports.base import CartExportAdapter
@@ -23,8 +24,8 @@ from app.adapters.search.searxng_adapter import SearXNGSearchAdapter
 from app.adapters.search.stub import StubSearchProvider
 from app.core.config import get_settings
 from app.core.database import SessionLocal, get_db
-from app.core.security import decode_session_token
-from app.households.models import HouseholdMember, User
+from app.core.security import COMPANION_TOKEN_PREFIX, decode_session_token, hash_companion_token
+from app.households.models import CompanionToken, HouseholdMember, User
 
 DbSession = Annotated[AsyncSession, Depends(get_db)]
 
@@ -203,6 +204,7 @@ class AuthContext(BaseModel):
     role: Literal["owner", "member"]
     email: str
     display_name: str
+    is_companion: bool = False
 
 
 def _extract_token(request: Request) -> str | None:
@@ -213,11 +215,52 @@ def _extract_token(request: Request) -> str | None:
     return credentials if scheme.lower() == "bearer" and credentials else None
 
 
+async def _companion_context(db: DbSession, token: str) -> AuthContext | None:
+    row = (
+        await db.execute(
+            select(CompanionToken, User, HouseholdMember.role)
+            .join(User, User.id == CompanionToken.user_id)
+            .join(
+                HouseholdMember,
+                and_(
+                    HouseholdMember.user_id == User.id,
+                    HouseholdMember.household_id == CompanionToken.household_id,
+                ),
+            )
+            .where(
+                CompanionToken.token_hash == hash_companion_token(token),
+                CompanionToken.revoked_at.is_(None),
+                User.is_active.is_(True),
+            )
+        )
+    ).first()
+    if row is None:
+        return None
+    companion, user, role = row
+    now = datetime.now(UTC)
+    if companion.last_used_at is None or companion.last_used_at < now - timedelta(minutes=5):
+        companion.last_used_at = now
+        await db.commit()
+    return AuthContext(
+        user_id=user.id,
+        household_id=companion.household_id,
+        role=role,
+        email=user.email,
+        display_name=user.display_name,
+        is_companion=True,
+    )
+
+
 async def get_current_context(request: Request, db: DbSession) -> AuthContext:
     unauthorized = HTTPException(status.HTTP_401_UNAUTHORIZED, "Not authenticated")
     token = _extract_token(request)
     if token is None:
         raise unauthorized
+    if token.startswith(COMPANION_TOKEN_PREFIX):
+        companion = await _companion_context(db, token)
+        if companion is None:
+            raise unauthorized
+        return companion
     try:
         payload = decode_session_token(token)
         user_id = uuid.UUID(payload["sub"])
@@ -249,6 +292,15 @@ async def get_current_context(request: Request, db: DbSession) -> AuthContext:
 
 
 CurrentContext = Annotated[AuthContext, Depends(get_current_context)]
+
+
+async def require_interactive_context(ctx: CurrentContext) -> AuthContext:
+    if ctx.is_companion:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Interactive session required")
+    return ctx
+
+
+InteractiveContext = Annotated[AuthContext, Depends(require_interactive_context)]
 
 
 async def require_owner(ctx: CurrentContext) -> AuthContext:

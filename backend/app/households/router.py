@@ -5,13 +5,16 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import select
 
 from app.core.config import Settings, get_settings
-from app.core.deps import CurrentContext, DbSession, OwnerContext
+from app.core.deps import CurrentContext, DbSession, InteractiveContext, OwnerContext
 from app.core.security import create_session_token
 from app.households import service
 from app.households.models import Household, HouseholdMember
 from app.households.presets import STORE_PRESETS
 from app.households.schemas import (
     AuthSessionResponse,
+    CompanionTokenCreatedResponse,
+    CompanionTokenCreateRequest,
+    CompanionTokenOut,
     HouseholdOut,
     HouseholdUpdateRequest,
     InviteCreatedResponse,
@@ -100,6 +103,25 @@ async def list_invites(ctx: CurrentContext, db: DbSession) -> object:
 @households_router.delete("/invites/{invite_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def revoke_invite(invite_id: uuid.UUID, ctx: OwnerContext, db: DbSession) -> None:
     await service.revoke_invite(db, ctx, invite_id)
+
+
+@households_router.post("/companion-tokens", status_code=status.HTTP_201_CREATED)
+async def create_companion_token(
+    data: CompanionTokenCreateRequest, ctx: InteractiveContext, db: DbSession
+) -> CompanionTokenCreatedResponse:
+    return await service.create_companion_token(db, ctx, data)
+
+
+@households_router.get("/companion-tokens")
+async def list_companion_tokens(ctx: CurrentContext, db: DbSession) -> list[CompanionTokenOut]:
+    return await service.list_companion_tokens(db, ctx)
+
+
+@households_router.delete("/companion-tokens/{token_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def revoke_companion_token(
+    token_id: uuid.UUID, ctx: InteractiveContext, db: DbSession
+) -> None:
+    await service.revoke_companion_token(db, ctx, token_id)
 
 
 # --- Phase 1A: household profile & stores ---------------------------------

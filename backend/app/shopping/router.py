@@ -18,6 +18,7 @@ from app.shopping.aggregator import IngredientInput, aggregate_items, normalize_
 from app.shopping.models import ShoppingList, ShoppingListItem
 from app.shopping.schemas import (
     CurrentShoppingListResponse,
+    SaveProductLinkRequest,
     ShoppingItemCreateRequest,
     ShoppingItemUpdateRequest,
     ShoppingListCounts,
@@ -276,6 +277,7 @@ async def generate(
             row.store_id,
             float(row.quantity) if row.quantity is not None else None,
             row.unit,
+            row.preferred_product_url,
         )
         for row in old
         if row.source_type != "manual"
@@ -408,10 +410,13 @@ async def generate(
             None,
         )
         auto_store_id = item.default_store_id or (deal.store_id if deal else primary)
+        old_preferred_product_url = None
         if item.canonical_name in preserved:
             # Surviving items keep their exact prior store assignment,
             # including an explicit Unassigned (None) selection.
-            old_status, store_id, old_quantity, old_unit = preserved[item.canonical_name]
+            old_status, store_id, old_quantity, old_unit, old_preferred_product_url = preserved[
+                item.canonical_name
+            ]
             if old_status in {"have_at_home", "purchased"} and not _completed_quantity_covers(
                 old_quantity, old_unit, item.quantity, item.unit
             ):
@@ -436,7 +441,7 @@ async def generate(
                 source_meal_ids=[str(value) for value in item.source_meal_ids],
                 deal_badge=badge,
                 status=old_status,
-                preferred_product_url=item.preferred_product_url,
+                preferred_product_url=item.preferred_product_url or old_preferred_product_url,
             )
         )
     await db.commit()
@@ -515,6 +520,44 @@ async def update_item(
             setattr(row, field, getattr(data, field))
     if "display_name" in data.model_fields_set:
         row.canonical_name = canonicalize(data.display_name or "")
+    await db.commit()
+    return await _item_out(db, ctx, shopping, row.id)
+
+
+@shopping_router.post("/{list_id}/items/{item_id}/product-link")
+async def save_product_link(
+    list_id: uuid.UUID,
+    item_id: uuid.UUID,
+    data: SaveProductLinkRequest,
+    ctx: CurrentContext,
+    db: DbSession,
+) -> ShoppingListItemOut:
+    shopping = await _get_list(db, ctx, list_id)
+    row = await db.scalar(
+        select(ShoppingListItem).where(
+            ShoppingListItem.id == item_id,
+            ShoppingListItem.shopping_list_id == shopping.id,
+            ShoppingListItem.household_id == ctx.household_id,
+        )
+    )
+    if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Shopping item not found")
+    row.preferred_product_url = data.preferred_product_url
+    if data.mark_in_cart:
+        row.status = "in_cart"
+    if data.save_to_staple:
+        staples = list(
+            (
+                await db.scalars(
+                    select(PantryStaple).where(
+                        PantryStaple.household_id == ctx.household_id,
+                        PantryStaple.canonical_name == row.canonical_name,
+                    )
+                )
+            ).all()
+        )
+        for staple in staples:
+            staple.preferred_product_url = data.preferred_product_url
     await db.commit()
     return await _item_out(db, ctx, shopping, row.id)
 

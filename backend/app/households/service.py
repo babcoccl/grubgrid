@@ -10,10 +10,26 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.core.deps import AuthContext
-from app.core.security import hash_invite_token, hash_password, needs_rehash, verify_password
-from app.households.models import Household, HouseholdInvite, HouseholdMember, HouseholdStore, User
+from app.core.security import (
+    generate_companion_token,
+    hash_invite_token,
+    hash_password,
+    needs_rehash,
+    verify_password,
+)
+from app.households.models import (
+    CompanionToken,
+    Household,
+    HouseholdInvite,
+    HouseholdMember,
+    HouseholdStore,
+    User,
+)
 from app.households.schemas import (
     AuthSessionResponse,
+    CompanionTokenCreatedResponse,
+    CompanionTokenCreateRequest,
+    CompanionTokenOut,
     HouseholdOut,
     HouseholdUpdateRequest,
     InviteCreatedResponse,
@@ -172,6 +188,68 @@ async def revoke_invite(db: AsyncSession, ctx: AuthContext, invite_id: uuid.UUID
     )
     if deleted is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Invite not found")
+    await db.commit()
+
+
+async def create_companion_token(
+    db: AsyncSession, ctx: AuthContext, data: CompanionTokenCreateRequest
+) -> CompanionTokenCreatedResponse:
+    plaintext, prefix, token_hash = generate_companion_token()
+    row = CompanionToken(
+        household_id=ctx.household_id,
+        user_id=ctx.user_id,
+        label=data.label,
+        token_prefix=prefix,
+        token_hash=token_hash,
+    )
+    db.add(row)
+    await db.commit()
+    await db.refresh(row)
+    return CompanionTokenCreatedResponse(
+        id=row.id,
+        label=row.label,
+        token_prefix=row.token_prefix,
+        token=plaintext,
+        created_at=row.created_at,
+    )
+
+
+async def list_companion_tokens(db: AsyncSession, ctx: AuthContext) -> list[CompanionTokenOut]:
+    rows = (
+        await db.execute(
+            select(CompanionToken, User.display_name)
+            .join(User, User.id == CompanionToken.user_id)
+            .where(
+                CompanionToken.household_id == ctx.household_id,
+                CompanionToken.revoked_at.is_(None),
+            )
+            .order_by(CompanionToken.created_at.desc())
+        )
+    ).all()
+    return [
+        CompanionTokenOut(
+            id=row.id,
+            label=row.label,
+            token_prefix=row.token_prefix,
+            user_display_name=display_name,
+            last_used_at=row.last_used_at,
+            created_at=row.created_at,
+        )
+        for row, display_name in rows
+    ]
+
+
+async def revoke_companion_token(db: AsyncSession, ctx: AuthContext, token_id: uuid.UUID) -> None:
+    row = await db.scalar(
+        select(CompanionToken).where(
+            CompanionToken.id == token_id,
+            CompanionToken.household_id == ctx.household_id,
+            CompanionToken.revoked_at.is_(None),
+        )
+    )
+    if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Companion token not found")
+    row.revoked_at = datetime.now(UTC)
     await db.commit()
 
 

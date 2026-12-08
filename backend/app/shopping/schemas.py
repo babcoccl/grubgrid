@@ -1,8 +1,9 @@
 import uuid
 from datetime import date, datetime
 from typing import Literal
+from urllib.parse import urlparse
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 Status = Literal["needed", "have_at_home", "in_cart", "purchased"]
 Cadence = Literal["weekly", "biweekly", "as_needed"]
@@ -86,6 +87,30 @@ class ShoppingItemUpdateRequest(BaseModel):
     quantity: float | None = None
     unit: str | None = Field(default=None, max_length=32)
     category: str | None = None
+
+
+class SaveProductLinkRequest(BaseModel):
+    preferred_product_url: str = Field(max_length=512)
+    mark_in_cart: bool = True
+    save_to_staple: bool = True
+
+    @field_validator("preferred_product_url")
+    @classmethod
+    def _validate_https_product_url(cls, value: str) -> str:
+        trimmed = value.strip()
+        try:
+            parsed = urlparse(trimmed)
+            hostname = parsed.hostname
+            _port = parsed.port
+        except ValueError:
+            raise ValueError("Product URL must be a valid https:// URL") from None
+        if (
+            parsed.scheme != "https"
+            or not hostname
+            or any(char.isspace() for char in parsed.netloc)
+        ):
+            raise ValueError("Product URL must be a valid https:// URL")
+        return trimmed
 
 
 class ShoppingListExportResponse(BaseModel):

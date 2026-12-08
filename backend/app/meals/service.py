@@ -8,6 +8,7 @@ from sqlalchemy import delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import AuthContext
+from app.meals.clipper import parse_clipped_metadata
 from app.meals.models import Meal, MealComponent, MealIngredient
 from app.meals.schemas import (
     MealBulkCreateRequest,
@@ -360,6 +361,17 @@ async def update_meal(
     ):
         if field in fields:
             setattr(meal, field, getattr(data, field))
+    if (
+        "raw_input" in fields
+        and meal.enrichment_skip_url_fetch
+        and meal.source_type == "recipe_url"
+        and (meal.raw_input or "").startswith("Clipped recipe:")
+    ):
+        _, clipped_prep_minutes, clipped_cook_minutes = parse_clipped_metadata(meal.raw_input or "")
+        if "prep_minutes" not in fields:
+            meal.prep_minutes = clipped_prep_minutes
+        if "cook_minutes" not in fields:
+            meal.cook_minutes = clipped_cook_minutes
     if "tags" in fields:
         meal.tags = data.tags.model_dump() if data.tags is not None else empty_tags()
     if "allergen_flags" in fields:
@@ -390,7 +402,9 @@ async def mark_pending_enrichment(
         )
     meal.enrichment_status = "pending"
     meal.enrichment_error = None
-    meal.enrichment_skip_url_fetch = pasted_text is not None or title_only
+    meal.enrichment_skip_url_fetch = (
+        meal.enrichment_skip_url_fetch or pasted_text is not None or title_only
+    )
     await db.commit()
     await db.refresh(meal)
     return meal

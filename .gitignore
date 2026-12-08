@@ -16,6 +16,7 @@ backend/data/
 # Node
 node_modules/
 frontend/dist/
+extension/dist/
 
 # OS / editors
 .DS_Store

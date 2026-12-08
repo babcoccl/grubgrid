@@ -16,17 +16,20 @@ from app.core.deps import (
 )
 from app.households.models import User
 from app.meals import service
+from app.meals.clipper import format_clipped_recipe
 from app.meals.enrichment import enrich_meal_task
 from app.meals.models import Meal, MealFeedback
 from app.meals.schemas import (
     MealBulkCreateRequest,
     MealBulkCreateResponse,
+    MealClipRequest,
     MealCreateRequest,
     MealDetailOut,
     MealEnrichRequest,
     MealSummaryOut,
     MealUpdateRequest,
     RetryFailedMealsResponse,
+    empty_tags,
 )
 from app.planner.models import MealPlanSlot
 from app.shopping.schemas import (
@@ -84,6 +87,46 @@ async def list_meals(
 @meals_router.get("/{meal_id}")
 async def get_meal(meal_id: uuid.UUID, ctx: CurrentContext, db: DbSession) -> MealDetailOut:
     return await service.detail_out(db, await service.get_meal(db, ctx, meal_id))
+
+
+@meals_router.post("/clip", status_code=status.HTTP_201_CREATED)
+async def clip_meal(
+    data: MealClipRequest,
+    background_tasks: BackgroundTasks,
+    ctx: CurrentContext,
+    db: DbSession,
+    session_factory: SessionFactoryDep,
+    llm: LLMProviderDep,
+    recipe_fetcher: RecipeFetcherDep,
+) -> MealDetailOut:
+    title, raw_input, prep_minutes, cook_minutes = format_clipped_recipe(data)
+    meal = Meal(
+        household_id=ctx.household_id,
+        title=title,
+        source_type="recipe_url",
+        source_url=data.source_url,
+        raw_input=raw_input,
+        prep_minutes=prep_minutes,
+        cook_minutes=cook_minutes,
+        tags=empty_tags(),
+        allergen_flags=[],
+        enrichment_status="pending" if data.auto_enrich else "ready",
+        enrichment_skip_url_fetch=True,
+    )
+    db.add(meal)
+    await db.commit()
+    await db.refresh(meal)
+    if data.auto_enrich:
+        schedule_enrichment(
+            background_tasks,
+            meal.id,
+            ctx.household_id,
+            session_factory,
+            llm,
+            recipe_fetcher,
+            skip_url_fetch=True,
+        )
+    return await service.detail_out(db, meal)
 
 
 @meals_router.post("", status_code=status.HTTP_201_CREATED)
@@ -156,7 +199,7 @@ async def enrich_meal(
         session_factory,
         llm,
         recipe_fetcher,
-        pasted_text is not None or title_only,
+        meal.enrichment_skip_url_fetch,
     )
     return await service.detail_out(db, meal)
 
