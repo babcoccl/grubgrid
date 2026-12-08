@@ -246,26 +246,25 @@ async def _deal_utilization(db: AsyncSession, ctx: AuthContext, weeks: int) -> D
         .scalars()
         .all()
     )
-    deal_ids: set[uuid.UUID] = set()
+    referenced_ids: list[uuid.UUID] = []
     for ids in slot_rows:
         for raw in ids or []:
             try:
-                deal_ids.add(uuid.UUID(str(raw)))
+                referenced_ids.append(uuid.UUID(str(raw)))
             except (ValueError, AttributeError):
                 continue
-    if deal_ids:
-        deal_store_rows = (
-            (
-                await db.execute(
-                    select(StoreDeal.store_id).where(
-                        StoreDeal.household_id == hid, StoreDeal.id.in_(deal_ids)
-                    )
-                )
+    if referenced_ids:
+        # The same offer can legitimately cover several distinct dinners;
+        # count each dinner's reference, not just distinct deals.
+        store_rows = await db.execute(
+            select(StoreDeal.id, StoreDeal.store_id).where(
+                StoreDeal.household_id == hid, StoreDeal.id.in_(set(referenced_ids))
             )
-            .scalars()
-            .all()
         )
-        store_counts.update(deal_store_rows)
+        store_by_deal = {deal_id: store_id for deal_id, store_id in store_rows.all()}
+        store_counts.update(
+            store_by_deal[deal_id] for deal_id in referenced_ids if deal_id in store_by_deal
+        )
     item_store_rows = (
         await db.execute(
             select(ShoppingListItem.store_id, func.count())

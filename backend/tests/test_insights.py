@@ -179,14 +179,14 @@ async def _seed_populated(household_id: uuid.UUID) -> dict[str, uuid.UUID]:
             meal_id=loved_old.id,
             matched_deal_ids=[str(deal.id)],
         )
-        slot_no_deal = MealPlanSlot(
+        slot_same_deal = MealPlanSlot(
             household_id=household_id,
             meal_plan_id=plan_draft.id,
             day_of_week=2,
             meal_period="dinner",
             slot_type="planned_meal",
             meal_id=loved_recent.id,
-            matched_deal_ids=[],
+            matched_deal_ids=[str(deal.id)],
         )
         old_slot = MealPlanSlot(
             household_id=household_id,
@@ -197,7 +197,7 @@ async def _seed_populated(household_id: uuid.UUID) -> dict[str, uuid.UUID]:
             meal_id=loved_old.id,
             matched_deal_ids=[str(deal.id)],
         )
-        db.add_all([slot_with_deal, slot_no_deal, old_slot])
+        db.add_all([slot_with_deal, slot_same_deal, old_slot])
 
         lst = ShoppingList(
             household_id=household_id,
@@ -287,16 +287,16 @@ async def test_populated_household_computes_metrics(client: AsyncClient) -> None
     deals = data["deal_utilization"]
     assert deals["weeks_analyzed"] == 8
     assert deals["plans_in_window"] == 2  # 30-week-old plan excluded
-    assert deals["plans_using_deals"] == 1
-    assert deals["deal_matched_dinners"] == 1
+    assert deals["plans_using_deals"] == 2
+    assert deals["deal_matched_dinners"] == 2
     assert deals["shopping_items_on_sale"] == 1  # old list item excluded
     assert len(deals["top_deal_stores"]) == 1
     store_win = deals["top_deal_stores"][0]
     assert store_win["store_id"] == str(ids["store"])
     assert store_win["store_name"] == "Hannaford"
     assert store_win["store_slug"] == "hannaford"
-    # 1 slot deal reference + 1 on-sale shopping item in window
-    assert store_win["matched_count"] == 2
+    # 2 slot deal references (same offer reused across dinners) + 1 on-sale shopping item
+    assert store_win["matched_count"] == 3
 
     proteins = {row["label"]: row["count"] for row in data["top_proteins"]}
     assert proteins == {"chicken": 2, "beef": 1}
@@ -312,7 +312,7 @@ async def test_weeks_param_controls_window(client: AsyncClient) -> None:
     deals = resp.json()["deal_utilization"]
     assert deals["weeks_analyzed"] == 40
     assert deals["plans_in_window"] == 3
-    assert deals["plans_using_deals"] == 2
+    assert deals["plans_using_deals"] == 3
     assert deals["shopping_items_on_sale"] == 2
     resp = await client.get("/api/v1/insights/summary", params={"weeks": 0})
     assert resp.status_code == 422
