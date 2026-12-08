@@ -3,17 +3,20 @@ import { useState } from 'react'
 
 import { api, errorMessage } from '../api/client'
 
-export function MealEnrichmentFallbacks({ mealId }: { mealId: string }) {
+export function MealEnrichmentFallbacks({ mealId, includeRetryUrl = false }: { mealId: string; includeRetryUrl?: boolean }) {
   const queryClient = useQueryClient()
   const [pasteOpen, setPasteOpen] = useState(false)
   const [pastedText, setPastedText] = useState('')
 
   const enrich = useMutation({
-    mutationFn: async (body: { pasted_text?: string; title_only: boolean }) => {
-      const { error } = await api.POST('/api/v1/meals/{meal_id}/enrich', {
-        params: { path: { meal_id: mealId } },
-        body,
-      })
+    mutationFn: async (body?: { pasted_text?: string; title_only?: boolean }) => {
+      const params = { path: { meal_id: mealId } }
+      const { error } = body === undefined
+        ? await api.POST('/api/v1/meals/{meal_id}/enrich', { params })
+        : await api.POST('/api/v1/meals/{meal_id}/enrich', {
+            params,
+            body: { title_only: false, ...body },
+          })
       if (error) throw new Error(errorMessage(error))
     },
     onSuccess: async () => {
@@ -42,6 +45,16 @@ export function MealEnrichmentFallbacks({ mealId }: { mealId: string }) {
         >
           Enrich from Title
         </button>
+        {includeRetryUrl && (
+          <button
+            type="button"
+            className="btn btn-secondary"
+            disabled={enrich.isPending}
+            onClick={() => enrich.mutate(undefined)}
+          >
+            Retry URL
+          </button>
+        )}
       </div>
       {pasteOpen && (
         <form
@@ -63,7 +76,7 @@ export function MealEnrichmentFallbacks({ mealId }: { mealId: string }) {
             className="btn btn-primary"
             disabled={enrich.isPending || !pastedText.trim()}
           >
-            Enrich Pasted Recipe
+            Enrich from Pasted Text
           </button>
         </form>
       )}

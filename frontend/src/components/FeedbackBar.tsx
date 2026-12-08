@@ -64,7 +64,7 @@ export function FeedbackBar({
                 ? value === 'never_again'
                   ? 'bg-red-600 text-white'
                   : 'bg-emerald-600 text-white'
-                : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700'
+                : 'bg-stone-100 text-stone-700 hover:bg-stone-200 dark:bg-stone-800 dark:text-stone-300 dark:hover:bg-stone-700'
             }`}
             disabled={submit.isPending}
             onClick={() => submit.mutate(value)}

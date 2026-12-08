@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Plus, Sparkles, X } from 'lucide-react'
+import { Clock, Plus, Sparkles, X } from 'lucide-react'
 import { useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 
 import { api, errorMessage, type Schemas } from '../api/client'
 import { MealEnrichmentFallbacks } from '../components/MealEnrichmentFallbacks'
+import { mealTagValues, mealVisual, titleCase } from '../lib/mealVisuals'
 
 type Meal = Schemas['MealSummaryOut']
 type SourceType = NonNullable<Schemas['MealCreateRequest']['source_type']>
@@ -13,6 +14,7 @@ const SOURCE_OPTIONS: { value: '' | SourceType; label: string }[] = [
   { value: '', label: 'All types' },
   { value: 'text_casual', label: 'Casual' },
   { value: 'recipe_url', label: 'Recipe URL' },
+  { value: 'ai_discovered', label: 'AI Discovered' },
   { value: 'meal_helper', label: 'Meal Helper' },
 ]
 
@@ -23,13 +25,26 @@ const STATUS_TABS = [
   { value: 'all', label: 'All' },
 ] as const
 
+const INTAKE_EXAMPLES = [
+  {
+    label: 'Simple (2–3 words)',
+    example: 'Beef tacos',
+    help: 'AI expands the full dinner',
+  },
+  {
+    label: 'With your tweaks',
+    example: 'Beef tacos — plain beef for kids, frozen Spanish rice, broccoli',
+    help: 'Match how your family cooks',
+  },
+  {
+    label: 'Recipe URL',
+    example: 'https://budgetbytes.com/...',
+    help: 'Imports ingredients & link',
+  },
+]
+
 function isUrl(value: string) {
   return /^https?:\/\/\S+$/i.test(value.trim())
-}
-
-function tagList(meal: Meal, key: 'proteins' | 'cuisines' | 'cooking_methods'): string[] {
-  const value = meal.tags[key]
-  return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
 }
 
 function effortLabel(meal: Meal) {
@@ -37,7 +52,7 @@ function effortLabel(meal: Meal) {
 }
 
 function sourceLabel(sourceType: string) {
-  return sourceType.replace(/_/g, ' ')
+  return titleCase(sourceType)
 }
 
 function BulkSeedModal({ onClose }: { onClose: () => void }) {
@@ -58,7 +73,7 @@ function BulkSeedModal({ onClose }: { onClose: () => void }) {
   })
 
   return (
-    <div className="fixed inset-0 z-30 grid place-items-center bg-zinc-950/50 p-4" role="dialog" aria-label="Quick seed multiple meals">
+    <div className="fixed inset-0 z-30 grid place-items-center bg-stone-950/55 p-4" role="dialog" aria-label="Quick seed multiple meals">
       <div className="card w-full max-w-xl">
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-lg font-semibold">Quick Seed Multiple</h2>
@@ -66,11 +81,13 @@ function BulkSeedModal({ onClose }: { onClose: () => void }) {
             <X className="size-4" aria-hidden="true" />
           </button>
         </div>
-        <p className="muted mb-3 text-sm">Paste up to 30 favorite dinners or recipe URLs, one per line.</p>
+        <p className="muted mb-3 text-sm">
+          Paste up to 30 favorites, one per line: simple 2–3 word dinners, casual notes with family tweaks, or recipe URLs.
+        </p>
         <textarea
           className="input min-h-48"
           aria-label="Meal entries"
-          placeholder={'Tacos: plain beef for kids\nhttps://example.com/chicken-rice\nPizza night'}
+          placeholder={'Beef tacos\nBeef tacos — plain beef for kids, frozen Spanish rice, broccoli\nhttps://budgetbytes.com/...'}
           value={entries}
           onChange={(event) => setEntries(event.target.value)}
         />
@@ -170,11 +187,15 @@ export function MealsPage() {
       <h1 className="mb-4 text-2xl font-semibold">Meals</h1>
 
       <section className="card" aria-label="Quick add meal">
-        <form onSubmit={submitQuickAdd} className="flex flex-col gap-2 sm:flex-row">
+        <h2 className="font-semibold">Build your family rotation</h2>
+        <p className="muted mt-1 text-sm">
+          Adding ~10 go-to dinners teaches SupperGrid what your family loves, and AI automatically fills in ingredients, timing, and kid tweaks.
+        </p>
+        <form onSubmit={submitQuickAdd} className="mt-4 flex flex-col gap-2 sm:flex-row">
           <input
             className="input flex-1"
             aria-label="Meal description or recipe URL"
-            placeholder="Describe a dinner (e.g. Tacos: plain beef for kids, seasoned for adults, frozen Spanish rice) or paste a recipe URL"
+            placeholder="Beef tacos, Beef tacos — plain beef for kids…, or paste a recipe URL"
             value={quickInput}
             onChange={(event) => setQuickInput(event.target.value)}
           />
@@ -187,6 +208,25 @@ export function MealsPage() {
             Quick Seed Multiple
           </button>
         </form>
+        <div className="mt-4 grid gap-2 sm:grid-cols-3">
+          {INTAKE_EXAMPLES.map((item) => (
+            <button
+              key={item.label}
+              type="button"
+              className="rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-left transition-colors hover:border-emerald-300 hover:bg-emerald-50/60 dark:border-stone-700 dark:bg-stone-950/40 dark:hover:border-emerald-800 dark:hover:bg-emerald-950/25"
+              onClick={() => {
+                if (!quickInput.trim()) setQuickInput(item.example)
+              }}
+            >
+              <span className="block text-xs font-semibold text-stone-700 dark:text-stone-300">{item.label}</span>
+              <span className="mt-1 block truncate text-sm text-stone-900 dark:text-stone-100">{item.example}</span>
+              <span className="muted mt-1 block text-xs">{item.help}</span>
+            </button>
+          ))}
+        </div>
+        <p className="muted mt-3 text-xs">
+          Short names work great — add more detail whenever you want an exact match to how your family cooks.
+        </p>
         {quickError && <p role="alert" className="error-banner mt-3">{quickError}</p>}
       </section>
 
@@ -217,8 +257,8 @@ export function MealsPage() {
               aria-selected={statusFilter === tab.value}
               className={`rounded-full px-3 py-1.5 text-sm font-medium ${
                 statusFilter === tab.value
-                  ? 'bg-emerald-600 text-white'
-                  : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800'
+                  ? 'bg-emerald-600 text-white dark:bg-emerald-500 dark:text-stone-950'
+                  : 'text-stone-600 hover:bg-stone-100 dark:text-stone-400 dark:hover:bg-stone-800'
               }`}
               onClick={() => setStatusFilter(tab.value)}
             >
@@ -265,31 +305,33 @@ export function MealsPage() {
       <div className="mt-4 grid gap-4 md:grid-cols-2">
         {meals.map((meal) => {
           const totalMinutes = (meal.prep_minutes ?? 0) + (meal.cook_minutes ?? 0)
-          const tags = [
-            ...tagList(meal, 'proteins'),
-            ...tagList(meal, 'cuisines'),
-            ...tagList(meal, 'cooking_methods'),
-            ...(effortLabel(meal) ? [effortLabel(meal)!] : []),
-          ]
+          const tags = [...mealTagValues(meal.tags), ...(effortLabel(meal) ? [effortLabel(meal)!] : [])]
+          const visual = mealVisual(meal.tags)
           return (
             <article key={meal.id} className="card p-4">
               <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <Link to={`/meals/${meal.id}`} className="font-semibold hover:text-emerald-700 dark:hover:text-emerald-400">
-                    {meal.title}
-                  </Link>
-                  <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
-                    <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
-                      {sourceLabel(meal.source_type)}
-                    </span>
-                    {totalMinutes > 0 && (
-                      <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
-                        {totalMinutes} min
+                <div className="flex min-w-0 items-start gap-3">
+                  <span className={`inline-flex size-10 shrink-0 items-center justify-center rounded-full ${visual.badgeClass}`}>
+                    <visual.Icon className="size-5" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <Link to={`/meals/${meal.id}`} className="text-base font-semibold text-stone-900 hover:text-emerald-700 dark:text-stone-100 dark:hover:text-emerald-400">
+                      {meal.title}
+                    </Link>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
+                      <span className="rounded-full bg-stone-100 px-2 py-0.5 text-stone-600 dark:bg-stone-800 dark:text-stone-300">
+                        {sourceLabel(meal.source_type)}
                       </span>
-                    )}
-                    <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
-                      {meal.ingredient_count} ingredients
-                    </span>
+                      {totalMinutes > 0 && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+                          <Clock className="size-3" aria-hidden="true" />
+                          {totalMinutes} min
+                        </span>
+                      )}
+                      <span className="rounded-full bg-stone-100 px-2 py-0.5 text-stone-600 dark:bg-stone-800 dark:text-stone-300">
+                        {meal.ingredient_count} ingredients
+                      </span>
+                    </div>
                   </div>
                 </div>
                 {meal.enrichment_status === 'pending' && (
@@ -304,21 +346,21 @@ export function MealsPage() {
                 )}
               </div>
               {meal.kid_variation_notes && (
-                <p className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
-                  <strong>Kid fork:</strong> {meal.kid_variation_notes}
+                <p className="callout-kid mt-3">
+                  <strong>Kid Fork:</strong> {meal.kid_variation_notes}
                 </p>
               )}
               {tags.length > 0 && (
                 <div className="mt-3 flex flex-wrap gap-1.5">
                   {tags.slice(0, 8).map((tag) => (
-                    <span key={tag} className="rounded-full border border-zinc-200 px-2 py-0.5 text-xs text-zinc-600 dark:border-zinc-700 dark:text-zinc-400">
-                      {tag}
+                    <span key={tag} className="rounded-full border border-stone-200 px-2 py-0.5 text-xs text-stone-600 dark:border-stone-700 dark:text-stone-400">
+                      {titleCase(tag)}
                     </span>
                   ))}
                 </div>
               )}
               {meal.enrichment_status === 'failed' && (
-                <div className="mt-3">
+                <div className="mt-3 rounded-xl border border-red-200 bg-red-50/60 p-3 dark:border-red-900/70 dark:bg-red-950/20">
                   {meal.enrichment_error && (
                     <p role="alert" className="error-banner mb-2 text-xs">
                       {meal.enrichment_error.slice(0, 180)}
