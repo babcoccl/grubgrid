@@ -562,7 +562,7 @@ async def update_person(
         person.dislikes = list(data.dislikes)
     if data.likes is not None:
         person.likes = list(data.likes)
-    if data.notes is not None:
+    if "notes" in data.model_fields_set:
         person.notes = data.notes
     if data.is_active is not None:
         person.is_active = data.is_active
