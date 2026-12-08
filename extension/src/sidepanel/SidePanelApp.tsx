@@ -26,10 +26,17 @@ function errorText(error: unknown): string {
 }
 
 function mealAppUrl(apiBaseUrl: string, mealId: string): string {
-  const base = apiBaseUrl.includes('localhost')
-    ? 'http://localhost:5173'
-    : 'https://suppergrid.com'
-  return `${base}/meals/${mealId}`
+  try {
+    const apiUrl = new URL(apiBaseUrl)
+    if (apiUrl.hostname === 'localhost' || apiUrl.hostname === '127.0.0.1') {
+      return `http://localhost:5173/meals/${mealId}`
+    }
+    const hostname = apiUrl.hostname.startsWith('api.') ? apiUrl.hostname.slice(4) : apiUrl.hostname
+    const port = apiUrl.port ? `:${apiUrl.port}` : ''
+    return `${apiUrl.protocol}//${hostname}${port}/meals/${mealId}`
+  } catch {
+    return `https://suppergrid.com/meals/${mealId}`
+  }
 }
 
 function HannafordPanel({
@@ -217,6 +224,29 @@ function HannafordPanel({
   )
 }
 
+async function executeRecipeExtraction(tabId: number): Promise<RecipeExtraction> {
+  const results = (await chrome.scripting.executeScript({
+    target: { tabId },
+    func: extractRecipeFromDocument,
+  })) as Array<{ result?: RecipeExtraction }>
+  const result = results[0]?.result
+  if (!result) throw new Error('Could not read this page.')
+  return result
+}
+
+function pagePermissionPattern(urlValue: string | undefined): string | null {
+  if (!urlValue) return null
+  try {
+    const url = new URL(urlValue)
+    if (url.protocol === 'https:' || (url.protocol === 'http:' && url.hostname === 'localhost')) {
+      return `${url.protocol}//${url.hostname}/*`
+    }
+  } catch {
+    // Unsupported tab URLs cannot be scanned.
+  }
+  return null
+}
+
 function ingredientCount(recipe: Record<string, unknown> | null): number | null {
   const ingredients = recipe?.recipeIngredient
   if (Array.isArray(ingredients)) return ingredients.length
@@ -232,19 +262,27 @@ function RecipePanel({ settings }: { settings: ExtensionSettings }) {
   const [savedMealId, setSavedMealId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  const scanPage = useCallback(async () => {
+  const scanPage = useCallback(async (requestPermission = false) => {
     setScanning(true)
     setError(null)
     setSavedMealId(null)
     try {
       const tab = await getActiveTab()
       if (!tab?.id) throw new Error('No active browser tab found.')
-      const results = (await chrome.scripting.executeScript({
-        target: { tabId: tab.id },
-        func: extractRecipeFromDocument,
-      })) as Array<{ result?: RecipeExtraction }>
-      const result = results[0]?.result
-      if (!result) throw new Error('Could not read this page.')
+      let result: RecipeExtraction
+      try {
+        result = await executeRecipeExtraction(tab.id)
+      } catch (firstError) {
+        const pattern = requestPermission ? pagePermissionPattern(tab.url) : null
+        if (!pattern) throw firstError
+        const granted = await chrome.permissions.request({ origins: [pattern] })
+        if (!granted) {
+          throw new Error('Allow site access for this recipe page, then scan it again.', {
+            cause: firstError,
+          })
+        }
+        result = await executeRecipeExtraction(tab.id)
+      }
       setScan(result)
       setSourceUrl(tab.url ?? '')
     } catch (err) {
@@ -275,7 +313,7 @@ function RecipePanel({ settings }: { settings: ExtensionSettings }) {
         method: 'POST',
         body: {
           source_url: sourceUrl,
-          page_title: scan.page_title,
+          page_title: scan.page_title?.slice(0, 240) ?? null,
           json_ld_recipe: scan.json_ld_recipe,
           extracted_text: scan.extracted_text,
           auto_enrich: true,
@@ -297,7 +335,7 @@ function RecipePanel({ settings }: { settings: ExtensionSettings }) {
     <div className="stack">
       <div className="row between">
         <h2>Save Recipe</h2>
-        <button type="button" className="btn small" disabled={scanning} onClick={() => void scanPage()}>
+        <button type="button" className="btn small" disabled={scanning} onClick={() => void scanPage(true)}>
           {scanning ? 'Scanning…' : 'Scan This Page'}
         </button>
       </div>
