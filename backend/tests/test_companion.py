@@ -211,11 +211,23 @@ async def test_clip_extracts_json_ld_enriches_without_url_fetch(
 
     detail = (await client.get(f"/api/v1/meals/{body['id']}")).json()
     assert detail["enrichment_status"] == "ready"
+    assert detail["title"] == "Cozy Chicken Rice"
+    assert detail["prep_minutes"] == 20
+    assert detail["cook_minutes"] == 75
     assert recipe_fetcher.fetched_urls == []
     async with TestSession() as db:
         meal = await db.scalar(select(Meal).where(Meal.id == uuid.UUID(body["id"])))
     assert meal is not None
     assert meal.enrichment_skip_url_fetch is True
+
+    retry = await client.post(f"/api/v1/meals/{body['id']}/enrich")
+    assert retry.status_code == 202, retry.text
+    detail = (await client.get(f"/api/v1/meals/{body['id']}")).json()
+    assert detail["enrichment_status"] == "ready"
+    assert detail["title"] == "Cozy Chicken Rice"
+    assert detail["prep_minutes"] == 20
+    assert detail["cook_minutes"] == 75
+    assert recipe_fetcher.fetched_urls == []
 
 
 async def test_clip_extracted_text_fallback_and_content_validation(client: AsyncClient) -> None:

@@ -199,7 +199,7 @@ async def enrich_meal(
         session_factory,
         llm,
         recipe_fetcher,
-        pasted_text is not None or title_only,
+        meal.enrichment_skip_url_fetch,
     )
     return await service.detail_out(db, meal)
 

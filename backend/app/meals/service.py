@@ -390,7 +390,9 @@ async def mark_pending_enrichment(
         )
     meal.enrichment_status = "pending"
     meal.enrichment_error = None
-    meal.enrichment_skip_url_fetch = pasted_text is not None or title_only
+    meal.enrichment_skip_url_fetch = (
+        meal.enrichment_skip_url_fetch or pasted_text is not None or title_only
+    )
     await db.commit()
     await db.refresh(meal)
     return meal

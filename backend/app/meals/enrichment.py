@@ -143,6 +143,11 @@ async def _enrich_meal_task(
         raw_input = meal.raw_input
         source_url = meal.source_url
         initial_updated_at = meal.updated_at
+        preserve_clipped_metadata = (
+            meal.enrichment_skip_url_fetch
+            and meal.source_type == "recipe_url"
+            and (meal.raw_input or "").startswith("Clipped recipe:")
+        )
 
     try:
         scraped = None
@@ -201,11 +206,20 @@ async def _enrich_meal_task(
                 return
 
             await _replace_children(session, meal, result)
-            meal.title = result.title
+            if not preserve_clipped_metadata:
+                meal.title = result.title
             if meal.source_type != "recipe_url":
                 meal.source_type = result.source_type
-            meal.prep_minutes = result.prep_minutes
-            meal.cook_minutes = result.cook_minutes
+            meal.prep_minutes = (
+                meal.prep_minutes
+                if preserve_clipped_metadata and meal.prep_minutes is not None
+                else result.prep_minutes
+            )
+            meal.cook_minutes = (
+                meal.cook_minutes
+                if preserve_clipped_metadata and meal.cook_minutes is not None
+                else result.cook_minutes
+            )
             meal.pre_prep_notes = result.pre_prep_notes
             meal.kid_variation_notes = result.kid_variation_notes
             meal.tags = result.tags.model_dump()
