@@ -334,7 +334,7 @@ function DinnerSlotCard({
       {isDraft && (
         <div className="mt-auto pt-4">
           <div className="flex flex-wrap items-center gap-2">
-            {planned && meal && (
+            {planned && (
               <RerollSplitButton
                 dayName={dayName}
                 disabled={disabled}
