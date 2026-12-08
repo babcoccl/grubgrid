@@ -13,17 +13,24 @@ const NAV_ITEMS = [
 ]
 
 const active = 'text-emerald-700 dark:text-emerald-400'
-const inactive = 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+const inactive = 'text-stone-600 hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-100'
 
 export function AppShell() {
-  const { logout } = useAuth()
+  const { logout, session } = useAuth()
   return (
     <div className="min-h-dvh md:flex">
-      <aside className="hidden w-56 shrink-0 flex-col border-r border-zinc-200 bg-white p-4 md:flex dark:border-zinc-800 dark:bg-zinc-900">
-        <span className="mb-6 flex items-center gap-2 px-2 text-lg font-semibold">
-          <img src="/favicon.svg" alt="" className="size-7" />
-          SupperGrid
-        </span>
+      <aside className="hidden w-56 shrink-0 flex-col border-r border-stone-200 bg-white p-4 md:flex dark:border-stone-800 dark:bg-stone-900">
+        <div className="mb-6 px-2">
+          <span className="flex items-center gap-2 text-lg font-semibold">
+            <img src="/favicon.svg" alt="" className="size-7" />
+            SupperGrid
+          </span>
+          {session?.household.name && (
+            <span className="mt-1 block truncate text-xs text-stone-500 dark:text-stone-400">
+              {session.household.name}
+            </span>
+          )}
+        </div>
         <nav aria-label="Main" className="flex flex-1 flex-col gap-1">
           {NAV_ITEMS.flatMap(({ to, label, Icon }) =>
             to === '/meals'
@@ -57,7 +64,7 @@ export function AppShell() {
         </div>
       </aside>
 
-      <header className="sticky top-0 z-10 flex items-center justify-between border-b border-zinc-200 bg-white/90 px-4 py-2.5 backdrop-blur md:hidden dark:border-zinc-800 dark:bg-zinc-900/90">
+      <header className="sticky top-0 z-10 flex items-center justify-between border-b border-stone-200 bg-white/90 px-4 py-2.5 backdrop-blur md:hidden dark:border-stone-800 dark:bg-stone-900/90">
         <span className="flex items-center gap-2 font-semibold">
           <img src="/favicon.svg" alt="" className="size-6" />
           SupperGrid
@@ -66,9 +73,12 @@ export function AppShell() {
           <NavLink
             to="/deals"
             aria-label="Deals"
-            className={({ isActive }) => `btn px-2 ${isActive ? active : inactive}`}
+            className={({ isActive }) =>
+              `btn gap-1 rounded-full border border-stone-300 px-2.5 py-1 text-xs font-semibold dark:border-stone-700 ${isActive ? active : inactive}`
+            }
           >
-            <Tag className="size-4" aria-hidden="true" />
+            <Tag className="size-3.5" aria-hidden="true" />
+            Deals
           </NavLink>
           <ThemeToggle />
           <button
@@ -82,13 +92,13 @@ export function AppShell() {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-4xl flex-1 p-4 pb-24 md:p-8">
+      <main className="mx-auto w-full max-w-6xl flex-1 p-4 pb-24 md:p-8">
         <Outlet />
       </main>
 
       <nav
         aria-label="Main mobile"
-        className="fixed inset-x-0 bottom-0 z-10 flex border-t border-zinc-200 bg-white pb-[env(safe-area-inset-bottom)] md:hidden dark:border-zinc-800 dark:bg-zinc-900"
+        className="fixed inset-x-0 bottom-0 z-10 flex border-t border-stone-200 bg-white pb-[env(safe-area-inset-bottom)] md:hidden dark:border-stone-800 dark:bg-stone-900"
       >
         {NAV_ITEMS.map(({ to, label, Icon }) => (
           <NavLink
