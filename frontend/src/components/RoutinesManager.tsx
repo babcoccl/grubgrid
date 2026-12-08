@@ -75,13 +75,6 @@ function formFromRoutine(routine: Routine): FormState {
   }
 }
 
-function dayLabel(days: number[]) {
-  if (days.length === 7) return 'Every day'
-  if (JSON.stringify(days) === JSON.stringify([1, 2, 3, 4, 5])) return 'Mon–Fri'
-  if (JSON.stringify(days) === JSON.stringify([0, 6])) return 'Weekends'
-  return days.map((day) => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][day]).join(', ')
-}
-
 function RoutineForm({
   initial,
   people,
@@ -354,7 +347,20 @@ export function RoutinesManager() {
                           <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">
                             {routine.person_name ?? 'Whole Household'}
                           </span>
-                          <span className="muted text-xs">{dayLabel(routine.active_days)}</span>
+                          <span className="flex gap-0.5" aria-label={`Active days: ${routine.active_days.map((day) => ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][day]).join(', ')}`}>
+                            {DAY_CHIPS.map(([day, label], index) => (
+                              <span
+                                key={`${day}-${index}`}
+                                className={`flex size-5 items-center justify-center rounded-full text-[10px] font-bold ${
+                                  routine.active_days.includes(day)
+                                    ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                                    : 'bg-stone-100 text-stone-400 dark:bg-stone-800 dark:text-stone-600'
+                                }`}
+                              >
+                                {label}
+                              </span>
+                            ))}
+                          </span>
                         </div>
                         {routine.notes && <p className="muted mt-1 text-sm">{routine.notes}</p>}
                       </div>
