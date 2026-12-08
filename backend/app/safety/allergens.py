@@ -463,7 +463,7 @@ def _object_scope_end(text: str, end: int) -> int:
     for match in re.finditer(r"\w+", stripped):
         separator = stripped[previous_end : match.start()]
         numeric_ratio = (
-            separator.strip() in {":", "/"} and previous_word.isdigit() and match.group(0).isdigit()
+            separator in {":", "/"} and previous_word.isdigit() and match.group(0).isdigit()
         )
         if not numeric_ratio and any(
             not char.isspace() and char not in "-'’" for char in separator
