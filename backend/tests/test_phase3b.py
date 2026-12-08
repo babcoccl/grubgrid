@@ -4,6 +4,7 @@ from types import SimpleNamespace
 from httpx import AsyncClient
 
 from app.households.models import Household
+from app.meals.schemas import normalize_cooking_method
 from app.planner.engine import DayScheduleConfig, PlannerContext, _search_queries
 from tests.conftest import ClientFactory
 
@@ -384,3 +385,8 @@ async def test_cooking_method_tag_filter_matches_normalized_slugs(
 
         assert response.status_code == 200, response.text
         assert [meal["title"] for meal in response.json()] == ["Slow Cooker Chicken"]
+
+
+def test_hyphenated_cooking_method_aliases_normalize_to_canonical_slugs() -> None:
+    assert normalize_cooking_method("Crock-Pot") == "slow_cooker"
+    assert normalize_cooking_method("cast-iron skillet") == "skillet_cast_iron"

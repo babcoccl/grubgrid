@@ -57,8 +57,8 @@ COOKING_METHOD_ALIASES = {
 
 
 def normalize_cooking_method(value: str) -> str:
-    compact = " ".join(value.strip().lower().split())
-    return COOKING_METHOD_ALIASES.get(compact, compact.replace("-", " ").replace(" ", "_"))
+    compact = " ".join(value.strip().lower().replace("-", " ").split())
+    return COOKING_METHOD_ALIASES.get(compact, compact.replace(" ", "_"))
 
 
 def empty_tags() -> dict[str, object]:
