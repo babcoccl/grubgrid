@@ -34,6 +34,104 @@
         "title": "AuthSessionResponse",
         "type": "object"
       },
+      "CompanionTokenCreateRequest": {
+        "properties": {
+          "label": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label"
+        ],
+        "title": "CompanionTokenCreateRequest",
+        "type": "object"
+      },
+      "CompanionTokenCreatedResponse": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "token": {
+            "title": "Token",
+            "type": "string"
+          },
+          "token_prefix": {
+            "title": "Token Prefix",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "token_prefix",
+          "token",
+          "created_at"
+        ],
+        "title": "CompanionTokenCreatedResponse",
+        "type": "object"
+      },
+      "CompanionTokenOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "token_prefix": {
+            "title": "Token Prefix",
+            "type": "string"
+          },
+          "user_display_name": {
+            "title": "User Display Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "token_prefix",
+          "user_display_name",
+          "last_used_at",
+          "created_at"
+        ],
+        "title": "CompanionTokenOut",
+        "type": "object"
+      },
       "CurrentMealPlanResponse": {
         "properties": {
           "plan": {
@@ -861,6 +959,61 @@
           "created"
         ],
         "title": "MealBulkCreateResponse",
+        "type": "object"
+      },
+      "MealClipRequest": {
+        "properties": {
+          "auto_enrich": {
+            "default": true,
+            "title": "Auto Enrich",
+            "type": "boolean"
+          },
+          "extracted_text": {
+            "anyOf": [
+              {
+                "maxLength": 12000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Extracted Text"
+          },
+          "json_ld_recipe": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Json Ld Recipe"
+          },
+          "page_title": {
+            "anyOf": [
+              {
+                "maxLength": 240,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page Title"
+          },
+          "source_url": {
+            "maxLength": 1000,
+            "title": "Source Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_url"
+        ],
+        "title": "MealClipRequest",
         "type": "object"
       },
       "MealComponentIn": {
@@ -2624,6 +2777,30 @@
           "meal_ids"
         ],
         "title": "RetryFailedMealsResponse",
+        "type": "object"
+      },
+      "SaveProductLinkRequest": {
+        "properties": {
+          "mark_in_cart": {
+            "default": true,
+            "title": "Mark In Cart",
+            "type": "boolean"
+          },
+          "preferred_product_url": {
+            "maxLength": 512,
+            "title": "Preferred Product Url",
+            "type": "string"
+          },
+          "save_to_staple": {
+            "default": true,
+            "title": "Save To Staple",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "preferred_product_url"
+        ],
+        "title": "SaveProductLinkRequest",
         "type": "object"
       },
       "ShoppingItemCreateRequest": {
@@ -4812,6 +4989,106 @@
         ]
       }
     },
+    "/api/v1/households/companion-tokens": {
+      "get": {
+        "operationId": "list_companion_tokens_api_v1_households_companion_tokens_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CompanionTokenOut"
+                  },
+                  "title": "Response List Companion Tokens Api V1 Households Companion Tokens Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Companion Tokens",
+        "tags": [
+          "households"
+        ]
+      },
+      "post": {
+        "operationId": "create_companion_token_api_v1_households_companion_tokens_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompanionTokenCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanionTokenCreatedResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Companion Token",
+        "tags": [
+          "households"
+        ]
+      }
+    },
+    "/api/v1/households/companion-tokens/{token_id}": {
+      "delete": {
+        "operationId": "revoke_companion_token_api_v1_households_companion_tokens__token_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Token Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Revoke Companion Token",
+        "tags": [
+          "households"
+        ]
+      }
+    },
     "/api/v1/households/current": {
       "get": {
         "operationId": "get_current_household_api_v1_households_current_get",
@@ -5723,6 +6000,47 @@
         ]
       }
     },
+    "/api/v1/meals/clip": {
+      "post": {
+        "operationId": "clip_meal_api_v1_meals_clip_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MealClipRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MealDetailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Clip Meal",
+        "tags": [
+          "meals"
+        ]
+      }
+    },
     "/api/v1/meals/retry-failed": {
       "post": {
         "operationId": "retry_failed_meals_api_v1_meals_retry_failed_post",
@@ -6399,6 +6717,69 @@
           }
         },
         "summary": "Update Item",
+        "tags": [
+          "shopping"
+        ]
+      }
+    },
+    "/api/v1/shopping-lists/{list_id}/items/{item_id}/product-link": {
+      "post": {
+        "operationId": "save_product_link_api_v1_shopping_lists__list_id__items__item_id__product_link_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "list_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "List Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveProductLinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShoppingListItemOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Product Link",
         "tags": [
           "shopping"
         ]

@@ -176,6 +176,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/households/companion-tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Companion Tokens */
+        get: operations["list_companion_tokens_api_v1_households_companion_tokens_get"];
+        put?: never;
+        /** Create Companion Token */
+        post: operations["create_companion_token_api_v1_households_companion_tokens_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/households/companion-tokens/{token_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoke Companion Token */
+        delete: operations["revoke_companion_token_api_v1_households_companion_tokens__token_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/households/current": {
         parameters: {
             query?: never;
@@ -453,6 +488,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/meals/clip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Clip Meal */
+        post: operations["clip_meal_api_v1_meals_clip_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/meals/retry-failed": {
         parameters: {
             query?: never;
@@ -627,6 +679,23 @@ export interface paths {
         patch: operations["update_item_api_v1_shopping_lists__list_id__items__item_id__patch"];
         trace?: never;
     };
+    "/api/v1/shopping-lists/{list_id}/items/{item_id}/product-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Save Product Link */
+        post: operations["save_product_link_api_v1_shopping_lists__list_id__items__item_id__product_link_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/staples": {
         parameters: {
             query?: never;
@@ -712,6 +781,51 @@ export interface components {
              */
             role: "owner" | "member";
             user: components["schemas"]["UserOut"];
+        };
+        /** CompanionTokenCreateRequest */
+        CompanionTokenCreateRequest: {
+            /** Label */
+            label: string;
+        };
+        /** CompanionTokenCreatedResponse */
+        CompanionTokenCreatedResponse: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Label */
+            label: string;
+            /** Token */
+            token: string;
+            /** Token Prefix */
+            token_prefix: string;
+        };
+        /** CompanionTokenOut */
+        CompanionTokenOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Label */
+            label: string;
+            /** Last Used At */
+            last_used_at: string | null;
+            /** Token Prefix */
+            token_prefix: string;
+            /** User Display Name */
+            user_display_name: string;
         };
         /** CurrentMealPlanResponse */
         CurrentMealPlanResponse: {
@@ -991,6 +1105,24 @@ export interface components {
         MealBulkCreateResponse: {
             /** Created */
             created: components["schemas"]["MealSummaryOut"][];
+        };
+        /** MealClipRequest */
+        MealClipRequest: {
+            /**
+             * Auto Enrich
+             * @default true
+             */
+            auto_enrich: boolean;
+            /** Extracted Text */
+            extracted_text?: string | null;
+            /** Json Ld Recipe */
+            json_ld_recipe?: {
+                [key: string]: unknown;
+            } | null;
+            /** Page Title */
+            page_title?: string | null;
+            /** Source Url */
+            source_url: string;
         };
         /** MealComponentIn */
         MealComponentIn: {
@@ -1517,6 +1649,21 @@ export interface components {
             meal_ids: string[];
             /** Queued Count */
             queued_count: number;
+        };
+        /** SaveProductLinkRequest */
+        SaveProductLinkRequest: {
+            /**
+             * Mark In Cart
+             * @default true
+             */
+            mark_in_cart: boolean;
+            /** Preferred Product Url */
+            preferred_product_url: string;
+            /**
+             * Save To Staple
+             * @default true
+             */
+            save_to_staple: boolean;
         };
         /** ShoppingItemCreateRequest */
         ShoppingItemCreateRequest: {
@@ -2422,6 +2569,88 @@ export interface operations {
             };
         };
     };
+    list_companion_tokens_api_v1_households_companion_tokens_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanionTokenOut"][];
+                };
+            };
+        };
+    };
+    create_companion_token_api_v1_households_companion_tokens_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompanionTokenCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanionTokenCreatedResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_companion_token_api_v1_households_companion_tokens__token_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_current_household_api_v1_households_current_get: {
         parameters: {
             query?: never;
@@ -3046,6 +3275,39 @@ export interface operations {
             };
         };
     };
+    clip_meal_api_v1_meals_clip_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MealClipRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MealDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     retry_failed_meals_api_v1_meals_retry_failed_post: {
         parameters: {
             query?: never;
@@ -3473,6 +3735,42 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ShoppingItemUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShoppingListItemOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_product_link_api_v1_shopping_lists__list_id__items__item_id__product_link_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                list_id: string;
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveProductLinkRequest"];
             };
         };
         responses: {

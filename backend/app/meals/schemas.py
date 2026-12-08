@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -86,6 +86,34 @@ class MealCreateRequest(BaseModel):
             value and value.strip() for value in (self.title, self.raw_input, self.source_url)
         ):
             raise ValueError("Provide a title, meal description, or recipe URL")
+        return self
+
+
+class MealClipRequest(BaseModel):
+    source_url: str = Field(max_length=1000)
+    page_title: str | None = Field(default=None, max_length=240)
+    json_ld_recipe: dict[str, Any] | None = None
+    extracted_text: str | None = Field(default=None, max_length=12000)
+    auto_enrich: bool = True
+
+    @field_validator("source_url")
+    @classmethod
+    def _validate_clip_source_url(cls, value: str) -> str:
+        validated = validate_url_template(value)
+        if validated is None:
+            raise ValueError("source_url must be a valid http:// or https:// URL")
+        return validated
+
+    @model_validator(mode="after")
+    def _require_clipped_content(self) -> "MealClipRequest":
+        if not any(
+            (
+                self.page_title and self.page_title.strip(),
+                self.json_ld_recipe,
+                self.extracted_text and self.extracted_text.strip(),
+            )
+        ):
+            raise ValueError("Provide a page title, recipe JSON-LD, or extracted page text")
         return self
 
 

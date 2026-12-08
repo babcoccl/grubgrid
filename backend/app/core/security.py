@@ -1,4 +1,5 @@
 import hashlib
+import secrets
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -10,6 +11,17 @@ from argon2.exceptions import InvalidHashError, VerificationError
 from app.core.config import get_settings
 
 JWT_ALGORITHM = "HS256"
+COMPANION_TOKEN_PREFIX = "sgc_"  # noqa: S105 - public token format prefix, not a secret
+
+
+def hash_companion_token(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def generate_companion_token() -> tuple[str, str, str]:
+    plaintext = COMPANION_TOKEN_PREFIX + secrets.token_urlsafe(32)
+    return plaintext, plaintext[:12], hash_companion_token(plaintext)
+
 
 _hasher = PasswordHasher()
 # Verified against when the email is unknown so both failure paths cost the same.

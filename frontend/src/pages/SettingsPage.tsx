@@ -8,6 +8,8 @@ import { StoreEmblem } from '../components/StoreEmblem'
 
 type Store = Schemas['StoreOut']
 type StorePreset = Schemas['StorePresetOut']
+type CompanionToken = Schemas['CompanionTokenOut']
+type CreatedCompanionToken = Schemas['CompanionTokenCreatedResponse']
 
 const FDA_TOP_9 = [
   'peanuts',
@@ -687,6 +689,163 @@ function HealthBadge() {
   )
 }
 
+function BrowserCompanionCard() {
+  const queryClient = useQueryClient()
+  const [label, setLabel] = useState('')
+  const [created, setCreated] = useState<CreatedCompanionToken | null>(null)
+  const [copied, setCopied] = useState(false)
+  const tokensKey = ['companion-tokens']
+
+  const tokens = useQuery({
+    queryKey: tokensKey,
+    queryFn: async () => (await api.GET('/api/v1/households/companion-tokens')).data ?? [],
+  })
+  const refresh = () => queryClient.invalidateQueries({ queryKey: tokensKey })
+
+  const create = useMutation({
+    mutationFn: async () => {
+      const { data, error } = await api.POST('/api/v1/households/companion-tokens', {
+        body: { label: label.trim() || 'Windows Chrome' },
+      })
+      if (!data) throw new Error(errorMessage(error))
+      return data
+    },
+    onSuccess: (data) => {
+      setCreated(data)
+      setCopied(false)
+      setLabel('')
+      return refresh()
+    },
+  })
+  const revoke = useMutation({
+    mutationFn: async (token_id: string) => {
+      const { error } = await api.DELETE('/api/v1/households/companion-tokens/{token_id}', {
+        params: { path: { token_id } },
+      })
+      if (error) throw new Error(errorMessage(error))
+    },
+    onSuccess: refresh,
+  })
+
+  const copyToken = async () => {
+    if (!created) return
+    await navigator.clipboard.writeText(created.token)
+    setCopied(true)
+  }
+
+  return (
+    <section className="card" aria-labelledby="browser-companion-heading">
+      <h2 id="browser-companion-heading" className="font-semibold">
+        Browser Companion (Chrome &amp; Edge)
+      </h2>
+      <p className="muted mt-1 text-sm">
+        Generates a revocable token for the SupperGrid Companion extension. It never stores your
+        Hannaford password.
+      </p>
+      <form
+        className="mt-4 flex flex-col gap-2 sm:flex-row"
+        onSubmit={(event) => {
+          event.preventDefault()
+          create.mutate()
+        }}
+      >
+        <label htmlFor="companion-token-label" className="sr-only">
+          Companion token label
+        </label>
+        <input
+          id="companion-token-label"
+          className="input"
+          placeholder="Windows Chrome"
+          value={label}
+          maxLength={120}
+          onChange={(event) => setLabel(event.target.value)}
+        />
+        <button type="submit" className="btn btn-primary shrink-0" disabled={create.isPending}>
+          Generate Companion Token
+        </button>
+      </form>
+      {create.error && (
+        <p role="alert" className="error-banner mt-3">
+          {create.error.message}
+        </p>
+      )}
+      {created && (
+        <div className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-3 dark:border-amber-800 dark:bg-amber-950/40">
+          <p className="text-sm font-medium text-amber-900 dark:text-amber-200">
+            Copy this token now—you won't be able to view it again.
+          </p>
+          <div className="mt-2 flex gap-2">
+            <label htmlFor="companion-token-copy" className="sr-only">
+              New companion token
+            </label>
+            <input
+              id="companion-token-copy"
+              readOnly
+              className="input font-mono text-xs"
+              value={created.token}
+              onFocus={(event) => event.target.select()}
+            />
+            <button type="button" onClick={copyToken} className="btn btn-secondary shrink-0">
+              {copied ? (
+                <Check className="size-4" aria-hidden="true" />
+              ) : (
+                <Copy className="size-4" aria-hidden="true" />
+              )}
+              {copied ? 'Copied' : 'Copy'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      <h3 className="mt-5 text-sm font-medium">Active companion tokens</h3>
+      {tokens.data?.length ? (
+        <ul className="mt-2 divide-y divide-zinc-200 dark:divide-zinc-800">
+          {tokens.data.map((token: CompanionToken) => (
+            <li key={token.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+              <span>
+                {token.label}
+                <span className="muted block text-xs">
+                  {token.token_prefix}… · {token.user_display_name} ·{' '}
+                  {token.last_used_at
+                    ? `Last used ${new Date(token.last_used_at).toLocaleString()}`
+                    : 'Never used'}
+                </span>
+              </span>
+              <button
+                type="button"
+                aria-label={`Revoke ${token.label}`}
+                onClick={() => revoke.mutate(token.id)}
+                disabled={revoke.isPending}
+                className="btn btn-secondary px-2.5 py-1.5"
+              >
+                <Trash2 className="size-4" aria-hidden="true" />
+                Revoke
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="muted mt-2 text-sm">No active companion tokens.</p>
+      )}
+      {revoke.error && (
+        <p role="alert" className="error-banner mt-3">
+          {revoke.error.message}
+        </p>
+      )}
+
+      <details className="mt-4 rounded-xl border border-zinc-200 p-3 text-sm dark:border-zinc-800">
+        <summary className="cursor-pointer font-medium">How to install in Chrome / Edge</summary>
+        <ol className="muted mt-2 list-decimal space-y-1 pl-5">
+          <li>Build the extension with npm run build inside the extension folder.</li>
+          <li>Open chrome://extensions or edge://extensions and enable Developer Mode.</li>
+          <li>Choose Load unpacked and select this repository's extension/dist folder.</li>
+          <li>Open the SupperGrid Companion side panel and paste your token in Setup.</li>
+        </ol>
+      </details>
+    </section>
+  )
+}
+
 function MembersCard() {
   const { session } = useAuth()
   const members = session?.members ?? []
@@ -862,6 +1021,7 @@ export function SettingsPage() {
         <AllergiesCard />
         <FavoriteBlogsCard />
         <StoresCard />
+        <BrowserCompanionCard />
         <MembersCard />
         {session?.role === 'owner' && <InviteCard />}
         <SystemStatusCard />

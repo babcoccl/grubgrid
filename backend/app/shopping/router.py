@@ -18,6 +18,7 @@ from app.shopping.aggregator import IngredientInput, aggregate_items, normalize_
 from app.shopping.models import ShoppingList, ShoppingListItem
 from app.shopping.schemas import (
     CurrentShoppingListResponse,
+    SaveProductLinkRequest,
     ShoppingItemCreateRequest,
     ShoppingItemUpdateRequest,
     ShoppingListCounts,
@@ -515,6 +516,44 @@ async def update_item(
             setattr(row, field, getattr(data, field))
     if "display_name" in data.model_fields_set:
         row.canonical_name = canonicalize(data.display_name or "")
+    await db.commit()
+    return await _item_out(db, ctx, shopping, row.id)
+
+
+@shopping_router.post("/{list_id}/items/{item_id}/product-link")
+async def save_product_link(
+    list_id: uuid.UUID,
+    item_id: uuid.UUID,
+    data: SaveProductLinkRequest,
+    ctx: CurrentContext,
+    db: DbSession,
+) -> ShoppingListItemOut:
+    shopping = await _get_list(db, ctx, list_id)
+    row = await db.scalar(
+        select(ShoppingListItem).where(
+            ShoppingListItem.id == item_id,
+            ShoppingListItem.shopping_list_id == shopping.id,
+            ShoppingListItem.household_id == ctx.household_id,
+        )
+    )
+    if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Shopping item not found")
+    row.preferred_product_url = data.preferred_product_url
+    if data.mark_in_cart:
+        row.status = "in_cart"
+    if data.save_to_staple:
+        staples = list(
+            (
+                await db.scalars(
+                    select(PantryStaple).where(
+                        PantryStaple.household_id == ctx.household_id,
+                        PantryStaple.canonical_name == row.canonical_name,
+                    )
+                )
+            ).all()
+        )
+        for staple in staples:
+            staple.preferred_product_url = data.preferred_product_url
     await db.commit()
     return await _item_out(db, ctx, shopping, row.id)
 
