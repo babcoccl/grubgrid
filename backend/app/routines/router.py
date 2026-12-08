@@ -150,14 +150,15 @@ def _make_items(
 
 
 async def _get_template(
-    db: AsyncSession, ctx: AuthContext, template_id: uuid.UUID
+    db: AsyncSession, ctx: AuthContext, template_id: uuid.UUID, *, lock: bool = False
 ) -> RoutineMealTemplate:
-    row = await db.scalar(
-        select(RoutineMealTemplate).where(
-            RoutineMealTemplate.id == template_id,
-            RoutineMealTemplate.household_id == ctx.household_id,
-        )
+    stmt = select(RoutineMealTemplate).where(
+        RoutineMealTemplate.id == template_id,
+        RoutineMealTemplate.household_id == ctx.household_id,
     )
+    if lock:
+        stmt = stmt.with_for_update()
+    row = await db.scalar(stmt)
     if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Routine template not found")
     return row
@@ -219,7 +220,7 @@ async def update_routine(
     ctx: CurrentContext,
     db: DbSession,
 ) -> RoutineTemplateOut:
-    row = await _get_template(db, ctx, template_id)
+    row = await _get_template(db, ctx, template_id, lock=True)
     fields = data.model_fields_set
     if "person_id" in fields:
         await _verify_person(db, ctx, data.person_id)
