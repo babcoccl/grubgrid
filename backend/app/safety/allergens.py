@@ -458,11 +458,16 @@ def _object_scope_end(text: str, end: int) -> int:
     stripped = rest.lstrip()
     end_offset = 0
     word_count = 0
+    previous_end = 0
     for match in re.finditer(r"\w+", stripped):
+        separator = stripped[previous_end : match.start()]
+        if any(mark in separator for mark in ",;()"):
+            break
         if match.group(0) in _SCOPE_STOP_WORDS or word_count >= 5:
             break
         end_offset = match.end()
         word_count += 1
+        previous_end = match.end()
     if not end_offset:
         return end
     return end + leading_space + end_offset
@@ -470,18 +475,17 @@ def _object_scope_end(text: str, end: int) -> int:
 
 def _trailing_scope_start(text: str, start: int) -> int:
     prefix = text[:start].rstrip()
-    parenthesized = prefix.endswith("(")
-    if parenthesized:
+    if prefix.endswith("("):
+        prefix = prefix[:-1].rstrip()
+    if prefix.endswith((",", ";")):
         prefix = prefix[:-1].rstrip()
     boundary = max(prefix.rfind(","), prefix.rfind(";"))
     if boundary == -1:
         return 0
-    if parenthesized:
-        scope_start = boundary + 1
-        while scope_start < len(text) and text[scope_start].isspace():
-            scope_start += 1
-        return scope_start
-    return start
+    scope_start = boundary + 1
+    while scope_start < len(text) and text[scope_start].isspace():
+        scope_start += 1
+    return scope_start
 
 
 def _negation_spans(text: str, allergen: str) -> list[tuple[int, int]]:
