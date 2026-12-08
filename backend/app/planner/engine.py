@@ -360,26 +360,26 @@ async def _record_domain_cooldown(
     blocked_until: datetime,
 ) -> None:
     try:
-        now = datetime.now(UTC)
-        row = await db.get(RecipeDomainCooldown, domain)
-        if row is None:
-            row = RecipeDomainCooldown(
-                domain=domain,
-                last_status_code=status_code,
-                failure_count=1,
-                blocked_until=blocked_until,
-                updated_at=now,
-            )
-            db.add(row)
-        else:
-            row.last_status_code = status_code
-            row.failure_count = (row.failure_count or 0) + 1
-            row.blocked_until = blocked_until
-            row.updated_at = now
-        await db.commit()
+        async with db.begin_nested():
+            now = datetime.now(UTC)
+            row = await db.get(RecipeDomainCooldown, domain)
+            if row is None:
+                row = RecipeDomainCooldown(
+                    domain=domain,
+                    last_status_code=status_code,
+                    failure_count=1,
+                    blocked_until=blocked_until,
+                    updated_at=now,
+                )
+                db.add(row)
+            else:
+                row.last_status_code = status_code
+                row.failure_count = (row.failure_count or 0) + 1
+                row.blocked_until = blocked_until
+                row.updated_at = now
+            await db.flush()
     except Exception as exc:
         logger.warning("Failed to persist domain cooldown for %s: %s", domain, exc)
-        await db.rollback()
 
 
 async def discover_recipes(
@@ -475,15 +475,14 @@ async def discover_recipes(
                 domain = normalize_domain(result.url)
                 if domain is not None:
                     try:
-                        await db.execute(
-                            delete(RecipeDomainCooldown).where(
-                                RecipeDomainCooldown.domain == domain
+                        async with db.begin_nested():
+                            await db.execute(
+                                delete(RecipeDomainCooldown).where(
+                                    RecipeDomainCooldown.domain == domain
+                                )
                             )
-                        )
-                        await db.commit()
                     except Exception as exc:
                         logger.warning("Failed to clear domain cooldown for %s: %s", domain, exc)
-                        await db.rollback()
 
     prompt_results = open_candidates if open_candidates else list(results)
     order = {result.url: index for index, result in enumerate(results)}
