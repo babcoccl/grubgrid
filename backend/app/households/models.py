@@ -4,6 +4,7 @@ from typing import Any
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     DateTime,
     Float,
     ForeignKey,
@@ -47,6 +48,11 @@ class Household(TimestampMixin, Base):
     allergies_confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     allergies: Mapped[list[Any]] = mapped_column(
         JSONB, default=list, server_default=text("'[]'::jsonb")
+    )
+    appliances: Mapped[list[Any]] = mapped_column(
+        JSONB,
+        default=lambda: ["oven", "stovetop", "sheet_pan", "microwave"],
+        server_default=text('\'["oven", "stovetop", "sheet_pan", "microwave"]\'::jsonb'),
     )
     dislikes: Mapped[list[Any]] = mapped_column(
         JSONB, default=list, server_default=text("'[]'::jsonb")
@@ -132,6 +138,32 @@ class HouseholdPerson(TenantMixin, TimestampMixin, Base):
     notes: Mapped[str | None] = mapped_column(Text)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
     sort_order: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+
+
+class HouseholdDaySchedule(TenantMixin, TimestampMixin, Base):
+    __tablename__ = "household_day_schedules"
+    __table_args__ = (
+        UniqueConstraint(
+            "household_id", "day_of_week", name="uq_household_day_schedules_household_day"
+        ),
+        CheckConstraint(
+            "day_of_week >= 0 AND day_of_week <= 6", name="ck_household_day_schedules_day_range"
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    day_of_week: Mapped[int] = mapped_column(Integer, nullable=False)
+    default_slot_type: Mapped[str] = mapped_column(
+        String(24), default="planned_meal", server_default="planned_meal", nullable=False
+    )
+    max_active_minutes: Mapped[int | None] = mapped_column(Integer)
+    preferred_appliances: Mapped[list[Any]] = mapped_column(
+        JSONB, default=list, server_default=text("'[]'::jsonb"), nullable=False
+    )
+    allow_pre_prep: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default=text("true"), nullable=False
+    )
+    schedule_label: Mapped[str | None] = mapped_column(String(80))
 
 
 class HouseholdStore(TenantMixin, TimestampMixin, Base):

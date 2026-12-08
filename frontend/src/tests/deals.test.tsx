@@ -17,6 +17,7 @@ const session = (zip: string | null = '04043'): Schemas['AuthSessionResponse'] =
   role: 'owner',
   household: {
     id: 'h1',
+    appliances: ['oven', 'stovetop', 'sheet_pan', 'microwave'],
     name: 'The Smiths',
     zip_code: zip,
     timezone: 'America/New_York',

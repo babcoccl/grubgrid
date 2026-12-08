@@ -18,7 +18,7 @@ from app.adapters.search.base import SearchProvider, SearchResult
 from app.core.deps import AuthContext
 from app.deals.models import StoreDeal
 from app.deals.service import current_week_start
-from app.households.models import Household
+from app.households.models import Household, HouseholdDaySchedule
 from app.meals.models import Meal, MealComponent, MealIngredient
 from app.meals.safety import (
     apply_safety_metadata,
@@ -26,6 +26,7 @@ from app.meals.safety import (
     load_household_people_profiles,
     load_meal_safety_texts,
 )
+from app.meals.schemas import normalize_cooking_method
 from app.planner.models import MealPlan, MealPlanSlot, RecipeDomainCooldown
 from app.planner.schemas import (
     MealPlanGenerateRequest,
@@ -46,6 +47,15 @@ DEFAULT_DAY_PRIORITY = [1, 2, 3, 4, 5, 0, 6]
 
 
 @dataclass
+class DayScheduleConfig:
+    default_slot_type: str = "planned_meal"
+    max_active_minutes: int | None = None
+    preferred_appliances: list[str] = field(default_factory=list)
+    allow_pre_prep: bool = True
+    schedule_label: str | None = None
+
+
+@dataclass
 class PlannerContext:
     household: Household
     week_start_date: date
@@ -56,6 +66,8 @@ class PlannerContext:
     allergies: list[str]
     dislikes: list[str]
     people: list[PersonAllergenProfile] = field(default_factory=list)
+    day_schedules: dict[int, DayScheduleConfig] = field(default_factory=dict)
+    appliances: list[str] = field(default_factory=list)
 
     @property
     def eligible_by_id(self) -> dict[uuid.UUID, Meal]:
@@ -231,6 +243,25 @@ async def load_planner_context(
     ingredient_names, component_names = await load_meal_safety_texts(db, meals)
     allergies = _terms(household.allergies or [])
     people = await load_household_people_profiles(db, ctx.household_id)
+    schedule_rows = list(
+        (
+            await db.scalars(
+                select(HouseholdDaySchedule).where(
+                    HouseholdDaySchedule.household_id == ctx.household_id
+                )
+            )
+        ).all()
+    )
+    day_schedules = {
+        row.day_of_week: DayScheduleConfig(
+            default_slot_type=row.default_slot_type,
+            max_active_minutes=row.max_active_minutes,
+            preferred_appliances=[str(item) for item in row.preferred_appliances or []],
+            allow_pre_prep=row.allow_pre_prep,
+            schedule_label=row.schedule_label,
+        )
+        for row in schedule_rows
+    }
     safe_meals = [
         meal
         for meal in meals
@@ -266,6 +297,8 @@ async def load_planner_context(
         allergies=allergies,
         dislikes=_terms(household.dislikes or []),
         people=list(people),
+        day_schedules=day_schedules,
+        appliances=[str(item) for item in household.appliances or []],
     )
 
 
@@ -274,19 +307,64 @@ def resolve_week_start(household: Household, requested: date | None) -> date:
     return current_week_start(timezone, requested) if requested else current_week_start(timezone)
 
 
-def allocate_slot_types(data: MealPlanGenerateRequest, default_dinners: int) -> dict[int, str]:
+def _virtual_day_schedule(day: int) -> DayScheduleConfig:
+    return DayScheduleConfig(default_slot_type="planned_meal" if 1 <= day <= 5 else "skip")
+
+
+def _schedule_for_day(context: PlannerContext, day: int) -> DayScheduleConfig:
+    return context.day_schedules.get(day, _virtual_day_schedule(day))
+
+
+def allocate_slot_types(
+    data: MealPlanGenerateRequest,
+    default_dinners: int,
+    day_schedules: dict[int, DayScheduleConfig] | None = None,
+) -> dict[int, str]:
     requested_count = data.dinners_count or max(1, min(7, default_dinners))
-    if data.days is None:
-        ordered_days = DEFAULT_DAY_PRIORITY
-    else:
-        ordered_days = data.days
-    planned = ordered_days[:requested_count]
     slots = {day: "skip" for day in range(7)}
-    for day in planned:
+    if data.days is None and not data.slot_overrides and day_schedules:
+        for day in range(7):
+            slots[day] = day_schedules.get(day, _virtual_day_schedule(day)).default_slot_type
+        return slots
+    ordered_days = DEFAULT_DAY_PRIORITY if data.days is None else data.days
+    for day in ordered_days[:requested_count]:
         slots[day] = "planned_meal"
     for day, slot_type in data.slot_overrides.items():
         slots[day] = slot_type
     return slots
+
+
+SPECIALIZED_APPLIANCES = {
+    "air_fryer",
+    "instant_pot",
+    "slow_cooker",
+    "grill",
+    "smoker",
+    "rice_cooker",
+}
+
+
+def meal_requires_unowned_appliance(
+    meal_tags: dict[str, Any], owned_appliances: list[str]
+) -> list[str]:
+    methods = meal_tags.get("cooking_methods", []) if isinstance(meal_tags, dict) else []
+    owned = {normalize_cooking_method(item) for item in owned_appliances}
+    missing: list[str] = []
+    for item in methods if isinstance(methods, list) else []:
+        method = normalize_cooking_method(str(item))
+        if method in SPECIALIZED_APPLIANCES and method not in owned and method not in missing:
+            missing.append(method)
+    return missing
+
+
+def meal_active_minutes(
+    meal_tags: dict[str, Any], prep_minutes: int | None, cook_minutes: int | None
+) -> int | None:
+    methods = meal_tags.get("cooking_methods", []) if isinstance(meal_tags, dict) else []
+    normalized = {normalize_cooking_method(str(item)) for item in methods if isinstance(item, str)}
+    prep = prep_minutes or 0
+    total = prep if "slow_cooker" in normalized else prep + (cook_minutes or 0)
+    return total if total > 0 else None
 
 
 def desired_new_count(planned_count: int, ratio: float, favorites_count: int) -> int:
@@ -313,25 +391,51 @@ def _deal_ingredients(deals: list[StoreDeal], excluded_terms: list[str] | None =
     return ingredients
 
 
-def _search_queries(context: PlannerContext, desired_new: int) -> list[str]:
+def _preferred_discovery_appliance(
+    context: PlannerContext, planned_days: list[int] | None
+) -> str | None:
+    owned = {normalize_cooking_method(item) for item in context.appliances}
+    days = planned_days if planned_days is not None else sorted(context.day_schedules)
+    for day in days:
+        schedule = _schedule_for_day(context, day)
+        for appliance in schedule.preferred_appliances:
+            normalized = normalize_cooking_method(appliance)
+            if normalized in owned:
+                return normalized.replace("_", " ")
+    return None
+
+
+def _search_queries(
+    context: PlannerContext, desired_new: int, planned_days: list[int] | None = None
+) -> list[str]:
     ingredients = _deal_ingredients(context.deals, context.allergies + context.dislikes)
     preferred_sites = (context.household.settings_json or {}).get("preferred_recipe_sites", [])
+    appliance = _preferred_discovery_appliance(context, planned_days) if desired_new > 0 else None
     if preferred_sites and desired_new > 0:
         ingredient = ingredients[0] if ingredients else "chicken"
         scoped = " OR ".join(f"site:{domain}" for domain in preferred_sites[:5])
+        first = (
+            f"easy family {appliance} dinner {ingredient} recipe"
+            if appliance
+            else f"easy family weeknight dinner {ingredient}"
+        )
         return [
-            f"({scoped}) easy family weeknight dinner {ingredient}",
+            f"({scoped}) {first}",
             f"easy family weeknight dinner {ingredient} recipe",
         ]
     queries = [
         f"easy family weeknight dinner {ingredient} recipe" for ingredient in ingredients[:2]
     ]
+    protein = "chicken"
     if not queries and desired_new:
         tags = context.eligible_favorites[0].tags if context.eligible_favorites else {}
         proteins = tags.get("proteins", []) if isinstance(tags, dict) else []
         protein = str(proteins[0]) if proteins else "chicken"
         queries.append(f"easy family weeknight {protein} dinner recipe")
         queries.append("quick kid friendly weeknight dinner recipe")
+    if appliance:
+        ingredient = ingredients[0] if ingredients else protein
+        queries.insert(0, f"easy family {appliance} dinner {ingredient} recipe")
     return queries[:2]
 
 
@@ -399,10 +503,11 @@ async def discover_recipes(
     desired_new: int,
     deal_focused: bool = False,
     db: AsyncSession | None = None,
+    planned_days: list[int] | None = None,
 ) -> DiscoveryContext:
     if desired_new <= 0:
         return DiscoveryContext(results=[], scraped={}, allowed_urls=set())
-    queries = _search_queries(context, desired_new)
+    queries = _search_queries(context, desired_new, planned_days)
     preferred_sites = (context.household.settings_json or {}).get("preferred_recipe_sites", [])
     if deal_focused and context.deals and not preferred_sites:
         ingredients = _deal_ingredients(context.deals, context.allergies + context.dislikes)
@@ -529,8 +634,12 @@ def _meal_prompt_lines(context: PlannerContext, excluded_ids: set[uuid.UUID] | N
             continue
         tags = meal.tags or {}
         proteins = ",".join(str(item) for item in tags.get("proteins", []))
+        methods = ",".join(str(item) for item in tags.get("cooking_methods", []))
+        total_minutes = (meal.prep_minutes or 0) + (meal.cook_minutes or 0)
         lines.append(
             f"- id={meal.id} title={meal.title!r} protein={proteins or 'unknown'} "
+            f"methods={methods or 'untagged'} total_minutes={total_minutes or 'unknown'} "
+            f"has_pre_prep={'yes' if meal.pre_prep_notes else 'no'} "
             f"prep={meal.prep_minutes} cook={meal.cook_minutes} rating={meal.avg_rating} "
             f"kid_fork={meal.kid_variation_notes or ''}"
         )
@@ -587,6 +696,28 @@ PEOPLE_PROMPT_INSTRUCTION = (
     "custom_kid_notes naming that person."
 )
 
+DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+
+
+def _appliance_prompt_lines(context: PlannerContext) -> str:
+    owned = [item.replace("_", " ") for item in context.appliances]
+    return ", ".join(owned) or "none listed"
+
+
+def _day_budget_prompt_lines(context: PlannerContext, planned_days: list[int]) -> str:
+    lines: list[str] = []
+    for day in planned_days:
+        schedule = _schedule_for_day(context, day)
+        appliances = ",".join(schedule.preferred_appliances) or "none"
+        max_minutes = str(schedule.max_active_minutes) if schedule.max_active_minutes else "none"
+        label = f", label={schedule.schedule_label!r}" if schedule.schedule_label else ""
+        lines.append(
+            f"- {day}={DAY_NAMES[day]}: max_active_minutes={max_minutes}, "
+            f"preferred_appliances={appliances}, "
+            f"allow_pre_prep={'yes' if schedule.allow_pre_prep else 'no'}{label}"
+        )
+    return "\n".join(lines) or "- none"
+
 
 def _weekly_prompt(
     context: PlannerContext,
@@ -596,8 +727,7 @@ def _weekly_prompt(
     desired_new: int,
     notes: str | None,
 ) -> str:
-    day_names = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
-    target_days = ", ".join(f"{day}={day_names[day]}" for day in planned_days)
+    target_days = ", ".join(f"{day}={DAY_NAMES[day]}" for day in planned_days)
     return (
         "[HARD ALLERGY EXCLUSIONS]\n"
         + (", ".join(context.allergies) or "none")
@@ -607,6 +737,12 @@ def _weekly_prompt(
         + _people_prompt_lines(context)
         + "\n"
         + PEOPLE_PROMPT_INSTRUCTION
+        + "\n[KITCHEN APPLIANCES OWNED]\n"
+        + _appliance_prompt_lines(context)
+        + "\nOnly pick or propose recipes that can be cooked with the owned appliances above; "
+        + "avoid requiring unowned specialized appliances."
+        + "\n[DAY-OF-WEEK TIME BUDGETS & RHYTHM]\n"
+        + _day_budget_prompt_lines(context, planned_days)
         + "\n[FEATURED & WEEKLY DEALS]\n"
         + _deal_prompt_lines(context)
         + "\n[ELIGIBLE FAMILY FAVORITES]\n"
@@ -775,11 +911,46 @@ def _resolve_weekly_choices(
             else:
                 warnings.append("Not enough safe meals were available to fill every dinner night")
 
+        selected_title: str | None = None
+        selected_tags: dict[str, Any] = {}
+        selected_prep: int | None = None
+        selected_cook: int | None = None
         if meal_id is not None:
             used_meal_ids.add(meal_id)
             favorites_count += 1
-        if new_meal is not None:
+            selected = context.eligible_by_id.get(meal_id)
+            if selected is not None:
+                selected_title = selected.title
+                selected_tags = selected.tags or {}
+                selected_prep = selected.prep_minutes
+                selected_cook = selected.cook_minutes
+        elif new_meal is not None:
             new_count += 1
+            selected_title = new_meal.title
+            selected_tags = new_meal.tags.model_dump()
+            selected_prep = new_meal.prep_minutes
+            selected_cook = new_meal.cook_minutes
+
+        if selected_title is not None:
+            schedule = _schedule_for_day(context, day)
+            missing = meal_requires_unowned_appliance(selected_tags, context.appliances)
+            if missing:
+                appliances = ", ".join(item.replace("_", " ") for item in missing)
+                warnings.append(
+                    f"{DAY_NAMES[day]} dinner '{selected_title}' requires unowned "
+                    f"specialized appliance: {appliances}."
+                )
+            active_minutes = meal_active_minutes(selected_tags, selected_prep, selected_cook)
+            if (
+                schedule.max_active_minutes is not None
+                and active_minutes is not None
+                and active_minutes > schedule.max_active_minutes
+            ):
+                warnings.append(
+                    f"{DAY_NAMES[day]} dinner '{selected_title}' needs about "
+                    f"{active_minutes} active minutes, over the "
+                    f"{schedule.max_active_minutes}-minute budget."
+                )
         choices[day] = ResolvedChoice(
             meal_id=meal_id,
             new_meal=new_meal,
@@ -887,7 +1058,9 @@ async def generate_plan(
         )
 
     context = await load_planner_context(db, ctx, week_start_date=week, use_deals=data.use_deals)
-    slot_types = allocate_slot_types(data, household.default_dinners_per_week)
+    slot_types = allocate_slot_types(
+        data, household.default_dinners_per_week, context.day_schedules
+    )
     planned_days = sorted(
         day for day, slot_type in slot_types.items() if slot_type == "planned_meal"
     )
@@ -900,7 +1073,12 @@ async def generate_plan(
     )
     desired_new = desired_new_count(len(planned_days), ratio, len(context.eligible_favorites))
     discovery = await discover_recipes(
-        context, search_provider, recipe_fetcher, desired_new=desired_new, db=db
+        context,
+        search_provider,
+        recipe_fetcher,
+        desired_new=desired_new,
+        db=db,
+        planned_days=planned_days,
     )
     draft = await _complete_weekly_draft(
         llm,
@@ -986,7 +1164,6 @@ def _reroll_prompt(
     notes: str | None,
     excluded_ids: set[uuid.UUID],
 ) -> str:
-    day_names = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
     excluded_titles = [
         context.eligible_by_id[meal_id].title
         for meal_id in excluded_ids
@@ -1001,6 +1178,12 @@ def _reroll_prompt(
         + _people_prompt_lines(context)
         + "\n"
         + PEOPLE_PROMPT_INSTRUCTION
+        + "\n[KITCHEN APPLIANCES OWNED]\n"
+        + _appliance_prompt_lines(context)
+        + "\nOnly pick or propose recipes that can be cooked with the owned appliances above; "
+        + "avoid requiring unowned specialized appliances."
+        + "\n[DAY-OF-WEEK TIME BUDGETS & RHYTHM]\n"
+        + _day_budget_prompt_lines(context, [slot.day_of_week])
         + "\n[FEATURED & WEEKLY DEALS]\n"
         + _deal_prompt_lines(context)
         + "\n[ELIGIBLE FAMILY FAVORITES]\n"
@@ -1008,7 +1191,7 @@ def _reroll_prompt(
         + "\n[WEB-DISCOVERED RECIPE CANDIDATES]\n"
         + _discovery_prompt_lines(discovery)
         + "\n[TARGET DAYS & MIX]\n"
-        + f"Choose exactly one dinner for {day_names[slot.day_of_week]}. Mode: {mode}. "
+        + f"Choose exactly one dinner for {DAY_NAMES[slot.day_of_week]}. Mode: {mode}. "
         + "Do not repeat meals already planned this week: "
         + (", ".join(excluded_titles) or "none")
         + ". Avoid repeating adjacent days' main proteins. "
@@ -1055,6 +1238,7 @@ async def reroll_slot(
         desired_new=1 if wants_discovery else 0,
         deal_focused=data.mode == "deal_focused",
         db=db,
+        planned_days=[slot.day_of_week],
     )
     try:
         proposal = await llm.complete_json(

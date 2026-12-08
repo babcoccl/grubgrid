@@ -150,6 +150,285 @@ function HouseholdCard() {
   )
 }
 
+type AppliancePreset = Schemas['AppliancePresetOut']
+type DayScheduleOut = Schemas['DayScheduleOut']
+type DayScheduleUpsert = Schemas['DayScheduleUpsert']
+type DaySlotType = DayScheduleUpsert['default_slot_type']
+
+const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+const DEFAULT_APPLIANCES = ['oven', 'stovetop', 'sheet_pan', 'microwave']
+const SLOT_TYPE_LABELS: Record<DaySlotType, string> = {
+  planned_meal: 'Dinner',
+  leftovers: 'Leftovers',
+  eat_out: 'Eat Out',
+  skip: 'Skip',
+}
+const ACTIVE_TIME_OPTIONS = [
+  { label: 'Any', value: '' },
+  { label: '20 min', value: '20' },
+  { label: '30 min', value: '30' },
+  { label: '45 min', value: '45' },
+  { label: '60 min', value: '60' },
+  { label: '90 min', value: '90' },
+]
+
+function defaultScheduleDay(day: number): DayScheduleUpsert {
+  return {
+    day_of_week: day,
+    default_slot_type: day >= 1 && day <= 5 ? 'planned_meal' : 'skip',
+    max_active_minutes: null,
+    preferred_appliances: [],
+    allow_pre_prep: true,
+    schedule_label: null,
+  }
+}
+
+function applianceDisplayLabel(slug: string, catalog: AppliancePreset[]) {
+  return catalog.find((item) => item.slug === slug)?.label ?? slug.replaceAll('_', ' ')
+}
+
+function scheduleUpsertFromOut(row: DayScheduleOut): DayScheduleUpsert {
+  return {
+    day_of_week: row.day_of_week,
+    default_slot_type: row.default_slot_type,
+    max_active_minutes: row.max_active_minutes,
+    preferred_appliances: row.preferred_appliances,
+    allow_pre_prep: row.allow_pre_prep,
+    schedule_label: row.schedule_label,
+  }
+}
+
+function KitchenAppliancesCard() {
+  const { session, refreshSession } = useAuth()
+  const [selected, setSelected] = useState<string[]>(
+    session?.household.appliances ?? DEFAULT_APPLIANCES,
+  )
+  const catalogQuery = useQuery({
+    queryKey: ['appliance-catalog'],
+    queryFn: async () => (await api.GET('/api/v1/households/appliances/catalog')).data ?? [],
+    retry: false,
+  })
+
+  const save = useMutation({
+    mutationFn: async (appliances: string[]) => {
+      const { error } = await api.PATCH('/api/v1/households/current', {
+        body: { appliances },
+      })
+      if (error) throw new Error(errorMessage(error))
+    },
+    onSuccess: refreshSession,
+  })
+
+  const toggle = (slug: string) => {
+    const next = selected.includes(slug)
+      ? selected.filter((item) => item !== slug)
+      : [...selected, slug]
+    setSelected(next)
+    save.mutate(next)
+  }
+
+  return (
+    <section className="card" aria-labelledby="kitchen-appliances-heading">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 id="kitchen-appliances-heading" className="font-semibold">
+            Kitchen Appliances
+          </h2>
+          <p className="muted mt-1 text-sm">
+            Choose the equipment your kitchen actually has so weeknight ideas fit your reality.
+          </p>
+        </div>
+        {save.isPending && <span className="muted text-xs">Saving…</span>}
+        {save.isSuccess && !save.isPending && <span className="muted text-xs">Saved.</span>}
+      </div>
+      <div className="mt-4 flex flex-wrap gap-2">
+        {(catalogQuery.data ?? []).map((appliance) => (
+          <button
+            key={appliance.slug}
+            type="button"
+            aria-pressed={selected.includes(appliance.slug)}
+            className={chipClass(selected.includes(appliance.slug))}
+            onClick={() => toggle(appliance.slug)}
+          >
+            {appliance.label}
+          </button>
+        ))}
+      </div>
+      {catalogQuery.isError && (
+        <p role="alert" className="error-banner mt-3">
+          Unable to load the appliance catalog.
+        </p>
+      )}
+      {save.error && (
+        <p role="alert" className="error-banner mt-3">
+          {save.error.message}
+        </p>
+      )}
+    </section>
+  )
+}
+
+function WeeklyScheduleCard() {
+  const { session } = useAuth()
+  const queryClient = useQueryClient()
+  const [edits, setEdits] = useState<Record<number, Partial<DayScheduleUpsert>>>({})
+  const [saved, setSaved] = useState(false)
+  const scheduleQuery = useQuery({
+    queryKey: ['weekly-schedule'],
+    queryFn: async () => (await api.GET('/api/v1/households/schedule')).data ?? [],
+    retry: false,
+  })
+  const catalogQuery = useQuery({
+    queryKey: ['appliance-catalog'],
+    queryFn: async () => (await api.GET('/api/v1/households/appliances/catalog')).data ?? [],
+    retry: false,
+  })
+
+  const storedByDay = new Map((scheduleQuery.data ?? []).map((row) => [row.day_of_week, row]))
+  const draftForDay = (day: number): DayScheduleUpsert => {
+    const stored = storedByDay.get(day)
+    return {
+      ...defaultScheduleDay(day),
+      ...(stored ? scheduleUpsertFromOut(stored) : {}),
+      ...edits[day],
+      day_of_week: day,
+    }
+  }
+
+  const save = useMutation({
+    mutationFn: async () => {
+      const body = {
+        days: Array.from({ length: 7 }, (_, day) => draftForDay(day)),
+      }
+      const { error } = await api.PUT('/api/v1/households/schedule', { body })
+      if (error) throw new Error(errorMessage(error))
+    },
+    onSuccess: async () => {
+      setSaved(true)
+      await queryClient.invalidateQueries({ queryKey: ['weekly-schedule'] })
+    },
+  })
+
+  const updateDay = (day: number, patch: Partial<DayScheduleUpsert>) => {
+    setSaved(false)
+    setEdits((current) => ({
+      ...current,
+      [day]: { ...current[day], ...patch },
+    }))
+  }
+
+  const owned = session?.household.appliances ?? DEFAULT_APPLIANCES
+  const catalog = catalogQuery.data ?? []
+  const ownedChoices = owned
+
+  return (
+    <section className="card" aria-labelledby="weekly-schedule-heading">
+      <h2 id="weekly-schedule-heading" className="font-semibold">
+        Weekly Cooking Schedule
+      </h2>
+      <p className="muted mt-1 text-sm">
+        Set each night&apos;s rhythm, realistic active cooking time, and preferred equipment.
+      </p>
+      <div className="mt-4 space-y-2">
+        {WEEKDAY_NAMES.map((name, day) => {
+          const row = draftForDay(day)
+          const preferred = row.preferred_appliances?.[0] ?? ''
+          const applianceChoices = preferred && !ownedChoices.includes(preferred)
+            ? [...ownedChoices, preferred]
+            : ownedChoices
+          return (
+            <div
+              key={name}
+              className="grid gap-2 rounded-xl border border-stone-200 p-2.5 dark:border-stone-800 md:grid-cols-[5rem_1fr_1fr_1fr_1.25fr] md:items-center"
+            >
+              <span className="text-sm font-semibold text-stone-800 dark:text-stone-200">
+                {name.slice(0, 3)}
+              </span>
+              <select
+                className="input"
+                aria-label={`${name} night type`}
+                value={row.default_slot_type}
+                onChange={(event) =>
+                  updateDay(day, { default_slot_type: event.target.value as DaySlotType })
+                }
+              >
+                {Object.entries(SLOT_TYPE_LABELS).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+              <select
+                className="input"
+                aria-label={`${name} max active time`}
+                value={row.max_active_minutes == null ? '' : String(row.max_active_minutes)}
+                onChange={(event) =>
+                  updateDay(day, {
+                    max_active_minutes: event.target.value ? Number(event.target.value) : null,
+                  })
+                }
+              >
+                {ACTIVE_TIME_OPTIONS.map((option) => (
+                  <option key={option.label} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+              <select
+                className="input"
+                aria-label={`${name} preferred appliance`}
+                value={preferred}
+                onChange={(event) =>
+                  updateDay(day, {
+                    preferred_appliances: event.target.value ? [event.target.value] : [],
+                  })
+                }
+              >
+                <option value="">No preference</option>
+                {applianceChoices.map((slug) => (
+                  <option key={slug} value={slug}>
+                    {applianceDisplayLabel(slug, catalog)}
+                  </option>
+                ))}
+              </select>
+              <input
+                className="input"
+                aria-label={`${name} schedule label`}
+                placeholder='Label (e.g. "Soccer night")'
+                value={row.schedule_label ?? ''}
+                onChange={(event) =>
+                  updateDay(day, { schedule_label: event.target.value || null })
+                }
+              />
+            </div>
+          )
+        })}
+      </div>
+      {scheduleQuery.isError && (
+        <p role="alert" className="error-banner mt-3">
+          Unable to load the weekly schedule.
+        </p>
+      )}
+      {save.error && (
+        <p role="alert" className="error-banner mt-3">
+          {save.error.message}
+        </p>
+      )}
+      <div className="mt-4 flex items-center gap-3">
+        <button
+          type="button"
+          className="btn btn-primary"
+          disabled={save.isPending}
+          onClick={() => save.mutate()}
+        >
+          Save Schedule
+        </button>
+        {saved && !save.isPending && <span className="muted text-sm">Saved.</span>}
+      </div>
+    </section>
+  )
+}
+
 function PeopleCard() {
   const queryClient = useQueryClient()
   const [editing, setEditing] = useState<string | null>(null)
@@ -1283,6 +1562,8 @@ export function SettingsPage() {
       </div>
       <div className="space-y-6">
         <HouseholdCard />
+        <KitchenAppliancesCard />
+        <WeeklyScheduleCard />
         <PeopleCard />
         <AllergiesCard />
         <FavoriteBlogsCard />

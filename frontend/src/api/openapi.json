@@ -74,6 +74,29 @@
         "title": "AllergenHit",
         "type": "object"
       },
+      "AppliancePresetOut": {
+        "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "label",
+          "category"
+        ],
+        "title": "AppliancePresetOut",
+        "type": "object"
+      },
       "AuthSessionResponse": {
         "properties": {
           "household": {
@@ -253,6 +276,145 @@
           "shopping_list"
         ],
         "title": "CurrentShoppingListResponse",
+        "type": "object"
+      },
+      "DayScheduleOut": {
+        "properties": {
+          "allow_pre_prep": {
+            "title": "Allow Pre Prep",
+            "type": "boolean"
+          },
+          "day_of_week": {
+            "maximum": 6.0,
+            "minimum": 0.0,
+            "title": "Day Of Week",
+            "type": "integer"
+          },
+          "default_slot_type": {
+            "enum": [
+              "planned_meal",
+              "leftovers",
+              "eat_out",
+              "skip"
+            ],
+            "title": "Default Slot Type",
+            "type": "string"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "max_active_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Active Minutes"
+          },
+          "preferred_appliances": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Preferred Appliances",
+            "type": "array"
+          },
+          "schedule_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schedule Label"
+          }
+        },
+        "required": [
+          "day_of_week",
+          "default_slot_type",
+          "max_active_minutes",
+          "preferred_appliances",
+          "allow_pre_prep",
+          "schedule_label"
+        ],
+        "title": "DayScheduleOut",
+        "type": "object"
+      },
+      "DayScheduleUpsert": {
+        "properties": {
+          "allow_pre_prep": {
+            "default": true,
+            "title": "Allow Pre Prep",
+            "type": "boolean"
+          },
+          "day_of_week": {
+            "maximum": 6.0,
+            "minimum": 0.0,
+            "title": "Day Of Week",
+            "type": "integer"
+          },
+          "default_slot_type": {
+            "default": "planned_meal",
+            "enum": [
+              "planned_meal",
+              "leftovers",
+              "eat_out",
+              "skip"
+            ],
+            "title": "Default Slot Type",
+            "type": "string"
+          },
+          "max_active_minutes": {
+            "anyOf": [
+              {
+                "maximum": 240.0,
+                "minimum": 10.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Active Minutes"
+          },
+          "preferred_appliances": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Preferred Appliances",
+            "type": "array"
+          },
+          "schedule_label": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schedule Label"
+          }
+        },
+        "required": [
+          "day_of_week"
+        ],
+        "title": "DayScheduleUpsert",
         "type": "object"
       },
       "DealCreateRequest": {
@@ -821,6 +983,13 @@
             ],
             "title": "Allergies Confirmed At"
           },
+          "appliances": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Appliances",
+            "type": "array"
+          },
           "default_dinners_per_week": {
             "title": "Default Dinners Per Week",
             "type": "integer"
@@ -889,6 +1058,7 @@
           "default_new_meal_ratio",
           "allergies_confirmed_at",
           "allergies",
+          "appliances",
           "dislikes",
           "dietary_notes"
         ],
@@ -1240,6 +1410,21 @@
               }
             ],
             "title": "Allergies"
+          },
+          "appliances": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 30,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Appliances"
           },
           "confirm_allergies": {
             "anyOf": [
@@ -2590,6 +2775,13 @@
             ],
             "title": "Locked At"
           },
+          "pre_prep_reminders": {
+            "items": {
+              "$ref": "#/components/schemas/PrePrepReminderOut"
+            },
+            "title": "Pre Prep Reminders",
+            "type": "array"
+          },
           "slots": {
             "items": {
               "$ref": "#/components/schemas/MealPlanSlotOut"
@@ -2675,6 +2867,17 @@
             "title": "Matched Deals",
             "type": "array"
           },
+          "max_active_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Active Minutes"
+          },
           "meal": {
             "anyOf": [
               {
@@ -2721,6 +2924,17 @@
                 "type": "null"
               }
             ]
+          },
+          "schedule_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schedule Label"
           },
           "slot_date": {
             "format": "date",
@@ -3478,6 +3692,52 @@
           "ingredient_count"
         ],
         "title": "PlanSlotMealOut",
+        "type": "object"
+      },
+      "PrePrepReminderOut": {
+        "properties": {
+          "day_of_week": {
+            "title": "Day Of Week",
+            "type": "integer"
+          },
+          "meal_title": {
+            "title": "Meal Title",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "schedule_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schedule Label"
+          },
+          "slot_date": {
+            "format": "date",
+            "title": "Slot Date",
+            "type": "string"
+          },
+          "slot_id": {
+            "format": "uuid",
+            "title": "Slot Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "slot_id",
+          "day_of_week",
+          "slot_date",
+          "meal_title",
+          "note"
+        ],
+        "title": "PrePrepReminderOut",
         "type": "object"
       },
       "ProductLinkOut": {
@@ -5507,6 +5767,24 @@
         ],
         "title": "WeeklyDealsResponse",
         "type": "object"
+      },
+      "WeeklyScheduleUpdateRequest": {
+        "properties": {
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/DayScheduleUpsert"
+            },
+            "maxItems": 7,
+            "minItems": 1,
+            "title": "Days",
+            "type": "array"
+          }
+        },
+        "required": [
+          "days"
+        ],
+        "title": "WeeklyScheduleUpdateRequest",
+        "type": "object"
       }
     }
   },
@@ -6010,6 +6288,31 @@
         ]
       }
     },
+    "/api/v1/households/appliances/catalog": {
+      "get": {
+        "operationId": "appliance_catalog_api_v1_households_appliances_catalog_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AppliancePresetOut"
+                  },
+                  "title": "Response Appliance Catalog Api V1 Households Appliances Catalog Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Appliance Catalog",
+        "tags": [
+          "households"
+        ]
+      }
+    },
     "/api/v1/households/companion-tokens": {
       "get": {
         "operationId": "list_companion_tokens_api_v1_households_companion_tokens_get",
@@ -6438,6 +6741,74 @@
           }
         },
         "summary": "Update Person",
+        "tags": [
+          "households"
+        ]
+      }
+    },
+    "/api/v1/households/schedule": {
+      "get": {
+        "operationId": "get_weekly_schedule_api_v1_households_schedule_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DayScheduleOut"
+                  },
+                  "title": "Response Get Weekly Schedule Api V1 Households Schedule Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Weekly Schedule",
+        "tags": [
+          "households"
+        ]
+      },
+      "put": {
+        "operationId": "put_weekly_schedule_api_v1_households_schedule_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WeeklyScheduleUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DayScheduleOut"
+                  },
+                  "title": "Response Put Weekly Schedule Api V1 Households Schedule Put",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Weekly Schedule",
         "tags": [
           "households"
         ]

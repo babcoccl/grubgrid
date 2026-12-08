@@ -9,12 +9,14 @@ from app.core.deps import CurrentContext, DbSession, InteractiveContext, OwnerCo
 from app.core.security import create_session_token
 from app.households import service
 from app.households.models import Household, HouseholdMember
-from app.households.presets import STORE_PRESETS
+from app.households.presets import APPLIANCE_CATALOG, STORE_PRESETS
 from app.households.schemas import (
+    AppliancePresetOut,
     AuthSessionResponse,
     CompanionTokenCreatedResponse,
     CompanionTokenCreateRequest,
     CompanionTokenOut,
+    DayScheduleOut,
     HouseholdOut,
     HouseholdPersonCreateRequest,
     HouseholdPersonOut,
@@ -31,6 +33,7 @@ from app.households.schemas import (
     StoreOut,
     StorePresetOut,
     StoreUpdateRequest,
+    WeeklyScheduleUpdateRequest,
 )
 
 auth_router = APIRouter(prefix="/auth", tags=["auth"])
@@ -144,6 +147,23 @@ async def update_current_household(
 ) -> HouseholdOut:
     household = await service.update_household(db, ctx, data)
     return HouseholdOut.model_validate(household)
+
+
+@households_router.get("/appliances/catalog")
+async def appliance_catalog(ctx: CurrentContext) -> list[AppliancePresetOut]:
+    return APPLIANCE_CATALOG
+
+
+@households_router.get("/schedule")
+async def get_weekly_schedule(ctx: CurrentContext, db: DbSession) -> list[DayScheduleOut]:
+    return await service.list_weekly_schedule(db, ctx)
+
+
+@households_router.put("/schedule")
+async def put_weekly_schedule(
+    data: WeeklyScheduleUpdateRequest, ctx: CurrentContext, db: DbSession
+) -> list[DayScheduleOut]:
+    return await service.update_weekly_schedule(db, ctx, data)
 
 
 @households_router.get("/store-presets")

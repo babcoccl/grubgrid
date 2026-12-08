@@ -33,6 +33,33 @@ class MealTags(BaseModel):
                 out.append(cleaned[:80])
         return out
 
+    @field_validator("cooking_methods")
+    @classmethod
+    def _normalize_cooking_methods(cls, value: list[str]) -> list[str]:
+        return [normalize_cooking_method(item) for item in value]
+
+
+COOKING_METHOD_ALIASES = {
+    "air fryer": "air_fryer",
+    "crockpot": "slow_cooker",
+    "crock pot": "slow_cooker",
+    "slow cooker": "slow_cooker",
+    "pressure cooker": "instant_pot",
+    "instant pot": "instant_pot",
+    "instapot": "instant_pot",
+    "sheet pan": "sheet_pan",
+    "rice cooker": "rice_cooker",
+    "dutch oven": "dutch_oven",
+    "cast iron": "skillet_cast_iron",
+    "cast-iron skillet": "skillet_cast_iron",
+    "cast iron skillet": "skillet_cast_iron",
+}
+
+
+def normalize_cooking_method(value: str) -> str:
+    compact = " ".join(value.strip().lower().split())
+    return COOKING_METHOD_ALIASES.get(compact, compact.replace("-", " ").replace(" ", "_"))
+
 
 def empty_tags() -> dict[str, object]:
     return MealTags().model_dump()

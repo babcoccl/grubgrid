@@ -29,6 +29,7 @@ function session(): Schemas['AuthSessionResponse'] {
     role: 'owner',
     household: {
       id: 'h1',
+    appliances: ['oven', 'stovetop', 'sheet_pan', 'microwave'],
       name: 'The Smiths',
       zip_code: '04043',
       timezone: 'America/New_York',
