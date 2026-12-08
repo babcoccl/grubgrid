@@ -97,6 +97,11 @@ def test_free_claims_do_not_cross_coordinated_ingredients() -> None:
     assert detected_allergens("bread and soy sauce (free from gluten)") == {"wheat", "soy"}
 
 
+def test_unicode_hyphens_do_not_reverse_free_or_vegan_claims() -> None:
+    assert detected_allergens("non‑vegan mayonnaise") == {"eggs"}
+    assert detected_allergens("gluten‑free soy sauce") == {"soy"}
+
+
 def test_combined_llm_allergen_flags_map_each_top9_allergen() -> None:
     metadata = detect_meal_allergens("Dinner", ["rice"], [], ["milk and eggs"])
     assert metadata["detected_top9"] == ["milk", "eggs"]

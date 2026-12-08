@@ -524,9 +524,13 @@ def _mask_spans(text: str, spans: list[tuple[int, int]]) -> str:
     return re.sub(r"\s+", " ", "".join(chars)).strip()
 
 
+def _negation_text(value: str) -> str:
+    return "".join("-" if unicodedata.category(char) == "Pd" else char for char in value.lower())
+
+
 def _unnegated_variants(ingredient: str, allergen: str) -> set[str]:
-    lowered = ingredient.lower()
-    masked = _mask_spans(lowered, _negation_spans(lowered, allergen))
+    text = _negation_text(ingredient)
+    masked = _mask_spans(text, _negation_spans(text, allergen))
     return _text_variants(masked)
 
 
