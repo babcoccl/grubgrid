@@ -41,8 +41,13 @@ function addWeeks(weekStart: string, weeks: number) {
 
 function provenance(item: Item) {
   if (item.source_type === 'manual') return 'Added'
+  const parts: string[] = []
+  if (item.source_meal_titles.length) parts.push(`For: ${item.source_meal_titles.join(', ')}`)
+  if ((item.source_routine_titles ?? []).length) parts.push(`Routine: ${(item.source_routine_titles ?? []).join(', ')}`)
+  if (parts.length) return parts.join(' · ')
   if (item.source_type === 'staple') return 'Staple'
-  return item.source_meal_titles.length ? `For: ${item.source_meal_titles.join(', ')}` : 'Meals'
+  if (item.source_type === 'routine') return 'Routine'
+  return 'Meals'
 }
 
 function titleCaseStatus(status: string) {
@@ -294,6 +299,7 @@ export function ShoppingPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const weekStart = searchParams.get('week_start')
   const [includeStaples, setIncludeStaples] = useState(true)
+  const [includeRoutines, setIncludeRoutines] = useState(true)
   const [includeAsNeeded, setIncludeAsNeeded] = useState(false)
   const [hideHaveAtHome, setHideHaveAtHome] = useState(false)
   const [hideDone, setHideDone] = useState(false)
@@ -346,6 +352,7 @@ export function ShoppingPage() {
       const body: Schemas['ShoppingListGenerateRequest'] = {
         week_start_date: displayedWeek,
         include_staples: includeStaples || includeAsNeeded,
+        include_routines: includeRoutines,
         include_optional_ingredients: true,
         staple_cadences: cadences,
         allow_staples_only: staplesOnly,
@@ -492,6 +499,14 @@ export function ShoppingPage() {
               onChange={(event) => setIncludeStaples(event.target.checked)}
             />
             Include weekly & biweekly staples
+          </label>
+          <label className="flex items-center gap-1.5 text-sm">
+            <input
+              type="checkbox"
+              checked={includeRoutines}
+              onChange={(event) => setIncludeRoutines(event.target.checked)}
+            />
+            Include Breakfasts & Lunches
           </label>
           <label className="flex items-center gap-1.5 text-sm">
             <input

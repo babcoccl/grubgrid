@@ -1,9 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, Pencil, Plus, Sparkles, Trash2, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useSearchParams } from 'react-router'
 
 import { api, errorMessage, type Schemas } from '../api/client'
 import { CategoryBadge, CategoryIcon } from '../components/CategoryBadge'
+import { RoutinesManager } from '../components/RoutinesManager'
 import { StoreEmblem } from '../components/StoreEmblem'
 import { CATEGORY_ORDER, categoryLabel } from '../lib/categories'
 
@@ -451,6 +453,8 @@ function StapleRow({
 
 export function StaplesPage() {
   const queryClient = useQueryClient()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const pageTab = searchParams.get('tab') === 'routines' ? 'routines' : 'staples'
   const [groupFilter, setGroupFilter] = useState<string>('all')
   const [storeFilter, setStoreFilter] = useState<string>('all')
   const [search, setSearch] = useState('')
@@ -586,6 +590,32 @@ export function StaplesPage() {
         </span>
       </div>
 
+      <div className="mb-5 inline-flex rounded-full border border-stone-200 bg-white p-1 dark:border-stone-800 dark:bg-stone-900" role="tablist" aria-label="Staples sections">
+        {([
+          ['staples', 'Pantry Staples'],
+          ['routines', 'Breakfasts & Lunches'],
+        ] as const).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            role="tab"
+            aria-selected={pageTab === value}
+            className={`rounded-full px-4 py-1.5 text-sm font-semibold ${
+              pageTab === value
+                ? 'bg-emerald-600 text-white'
+                : 'text-stone-600 hover:bg-stone-100 dark:text-stone-400 dark:hover:bg-stone-800'
+            }`}
+            onClick={() => setSearchParams(value === 'routines' ? { tab: 'routines' } : {})}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {pageTab === 'routines' ? (
+        <RoutinesManager />
+      ) : (
+        <>
       <section className="card" aria-label="Quick add">
         <form onSubmit={submitQuickAdd} className="flex flex-wrap items-center gap-2">
           <input
@@ -783,6 +813,8 @@ export function StaplesPage() {
             </>
           )}
         </div>
+      )}
+        </>
       )}
     </div>
   )
