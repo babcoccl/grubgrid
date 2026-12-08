@@ -291,9 +291,21 @@ async def test_clip_reenrichment_uses_corrected_raw_input_times(client: AsyncCli
     assert retry.status_code == 202, retry.text
 
     detail = (await client.get(f"/api/v1/meals/{meal_id}")).json()
-    assert detail["title"] == "Corrected Soup"
+    assert detail["title"] == "No Time Soup"
     assert detail["prep_minutes"] == 30
     assert detail["cook_minutes"] == 45
+
+    manual = await client.patch(
+        f"/api/v1/meals/{meal_id}",
+        json={"title": "Family Soup", "prep_minutes": 12, "cook_minutes": 18},
+    )
+    assert manual.status_code == 200, manual.text
+    retry = await client.post(f"/api/v1/meals/{meal_id}/enrich")
+    assert retry.status_code == 202, retry.text
+    detail = (await client.get(f"/api/v1/meals/{meal_id}")).json()
+    assert detail["title"] == "Family Soup"
+    assert detail["prep_minutes"] == 12
+    assert detail["cook_minutes"] == 18
 
 
 async def test_clip_sparse_json_ld_keeps_visible_text(client: AsyncClient) -> None:

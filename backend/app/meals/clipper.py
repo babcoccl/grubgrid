@@ -105,6 +105,19 @@ def _find_recipe_node(value: Any) -> dict[str, Any] | None:
     return _find_recipe_node(value.get("@graph"))
 
 
+def parse_clipped_metadata(raw_input: str) -> tuple[str | None, int | None, int | None]:
+    if not raw_input.startswith("Clipped recipe:"):
+        return None, None, None
+    first_line = raw_input.splitlines()[0]
+    title = first_line.removeprefix("Clipped recipe:").strip() or None
+
+    def minutes(label: str) -> int | None:
+        match = re.search(rf"^{re.escape(label)}: (\d+) minutes$", raw_input, re.MULTILINE)
+        return int(match.group(1)) if match else None
+
+    return title, minutes("Prep time"), minutes("Cook time")
+
+
 def format_clipped_recipe(data: MealClipRequest) -> tuple[str, str, int | None, int | None]:
     recipe = _find_recipe_node(data.json_ld_recipe) or data.json_ld_recipe or {}
     title = (
