@@ -211,6 +211,7 @@ function DinnerSlotCard({
   const [editOpen, setEditOpen] = useState(false)
   const [kidNotes, setKidNotes] = useState(slot.custom_kid_notes ?? '')
   const [prePrepNotes, setPrePrepNotes] = useState(slot.custom_pre_prep_notes ?? '')
+  const noteBaselineRef = useRef({ kid: '', prePrep: '' })
   const { dayName } = slotDateParts(slot)
   const total = totalMinutes(slot)
   const meal = slot.meal
@@ -222,10 +223,21 @@ function DinnerSlotCard({
 
   const toggleEditor = () => {
     if (!editOpen) {
-      setKidNotes(slot.custom_kid_notes ?? meal?.kid_variation_notes ?? '')
-      setPrePrepNotes(slot.custom_pre_prep_notes ?? meal?.pre_prep_notes ?? '')
+      const nextKidNotes = slot.custom_kid_notes ?? meal?.kid_variation_notes ?? ''
+      const nextPrePrepNotes = slot.custom_pre_prep_notes ?? meal?.pre_prep_notes ?? ''
+      noteBaselineRef.current = { kid: nextKidNotes, prePrep: nextPrePrepNotes }
+      setKidNotes(nextKidNotes)
+      setPrePrepNotes(nextPrePrepNotes)
     }
     setEditOpen((open) => !open)
+  }
+
+  const saveNotes = () => {
+    const body: Schemas['SlotUpdateRequest'] = {}
+    if (kidNotes !== noteBaselineRef.current.kid) body.custom_kid_notes = kidNotes || null
+    if (prePrepNotes !== noteBaselineRef.current.prePrep) body.custom_pre_prep_notes = prePrepNotes || null
+    if (Object.keys(body).length > 0) onPatch(slot, body)
+    setEditOpen(false)
   }
 
   const cardClass = planned
@@ -401,13 +413,7 @@ function DinnerSlotCard({
               <button
                 type="button"
                 className="btn btn-primary px-2.5 py-1.5"
-                onClick={() => {
-                  onPatch(slot, {
-                    custom_kid_notes: kidNotes || null,
-                    custom_pre_prep_notes: prePrepNotes || null,
-                  })
-                  setEditOpen(false)
-                }}
+                onClick={saveNotes}
                 disabled={disabled}
               >
                 Save Notes
