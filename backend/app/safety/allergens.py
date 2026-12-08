@@ -458,8 +458,10 @@ def _allergen_rule_terms(allergen: str) -> set[str]:
         if rule.allergen != allergen:
             continue
         normalized = _normalize(rule.term)
-        terms.add(normalized)
-        terms.add(_singular_words(normalized))
+        variants = {normalized, _singular_words(normalized)}
+        terms.update(variants)
+        terms.update(f"{variant}s" for variant in variants)
+        terms.update(f"{variant}es" for variant in variants)
     return terms
 
 

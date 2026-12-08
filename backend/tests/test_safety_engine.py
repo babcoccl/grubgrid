@@ -123,6 +123,10 @@ def test_hyphenated_compounds_do_not_end_free_claim_scope() -> None:
     assert detected_allergens("dairy-free half-and-half") == set()
 
 
+def test_plural_allergen_names_stay_inside_free_claim_scope() -> None:
+    assert detected_allergens("egg-free aiolis") == set()
+
+
 def test_combined_llm_allergen_flags_map_each_top9_allergen() -> None:
     metadata = detect_meal_allergens("Dinner", ["rice"], [], ["milk and eggs"])
     assert metadata["detected_top9"] == ["milk", "eggs"]
