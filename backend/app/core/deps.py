@@ -204,6 +204,7 @@ class AuthContext(BaseModel):
     role: Literal["owner", "member"]
     email: str
     display_name: str
+    is_companion: bool = False
 
 
 def _extract_token(request: Request) -> str | None:
@@ -246,6 +247,7 @@ async def _companion_context(db: DbSession, token: str) -> AuthContext | None:
         role=role,
         email=user.email,
         display_name=user.display_name,
+        is_companion=True,
     )
 
 
@@ -290,6 +292,15 @@ async def get_current_context(request: Request, db: DbSession) -> AuthContext:
 
 
 CurrentContext = Annotated[AuthContext, Depends(get_current_context)]
+
+
+async def require_interactive_context(ctx: CurrentContext) -> AuthContext:
+    if ctx.is_companion:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Interactive session required")
+    return ctx
+
+
+InteractiveContext = Annotated[AuthContext, Depends(require_interactive_context)]
 
 
 async def require_owner(ctx: CurrentContext) -> AuthContext:

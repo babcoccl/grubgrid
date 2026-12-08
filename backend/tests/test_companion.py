@@ -67,6 +67,25 @@ async def test_companion_token_crud_hashes_and_revokes_immediately(
     assert response.status_code == 401
 
 
+async def test_companion_token_cannot_mint_or_revoke_tokens(
+    client: AsyncClient, client_factory: ClientFactory
+) -> None:
+    await register(client, "least-privilege@example.com")
+    created = await create_token(client)
+    headers = {"Authorization": f"Bearer {created['token']}"}
+    async with client_factory() as extension:
+        mint = await extension.post(
+            "/api/v1/households/companion-tokens", headers=headers, json={"label": "Replacement"}
+        )
+        revoke = await extension.delete(
+            f"/api/v1/households/companion-tokens/{created['id']}", headers=headers
+        )
+        listed = await extension.get("/api/v1/households/companion-tokens", headers=headers)
+    assert mint.status_code == 403
+    assert revoke.status_code == 403
+    assert listed.status_code == 200
+
+
 async def test_companion_bearer_auth_me_shopping_clip_and_last_used(
     client: AsyncClient, client_factory: ClientFactory
 ) -> None:
