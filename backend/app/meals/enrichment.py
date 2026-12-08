@@ -1,4 +1,5 @@
 import logging
+import re
 import uuid
 from collections.abc import Callable
 from typing import Literal
@@ -60,6 +61,23 @@ class MealEnrichmentResult(BaseModel):
 
 def _sanitized_error(exc: Exception) -> str:
     return " ".join(str(exc).split())[:500] or exc.__class__.__name__
+
+
+def _clipped_minutes(raw_input: str, label: str) -> int | None:
+    match = re.search(rf"^{re.escape(label)}: (\d+) minutes$", raw_input, re.MULTILINE)
+    return int(match.group(1)) if match else None
+
+
+def _clipped_metadata(raw_input: str) -> tuple[str | None, int | None, int | None]:
+    if not raw_input.startswith("Clipped recipe:"):
+        return None, None, None
+    first_line = raw_input.splitlines()[0]
+    title = first_line.removeprefix("Clipped recipe:").strip() or None
+    return (
+        title,
+        _clipped_minutes(raw_input, "Prep time"),
+        _clipped_minutes(raw_input, "Cook time"),
+    )
 
 
 async def _replace_children(
@@ -143,10 +161,13 @@ async def _enrich_meal_task(
         raw_input = meal.raw_input
         source_url = meal.source_url
         initial_updated_at = meal.updated_at
+        clipped_title, clipped_prep_minutes, clipped_cook_minutes = _clipped_metadata(
+            meal.raw_input or ""
+        )
         preserve_clipped_metadata = (
             meal.enrichment_skip_url_fetch
             and meal.source_type == "recipe_url"
-            and (meal.raw_input or "").startswith("Clipped recipe:")
+            and clipped_title is not None
         )
 
     try:
@@ -206,18 +227,19 @@ async def _enrich_meal_task(
                 return
 
             await _replace_children(session, meal, result)
-            if not preserve_clipped_metadata:
-                meal.title = result.title
+            meal.title = (
+                clipped_title if preserve_clipped_metadata and clipped_title else result.title
+            )
             if meal.source_type != "recipe_url":
                 meal.source_type = result.source_type
             meal.prep_minutes = (
-                meal.prep_minutes
-                if preserve_clipped_metadata and meal.prep_minutes is not None
+                clipped_prep_minutes
+                if preserve_clipped_metadata and clipped_prep_minutes is not None
                 else result.prep_minutes
             )
             meal.cook_minutes = (
-                meal.cook_minutes
-                if preserve_clipped_metadata and meal.cook_minutes is not None
+                clipped_cook_minutes
+                if preserve_clipped_metadata and clipped_cook_minutes is not None
                 else result.cook_minutes
             )
             meal.pre_prep_notes = result.pre_prep_notes

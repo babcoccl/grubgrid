@@ -261,6 +261,41 @@ async def test_clip_extracted_text_fallback_and_content_validation(client: Async
     assert empty.status_code == 422
 
 
+async def test_clip_reenrichment_uses_corrected_raw_input_times(client: AsyncClient) -> None:
+    await register(client, "clip-corrected@example.com")
+    source_url = "https://food.example.com/no-time-soup"
+    created = await client.post(
+        "/api/v1/meals/clip",
+        json={
+            "source_url": source_url,
+            "json_ld_recipe": {"@type": "Recipe", "name": "No Time Soup"},
+            "extracted_text": "No Time Soup 1 onion 2 cups broth",
+        },
+    )
+    assert created.status_code == 201, created.text
+    meal_id = created.json()["id"]
+    detail = (await client.get(f"/api/v1/meals/{meal_id}")).json()
+    assert detail["prep_minutes"] == 10
+    assert detail["cook_minutes"] == 20
+
+    corrected_raw = (
+        "Clipped recipe: Corrected Soup\n"
+        f"Source: {source_url}\n"
+        "Prep time: 30 minutes\n"
+        "Cook time: 45 minutes\n\n"
+        "Extracted page text:\nCorrected Soup 1 onion 2 cups broth"
+    )
+    updated = await client.patch(f"/api/v1/meals/{meal_id}", json={"raw_input": corrected_raw})
+    assert updated.status_code == 200, updated.text
+    retry = await client.post(f"/api/v1/meals/{meal_id}/enrich")
+    assert retry.status_code == 202, retry.text
+
+    detail = (await client.get(f"/api/v1/meals/{meal_id}")).json()
+    assert detail["title"] == "Corrected Soup"
+    assert detail["prep_minutes"] == 30
+    assert detail["cook_minutes"] == 45
+
+
 async def test_clip_sparse_json_ld_keeps_visible_text(client: AsyncClient) -> None:
     await register(client, "clip-sparse@example.com")
     response = await client.post(
