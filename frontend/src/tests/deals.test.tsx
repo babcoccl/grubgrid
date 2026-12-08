@@ -312,6 +312,21 @@ describe('weekly deals page', () => {
     await waitFor(() => expect(screen.queryByText('Pork chops')).not.toBeInTheDocument())
   })
 
+
+  it('disables Add Deal when no household store exists', async () => {
+    mockApi({
+      'GET /api/v1/auth/me': () => ({ status: 200, body: session() }),
+      'GET /api/v1/households/stores': () => ({ status: 200, body: [] }),
+      'GET /api/v1/deals': () => ({
+        status: 200,
+        body: { week_start_date: '2030-01-05', deals: [], last_refreshed_at: null },
+      }),
+    })
+    renderApp('/deals')
+
+    expect(await screen.findByRole('button', { name: 'Add Deal' })).toBeDisabled()
+  })
+
   it('shows a settings prompt when the household has no zip code', async () => {
     vi.mocked(fetch).mockImplementation(async (input) => {
       const request = input as Request

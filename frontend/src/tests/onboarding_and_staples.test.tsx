@@ -414,6 +414,75 @@ describe('staples page', () => {
     expect(screen.queryByText('Whole Milk')).not.toBeInTheDocument()
   })
 
+
+  it('preserves edit drafts across collapse and does not overwrite row store assignment', async () => {
+    const user = userEvent.setup()
+    const hannaford = { ...storeOut('s1', 'hannaford', 'Hannaford'), is_primary_curbside: true }
+    let staples: Schemas['StapleOut'][] = [stapleOut({})]
+    const calls = mockApi({
+      ...commonRoutes(baseSession('2030-01-01T00:00:00Z')),
+      'GET /api/v1/staples': () => ({ status: 200, body: staples }),
+      'GET /api/v1/staples/starter-pack': () => ({ status: 200, body: starterPack }),
+      'GET /api/v1/households/stores': () => ({ status: 200, body: [hannaford] }),
+      'PATCH /api/v1/staples/st1': (body) => {
+        const patch = body as {
+          display_name?: string
+          default_store_id?: string
+          clear_default_store?: boolean
+        }
+        staples = staples.map((s) =>
+          s.id === 'st1'
+            ? {
+                ...s,
+                display_name: patch.display_name ?? s.display_name,
+                default_store_id: patch.clear_default_store
+                  ? null
+                  : (patch.default_store_id ?? s.default_store_id),
+              }
+            : s,
+        )
+        return { status: 200, body: staples.find((s) => s.id === 'st1') }
+      },
+    })
+    renderApp('/staples')
+
+    await user.click(await screen.findByRole('button', { name: 'Edit Milk' }))
+    const milkRow = screen.getByText('Milk').closest('li')!
+    await user.selectOptions(within(milkRow).getByLabelText('Store for Milk'), 's1')
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (call) =>
+            call.route === 'PATCH /api/v1/staples/st1' &&
+            (call.body as { default_store_id?: string }).default_store_id === 's1',
+        ),
+      ).toBe(true),
+    )
+
+    await user.clear(within(milkRow).getByLabelText('Name'))
+    await user.type(within(milkRow).getByLabelText('Name'), 'Milk draft')
+    await user.click(screen.getByRole('heading', { name: 'Breakfast' }))
+    await waitFor(() => expect(screen.queryByLabelText('Name')).not.toBeInTheDocument())
+    await user.click(screen.getByRole('heading', { name: 'Breakfast' }))
+    expect(await screen.findByLabelText('Name')).toHaveValue('Milk draft')
+
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (call) =>
+            call.route === 'PATCH /api/v1/staples/st1' &&
+            (call.body as { display_name?: string }).display_name === 'Milk draft',
+        ),
+      ).toBe(true),
+    )
+    const saveCall = calls.findLast(
+      (call) => call.route === 'PATCH /api/v1/staples/st1',
+    )
+    expect(saveCall?.body).not.toHaveProperty('default_store_id')
+    expect(saveCall?.body).toMatchObject({ clear_default_store: false })
+  })
+
 })
 
 describe('settings page', () => {

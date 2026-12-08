@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, Pencil, Plus, Sparkles, Trash2, X } from 'lucide-react'
-import { useMemo, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 
 import { api, errorMessage, type Schemas } from '../api/client'
 import { CategoryBadge, CategoryIcon } from '../components/CategoryBadge'
@@ -155,9 +155,22 @@ function StarterPackDrawer({ existing, onClose }: { existing: Set<string>; onClo
   )
 }
 
-function InlineEditStapleForm({ staple, stores, onClose }: { staple: Staple; stores: Store[]; onClose: () => void }) {
-  const queryClient = useQueryClient()
-  const [form, setForm] = useState({
+type StapleFormDraft = {
+  display_name: string
+  default_quantity: string
+  default_unit: string
+  staple_group: NonNullable<StapleUpdate['staple_group']>
+  category: NonNullable<StapleUpdate['category']>
+  cadence: NonNullable<StapleUpdate['cadence']>
+  default_store_id: string
+  store_dirty: boolean
+  notes: string
+}
+
+type EditDrafts = { current: Map<string, StapleFormDraft> }
+
+function blankStapleDraft(staple: Staple): StapleFormDraft {
+  return {
     display_name: staple.display_name,
     default_quantity: staple.default_quantity?.toString() ?? '',
     default_unit: staple.default_unit ?? '',
@@ -165,8 +178,32 @@ function InlineEditStapleForm({ staple, stores, onClose }: { staple: Staple; sto
     category: staple.category as NonNullable<StapleUpdate['category']>,
     cadence: staple.cadence as NonNullable<StapleUpdate['cadence']>,
     default_store_id: staple.default_store_id ?? '',
+    store_dirty: false,
     notes: staple.notes ?? '',
-  })
+  }
+}
+
+function InlineEditStapleForm({
+  staple,
+  stores,
+  editDrafts,
+  onClose,
+}: {
+  staple: Staple
+  stores: Store[]
+  editDrafts: EditDrafts
+  onClose: () => void
+}) {
+  const queryClient = useQueryClient()
+  const [initialDraft] = useState(() => editDrafts.current.get(staple.id) ?? blankStapleDraft(staple))
+  const [form, setForm] = useState<StapleFormDraft>(initialDraft)
+  useEffect(() => {
+    editDrafts.current.set(staple.id, form)
+  }, [editDrafts, form, staple.id])
+  const closeAndDiscardDraft = () => {
+    editDrafts.current.delete(staple.id)
+    onClose()
+  }
   const save = useMutation({
     mutationFn: async () => {
       const { error } = await api.PATCH('/api/v1/staples/{staple_id}', {
@@ -180,19 +217,20 @@ function InlineEditStapleForm({ staple, stores, onClose }: { staple: Staple; sto
           notes: form.notes || null,
           clear_preferred_product_url: false,
           ...(form.default_quantity ? { default_quantity: Number(form.default_quantity) } : {}),
-          clear_default_store: !form.default_store_id,
-          ...(form.default_store_id ? { default_store_id: form.default_store_id } : {}),
+          clear_default_store: form.store_dirty && !form.default_store_id,
+          ...(form.store_dirty && form.default_store_id ? { default_store_id: form.default_store_id } : {}),
         },
       })
       if (error) throw new Error(errorMessage(error))
     },
     onSuccess: async () => {
+      editDrafts.current.delete(staple.id)
       await queryClient.invalidateQueries({ queryKey: ['staples'] })
       onClose()
     },
   })
   const handleKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
-    if (event.key === 'Escape') onClose()
+    if (event.key === 'Escape') closeAndDiscardDraft()
   }
 
   return (
@@ -276,7 +314,7 @@ function InlineEditStapleForm({ staple, stores, onClose }: { staple: Staple; sto
         <select
           className="input mt-1"
           value={form.default_store_id}
-          onChange={(e) => setForm({ ...form, default_store_id: e.target.value })}
+          onChange={(e) => setForm({ ...form, default_store_id: e.target.value, store_dirty: true })}
         >
           <option value="">Unassigned</option>
           {stores.map((store) => (
@@ -301,7 +339,7 @@ function InlineEditStapleForm({ staple, stores, onClose }: { staple: Staple; sto
         </p>
       )}
       <div className="flex justify-end gap-2 sm:col-span-2">
-        <button type="button" className="btn btn-secondary" onClick={onClose}>
+        <button type="button" className="btn btn-secondary" onClick={closeAndDiscardDraft}>
           Cancel
         </button>
         <button type="submit" className="btn btn-primary" disabled={save.isPending}>
@@ -319,6 +357,7 @@ function StapleRow({
   onToggleEdit,
   onCloseEdit,
   groupMode,
+  editDrafts,
 }: {
   staple: Staple
   stores: Store[]
@@ -326,6 +365,7 @@ function StapleRow({
   onToggleEdit: () => void
   onCloseEdit: () => void
   groupMode: GroupMode
+  editDrafts: EditDrafts
 }) {
   const { toggleActive, assignStore, remove } = useStapleMutations()
   const assignedStore = stores.find((store) => store.id === staple.default_store_id)
@@ -402,7 +442,9 @@ function StapleRow({
           <Trash2 className="size-4" aria-hidden="true" />
         </button>
       </div>
-      {editing && <InlineEditStapleForm staple={staple} stores={stores} onClose={onCloseEdit} />}
+      {editing && (
+        <InlineEditStapleForm staple={staple} stores={stores} editDrafts={editDrafts} onClose={onCloseEdit} />
+      )}
     </li>
   )
 }
@@ -415,6 +457,7 @@ export function StaplesPage() {
   const [activeOnly, setActiveOnly] = useState(false)
   const [showStarterPack, setShowStarterPack] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
+  const editDrafts = useRef(new Map<string, StapleFormDraft>())
   const [groupMode, setGroupMode] = useState<GroupMode>('purpose')
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set())
 
@@ -715,6 +758,7 @@ export function StaplesPage() {
                       onToggleEdit={() => setEditingId(editingId === staple.id ? null : staple.id)}
                       onCloseEdit={() => setEditingId(null)}
                       groupMode={groupMode}
+                      editDrafts={editDrafts}
                     />
                   ))}
                 </ul>

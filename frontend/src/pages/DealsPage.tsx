@@ -429,6 +429,8 @@ export function DealsPage() {
               type="button"
               className="btn btn-secondary"
               aria-expanded={quickAddOpen}
+              disabled={stores.data.length === 0}
+              title={stores.data.length === 0 ? 'Add a store in Settings first' : undefined}
               onClick={() => setQuickAddOpen((open) => !open)}
             >
               <Plus className="size-4" aria-hidden="true" />
