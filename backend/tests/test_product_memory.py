@@ -331,6 +331,98 @@ async def test_replacing_then_deleting_product_link_clears_inherited_url(
         assert row.preferred_product_label is None
 
 
+async def test_default_link_update_does_not_rewrite_store_specific_items(
+    client: AsyncClient,
+) -> None:
+    await _register(client, "default-precedence@example.com")
+    store = await _add_store(client)
+    shared_url = "https://www.hannaford.com/product/potatoes/shared"
+    default_url = "https://www.hannaford.com/product/potatoes/default"
+    for body in (
+        {"item_name": "Baby potatoes", "product_url": shared_url},
+        {"item_name": "Baby potatoes", "store_id": store["id"], "product_url": shared_url},
+    ):
+        resp = await client.put("/api/v1/product-links", json=body)
+        assert resp.status_code == 200, resp.text
+
+    shopping, item, _meal = await _setup_list_with_item(client)
+    assert item["store_id"] == store["id"]
+    assert item["preferred_product_url"] == shared_url
+
+    async with TestSession() as db:
+        original = await db.scalar(
+            select(ShoppingListItem).where(ShoppingListItem.id == item["id"])
+        )
+        assert original is not None
+        no_store_item = ShoppingListItem(
+            household_id=original.household_id,
+            shopping_list_id=original.shopping_list_id,
+            store_id=None,
+            canonical_name=original.canonical_name,
+            display_name=original.display_name,
+            category=original.category,
+            source_type="manual",
+            source_meal_ids=[],
+            preferred_product_url=shared_url,
+        )
+        db.add(no_store_item)
+        await db.commit()
+        no_store_item_id = no_store_item.id
+
+    resp = await client.put(
+        "/api/v1/product-links",
+        json={"item_name": "Baby potatoes", "product_url": default_url},
+    )
+    assert resp.status_code == 200, resp.text
+
+    async with TestSession() as db:
+        store_item = await db.scalar(
+            select(ShoppingListItem).where(ShoppingListItem.id == item["id"])
+        )
+        fallback_item = await db.scalar(
+            select(ShoppingListItem).where(ShoppingListItem.id == no_store_item_id)
+        )
+        assert store_item is not None
+        assert fallback_item is not None
+        assert store_item.preferred_product_url == shared_url
+        assert fallback_item.preferred_product_url == default_url
+
+
+async def test_deleting_store_specific_link_restores_default_on_items(
+    client: AsyncClient,
+) -> None:
+    await _register(client, "store-fallback@example.com")
+    store = await _add_store(client)
+    default_url = "https://www.hannaford.com/product/potatoes/default"
+    store_url = "https://www.hannaford.com/product/potatoes/store"
+    resp = await client.put(
+        "/api/v1/product-links",
+        json={"item_name": "Baby potatoes", "product_url": default_url},
+    )
+    assert resp.status_code == 200
+    resp = await client.put(
+        "/api/v1/product-links",
+        json={
+            "item_name": "Baby potatoes",
+            "store_id": store["id"],
+            "product_url": store_url,
+        },
+    )
+    assert resp.status_code == 200
+    store_link_id = resp.json()["id"]
+
+    shopping, item, _meal = await _setup_list_with_item(client)
+    assert item["preferred_product_url"] == store_url
+
+    resp = await client.delete(f"/api/v1/product-links/{store_link_id}")
+    assert resp.status_code == 204
+
+    async with TestSession() as db:
+        row = await db.scalar(select(ShoppingListItem).where(ShoppingListItem.id == item["id"]))
+        assert row is not None
+        assert row.preferred_product_url == default_url
+
+
 async def test_patch_store_change_reresolves_product_link(client: AsyncClient) -> None:
     await _register(client, "patchstore@example.com")
     hannaford = await _add_store(client)

@@ -69,7 +69,20 @@ async def rewrite_product_link_dependents(
         staple_stmt = staple_stmt.where(
             or_(PantryStaple.default_store_id == store_id, PantryStaple.default_store_id.is_(None))
         )
+    store_specific_ids = set(
+        (
+            await db.scalars(
+                select(HouseholdProductLink.store_id).where(
+                    HouseholdProductLink.household_id == ctx.household_id,
+                    HouseholdProductLink.canonical_name == canonical,
+                    HouseholdProductLink.store_id.is_not(None),
+                )
+            )
+        ).all()
+    )
     for item in (await db.scalars(item_stmt)).all():
+        if store_id is None and item.store_id in store_specific_ids:
+            continue
         if item.preferred_product_url == old_url:
             item.preferred_product_url = new_url
             item.preferred_product_label = new_label if new_url else None
@@ -86,13 +99,27 @@ async def clear_product_link_dependents(
     store_id: uuid.UUID | None,
     product_url: str,
 ) -> None:
+    fallback_url = None
+    fallback_label = None
+    if store_id is not None:
+        fallback = await db.scalar(
+            select(HouseholdProductLink).where(
+                HouseholdProductLink.household_id == ctx.household_id,
+                HouseholdProductLink.canonical_name == canonical,
+                HouseholdProductLink.store_id.is_(None),
+            )
+        )
+        if fallback is not None:
+            fallback_url = fallback.product_url
+            fallback_label = fallback.product_label
     await rewrite_product_link_dependents(
         db,
         ctx,
         canonical=canonical,
         store_id=store_id,
         old_url=product_url,
-        new_url=None,
+        new_url=fallback_url,
+        new_label=fallback_label,
     )
 
 
