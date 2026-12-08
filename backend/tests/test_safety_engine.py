@@ -112,6 +112,7 @@ def test_numeric_ratios_do_not_end_allergen_free_object_scope() -> None:
     assert detected_allergens("gluten-free 1:1 baking flour") == set()
     assert detected_allergens("gluten-free 1 : 1 baking flour") == set()
     assert detected_allergens("Vegan mayo for 2: 1 egg") == {"eggs"}
+    assert detected_allergens("Vegan mayo for 2 : 1 egg") == {"eggs"}
 
 
 def test_word_endings_do_not_invalidate_vegan_claims() -> None:
