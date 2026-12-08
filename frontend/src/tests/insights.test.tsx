@@ -267,8 +267,11 @@ describe('kitchen insights page', () => {
 
   it('adds an overdue favorite to this week via the day picker', async () => {
     const user = userEvent.setup()
+    const plan = draftPlan()
+    // Monday already has a planned dinner: it must not be offered as an open day.
+    plan.slots[1] = { ...slot(1), meal_id: 'm9' }
     const calls = mockApi(
-      insightsRoutes(populatedInsights(), draftPlan(), {
+      insightsRoutes(populatedInsights(), plan, {
         'PATCH /api/v1/meal-plans/plan-1/slots/slot-2': () => ({ status: 200, body: slot(2) }),
       }),
     )
@@ -276,6 +279,7 @@ describe('kitchen insights page', () => {
     await screen.findByText('Baked Ziti')
 
     await user.click(screen.getByRole('button', { name: /Add Baked Ziti to this week/i }))
+    expect(await screen.findByRole('button', { name: 'Mon' })).toBeDisabled()
     await user.click(await screen.findByRole('button', { name: 'Tue' }))
 
     await waitFor(() => {

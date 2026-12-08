@@ -174,11 +174,16 @@ function AddToWeekPicker({
         <span className="absolute right-0 z-10 mt-1 flex gap-1 rounded-lg border border-stone-200 bg-white p-2 shadow-lg dark:border-stone-700 dark:bg-stone-900">
           {DAY_PICKER.map(({ label, dayOfWeek }) => {
             const slot = dinnerSlots.find((item) => item.day_of_week === dayOfWeek)
+            // Only open days: never silently replace a planned dinner, leftovers, or eating out.
+            const isOpen =
+              slot !== undefined &&
+              slot.meal_id === null &&
+              (slot.slot_type === 'planned_meal' || slot.slot_type === 'skip')
             return (
               <button
                 key={label}
                 type="button"
-                disabled={!slot || mutation.isPending}
+                disabled={!slot || !isOpen || mutation.isPending}
                 onClick={() => slot && mutation.mutate({ slotId: slot.id, day: dayOfWeek })}
                 className="btn rounded-md border border-stone-200 px-2 py-1 text-xs font-medium hover:border-emerald-400 hover:bg-emerald-50 disabled:opacity-40 dark:border-stone-700 dark:hover:bg-emerald-950/40"
               >
