@@ -218,6 +218,7 @@ class HttpRecipeFetcher:
                                 f"Recipe fetch failed with status {response.status_code}",
                                 status_code=response.status_code,
                                 is_transient=response.status_code >= 500,
+                                final_url=current_url,
                             )
                         content_length = response.headers.get("content-length")
                         if content_length and int(content_length) > MAX_RESPONSE_BYTES:

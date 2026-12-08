@@ -26,7 +26,9 @@ class RecipeFetchError(ValueError):
         *,
         status_code: int | None = None,
         is_transient: bool = False,
+        final_url: str | None = None,
     ) -> None:
         super().__init__(message)
         self.status_code = status_code
         self.is_transient = is_transient
+        self.final_url = final_url

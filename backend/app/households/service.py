@@ -25,7 +25,6 @@ from app.households.models import (
     HouseholdStore,
     User,
 )
-from app.shopping.models import HouseholdProductLink
 from app.households.schemas import (
     AuthSessionResponse,
     CompanionTokenCreatedResponse,
@@ -43,6 +42,7 @@ from app.households.schemas import (
     StoreUpdateRequest,
     UserOut,
 )
+from app.shopping.models import HouseholdProductLink
 
 BOOTSTRAP_LOCK_ID = 0x67727562  # arbitrary app-wide advisory lock key
 

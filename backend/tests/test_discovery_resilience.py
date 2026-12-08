@@ -107,6 +107,57 @@ async def test_walks_past_403_failures_and_prioritizes_clean_scrapes() -> None:
     assert "scraped_title=Clean Recipe" in lines[0]
 
 
+async def test_waf_skips_remaining_candidates_from_blocked_domain() -> None:
+    from app.adapters.search.base import SearchResult
+
+    results = [
+        SearchResult(title="Blocked 1", url="https://blog.example.com/one", snippet=""),
+        SearchResult(title="Blocked 2", url="https://blog.example.com/two", snippet=""),
+        SearchResult(title="Clean", url="https://other.example.com/recipe", snippet=""),
+    ]
+    fetcher = ScriptedFetcher({results[0].url: RecipeFetchError("blocked", status_code=403)})
+    discovery = await discover_recipes(
+        _context(), StaticSearchProvider(results), fetcher, desired_new=2
+    )
+    assert fetcher.fetched_urls == [results[0].url, results[2].url]
+    assert results[2].url in discovery.scraped
+
+
+async def test_redirect_failure_cools_final_domain() -> None:
+    results = _results(1)
+    fetcher = ScriptedFetcher(
+        {
+            results[0].url: RecipeFetchError(
+                "blocked", status_code=403, final_url="https://final.example.com/recipe"
+            )
+        }
+    )
+    async with TestSession() as db:
+        await discover_recipes(
+            _context(),
+            StaticSearchProvider(results),
+            fetcher,
+            desired_new=2,
+            db=db,  # type: ignore[arg-type]
+        )
+        assert (
+            await db.scalar(
+                select(RecipeDomainCooldown).where(
+                    RecipeDomainCooldown.domain == "final.example.com"
+                )
+            )
+            is not None
+        )
+        assert (
+            await db.scalar(
+                select(RecipeDomainCooldown).where(
+                    RecipeDomainCooldown.domain == "blog1.example.com"
+                )
+            )
+            is None
+        )
+
+
 async def test_403_persists_seven_day_cooldown_with_bare_domain() -> None:
     results = _results(2)
     script = {results[0].url: RecipeFetchError("blocked", status_code=403)}

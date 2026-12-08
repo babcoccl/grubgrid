@@ -434,16 +434,29 @@ async def discover_recipes(
     scraped: dict[str, ScrapedRecipe] = {}
     clean_count = 0
     attempts = 0
+    runtime_blocked_domains: set[str] = set()
     for result in open_candidates:
         if attempts >= MAX_DISCOVERY_FETCH_ATTEMPTS or clean_count >= target_scrapes:
             break
+        domain = normalize_domain(result.url)
+        if domain is not None and domain in runtime_blocked_domains:
+            continue
         attempts += 1
         try:
             recipe = await recipe_fetcher.fetch(result.url)
         except Exception as exc:
             logger.warning("Recipe fetch failed for %s: %s", result.url, exc)
+            if isinstance(exc, RecipeFetchError) and exc.status_code in WAF_BLOCK_STATUS_CODES:
+                failed_domain = normalize_domain(exc.final_url or result.url)
+                if failed_domain is not None:
+                    runtime_blocked_domains.add(failed_domain)
             if db is not None:
-                domain = normalize_domain(result.url)
+                failure_url = (
+                    exc.final_url
+                    if isinstance(exc, RecipeFetchError) and exc.final_url
+                    else result.url
+                )
+                domain = normalize_domain(failure_url)
                 if domain is not None:
                     now = datetime.now(UTC)
                     if (
