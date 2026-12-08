@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Copy, Plus, Star, Trash2, TriangleAlert, X } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 
 import { api, errorMessage, type Schemas } from '../api/client'
@@ -203,6 +203,7 @@ function KitchenAppliancesCard() {
   const [selected, setSelected] = useState<string[]>(
     session?.household.appliances ?? DEFAULT_APPLIANCES,
   )
+  const saving = useRef(false)
   const catalogQuery = useQuery({
     queryKey: ['appliance-catalog'],
     queryFn: async () => (await api.GET('/api/v1/households/appliances/catalog')).data ?? [],
@@ -220,11 +221,17 @@ function KitchenAppliancesCard() {
   })
 
   const toggle = (slug: string) => {
+    if (saving.current) return
+    saving.current = true
     const next = selected.includes(slug)
       ? selected.filter((item) => item !== slug)
       : [...selected, slug]
     setSelected(next)
-    save.mutate(next)
+    save.mutate(next, {
+      onSettled: () => {
+        saving.current = false
+      },
+    })
   }
 
   return (
@@ -248,6 +255,7 @@ function KitchenAppliancesCard() {
             type="button"
             aria-pressed={selected.includes(appliance.slug)}
             className={chipClass(selected.includes(appliance.slug))}
+            disabled={save.isPending}
             onClick={() => toggle(appliance.slug)}
           >
             {appliance.label}
