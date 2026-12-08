@@ -114,6 +114,10 @@ def test_numeric_ratios_do_not_end_allergen_free_object_scope() -> None:
     assert detected_allergens("Vegan mayo for 2: 1 egg") == {"eggs"}
 
 
+def test_word_endings_do_not_invalidate_vegan_claims() -> None:
+    assert detected_allergens("Mushrooms in Pinot—vegan butter") == set()
+
+
 def test_combined_llm_allergen_flags_map_each_top9_allergen() -> None:
     metadata = detect_meal_allergens("Dinner", ["rice"], [], ["milk and eggs"])
     assert metadata["detected_top9"] == ["milk", "eggs"]

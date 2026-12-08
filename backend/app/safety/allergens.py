@@ -542,11 +542,11 @@ def _negation_spans(text: str, allergen: str) -> list[tuple[int, int]]:
             else:
                 spans.append((_trailing_scope_start(text, match.start()), match.end()))
     if allergen in _VEGAN_CLEARS:
-        vegan = (
-            r"(?<!\w)(?<!non )(?<!non-)(?<!non–)(?<!non—)"
-            r"(?<!not )(?<!not-)(?<!not–)(?<!not—)vegan(?!\w)"
-        )
+        vegan = r"(?<!\w)vegan(?!\w)"
+        negated = r"(?<!\w)(?:non|not)\s*[-–—]?\s*$"
         for match in re.finditer(vegan, text):
+            if re.search(negated, text[: match.start()]):
+                continue
             spans.append((match.start(), _object_scope_end(text, match.end(), allergen)))
     return spans
 
