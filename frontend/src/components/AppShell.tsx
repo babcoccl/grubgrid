@@ -1,4 +1,4 @@
-import { CalendarDays, CookingPot, LogOut, Settings, ShoppingCart, Sprout, Tag } from 'lucide-react'
+import { BarChart3, CalendarDays, CookingPot, LogOut, Settings, ShoppingCart, Sprout, Tag } from 'lucide-react'
 import { NavLink, Outlet } from 'react-router'
 
 import { useAuth } from '../auth/AuthContext'
@@ -37,6 +37,7 @@ export function AppShell() {
               ? [
                   { to, label, Icon },
                   { to: '/deals', label: 'Deals', Icon: Tag },
+                  { to: '/insights', label: 'Insights', Icon: BarChart3 },
                 ]
               : [{ to, label, Icon }],
           ).map(({ to, label, Icon }) => (
@@ -70,6 +71,16 @@ export function AppShell() {
           SupperGrid
         </span>
         <div className="flex items-center gap-1">
+          <NavLink
+            to="/insights"
+            aria-label="Insights"
+            className={({ isActive }) =>
+              `btn gap-1 rounded-full border border-stone-300 px-2.5 py-1 text-xs font-semibold dark:border-stone-700 ${isActive ? active : inactive}`
+            }
+          >
+            <BarChart3 className="size-3.5" aria-hidden="true" />
+            Insights
+          </NavLink>
           <NavLink
             to="/deals"
             aria-label="Deals"

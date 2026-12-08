@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Copy, Plus, Star, Trash2, TriangleAlert, X } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
+import { Link } from 'react-router'
 
 import { api, errorMessage, type Schemas } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
@@ -1018,7 +1019,15 @@ export function SettingsPage() {
   const { session } = useAuth()
   return (
     <div>
-      <h1 className="mb-4 text-2xl font-semibold">Settings</h1>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-2xl font-semibold">Settings</h1>
+        <Link
+          to="/insights"
+          className="btn btn-secondary px-3 py-1.5 text-xs font-semibold"
+        >
+          View Kitchen Insights
+        </Link>
+      </div>
       <div className="space-y-6">
         <HouseholdCard />
         <AllergiesCard />

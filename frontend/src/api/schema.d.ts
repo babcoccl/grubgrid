@@ -334,6 +334,23 @@ export interface paths {
         patch: operations["update_store_api_v1_households_stores__store_id__patch"];
         trace?: never;
     };
+    "/api/v1/insights/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Summary */
+        get: operations["get_summary_api_v1_insights_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/meal-plans": {
         parameters: {
             query?: never;
@@ -977,6 +994,41 @@ export interface components {
             /** Valid Through */
             valid_through?: string | null;
         };
+        /** DealUtilizationOut */
+        DealUtilizationOut: {
+            /** Deal Matched Dinners */
+            deal_matched_dinners: number;
+            /** Plans In Window */
+            plans_in_window: number;
+            /** Plans Using Deals */
+            plans_using_deals: number;
+            /** Shopping Items On Sale */
+            shopping_items_on_sale: number;
+            /** Top Deal Stores */
+            top_deal_stores: components["schemas"]["StoreDealWinOut"][];
+            /** Weeks Analyzed */
+            weeks_analyzed: number;
+        };
+        /** FavoriteMealInsightOut */
+        FavoriteMealInsightOut: {
+            /** Avg Rating */
+            avg_rating: number | null;
+            /** Kid Variation Notes */
+            kid_variation_notes: string | null;
+            /** Last Planned At */
+            last_planned_at: string | null;
+            /**
+             * Meal Id
+             * Format: uuid
+             */
+            meal_id: string;
+            /** Source Type */
+            source_type: string;
+            /** Times Planned */
+            times_planned: number;
+            /** Title */
+            title: string;
+        };
         /** GenerationSummary */
         GenerationSummary: {
             /** Deals Considered */
@@ -1008,6 +1060,19 @@ export interface components {
              * @default 0.1.0
              */
             version: string;
+        };
+        /** HouseholdInsightsOut */
+        HouseholdInsightsOut: {
+            deal_utilization: components["schemas"]["DealUtilizationOut"];
+            /** Overdue Favorites */
+            overdue_favorites: components["schemas"]["OverdueFavoriteOut"][];
+            overview: components["schemas"]["InsightsOverviewOut"];
+            /** Top Cuisines */
+            top_cuisines: components["schemas"]["LabelCountOut"][];
+            /** Top Favorites */
+            top_favorites: components["schemas"]["FavoriteMealInsightOut"][];
+            /** Top Proteins */
+            top_proteins: components["schemas"]["LabelCountOut"][];
         };
         /** HouseholdOut */
         HouseholdOut: {
@@ -1060,6 +1125,23 @@ export interface components {
             /** Zip Code */
             zip_code?: string | null;
         };
+        /** InsightsOverviewOut */
+        InsightsOverviewOut: {
+            /** Blocked Meals Count */
+            blocked_meals_count: number;
+            /** Kid Fork Coverage Pct */
+            kid_fork_coverage_pct: number;
+            /** Meals With Kid Forks */
+            meals_with_kid_forks: number;
+            /** Source Breakdown */
+            source_breakdown: components["schemas"]["LabelCountOut"][];
+            /** Total Active Meals */
+            total_active_meals: number;
+            /** Total Feedback Count */
+            total_feedback_count: number;
+            /** Total Plans Locked */
+            total_plans_locked: number;
+        };
         /** InviteCreateRequest */
         InviteCreateRequest: {
             /**
@@ -1106,6 +1188,13 @@ export interface components {
             id: string;
             /** Invited Email */
             invited_email: string | null;
+        };
+        /** LabelCountOut */
+        LabelCountOut: {
+            /** Count */
+            count: number;
+            /** Label */
+            label: string;
         };
         /** LoginRequest */
         LoginRequest: {
@@ -1611,6 +1700,27 @@ export interface components {
              * Format: uuid
              */
             user_id: string;
+        };
+        /** OverdueFavoriteOut */
+        OverdueFavoriteOut: {
+            /** Avg Rating */
+            avg_rating: number | null;
+            /** Days Since Planned */
+            days_since_planned: number;
+            /**
+             * Last Planned At
+             * Format: date-time
+             */
+            last_planned_at: string;
+            /**
+             * Meal Id
+             * Format: uuid
+             */
+            meal_id: string;
+            /** Times Planned */
+            times_planned: number;
+            /** Title */
+            title: string;
         };
         /** PlanSlotMealOut */
         PlanSlotMealOut: {
@@ -2144,6 +2254,20 @@ export interface components {
              * Format: date
              */
             week_start_date: string;
+        };
+        /** StoreDealWinOut */
+        StoreDealWinOut: {
+            /** Matched Count */
+            matched_count: number;
+            /**
+             * Store Id
+             * Format: uuid
+             */
+            store_id: string;
+            /** Store Name */
+            store_name: string;
+            /** Store Slug */
+            store_slug: string;
         };
         /** StoreOut */
         StoreOut: {
@@ -2972,6 +3096,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StoreOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_summary_api_v1_insights_summary_get: {
+        parameters: {
+            query?: {
+                weeks?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HouseholdInsightsOut"];
                 };
             };
             /** @description Validation Error */
