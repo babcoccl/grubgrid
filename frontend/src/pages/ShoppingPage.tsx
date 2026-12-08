@@ -9,23 +9,14 @@ import {
   Trash2,
 } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 
 import { api, errorMessage, type Schemas } from '../api/client'
+import { CategoryIcon } from '../components/CategoryBadge'
+import { StoreEmblem } from '../components/StoreEmblem'
+import { CATEGORY_ORDER, categoryLabel } from '../lib/categories'
 
 type Item = Schemas['ShoppingListItemOut']
-
-const CATEGORY_ORDER = ['produce', 'meat', 'dairy', 'bakery', 'frozen', 'pantry', 'household', 'other']
-const CATEGORY_LABELS: Record<string, string> = {
-  produce: 'Produce',
-  meat: 'Meat & Seafood',
-  dairy: 'Dairy & Eggs',
-  bakery: 'Bakery',
-  frozen: 'Frozen',
-  pantry: 'Pantry',
-  household: 'Household',
-  other: 'Other',
-}
 
 function pad(value: number) {
   return String(value).padStart(2, '0')
@@ -52,6 +43,10 @@ function provenance(item: Item) {
   if (item.source_type === 'manual') return 'Added'
   if (item.source_type === 'staple') return 'Staple'
   return item.source_meal_titles.length ? `For: ${item.source_meal_titles.join(', ')}` : 'Meals'
+}
+
+function titleCaseStatus(status: string) {
+  return status.charAt(0).toUpperCase() + status.slice(1)
 }
 
 function ItemRow({
@@ -89,90 +84,91 @@ function ItemRow({
   const haveAtHome = item.status === 'have_at_home'
 
   return (
-    <li className="flex flex-wrap items-center gap-2 py-2" data-testid={`item-${item.canonical_name}`}>
-      <button
-        type="button"
-        role="checkbox"
-        aria-checked={checked}
-        aria-label={`Check off ${item.display_name}`}
-        className={`flex size-6 shrink-0 items-center justify-center rounded-md border ${
-          checked
-            ? 'border-emerald-600 bg-emerald-600 text-white'
-            : 'border-zinc-300 bg-white dark:border-zinc-700 dark:bg-zinc-900'
-        }`}
-        onClick={() => patch.mutate({ status: checked ? 'needed' : 'purchased' })}
-      >
-        {checked && <Check className="size-4" aria-hidden="true" />}
-      </button>
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <span
-            className={`font-medium ${checked || haveAtHome ? 'text-zinc-400 line-through dark:text-zinc-500' : ''}`}
-          >
-            {item.display_name}
-          </span>
-          {item.quantity_display && (
-            <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs font-medium text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
-              {item.quantity_display}
-            </span>
-          )}
-          {item.deal_badge && (
-            <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
-              {item.deal_badge}
-            </span>
-          )}
-        </div>
-        <p className="muted text-xs">{provenance(item)}</p>
-      </div>
-      <button
-        type="button"
-        aria-pressed={haveAtHome}
-        className={`btn px-2 py-1 text-xs ${haveAtHome ? 'btn-primary opacity-70' : 'btn-secondary'}`}
-        onClick={() => patch.mutate({ status: haveAtHome ? 'needed' : 'have_at_home' })}
-      >
-        {haveAtHome ? 'Have it ✓' : 'Have it'}
-      </button>
-      {item.store_search_url && (
-        <a
-          href={item.store_search_url}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label={`Search ${item.display_name} on ${item.store_name ?? 'store'}`}
-          className="btn btn-secondary px-2 py-1 text-xs"
+    <li className="py-2.5" data-testid={`item-${item.canonical_name}`}>
+      <div className="flex items-start gap-2.5">
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={checked}
+          aria-label={`Check off ${item.display_name}`}
+          className={`mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-md border ${
+            checked
+              ? 'border-emerald-600 bg-emerald-600 text-white'
+              : 'border-stone-300 bg-white dark:border-stone-700 dark:bg-stone-950'
+          }`}
+          onClick={() => patch.mutate({ status: checked ? 'needed' : 'purchased' })}
         >
-          <ExternalLink className="size-3.5" aria-hidden="true" />
-        </a>
-      )}
-      <select
-        className="input w-auto px-1.5 py-1 text-xs"
-        aria-label={`Store for ${item.display_name}`}
-        value={item.store_id ?? ''}
-        onChange={(event) => patch.mutate({ store_id: event.target.value || null })}
-      >
-        <option value="">Unassigned</option>
-        {stores.map((store) => (
-          <option key={store.id} value={store.id}>
-            {store.name}
-          </option>
-        ))}
-      </select>
-      <button
-        type="button"
-        aria-label={`Delete ${item.display_name}`}
-        className="btn btn-secondary px-2 py-1 text-xs text-red-600 dark:text-red-400"
-        onClick={() => remove.mutate()}
-      >
-        <Trash2 className="size-3.5" aria-hidden="true" />
-      </button>
+          {checked && <Check className="size-4" aria-hidden="true" />}
+        </button>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              className={`font-medium ${checked || haveAtHome ? 'text-stone-400 line-through dark:text-stone-500' : ''}`}
+            >
+              {item.display_name}
+            </span>
+            {item.quantity_display && (
+              <span className="rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-700 dark:bg-stone-800 dark:text-stone-300">
+                {item.quantity_display}
+              </span>
+            )}
+            {item.deal_badge && <span className="badge-deal">{item.deal_badge}</span>}
+          </div>
+        </div>
+        {item.store_search_url && (
+          <a
+            href={item.store_search_url}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`Search ${item.display_name} on ${item.store_name ?? 'store'}`}
+            className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 dark:border-emerald-900/70 dark:bg-emerald-950/45 dark:text-emerald-300 dark:hover:bg-emerald-950/75"
+          >
+            <ExternalLink className="size-3.5" aria-hidden="true" />
+            <span className="hidden sm:inline">Search {item.display_name} on {item.store_name ?? 'store'}</span>
+            <span className="sm:hidden">Search</span>
+          </a>
+        )}
+      </div>
+      <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1.5 pl-8 md:flex-nowrap">
+        <p className="muted min-w-16 flex-1 truncate text-xs md:flex-none">{provenance(item)}</p>
+        <button
+          type="button"
+          aria-pressed={haveAtHome}
+          className={`btn px-2 py-1 text-xs ${haveAtHome ? 'btn-primary opacity-70' : 'btn-secondary'}`}
+          onClick={() => patch.mutate({ status: haveAtHome ? 'needed' : 'have_at_home' })}
+        >
+          {haveAtHome ? 'Have it ✓' : 'Have it'}
+        </button>
+        <select
+          className="input w-auto max-w-32 px-1.5 py-1 text-xs"
+          aria-label={`Store for ${item.display_name}`}
+          value={item.store_id ?? ''}
+          onChange={(event) => patch.mutate({ store_id: event.target.value || null })}
+        >
+          <option value="">Unassigned</option>
+          {stores.map((store) => (
+            <option key={store.id} value={store.id}>
+              {store.name}
+            </option>
+          ))}
+        </select>
+        <button
+          type="button"
+          aria-label={`Delete ${item.display_name}`}
+          className="btn btn-secondary ml-auto px-2 py-1 text-xs text-red-600 md:ml-0 dark:text-red-400"
+          onClick={() => remove.mutate()}
+        >
+          <Trash2 className="size-3.5" aria-hidden="true" />
+        </button>
+      </div>
     </li>
   )
 }
 
 export function ShoppingPage() {
   const queryClient = useQueryClient()
-  const [weekStart, setWeekStart] = useState<string | null>(
-    () => new URLSearchParams(window.location.search).get('week_start'),
-  )
+  const [searchParams, setSearchParams] = useSearchParams()
+  const weekStart = searchParams.get('week_start')
   const [includeStaples, setIncludeStaples] = useState(true)
   const [includeAsNeeded, setIncludeAsNeeded] = useState(false)
   const [hideHaveAtHome, setHideHaveAtHome] = useState(false)
@@ -290,12 +286,13 @@ export function ShoppingPage() {
   }, [shoppingList, hideHaveAtHome, hideDone])
 
   const storeGroups = useMemo(() => {
-    const groups = new Map<string, { name: string; isPrimary: boolean; items: Item[] }>()
+    const groups = new Map<string, { name: string; slug: string | null; isPrimary: boolean; items: Item[] }>()
     for (const item of visibleItems) {
       const key = item.store_id ?? 'unassigned'
       if (!groups.has(key)) {
         groups.set(key, {
           name: item.store_name ?? 'Unassigned',
+          slug: item.store_slug,
           isPrimary: item.is_primary_curbside,
           items: [],
         })
@@ -309,6 +306,7 @@ export function ShoppingPage() {
 
   const counts = shoppingList?.counts
   const error = listQuery.error ?? generate.error ?? addItem.error
+  const setWeek = (week: string) => setSearchParams({ week_start: week })
 
   return (
     <>
@@ -318,7 +316,7 @@ export function ShoppingPage() {
           <button
             type="button"
             className="btn btn-secondary px-2.5 py-1.5"
-            onClick={() => setWeekStart(addWeeks(displayedWeek, -1))}
+            onClick={() => setWeek(addWeeks(displayedWeek, -1))}
           >
             <ChevronLeft className="size-4" aria-hidden="true" />
             Prev
@@ -333,14 +331,14 @@ export function ShoppingPage() {
           <button
             type="button"
             className="btn btn-secondary px-2.5 py-1.5"
-            onClick={() => setWeekStart(addWeeks(displayedWeek, 1))}
+            onClick={() => setWeek(addWeeks(displayedWeek, 1))}
           >
             Next
             <ChevronRight className="size-4" aria-hidden="true" />
           </button>
           {shoppingList && (
-            <span className="rounded-full bg-zinc-100 px-2.5 py-1 text-xs font-medium text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
-              {shoppingList.status}
+            <span className="rounded-full bg-stone-100 px-2.5 py-1 text-xs font-medium text-stone-700 dark:bg-stone-800 dark:text-stone-300">
+              {titleCaseStatus(shoppingList.status)}
             </span>
           )}
         </div>
@@ -380,11 +378,7 @@ export function ShoppingPage() {
             Include as-needed staples
           </label>
           {shoppingList && (
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => copyList()}
-            >
+            <button type="button" className="btn btn-secondary" onClick={() => copyList()}>
               <ClipboardCopy className="size-4" aria-hidden="true" />
               {copied ? 'Copied!' : 'Copy List'}
             </button>
@@ -393,8 +387,10 @@ export function ShoppingPage() {
       </section>
 
       {!shoppingList && !listQuery.isPending && !mealPlanQuery.isPending && (
-        <section className="card flex flex-col items-center gap-3 py-12 text-center">
-          <ShoppingCart className="size-8 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+        <section className="card flex flex-col items-center gap-3 border-amber-200/70 bg-gradient-to-b from-amber-50/70 to-white py-12 text-center dark:border-amber-900/40 dark:from-amber-950/20 dark:to-stone-900">
+          <span className="flex size-14 items-center justify-center rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+            <ShoppingCart className="size-8" aria-hidden="true" />
+          </span>
           {hasMealPlan ? (
             <>
               <p className="font-medium">Build this week&apos;s shopping list from your meal plan</p>
@@ -410,12 +406,12 @@ export function ShoppingPage() {
           ) : (
             <>
               <p className="font-medium">No meal plan for this week yet</p>
-              <p className="muted text-sm">
+              <p className="muted max-w-md text-sm">
                 Build a staples-only list now, or plan dinners first for a full weekly list.
               </p>
               <div className="flex flex-wrap justify-center gap-2">
                 <Link to="/" className="btn btn-primary">
-                  Plan My Week
+                  Plan This Week&apos;s Dinners
                 </Link>
                 <button
                   type="button"
@@ -500,7 +496,7 @@ export function ShoppingPage() {
               >
                 {CATEGORY_ORDER.map((category) => (
                   <option key={category} value={category}>
-                    {CATEGORY_LABELS[category]}
+                    {categoryLabel(category)}
                   </option>
                 ))}
               </select>
@@ -525,19 +521,41 @@ export function ShoppingPage() {
 
           {storeGroups.map((group) => {
             const neededCount = group.items.filter((item) => item.status === 'needed').length
+            const handledPercent = group.items.length
+              ? Math.round(((group.items.length - neededCount) / group.items.length) * 100)
+              : 0
             const byCategory = CATEGORY_ORDER.map((category) => ({
               category,
               items: group.items.filter((item) => item.category === category),
             })).filter((entry) => entry.items.length > 0)
-            const extras = group.items.filter((item) => !CATEGORY_ORDER.includes(item.category))
+            const extras = group.items.filter(
+              (item) => !(CATEGORY_ORDER as readonly string[]).includes(item.category),
+            )
             if (extras.length) byCategory.push({ category: 'other', items: extras })
             return (
               <section key={group.key} className="card mb-4" aria-label={`${group.name} items`}>
-                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="text-lg font-semibold">
-                    {group.name}{' '}
-                    <span className="muted text-sm font-normal">({neededCount} needed)</span>
-                  </h2>
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    {group.key !== 'unassigned' && (
+                      <StoreEmblem slug={group.slug} name={group.name} size="md" />
+                    )}
+                    <div>
+                      <h2 className="flex flex-wrap items-center gap-2 text-lg font-semibold">
+                        {group.name}
+                        {group.isPrimary && (
+                          <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">
+                            Primary curbside
+                          </span>
+                        )}
+                      </h2>
+                      <div className="mt-1 flex items-center gap-2">
+                        <span className="muted text-sm font-normal">{neededCount} needed</span>
+                        <span className="h-1.5 w-24 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-800" aria-hidden="true">
+                          <span className="block h-full rounded-full bg-emerald-500" style={{ width: `${handledPercent}%` }} />
+                        </span>
+                      </div>
+                    </div>
+                  </div>
                   {group.key !== 'unassigned' && (
                     <button
                       type="button"
@@ -551,10 +569,11 @@ export function ShoppingPage() {
                 </div>
                 {byCategory.map((entry) => (
                   <div key={entry.category}>
-                    <h3 className="muted mt-3 text-xs font-semibold uppercase tracking-wide">
-                      {CATEGORY_LABELS[entry.category] ?? entry.category}
+                    <h3 className="muted mt-3 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide">
+                      <CategoryIcon category={entry.category} className="size-3.5" />
+                      {categoryLabel(entry.category)}
                     </h3>
-                    <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">
+                    <ul className="divide-y divide-stone-100 dark:divide-stone-800">
                       {entry.items.map((item) => (
                         <ItemRow
                           key={item.id}

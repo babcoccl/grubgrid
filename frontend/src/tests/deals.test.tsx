@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 
@@ -147,7 +147,7 @@ describe('weekly deals page', () => {
     expect((refreshCall?.body as { force: boolean }).force).toBe(true)
   })
 
-  it('renders a lazy thumbnail for deals with image URLs', async () => {
+  it('renders a lazy photo for deals with image URLs', async () => {
     mockApi(
       dealsRoutes(() => [
         dealOut({
@@ -161,8 +161,46 @@ describe('weekly deals page', () => {
 
     await screen.findByText('Chicken breast')
     const image = document.querySelector('img[src="https://images.example.com/chicken.jpg"]')
-    expect(image).toHaveClass('size-12', 'rounded-lg', 'object-cover')
+    expect(image).toHaveClass('h-full', 'w-full', 'object-contain')
     expect(image).toHaveAttribute('loading', 'lazy')
+  })
+
+
+  it('uses a styled category fallback tile for missing or broken deal photos', async () => {
+    mockApi(
+      dealsRoutes(() => [
+        dealOut({ id: 'd-no-photo', item_name: 'Broccoli crowns', category: 'produce', image_url: null }),
+        dealOut({
+          id: 'd-broken-photo',
+          item_name: 'Chicken breast',
+          category: 'meat',
+          image_url: 'https://images.example.com/broken.jpg',
+        }),
+      ]),
+    )
+    renderApp('/deals')
+
+    expect(await screen.findByText('Broccoli crowns')).toBeInTheDocument()
+    expect(document.querySelector('img[alt="Broccoli crowns"]')).not.toBeInTheDocument()
+    expect(screen.getAllByText('Produce').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Meat & Seafood').length).toBeGreaterThan(0)
+
+    const broken = document.querySelector('img[src="https://images.example.com/broken.jpg"]')
+    expect(broken).toBeInTheDocument()
+    fireEvent.error(broken!)
+    await waitFor(() =>
+      expect(document.querySelector('img[src="https://images.example.com/broken.jpg"]')).not.toBeInTheDocument(),
+    )
+  })
+
+  it('shows Title Case labels in the category filter', async () => {
+    mockApi(dealsRoutes(() => []))
+    renderApp('/deals')
+
+    const filter = await screen.findByLabelText('Filter by category')
+    expect(filter).toHaveTextContent('Meat & Seafood')
+    expect(filter).toHaveTextContent('Dairy & Eggs')
+    expect(filter).not.toHaveTextContent('meat')
   })
 
   it('imports flyer text through the modal and renders extracted deals', async () => {
@@ -241,10 +279,13 @@ describe('weekly deals page', () => {
     renderApp('/deals')
     await screen.findByText('No deals yet this week')
 
-    // quick add
+    // quick add is collapsed until Add Deal opens it
+    expect(screen.queryByLabelText('Item')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Add Deal' }))
+    expect(screen.getByLabelText('Item')).toBeInTheDocument()
     await user.type(screen.getByLabelText('Item'), 'Pork chops')
     await user.type(screen.getByLabelText('Price'), '$2.99/lb')
-    await user.click(screen.getByRole('button', { name: 'Add Deal' }))
+    await user.click(within(screen.getByLabelText('Quick add deal')).getByRole('button', { name: 'Add Deal' }))
     expect(await screen.findByText('Pork chops')).toBeInTheDocument()
     expect(screen.getByText('Manual')).toBeInTheDocument()
     expect(calls.some((c) => c.route === 'POST /api/v1/deals')).toBe(true)
@@ -269,6 +310,21 @@ describe('weekly deals page', () => {
     // delete
     await user.click(screen.getByRole('button', { name: 'Delete Pork chops' }))
     await waitFor(() => expect(screen.queryByText('Pork chops')).not.toBeInTheDocument())
+  })
+
+
+  it('disables Add Deal when no household store exists', async () => {
+    mockApi({
+      'GET /api/v1/auth/me': () => ({ status: 200, body: session() }),
+      'GET /api/v1/households/stores': () => ({ status: 200, body: [] }),
+      'GET /api/v1/deals': () => ({
+        status: 200,
+        body: { week_start_date: '2030-01-05', deals: [], last_refreshed_at: null },
+      }),
+    })
+    renderApp('/deals')
+
+    expect(await screen.findByRole('button', { name: 'Add Deal' })).toBeDisabled()
   })
 
   it('shows a settings prompt when the household has no zip code', async () => {
