@@ -230,6 +230,16 @@ async def test_saved_schedule_allocates_slot_types_and_shapes_planner_prompt(
     assert "total_minutes=30" in prompt
     assert "has_pre_prep=yes" in prompt
 
+    removed = await client.patch(
+        "/api/v1/households/current", json={"appliances": ["oven", "stovetop"]}
+    )
+    assert removed.status_code == 200
+    await generate(client)
+    prompt_without_slow_cooker = llm_provider.calls[-1]["user_prompt"]
+    assert "2=Tuesday: max_active_minutes=30, preferred_appliances=none" in (
+        prompt_without_slow_cooker
+    )
+
     overridden = await generate(client, {"slot_overrides": {"2": "leftovers"}})
     assert {slot["day_of_week"]: slot for slot in overridden["slots"]}[2][
         "slot_type"

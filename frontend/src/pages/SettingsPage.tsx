@@ -292,14 +292,20 @@ function WeeklyScheduleCard() {
     retry: false,
   })
 
+  const owned = session?.household.appliances ?? DEFAULT_APPLIANCES
+  const ownedSet = new Set(owned)
   const storedByDay = new Map((scheduleQuery.data ?? []).map((row) => [row.day_of_week, row]))
   const draftForDay = (day: number): DayScheduleUpsert => {
     const stored = storedByDay.get(day)
-    return {
+    const merged = {
       ...defaultScheduleDay(day),
       ...(stored ? scheduleUpsertFromOut(stored) : {}),
       ...edits[day],
       day_of_week: day,
+    }
+    return {
+      ...merged,
+      preferred_appliances: (merged.preferred_appliances ?? []).filter((item) => ownedSet.has(item)),
     }
   }
 
@@ -325,7 +331,6 @@ function WeeklyScheduleCard() {
     }))
   }
 
-  const owned = session?.household.appliances ?? DEFAULT_APPLIANCES
   const catalog = catalogQuery.data ?? []
   const ownedChoices = owned
 
@@ -341,9 +346,6 @@ function WeeklyScheduleCard() {
         {WEEKDAY_NAMES.map((name, day) => {
           const row = draftForDay(day)
           const preferred = row.preferred_appliances?.[0] ?? ''
-          const applianceChoices = preferred && !ownedChoices.includes(preferred)
-            ? [...ownedChoices, preferred]
-            : ownedChoices
           return (
             <div
               key={name}
@@ -393,7 +395,7 @@ function WeeklyScheduleCard() {
                 }
               >
                 <option value="">No preference</option>
-                {applianceChoices.map((slug) => (
+                {ownedChoices.map((slug) => (
                   <option key={slug} value={slug}>
                     {applianceDisplayLabel(slug, catalog)}
                   </option>

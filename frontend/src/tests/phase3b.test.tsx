@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 
@@ -247,6 +247,34 @@ describe('phase 3b appliance and weekly schedule settings', () => {
       default_slot_type: 'leftovers',
     })
     expect(await screen.findByDisplayValue('Soccer night')).toBeInTheDocument()
+  })
+
+  it('does not offer or save a preferred appliance removed from the household inventory', async () => {
+    const user = userEvent.setup()
+    const schedule = defaultSchedule()
+    schedule[2]!.preferred_appliances = ['slow_cooker']
+    const calls = mockApi({
+      'GET /api/v1/auth/me': () => ({ status: 200, body: session() }),
+      'GET /api/v1/households/appliances/catalog': () => ({ status: 200, body: catalog }),
+      'GET /api/v1/households/schedule': () => ({ status: 200, body: schedule }),
+      'PUT /api/v1/households/schedule': () => ({ status: 200, body: schedule }),
+    })
+
+    renderApp('/settings')
+    const select = await screen.findByLabelText('Tuesday preferred appliance')
+    await waitFor(() => expect(select).toHaveValue(''))
+    expect(
+      within(select).queryByRole('option', { name: 'Slow Cooker / Crock-Pot' }),
+    ).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Save Schedule' }))
+    await waitFor(() =>
+      expect(calls.some((call) => call.route === 'PUT /api/v1/households/schedule')).toBe(true),
+    )
+    const request = calls.find((call) => call.route === 'PUT /api/v1/households/schedule')?.body as {
+      days: Schemas['DayScheduleUpsert'][]
+    }
+    expect(request.days.find((day) => day.day_of_week === 2)?.preferred_appliances).toEqual([])
   })
 })
 

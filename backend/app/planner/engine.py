@@ -706,9 +706,15 @@ def _appliance_prompt_lines(context: PlannerContext) -> str:
 
 def _day_budget_prompt_lines(context: PlannerContext, planned_days: list[int]) -> str:
     lines: list[str] = []
+    owned = {normalize_cooking_method(item) for item in context.appliances}
     for day in planned_days:
         schedule = _schedule_for_day(context, day)
-        appliances = ",".join(schedule.preferred_appliances) or "none"
+        preferred = [
+            normalized
+            for item in schedule.preferred_appliances
+            if (normalized := normalize_cooking_method(item)) in owned
+        ]
+        appliances = ",".join(preferred) or "none"
         max_minutes = str(schedule.max_active_minutes) if schedule.max_active_minutes else "none"
         label = f", label={schedule.schedule_label!r}" if schedule.schedule_label else ""
         lines.append(
