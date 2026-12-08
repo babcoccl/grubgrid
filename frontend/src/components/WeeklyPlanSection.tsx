@@ -16,6 +16,7 @@ import { api, errorMessage, type Schemas } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import { mealVisual } from '../lib/mealVisuals'
 import { FeedbackBar } from './FeedbackBar'
+import { SafetyBadge } from './SafetyBadge'
 
 type Plan = Schemas['MealPlanOut']
 type Slot = Schemas['MealPlanSlotOut']
@@ -273,7 +274,7 @@ function DinnerSlotCard({
               >
                 {meal.title}
               </Link>
-              <div className="mt-1">
+              <div className="mt-1 flex flex-wrap items-center gap-1.5">
                 <span
                   className={`rounded-full px-2 py-0.5 text-xs font-medium ${
                     meal.status === 'candidate'
@@ -283,6 +284,7 @@ function DinnerSlotCard({
                 >
                   {meal.status === 'candidate' ? 'New Idea' : 'Favorite'}
                 </span>
+                <SafetyBadge safety={slot.safety} />
               </div>
             </div>
           </div>

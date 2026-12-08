@@ -11,6 +11,7 @@ from app.adapters.llm.base import LLMProvider
 from app.adapters.recipes.base import RecipeFetcher
 from app.households.schemas import validate_url_template
 from app.meals.models import Meal, MealComponent, MealIngredient
+from app.meals.safety import refresh_meal_safety
 from app.meals.schemas import (
     MAX_INGREDIENT_QUANTITY,
     ComponentRole,
@@ -220,6 +221,7 @@ async def _enrich_meal_task(
             meal.allergen_flags = result.allergen_flags
             meal.enrichment_status = "ready"
             meal.enrichment_error = None
+            await refresh_meal_safety(session, meal)
             await session.commit()
         except Exception as exc:
             await session.rollback()

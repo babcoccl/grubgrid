@@ -52,6 +52,13 @@ async def test_create_casual_meal_auto_enriches_with_stub_llm(client: AsyncClien
         "Ground beef",
         "Frozen Spanish rice",
     ]
+    assert body["safety"]["detected_top9"] == ["wheat"]
+    async with TestSession() as session:
+        stored = await session.get(Meal, uuid.UUID(meal_id))
+        assert stored is not None
+        assert stored.safety_checked_at is not None
+        assert stored.safety_metadata["detected_top9"] == ["wheat"]
+        assert "Frozen Spanish rice store-bought" in stored.safety_metadata["ambiguous_ingredients"]
 
 
 async def test_create_recipe_url_meal_fetches_and_enriches(
@@ -518,6 +525,38 @@ async def test_enrichment_initial_read_error_is_contained_and_marked_failed(
     assert "temporary database read failure" in detail["enrichment_error"]
 
 
+async def test_patch_refreshes_stored_safety_metadata(client: AsyncClient) -> None:
+    await _register(client, "patch-safety@example.com")
+    resp = await client.post(
+        "/api/v1/meals",
+        json={
+            "title": "Chicken dinner",
+            "auto_enrich": False,
+            "ingredients": [{"display_name": "Chicken", "category": "meat"}],
+        },
+    )
+    assert resp.status_code == 201, resp.text
+    meal_id = resp.json()["id"]
+    assert resp.json()["safety"]["detected_top9"] == []
+
+    resp = await client.patch(
+        f"/api/v1/meals/{meal_id}",
+        json={
+            "ingredients": [
+                {"display_name": "Chicken", "category": "meat"},
+                {"display_name": "Caesar dressing", "category": "pantry"},
+            ]
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["safety"]["detected_top9"] == ["fish"]
+    async with TestSession() as session:
+        stored = await session.get(Meal, uuid.UUID(meal_id))
+        assert stored is not None
+        assert stored.safety_checked_at is not None
+        assert stored.safety_metadata["detected_top9"] == ["fish"]
+
+
 async def test_meal_multi_tenant_isolation(client_factory) -> None:
     async with client_factory() as client_a, client_factory() as client_b:
         await _register(client_a, "meal-a@example.com", "House A")
@@ -557,3 +596,74 @@ async def test_meal_multi_tenant_isolation(client_factory) -> None:
             json={"ingredients": [{"display_name": "Beef", "default_store_id": store_a["id"]}]},
         )
         assert resp.status_code == 400
+
+
+async def test_household_allergy_updates_reflect_live_on_meals_and_current_plan(
+    client_factory,
+) -> None:
+    async with client_factory() as client_a, client_factory() as client_b:
+        for client, email, household in (
+            (client_a, "safety-a@example.com", "Safety A"),
+            (client_b, "safety-b@example.com", "Safety B"),
+        ):
+            await _register(client, email, household)
+            resp = await client.patch(
+                "/api/v1/households/current",
+                json={"allergies": [], "confirm_allergies": True, "default_dinners_per_week": 1},
+            )
+            assert resp.status_code == 200, resp.text
+
+        async def add_caesar(client: AsyncClient) -> dict:
+            resp = await client.post(
+                "/api/v1/meals",
+                json={
+                    "title": "Caesar chicken",
+                    "auto_enrich": False,
+                    "components": [{"role": "main", "name": "Caesar chicken"}],
+                    "ingredients": [
+                        {"display_name": "Chicken", "category": "meat"},
+                        {"display_name": "Caesar dressing", "category": "pantry"},
+                    ],
+                },
+            )
+            assert resp.status_code == 201, resp.text
+            return resp.json()
+
+        meal_a = await add_caesar(client_a)
+        meal_b = await add_caesar(client_b)
+        assert meal_a["safety"]["status"] == "safe"
+        assert meal_a["safety"]["detected_top9"] == ["fish"]
+
+        plan_resp = await client_a.post(
+            "/api/v1/meal-plans/generate", json={"dinners_count": 1, "days": [1]}
+        )
+        assert plan_resp.status_code == 201, plan_resp.text
+        plan = plan_resp.json()
+        slot = next(item for item in plan["slots"] if item["day_of_week"] == 1)
+        resp = await client_a.patch(
+            f"/api/v1/meal-plans/{plan['id']}/slots/{slot['id']}",
+            json={"meal_id": meal_a["id"]},
+        )
+        assert resp.status_code == 200, resp.text
+
+        resp = await client_a.patch("/api/v1/households/current", json={"allergies": ["fish"]})
+        assert resp.status_code == 200, resp.text
+
+        meals_a = (await client_a.get("/api/v1/meals")).json()
+        meals_b = (await client_b.get("/api/v1/meals")).json()
+        safety_a = next(item for item in meals_a if item["id"] == meal_a["id"])["safety"]
+        safety_b = next(item for item in meals_b if item["id"] == meal_b["id"])["safety"]
+        assert safety_a["status"] == "blocked_allergen"
+        assert safety_a["hits"][0]["ingredient"] == "Caesar dressing"
+        assert safety_b["status"] == "safe"
+
+        current = (await client_a.get("/api/v1/meal-plans/current")).json()["plan"]
+        planned = next(item for item in current["slots"] if item["meal_id"] == meal_a["id"])
+        assert planned["safety"]["status"] == "blocked_allergen"
+        assert planned["safety"]["hits"][0]["reason"].startswith("caesar dressing")
+
+        async with TestSession() as session:
+            stored = await session.get(Meal, uuid.UUID(meal_a["id"]))
+            assert stored is not None
+            assert stored.safety_checked_at is not None
+            assert "fish" in stored.safety_metadata["detected_top9"]

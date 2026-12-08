@@ -10,6 +10,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.deps import AuthContext
 from app.meals.clipper import parse_clipped_metadata
 from app.meals.models import Meal, MealComponent, MealIngredient
+from app.meals.safety import (
+    apply_safety_metadata,
+    assess_loaded_meal,
+    component_safety_text,
+    load_household_allergies,
+    load_meal_safety_texts,
+    refresh_meal_safety,
+)
 from app.meals.schemas import (
     MealBulkCreateRequest,
     MealComponentIn,
@@ -22,6 +30,7 @@ from app.meals.schemas import (
     MealUpdateRequest,
     empty_tags,
 )
+from app.safety.allergens import AllergenAssessment
 from app.staples.schemas import canonicalize
 from app.staples.service import verify_store_in_household
 
@@ -142,7 +151,13 @@ async def count_children(
     }
 
 
-def summary_out(meal: Meal, ingredient_count: int = 0, component_count: int = 0) -> MealSummaryOut:
+def summary_out(
+    meal: Meal,
+    ingredient_count: int = 0,
+    component_count: int = 0,
+    *,
+    safety: AllergenAssessment,
+) -> MealSummaryOut:
     return MealSummaryOut(
         id=meal.id,
         title=meal.title,
@@ -154,6 +169,7 @@ def summary_out(meal: Meal, ingredient_count: int = 0, component_count: int = 0)
         kid_variation_notes=meal.kid_variation_notes,
         tags=meal.tags or empty_tags(),
         allergen_flags=[str(item) for item in meal.allergen_flags or []],
+        safety=safety,
         status=meal.status,
         enrichment_status=meal.enrichment_status,
         enrichment_error=meal.enrichment_error,
@@ -188,7 +204,17 @@ async def detail_out(db: AsyncSession, meal: Meal) -> MealDetailOut:
             .order_by(MealIngredient.sort_order)
         )
     ).all()
-    base = summary_out(meal, len(ingredients), len(components)).model_dump()
+    ingredient_texts = [
+        value
+        for ingredient in ingredients
+        for value in (ingredient.display_name, ingredient.canonical_name)
+    ]
+    component_texts = [
+        value for component in components for value in component_safety_text(component)
+    ]
+    allergies = await load_household_allergies(db, meal.household_id)
+    safety = assess_loaded_meal(meal, ingredient_texts, component_texts, allergies)
+    base = summary_out(meal, len(ingredients), len(components), safety=safety).model_dump()
     return MealDetailOut(
         **base,
         raw_input=meal.raw_input,
@@ -245,7 +271,42 @@ async def list_meals(
     if tag:
         meals = [meal for meal in meals if tag_matches(meal, tag)]
     counts = await count_children(db, meals)
-    return [summary_out(meal, *counts.get(meal.id, (0, 0))) for meal in meals]
+    ingredient_texts, component_texts = await load_meal_safety_texts(db, meals)
+    allergies = await load_household_allergies(db, ctx.household_id)
+    return [
+        summary_out(
+            meal,
+            *counts.get(meal.id, (0, 0)),
+            safety=assess_loaded_meal(
+                meal,
+                ingredient_texts.get(meal.id, []),
+                component_texts.get(meal.id, []),
+                allergies,
+            ),
+        )
+        for meal in meals
+    ]
+
+
+async def summaries_out(
+    db: AsyncSession, ctx: AuthContext, meals: Sequence[Meal]
+) -> list[MealSummaryOut]:
+    counts = await count_children(db, meals)
+    ingredient_texts, component_texts = await load_meal_safety_texts(db, meals)
+    allergies = await load_household_allergies(db, ctx.household_id)
+    return [
+        summary_out(
+            meal,
+            *counts.get(meal.id, (0, 0)),
+            safety=assess_loaded_meal(
+                meal,
+                ingredient_texts.get(meal.id, []),
+                component_texts.get(meal.id, []),
+                allergies,
+            ),
+        )
+        for meal in meals
+    ]
 
 
 async def get_meal(db: AsyncSession, ctx: AuthContext, meal_id: uuid.UUID) -> Meal:
@@ -293,6 +354,7 @@ async def create_meal(db: AsyncSession, ctx: AuthContext, data: MealCreateReques
         add_components(db, meal, data.components, ctx.household_id)
     if data.ingredients:
         add_ingredients(db, meal, data.ingredients, ctx.household_id)
+    await refresh_meal_safety(db, meal)
     await db.commit()
     await db.refresh(meal)
     return meal
@@ -311,6 +373,7 @@ async def bulk_create_meals(
     for entry in data.entries:
         request = bulk_entry_request(entry, data.auto_enrich)
         meal = build_meal(ctx, request)
+        apply_safety_metadata(meal, [], [])
         db.add(meal)
         created.append((meal, request))
     await db.commit()
@@ -380,6 +443,7 @@ async def update_meal(
         await replace_components(db, meal, data.components, ctx.household_id)
     if "ingredients" in fields and data.ingredients is not None:
         await replace_ingredients(db, meal, data.ingredients, ctx.household_id)
+    await refresh_meal_safety(db, meal)
     await db.commit()
     await db.refresh(meal)
     return meal

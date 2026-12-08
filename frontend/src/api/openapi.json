@@ -1,6 +1,72 @@
 {
   "components": {
     "schemas": {
+      "AllergenAssessment": {
+        "properties": {
+          "detected_top9": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Detected Top9",
+            "type": "array"
+          },
+          "hits": {
+            "items": {
+              "$ref": "#/components/schemas/AllergenHit"
+            },
+            "title": "Hits",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "safe",
+              "warning",
+              "blocked_allergen"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "hits",
+          "detected_top9"
+        ],
+        "title": "AllergenAssessment",
+        "type": "object"
+      },
+      "AllergenHit": {
+        "properties": {
+          "allergen": {
+            "title": "Allergen",
+            "type": "string"
+          },
+          "ingredient": {
+            "title": "Ingredient",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "severity": {
+            "enum": [
+              "confirmed",
+              "warning"
+            ],
+            "title": "Severity",
+            "type": "string"
+          }
+        },
+        "required": [
+          "allergen",
+          "ingredient",
+          "reason",
+          "severity"
+        ],
+        "title": "AllergenHit",
+        "type": "object"
+      },
       "AuthSessionResponse": {
         "properties": {
           "household": {
@@ -1437,6 +1503,9 @@
             ],
             "title": "Raw Input"
           },
+          "safety": {
+            "$ref": "#/components/schemas/AllergenAssessment"
+          },
           "source_type": {
             "title": "Source Type",
             "type": "string"
@@ -1484,6 +1553,7 @@
           "kid_variation_notes",
           "tags",
           "allergen_flags",
+          "safety",
           "status",
           "enrichment_status",
           "enrichment_error",
@@ -2072,6 +2142,16 @@
             ],
             "title": "Reasoning Badge"
           },
+          "safety": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AllergenAssessment"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "slot_date": {
             "format": "date",
             "title": "Slot Date",
@@ -2256,6 +2336,9 @@
             ],
             "title": "Prep Minutes"
           },
+          "safety": {
+            "$ref": "#/components/schemas/AllergenAssessment"
+          },
           "source_type": {
             "title": "Source Type",
             "type": "string"
@@ -2303,6 +2386,7 @@
           "kid_variation_notes",
           "tags",
           "allergen_flags",
+          "safety",
           "status",
           "enrichment_status",
           "enrichment_error",

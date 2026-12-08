@@ -1,0 +1,1 @@
+"""Deterministic allergen safety primitives."""

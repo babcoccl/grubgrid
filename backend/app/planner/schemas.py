@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.meals.enrichment import EnrichedComponent, EnrichedIngredient
 from app.meals.schemas import MealTags
+from app.safety.allergens import AllergenAssessment
 from app.shopping.schemas import SlotFeedbackSummaryOut
 
 SlotType = Literal["planned_meal", "leftovers", "eat_out", "skip"]
@@ -153,6 +154,7 @@ class MealPlanSlotOut(BaseModel):
     slot_type: str
     meal_id: uuid.UUID | None
     meal: PlanSlotMealOut | None
+    safety: AllergenAssessment | None = None
     custom_kid_notes: str | None
     custom_pre_prep_notes: str | None
     reasoning_badge: str | None

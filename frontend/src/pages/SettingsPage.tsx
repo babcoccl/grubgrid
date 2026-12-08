@@ -268,6 +268,9 @@ function AllergiesCard() {
           Add
         </button>
       </form>
+      <p className="muted mt-3 text-xs">
+        SupperGrid automatically checks meals for FDA Top 9 and hidden allergen sources (like soy sauce → wheat/soy), plus flags packaged items to verify. Always verify packaged food labels for hidden allergens and cross-contamination.
+      </p>
 
       <div className="mt-5">
         <span className="text-sm font-medium">Dislikes</span>

@@ -15,6 +15,7 @@ type Slot = Schemas['MealPlanSlotOut']
 type MealSummary = Schemas['MealSummaryOut']
 
 const weekStart = '2030-01-06'
+const safeSafety: Schemas['AllergenAssessment'] = { status: 'safe', hits: [], detected_top9: [] }
 
 function session(allergiesConfirmed = true): Schemas['AuthSessionResponse'] {
   return {
@@ -118,6 +119,7 @@ function mealSummary(id: string, title: string): MealSummary {
     kid_variation_notes: null,
     tags: { proteins: [], cuisines: [], cooking_methods: [], effort_level: null },
     allergen_flags: [],
+    safety: safeSafety,
     status: 'active',
     enrichment_status: 'ready',
     enrichment_error: null,
@@ -212,6 +214,31 @@ describe('weekly meal planner', () => {
       use_deals: true,
       dinners_count: 5,
     })
+  })
+
+
+  it('shows verify-label badges on planned dinner cards', async () => {
+    const user = userEvent.setup()
+    const plan = makePlan()
+    plan.slots[1]!.safety = {
+      status: 'warning',
+      hits: [
+        {
+          allergen: 'ambiguous',
+          ingredient: 'taco seasoning',
+          reason: 'packaged or composite item — verify the label for hidden allergens',
+          severity: 'warning',
+        },
+      ],
+      detected_top9: [],
+    }
+    mockApi(baseRoutes(plan))
+    renderApp()
+
+    const monday = await screen.findByRole('article', { name: 'Monday dinner' })
+    const badge = within(monday).getByRole('button', { name: /Verify label/ })
+    await user.click(badge)
+    expect(within(monday).getByText(/taco seasoning/)).toBeInTheDocument()
   })
 
   it('keeps draft dinner cards read-first until Edit Night is opened', async () => {

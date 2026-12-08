@@ -406,6 +406,7 @@ describe('meal feedback', () => {
       kid_variation_notes: null,
       tags: { proteins: [], cuisines: [], cooking_methods: [], effort_level: null },
       allergen_flags: [],
+      safety: { status: 'safe', hits: [], detected_top9: [] },
       status: 'active',
       enrichment_status: 'ready',
       enrichment_error: null,

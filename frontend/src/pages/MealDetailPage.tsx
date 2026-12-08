@@ -7,6 +7,7 @@ import { api, errorMessage, type Schemas } from '../api/client'
 import { CategoryBadge } from '../components/CategoryBadge'
 import { FeedbackBar } from '../components/FeedbackBar'
 import { MealEnrichmentFallbacks } from '../components/MealEnrichmentFallbacks'
+import { SafetyBadge } from '../components/SafetyBadge'
 import { StoreBadge } from '../components/StoreEmblem'
 import { CATEGORY_ORDER, categoryLabel } from '../lib/categories'
 import { mealTagValues, mealVisual, titleCase } from '../lib/mealVisuals'
@@ -677,6 +678,7 @@ export function MealDetailPage() {
                 <span className="rounded-full bg-stone-100 px-2.5 py-1 text-xs font-medium text-stone-700 dark:bg-stone-800 dark:text-stone-300">
                   {sourceLabel(meal.source_type)}
                 </span>
+                <SafetyBadge safety={meal.safety} />
               </div>
             </div>
           </div>
@@ -696,6 +698,31 @@ export function MealDetailPage() {
             )}
           </div>
         </div>
+
+        {meal.safety.status !== 'safe' && (
+          <section
+            className={`mt-4 rounded-xl border p-3 ${
+              meal.safety.status === 'blocked_allergen'
+                ? 'border-red-200 bg-red-50/70 dark:border-red-900/70 dark:bg-red-950/20'
+                : 'border-amber-200 bg-amber-50/70 dark:border-amber-900/70 dark:bg-amber-950/20'
+            }`}
+            aria-label="Allergen safety"
+          >
+            <h2 className="mb-2 text-sm font-semibold">Allergen safety</h2>
+            <ul className="space-y-1 text-sm">
+              {meal.safety.hits.map((hit, index) => (
+                <li key={`${hit.ingredient}-${hit.allergen}-${index}`}>
+                  <span className="font-medium">{hit.ingredient}</span> — {hit.reason}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {meal.safety.detected_top9.length > 0 && (
+          <p className="muted mt-3 text-xs">
+            Contains: {meal.safety.detected_top9.map((item) => titleCase(item)).join(', ')}
+          </p>
+        )}
 
         {meal.source_url && (
           <a href={meal.source_url} target="_blank" rel="noopener noreferrer" className="btn btn-primary mt-4">

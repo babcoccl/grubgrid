@@ -10,6 +10,8 @@ import { ThemeProvider } from '../theme/ThemeProvider'
 
 type Handler = (body: unknown, url: URL) => { status: number; body?: unknown }
 
+const safeSafety: Schemas['AllergenAssessment'] = { status: 'safe', hits: [], detected_top9: [] }
+
 const session: Schemas['AuthSessionResponse'] = {
   user: { id: 'u1', email: 'alex@example.com', display_name: 'Alex' },
   role: 'owner',
@@ -40,6 +42,7 @@ function mealSummary(overrides: Partial<Schemas['MealSummaryOut']> = {}): Schema
     kid_variation_notes: 'Plain beef for kids.',
     tags: { proteins: ['beef'], cuisines: ['mexican'], cooking_methods: ['stovetop'], effort_level: 'quick' },
     allergen_flags: [],
+    safety: safeSafety,
     status: 'active',
     enrichment_status: 'ready',
     enrichment_error: null,
@@ -187,6 +190,31 @@ describe('meals library', () => {
     ])
   })
 
+
+  it('shows expandable verify-label badges on meal cards', async () => {
+    const user = userEvent.setup()
+    const warningMeal = mealSummary({
+      safety: {
+        status: 'warning',
+        hits: [
+          {
+            allergen: 'ambiguous',
+            ingredient: 'taco seasoning',
+            reason: 'packaged or composite item — verify the label for hidden allergens',
+            severity: 'warning',
+          },
+        ],
+        detected_top9: [],
+      },
+    })
+    mockApi(routes([warningMeal]))
+    renderApp('/meals')
+
+    const badge = await screen.findByRole('button', { name: /Verify label/ })
+    await user.click(badge)
+    expect(screen.getByText(/taco seasoning/)).toBeInTheDocument()
+  })
+
   it('filters meals, shows pending state, and preserves failed-enrichment recovery actions', async () => {
     const user = userEvent.setup()
     const meals = [
@@ -298,6 +326,33 @@ describe('meal detail recipe card', () => {
     expect(screen.getByRole('heading', { name: 'Family Feedback' })).toBeInTheDocument()
     expect(screen.queryByLabelText('Kid Variation Notes')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Save Changes' })).not.toBeInTheDocument()
+  })
+
+
+  it('shows a prominent allergen conflict callout and informational contains line', async () => {
+    const detail = mealDetail({
+      safety: {
+        status: 'blocked_allergen',
+        hits: [
+          {
+            allergen: 'wheat',
+            ingredient: 'soy sauce',
+            reason: 'traditional soy sauce is brewed with wheat',
+            severity: 'confirmed',
+          },
+        ],
+        detected_top9: ['wheat', 'soy'],
+      },
+    })
+    mockApi(routes([mealSummary()], {
+      'GET /api/v1/meals/m1': () => ({ status: 200, body: detail }),
+    }))
+    renderApp('/meals/m1')
+
+    expect(await screen.findByRole('heading', { name: 'Allergen safety' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Allergen conflict/ })).toBeInTheDocument()
+    expect(screen.getByText(/brewed with wheat/)).toBeInTheDocument()
+    expect(screen.getByText('Contains: Wheat, Soy')).toBeInTheDocument()
   })
 
   it('keeps Phase 1F paste, title, and URL recovery actions on failed detail enrichment', async () => {
