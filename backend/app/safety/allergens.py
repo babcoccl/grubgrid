@@ -461,7 +461,7 @@ def _object_scope_end(text: str, end: int) -> int:
     previous_end = 0
     for match in re.finditer(r"\w+", stripped):
         separator = stripped[previous_end : match.start()]
-        if any(mark in separator for mark in ",;()"):
+        if any(mark in separator for mark in ",;()&/"):
             break
         if match.group(0) in _SCOPE_STOP_WORDS or word_count >= 5:
             break
@@ -480,9 +480,13 @@ def _trailing_scope_start(text: str, start: int) -> int:
     if prefix.endswith((",", ";")):
         prefix = prefix[:-1].rstrip()
     boundary = max(prefix.rfind(","), prefix.rfind(";"))
-    if boundary == -1:
+    conjunctions = list(re.finditer(r"(?<!\w)(?:and|or|with|without|plus)(?!\w)|&", prefix))
+    if conjunctions and conjunctions[-1].start() > boundary:
+        scope_start = conjunctions[-1].end()
+    elif boundary == -1:
         return 0
-    scope_start = boundary + 1
+    else:
+        scope_start = boundary + 1
     while scope_start < len(text) and text[scope_start].isspace():
         scope_start += 1
     return scope_start
