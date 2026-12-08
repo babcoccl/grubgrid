@@ -94,6 +94,7 @@ def test_parenthesized_free_from_claim_scopes_to_preceding_food() -> None:
 
 def test_free_claims_do_not_cross_coordinated_ingredients() -> None:
     assert detected_allergens("Dairy-free pancakes & butter") == {"milk"}
+    assert detected_allergens("Dairy-free pancakes + butter") == {"milk"}
     assert detected_allergens("bread and soy sauce (free from gluten)") == {"wheat", "soy"}
 
 
