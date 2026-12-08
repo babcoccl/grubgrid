@@ -5,6 +5,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.staples.schemas import canonicalize
+
 RoutinePeriod = Literal["breakfast", "school_lunch"]
 
 
@@ -31,6 +33,8 @@ class RoutineItemIn(BaseModel):
         stripped = " ".join(value.strip().split())
         if not stripped:
             raise ValueError("Item name is required")
+        if len(canonicalize(stripped)) > 160:
+            raise ValueError("Item name is too long after normalization")
         return stripped[:200]
 
     @field_validator("quantity")

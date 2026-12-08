@@ -93,6 +93,17 @@ async def test_routine_item_quantity_precision_rejected(client: AsyncClient) -> 
     )
     assert resp.status_code == 422
 
+    resp = await client.post(
+        "/api/v1/routines",
+        json={
+            "period": "breakfast",
+            "title": "Long name",
+            "active_days": [1],
+            "items": [{"display_name": "x" * 161}],
+        },
+    )
+    assert resp.status_code == 422
+
 
 async def test_cross_tenant_person_and_store_rejected(client_factory) -> None:
     async with client_factory() as client_a, client_factory() as client_b:
