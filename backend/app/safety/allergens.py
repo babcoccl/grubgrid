@@ -487,7 +487,8 @@ def _object_scope_end(text: str, end: int, allergen: str) -> int:
             not char.isspace() and char not in "-'’" for char in separator
         ):
             break
-        if match.group(0) in _SCOPE_STOP_WORDS or len(tokens) >= 5:
+        hyphenated_compound = separator == "-"
+        if (match.group(0) in _SCOPE_STOP_WORDS and not hyphenated_compound) or len(tokens) >= 5:
             break
         tokens.append(match)
         previous_end = match.end()

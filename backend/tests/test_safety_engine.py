@@ -119,6 +119,10 @@ def test_word_endings_do_not_invalidate_vegan_claims() -> None:
     assert detected_allergens("Mushrooms in Pinot—vegan butter") == set()
 
 
+def test_hyphenated_compounds_do_not_end_free_claim_scope() -> None:
+    assert detected_allergens("dairy-free half-and-half") == set()
+
+
 def test_combined_llm_allergen_flags_map_each_top9_allergen() -> None:
     metadata = detect_meal_allergens("Dinner", ["rice"], [], ["milk and eggs"])
     assert metadata["detected_top9"] == ["milk", "eggs"]
