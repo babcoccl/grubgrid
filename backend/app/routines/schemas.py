@@ -1,3 +1,4 @@
+import math
 import uuid
 from datetime import datetime
 from typing import Any, Literal
@@ -31,6 +32,15 @@ class RoutineItemIn(BaseModel):
         if not stripped:
             raise ValueError("Item name is required")
         return stripped[:200]
+
+    @field_validator("quantity")
+    @classmethod
+    def _fits_quantity_precision(cls, value: float | None) -> float | None:
+        if value is None:
+            return value
+        if not math.isfinite(value) or round(value, 2) != value:
+            raise ValueError("Quantity supports at most two decimal places")
+        return value
 
 
 class RoutineTemplateCreateRequest(BaseModel):

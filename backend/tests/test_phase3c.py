@@ -80,6 +80,20 @@ async def test_routines_crud_presets_and_tenant_isolation(client_factory) -> Non
         assert (await client_a.get("/api/v1/routines")).json() == []
 
 
+async def test_routine_item_quantity_precision_rejected(client: AsyncClient) -> None:
+    await _register(client, "routine-validation@example.com")
+    resp = await client.post(
+        "/api/v1/routines",
+        json={
+            "period": "breakfast",
+            "title": "Precision",
+            "active_days": [1],
+            "items": [{"display_name": "Milk", "quantity": 0.001}],
+        },
+    )
+    assert resp.status_code == 422
+
+
 async def test_cross_tenant_person_and_store_rejected(client_factory) -> None:
     async with client_factory() as client_a, client_factory() as client_b:
         await _register(client_a, "routine-owner@example.com")
