@@ -107,6 +107,33 @@ class CompanionToken(TenantMixin, Base):
     )
 
 
+class HouseholdPerson(TenantMixin, TimestampMixin, Base):
+    __tablename__ = "household_people"
+    __table_args__ = (Index("ix_household_people_household_active", "household_id", "is_active"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    role: Mapped[str] = mapped_column(String(16), default="kid", server_default="kid")
+    linked_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+    allergies: Mapped[list[Any]] = mapped_column(
+        JSONB, default=list, server_default=text("'[]'::jsonb")
+    )
+    block_household_plan: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false")
+    )
+    dislikes: Mapped[list[Any]] = mapped_column(
+        JSONB, default=list, server_default=text("'[]'::jsonb")
+    )
+    likes: Mapped[list[Any]] = mapped_column(
+        JSONB, default=list, server_default=text("'[]'::jsonb")
+    )
+    notes: Mapped[str | None] = mapped_column(Text)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
+    sort_order: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+
+
 class HouseholdStore(TenantMixin, TimestampMixin, Base):
     __tablename__ = "household_stores"
     __table_args__ = (

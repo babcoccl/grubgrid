@@ -2,7 +2,7 @@ import logging
 import re
 import uuid
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from urllib.parse import urlparse
@@ -20,7 +20,12 @@ from app.deals.models import StoreDeal
 from app.deals.service import current_week_start
 from app.households.models import Household
 from app.meals.models import Meal, MealComponent, MealIngredient
-from app.meals.safety import apply_safety_metadata, component_safety_values, load_meal_safety_texts
+from app.meals.safety import (
+    apply_safety_metadata,
+    component_safety_values,
+    load_household_people_profiles,
+    load_meal_safety_texts,
+)
 from app.planner.models import MealPlan, MealPlanSlot, RecipeDomainCooldown
 from app.planner.schemas import (
     MealPlanGenerateRequest,
@@ -30,7 +35,7 @@ from app.planner.schemas import (
     SingleSlotProposal,
     SlotRerollRequest,
 )
-from app.safety.allergens import assess_meal_safety
+from app.safety.allergens import PersonAllergenProfile, assess_meal_safety
 from app.staples.schemas import canonicalize
 
 logger = logging.getLogger(__name__)
@@ -50,6 +55,7 @@ class PlannerContext:
     component_names: dict[uuid.UUID, list[str]]
     allergies: list[str]
     dislikes: list[str]
+    people: list[PersonAllergenProfile] = field(default_factory=list)
 
     @property
     def eligible_by_id(self) -> dict[uuid.UUID, Meal]:
@@ -224,6 +230,7 @@ async def load_planner_context(
     )
     ingredient_names, component_names = await load_meal_safety_texts(db, meals)
     allergies = _terms(household.allergies or [])
+    people = await load_household_people_profiles(db, ctx.household_id)
     safe_meals = [
         meal
         for meal in meals
@@ -233,6 +240,7 @@ async def load_planner_context(
             components=component_names.get(meal.id, []),
             llm_allergen_flags=[str(item) for item in meal.allergen_flags or []],
             household_allergies=allergies,
+            people=people,
         ).status
         != "blocked_allergen"
     ]
@@ -257,6 +265,7 @@ async def load_planner_context(
         component_names=component_names,
         allergies=allergies,
         dislikes=_terms(household.dislikes or []),
+        people=list(people),
     )
 
 
@@ -557,6 +566,23 @@ def _discovery_prompt_lines(discovery: DiscoveryContext) -> str:
     return "\n".join(lines) or "- none"
 
 
+def _people_prompt_lines(context: PlannerContext) -> str:
+    lines: list[str] = []
+    for person in context.people:
+        allergies = ", ".join(person.allergies) or "none"
+        suffix = " (hard-block)" if person.block_household_plan else " (non-blocking alert only)"
+        allergy_text = f"allergies: {allergies}{suffix}" if person.allergies else "allergies: none"
+        lines.append(f"- {person.person_name} ({person.role}): {allergy_text}")
+    return "\n".join(lines) or "- none"
+
+
+PEOPLE_PROMPT_INSTRUCTION = (
+    "When planning a meal that overlaps an individual's flagged allergen (non-blocking), "
+    "include a brief, practical parallel-meal swap or set-aside instruction in "
+    "custom_kid_notes naming that person."
+)
+
+
 def _weekly_prompt(
     context: PlannerContext,
     discovery: DiscoveryContext,
@@ -572,6 +598,10 @@ def _weekly_prompt(
         + (", ".join(context.allergies) or "none")
         + "\n[OPTIONAL DISLIKES]\n"
         + (", ".join(context.dislikes) or "none")
+        + "\n[HOUSEHOLD PEOPLE & INDIVIDUAL NEEDS]\n"
+        + _people_prompt_lines(context)
+        + "\n"
+        + PEOPLE_PROMPT_INSTRUCTION
         + "\n[FEATURED & WEEKLY DEALS]\n"
         + _deal_prompt_lines(context)
         + "\n[ELIGIBLE FAMILY FAVORITES]\n"
@@ -657,6 +687,7 @@ def _sanitize_new_meal(
         ],
         llm_allergen_flags=new_meal.allergen_flags,
         household_allergies=context.allergies,
+        people=context.people,
     )
     if assessment.status == "blocked_allergen":
         hit = assessment.hits[0]
@@ -961,6 +992,10 @@ def _reroll_prompt(
         + (", ".join(context.allergies) or "none")
         + "\n[OPTIONAL DISLIKES]\n"
         + (", ".join(context.dislikes) or "none")
+        + "\n[HOUSEHOLD PEOPLE & INDIVIDUAL NEEDS]\n"
+        + _people_prompt_lines(context)
+        + "\n"
+        + PEOPLE_PROMPT_INSTRUCTION
         + "\n[FEATURED & WEEKLY DEALS]\n"
         + _deal_prompt_lines(context)
         + "\n[ELIGIBLE FAMILY FAVORITES]\n"

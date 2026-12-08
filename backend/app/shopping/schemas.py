@@ -149,10 +149,17 @@ class ShoppingListExportResponse(BaseModel):
     full_text: str
 
 
+class PersonReactionInOut(BaseModel):
+    person_id: uuid.UUID
+    person_name: str | None = None
+    reaction: Literal["loved", "ok", "skipped"]
+
+
 class MealFeedbackCreateRequest(BaseModel):
     rating: Literal["loved", "ok", "skip_for_now", "never_again"]
     notes: str | None = Field(default=None, max_length=1000)
     meal_plan_slot_id: uuid.UUID | None = None
+    person_reactions: list[PersonReactionInOut] = Field(default_factory=list, max_length=20)
 
 
 class MealFeedbackOut(BaseModel):
@@ -163,6 +170,7 @@ class MealFeedbackOut(BaseModel):
     user_display_name: str | None
     rating: str
     notes: str | None
+    person_reactions: list[PersonReactionInOut] = Field(default_factory=list)
     created_at: datetime
 
 

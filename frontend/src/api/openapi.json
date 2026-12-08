@@ -17,6 +17,13 @@
             "title": "Hits",
             "type": "array"
           },
+          "person_alerts": {
+            "items": {
+              "$ref": "#/components/schemas/PersonAllergenAlert"
+            },
+            "title": "Person Alerts",
+            "type": "array"
+          },
           "status": {
             "enum": [
               "safe",
@@ -886,6 +893,335 @@
           "dietary_notes"
         ],
         "title": "HouseholdOut",
+        "type": "object"
+      },
+      "HouseholdPersonCreateRequest": {
+        "properties": {
+          "allergies": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Allergies",
+            "type": "array"
+          },
+          "block_household_plan": {
+            "default": false,
+            "title": "Block Household Plan",
+            "type": "boolean"
+          },
+          "dislikes": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Dislikes",
+            "type": "array"
+          },
+          "likes": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Likes",
+            "type": "array"
+          },
+          "linked_user_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linked User Id"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "role": {
+            "default": "kid",
+            "enum": [
+              "adult",
+              "kid"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "sort_order": {
+            "default": 0,
+            "title": "Sort Order",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "HouseholdPersonCreateRequest",
+        "type": "object"
+      },
+      "HouseholdPersonOut": {
+        "properties": {
+          "allergies": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Allergies",
+            "type": "array"
+          },
+          "block_household_plan": {
+            "title": "Block Household Plan",
+            "type": "boolean"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "dislikes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Dislikes",
+            "type": "array"
+          },
+          "household_id": {
+            "format": "uuid",
+            "title": "Household Id",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "likes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Likes",
+            "type": "array"
+          },
+          "linked_user_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linked User Id"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "sort_order": {
+            "title": "Sort Order",
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "household_id",
+          "name",
+          "role",
+          "linked_user_id",
+          "allergies",
+          "block_household_plan",
+          "dislikes",
+          "likes",
+          "notes",
+          "is_active",
+          "sort_order",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "HouseholdPersonOut",
+        "type": "object"
+      },
+      "HouseholdPersonUpdateRequest": {
+        "properties": {
+          "allergies": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 50,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allergies"
+          },
+          "block_household_plan": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Block Household Plan"
+          },
+          "clear_linked_user": {
+            "default": false,
+            "title": "Clear Linked User",
+            "type": "boolean"
+          },
+          "dislikes": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 50,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dislikes"
+          },
+          "is_active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Active"
+          },
+          "likes": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 50,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Likes"
+          },
+          "linked_user_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linked User Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "enum": [
+                  "adult",
+                  "kid"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
+          },
+          "sort_order": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sort Order"
+          }
+        },
+        "title": "HouseholdPersonUpdateRequest",
         "type": "object"
       },
       "HouseholdUpdateRequest": {
@@ -1839,6 +2175,14 @@
             ],
             "title": "Notes"
           },
+          "person_reactions": {
+            "items": {
+              "$ref": "#/components/schemas/PersonReactionInOut"
+            },
+            "maxItems": 20,
+            "title": "Person Reactions",
+            "type": "array"
+          },
           "rating": {
             "enum": [
               "loved",
@@ -1917,6 +2261,13 @@
               }
             ],
             "title": "Notes"
+          },
+          "person_reactions": {
+            "items": {
+              "$ref": "#/components/schemas/PersonReactionInOut"
+            },
+            "title": "Person Reactions",
+            "type": "array"
           },
           "rating": {
             "title": "Rating",
@@ -2926,6 +3277,98 @@
           "last_planned_at"
         ],
         "title": "OverdueFavoriteOut",
+        "type": "object"
+      },
+      "PersonAllergenAlert": {
+        "properties": {
+          "block_household_plan": {
+            "default": false,
+            "title": "Block Household Plan",
+            "type": "boolean"
+          },
+          "hits": {
+            "items": {
+              "$ref": "#/components/schemas/AllergenHit"
+            },
+            "title": "Hits",
+            "type": "array"
+          },
+          "matched_allergens": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Matched Allergens",
+            "type": "array"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "string"
+          },
+          "person_name": {
+            "title": "Person Name",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "adult",
+              "kid"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "warning",
+              "allergen_alert"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "person_id",
+          "person_name",
+          "role",
+          "status",
+          "matched_allergens",
+          "hits"
+        ],
+        "title": "PersonAllergenAlert",
+        "type": "object"
+      },
+      "PersonReactionInOut": {
+        "properties": {
+          "person_id": {
+            "format": "uuid",
+            "title": "Person Id",
+            "type": "string"
+          },
+          "person_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person Name"
+          },
+          "reaction": {
+            "enum": [
+              "loved",
+              "ok",
+              "skipped"
+            ],
+            "title": "Reaction",
+            "type": "string"
+          }
+        },
+        "required": [
+          "person_id",
+          "reaction"
+        ],
+        "title": "PersonReactionInOut",
         "type": "object"
       },
       "PlanSlotMealOut": {
@@ -5822,6 +6265,179 @@
           }
         },
         "summary": "Revoke Invite",
+        "tags": [
+          "households"
+        ]
+      }
+    },
+    "/api/v1/households/people": {
+      "get": {
+        "operationId": "list_people_api_v1_households_people_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "include_inactive",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Inactive",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/HouseholdPersonOut"
+                  },
+                  "title": "Response List People Api V1 Households People Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List People",
+        "tags": [
+          "households"
+        ]
+      },
+      "post": {
+        "operationId": "create_person_api_v1_households_people_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HouseholdPersonCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HouseholdPersonOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Person",
+        "tags": [
+          "households"
+        ]
+      }
+    },
+    "/api/v1/households/people/{person_id}": {
+      "delete": {
+        "operationId": "delete_person_api_v1_households_people__person_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "person_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Person Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Person",
+        "tags": [
+          "households"
+        ]
+      },
+      "patch": {
+        "operationId": "update_person_api_v1_households_people__person_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "person_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Person Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HouseholdPersonUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HouseholdPersonOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Person",
         "tags": [
           "households"
         ]
