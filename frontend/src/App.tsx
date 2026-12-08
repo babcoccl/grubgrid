@@ -6,6 +6,7 @@ import { RegisterPage } from './auth/RegisterPage'
 import { AppShell } from './components/AppShell'
 import { DashboardPage } from './pages/DashboardPage'
 import { DealsPage } from './pages/DealsPage'
+import { InsightsPage } from './pages/InsightsPage'
 import { MealDetailPage } from './pages/MealDetailPage'
 import { MealsPage } from './pages/MealsPage'
 import { OnboardingPage } from './pages/OnboardingPage'
@@ -25,6 +26,7 @@ export function App() {
           <Route path="/meals" element={<MealsPage />} />
           <Route path="/meals/:mealId" element={<MealDetailPage />} />
           <Route path="/deals" element={<DealsPage />} />
+          <Route path="/insights" element={<InsightsPage />} />
           <Route path="/shopping" element={<ShoppingPage />} />
           <Route path="/staples" element={<StaplesPage />} />
           <Route path="/settings" element={<SettingsPage />} />

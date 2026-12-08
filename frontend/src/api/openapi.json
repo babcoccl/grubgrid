@@ -572,6 +572,113 @@
         "title": "DealUpdateRequest",
         "type": "object"
       },
+      "DealUtilizationOut": {
+        "properties": {
+          "deal_matched_dinners": {
+            "title": "Deal Matched Dinners",
+            "type": "integer"
+          },
+          "plans_in_window": {
+            "title": "Plans In Window",
+            "type": "integer"
+          },
+          "plans_using_deals": {
+            "title": "Plans Using Deals",
+            "type": "integer"
+          },
+          "shopping_items_on_sale": {
+            "title": "Shopping Items On Sale",
+            "type": "integer"
+          },
+          "top_deal_stores": {
+            "items": {
+              "$ref": "#/components/schemas/StoreDealWinOut"
+            },
+            "title": "Top Deal Stores",
+            "type": "array"
+          },
+          "weeks_analyzed": {
+            "title": "Weeks Analyzed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "weeks_analyzed",
+          "plans_in_window",
+          "plans_using_deals",
+          "deal_matched_dinners",
+          "shopping_items_on_sale",
+          "top_deal_stores"
+        ],
+        "title": "DealUtilizationOut",
+        "type": "object"
+      },
+      "FavoriteMealInsightOut": {
+        "properties": {
+          "avg_rating": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Rating"
+          },
+          "kid_variation_notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kid Variation Notes"
+          },
+          "last_planned_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Planned At"
+          },
+          "meal_id": {
+            "format": "uuid",
+            "title": "Meal Id",
+            "type": "string"
+          },
+          "source_type": {
+            "title": "Source Type",
+            "type": "string"
+          },
+          "times_planned": {
+            "title": "Times Planned",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "meal_id",
+          "title",
+          "avg_rating",
+          "times_planned",
+          "last_planned_at",
+          "kid_variation_notes",
+          "source_type"
+        ],
+        "title": "FavoriteMealInsightOut",
+        "type": "object"
+      },
       "GenerationSummary": {
         "properties": {
           "deals_considered": {
@@ -636,6 +743,54 @@
           }
         },
         "title": "HealthResponse",
+        "type": "object"
+      },
+      "HouseholdInsightsOut": {
+        "properties": {
+          "deal_utilization": {
+            "$ref": "#/components/schemas/DealUtilizationOut"
+          },
+          "overdue_favorites": {
+            "items": {
+              "$ref": "#/components/schemas/OverdueFavoriteOut"
+            },
+            "title": "Overdue Favorites",
+            "type": "array"
+          },
+          "overview": {
+            "$ref": "#/components/schemas/InsightsOverviewOut"
+          },
+          "top_cuisines": {
+            "items": {
+              "$ref": "#/components/schemas/LabelCountOut"
+            },
+            "title": "Top Cuisines",
+            "type": "array"
+          },
+          "top_favorites": {
+            "items": {
+              "$ref": "#/components/schemas/FavoriteMealInsightOut"
+            },
+            "title": "Top Favorites",
+            "type": "array"
+          },
+          "top_proteins": {
+            "items": {
+              "$ref": "#/components/schemas/LabelCountOut"
+            },
+            "title": "Top Proteins",
+            "type": "array"
+          }
+        },
+        "required": [
+          "overview",
+          "top_favorites",
+          "overdue_favorites",
+          "deal_utilization",
+          "top_proteins",
+          "top_cuisines"
+        ],
+        "title": "HouseholdInsightsOut",
         "type": "object"
       },
       "HouseholdOut": {
@@ -868,6 +1023,52 @@
         "title": "HouseholdUpdateRequest",
         "type": "object"
       },
+      "InsightsOverviewOut": {
+        "properties": {
+          "blocked_meals_count": {
+            "title": "Blocked Meals Count",
+            "type": "integer"
+          },
+          "kid_fork_coverage_pct": {
+            "title": "Kid Fork Coverage Pct",
+            "type": "integer"
+          },
+          "meals_with_kid_forks": {
+            "title": "Meals With Kid Forks",
+            "type": "integer"
+          },
+          "source_breakdown": {
+            "items": {
+              "$ref": "#/components/schemas/LabelCountOut"
+            },
+            "title": "Source Breakdown",
+            "type": "array"
+          },
+          "total_active_meals": {
+            "title": "Total Active Meals",
+            "type": "integer"
+          },
+          "total_feedback_count": {
+            "title": "Total Feedback Count",
+            "type": "integer"
+          },
+          "total_plans_locked": {
+            "title": "Total Plans Locked",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total_active_meals",
+          "meals_with_kid_forks",
+          "kid_fork_coverage_pct",
+          "total_plans_locked",
+          "total_feedback_count",
+          "blocked_meals_count",
+          "source_breakdown"
+        ],
+        "title": "InsightsOverviewOut",
+        "type": "object"
+      },
       "InviteCreateRequest": {
         "properties": {
           "expires_in_hours": {
@@ -966,6 +1167,24 @@
           "created_at"
         ],
         "title": "InviteOut",
+        "type": "object"
+      },
+      "LabelCountOut": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "count"
+        ],
+        "title": "LabelCountOut",
         "type": "object"
       },
       "LoginRequest": {
@@ -2662,6 +2881,53 @@
         "title": "MemberOut",
         "type": "object"
       },
+      "OverdueFavoriteOut": {
+        "properties": {
+          "avg_rating": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Rating"
+          },
+          "days_since_planned": {
+            "title": "Days Since Planned",
+            "type": "integer"
+          },
+          "last_planned_at": {
+            "format": "date-time",
+            "title": "Last Planned At",
+            "type": "string"
+          },
+          "meal_id": {
+            "format": "uuid",
+            "title": "Meal Id",
+            "type": "string"
+          },
+          "times_planned": {
+            "title": "Times Planned",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "meal_id",
+          "title",
+          "avg_rating",
+          "times_planned",
+          "days_since_planned",
+          "last_planned_at"
+        ],
+        "title": "OverdueFavoriteOut",
+        "type": "object"
+      },
       "PlanSlotMealOut": {
         "properties": {
           "avg_rating": {
@@ -4278,6 +4544,35 @@
         "title": "StoreDealOut",
         "type": "object"
       },
+      "StoreDealWinOut": {
+        "properties": {
+          "matched_count": {
+            "title": "Matched Count",
+            "type": "integer"
+          },
+          "store_id": {
+            "format": "uuid",
+            "title": "Store Id",
+            "type": "string"
+          },
+          "store_name": {
+            "title": "Store Name",
+            "type": "string"
+          },
+          "store_slug": {
+            "title": "Store Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "store_id",
+          "store_name",
+          "store_slug",
+          "matched_count"
+        ],
+        "title": "StoreDealWinOut",
+        "type": "object"
+      },
       "StoreOut": {
         "properties": {
           "chain_slug": {
@@ -5547,6 +5842,51 @@
         "summary": "Update Store",
         "tags": [
           "households"
+        ]
+      }
+    },
+    "/api/v1/insights/summary": {
+      "get": {
+        "operationId": "get_summary_api_v1_insights_summary_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "weeks",
+            "required": false,
+            "schema": {
+              "default": 8,
+              "maximum": 52,
+              "minimum": 1,
+              "title": "Weeks",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HouseholdInsightsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Summary",
+        "tags": [
+          "insights"
         ]
       }
     },

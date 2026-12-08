@@ -1,0 +1,474 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { BarChart3, Check, Sparkles, Star } from 'lucide-react'
+import { useState } from 'react'
+import { Link } from 'react-router'
+
+import { api, errorMessage, type Schemas } from '../api/client'
+import { StoreEmblem } from '../components/StoreEmblem'
+
+type Insights = Schemas['HouseholdInsightsOut']
+type OverdueFavorite = Schemas['OverdueFavoriteOut']
+type CurrentPlan = Schemas['CurrentMealPlanResponse']
+
+const WEEK_OPTIONS = [4, 8, 16] as const
+
+const SOURCE_LABELS: Record<string, string> = {
+  text_casual: 'Casual',
+  recipe_url: 'Recipe URL',
+  ai_discovered: 'AI Discovered',
+  meal_helper: 'Meal Helper',
+}
+
+// meal_plan_slots.day_of_week is 0=Sunday..6=Saturday; the picker shows Mon-first.
+const DAY_PICKER: { label: string; dayOfWeek: number }[] = [
+  { label: 'Mon', dayOfWeek: 1 },
+  { label: 'Tue', dayOfWeek: 2 },
+  { label: 'Wed', dayOfWeek: 3 },
+  { label: 'Thu', dayOfWeek: 4 },
+  { label: 'Fri', dayOfWeek: 5 },
+  { label: 'Sat', dayOfWeek: 6 },
+  { label: 'Sun', dayOfWeek: 0 },
+]
+
+function titleCase(value: string) {
+  return value.replace(/_/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase())
+}
+
+function useInsights(weeks: number) {
+  return useQuery({
+    queryKey: ['insights', 'summary', weeks],
+    queryFn: async () => {
+      const { data, error } = await api.GET('/api/v1/insights/summary', {
+        params: { query: { weeks } },
+      })
+      if (!data) throw new Error(errorMessage(error))
+      return data
+    },
+  })
+}
+
+function useCurrentPlan() {
+  return useQuery({
+    queryKey: ['meal-plan', 'current', 'household-current'],
+    queryFn: async () => {
+      const { data, error } = await api.GET('/api/v1/meal-plans/current', {
+        params: { query: {} },
+      })
+      if (error) throw new Error(errorMessage(error))
+      return data
+    },
+  })
+}
+
+function StatCard({
+  label,
+  value,
+  footnote,
+}: {
+  label: string
+  value: string
+  footnote?: string
+}) {
+  return (
+    <div className="card !p-4" aria-label={label}>
+      <p className="muted text-xs font-medium tracking-wide uppercase">{label}</p>
+      <p className="mt-1 text-2xl font-semibold">{value}</p>
+      {footnote && <p className="muted mt-1 text-xs">{footnote}</p>}
+    </div>
+  )
+}
+
+function HorizontalBars({
+  title,
+  rows,
+  colorClass,
+}: {
+  title: string
+  rows: { label: string; count: number }[]
+  colorClass: string
+}) {
+  const max = Math.max(1, ...rows.map((row) => row.count))
+  return (
+    <div>
+      <h3 className="muted mb-2 text-xs font-semibold tracking-wide uppercase">{title}</h3>
+      {rows.length === 0 ? (
+        <p className="muted text-sm">No data yet.</p>
+      ) : (
+        <ul className="space-y-1.5">
+          {rows.map((row) => (
+            <li key={row.label} className="flex items-center gap-2 text-sm">
+              <span className="w-28 shrink-0 truncate">{row.label}</span>
+              <span className="h-2.5 flex-1 overflow-hidden rounded-full bg-stone-100 dark:bg-stone-800">
+                <span
+                  className={`block h-full rounded-full ${colorClass}`}
+                  style={{ width: `${Math.max(6, Math.round((row.count / max) * 100))}%` }}
+                />
+              </span>
+              <span className="muted w-6 text-right text-xs">{row.count}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+function RatingBadge({ rating }: { rating: number | null }) {
+  if (rating === null) return null
+  return (
+    <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+      <Star className="size-3 fill-current" aria-hidden="true" />
+      {rating.toFixed(1)}
+    </span>
+  )
+}
+
+function AddToWeekPicker({
+  favorite,
+  plan,
+}: {
+  favorite: OverdueFavorite
+  plan: NonNullable<CurrentPlan['plan']>
+}) {
+  const queryClient = useQueryClient()
+  const [open, setOpen] = useState(false)
+  const [addedDay, setAddedDay] = useState<number | null>(null)
+  const mutation = useMutation({
+    mutationFn: async ({ slotId, day }: { slotId: string; day: number }) => {
+      const { data, error } = await api.PATCH('/api/v1/meal-plans/{plan_id}/slots/{slot_id}', {
+        params: { path: { plan_id: plan.id, slot_id: slotId } },
+        body: { meal_id: favorite.meal_id },
+      })
+      if (!data) throw new Error(errorMessage(error))
+      return { day }
+    },
+    onSuccess: async ({ day }) => {
+      setAddedDay(day)
+      setOpen(false)
+      await queryClient.invalidateQueries({ queryKey: ['meal-plan'] })
+    },
+  })
+
+  if (addedDay !== null) {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-1 text-xs font-semibold text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+        <Check className="size-3" aria-hidden="true" />
+        Added {DAY_PICKER.find((d) => d.dayOfWeek === addedDay)?.label}
+      </span>
+    )
+  }
+
+  const dinnerSlots = plan.slots.filter((slot) => slot.meal_period === 'dinner')
+  return (
+    <span className="relative inline-block">
+      <button
+        type="button"
+        className="btn btn-secondary px-2.5 py-1 text-xs font-semibold"
+        onClick={() => setOpen((value) => !value)}
+        aria-expanded={open}
+        aria-label={`Add ${favorite.title} to this week`}
+      >
+        Add to This Week
+      </button>
+      {open && (
+        <span className="absolute right-0 z-10 mt-1 flex gap-1 rounded-lg border border-stone-200 bg-white p-2 shadow-lg dark:border-stone-700 dark:bg-stone-900">
+          {DAY_PICKER.map(({ label, dayOfWeek }) => {
+            const slot = dinnerSlots.find((item) => item.day_of_week === dayOfWeek)
+            // Only open days: never silently replace a planned dinner, leftovers, or eating out.
+            const isOpen =
+              slot !== undefined &&
+              slot.meal_id === null &&
+              (slot.slot_type === 'planned_meal' || slot.slot_type === 'skip')
+            return (
+              <button
+                key={label}
+                type="button"
+                disabled={!slot || !isOpen || mutation.isPending}
+                onClick={() => slot && mutation.mutate({ slotId: slot.id, day: dayOfWeek })}
+                className="btn rounded-md border border-stone-200 px-2 py-1 text-xs font-medium hover:border-emerald-400 hover:bg-emerald-50 disabled:opacity-40 dark:border-stone-700 dark:hover:bg-emerald-950/40"
+              >
+                {label}
+              </button>
+            )
+          })}
+        </span>
+      )}
+      {mutation.isError && (
+        <span className="mt-1 block text-xs text-red-600 dark:text-red-400">
+          {errorMessage(mutation.error)}
+        </span>
+      )}
+    </span>
+  )
+}
+
+export function InsightsPage() {
+  const [weeks, setWeeks] = useState<number>(8)
+  const insights = useInsights(weeks)
+  const planQuery = useCurrentPlan()
+
+  if (insights.isLoading) {
+    return <p className="muted p-4 text-sm">Loading insights…</p>
+  }
+  if (insights.isError || !insights.data) {
+    return (
+      <p className="p-4 text-sm text-red-600 dark:text-red-400">
+        {errorMessage(insights.error, 'Could not load insights.')}
+      </p>
+    )
+  }
+  const data: Insights = insights.data
+  const { overview, deal_utilization: deals } = data
+  const plan = planQuery.data?.plan ?? null
+  const draftPlan = plan?.status === 'draft' ? plan : null
+  const isBrandNew = overview.total_active_meals === 0 && overview.total_plans_locked === 0
+
+  return (
+    <div className="space-y-6">
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="flex items-center gap-2 text-2xl font-semibold">
+            <BarChart3 className="size-6 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+            Kitchen Insights
+          </h1>
+          <p className="muted mt-1 text-sm">
+            How your family eats, rotates favorites, and saves on weekly deals.
+          </p>
+        </div>
+        <div
+          role="group"
+          aria-label="Lookback window"
+          className="flex rounded-full border border-stone-200 p-0.5 dark:border-stone-700"
+        >
+          {WEEK_OPTIONS.map((option) => (
+            <button
+              key={option}
+              type="button"
+              onClick={() => setWeeks(option)}
+              aria-pressed={weeks === option}
+              className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                weeks === option
+                  ? 'bg-emerald-600 text-white'
+                  : 'text-stone-600 hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-100'
+              }`}
+            >
+              {option} weeks
+            </button>
+          ))}
+        </div>
+      </header>
+
+      {isBrandNew ? (
+        <section className="card text-center" aria-label="Get started">
+          <Sparkles
+            className="mx-auto size-8 text-amber-500 dark:text-amber-400"
+            aria-hidden="true"
+          />
+          <h2 className="mt-2 text-lg font-semibold">Your kitchen story starts here</h2>
+          <p className="muted mx-auto mt-1 max-w-md text-sm">
+            Add a few family favorite meals and plan your first week — insights about taste,
+            rotation, and deal savings will bloom right here.
+          </p>
+          <div className="mt-4 flex justify-center gap-2">
+            <Link to="/meals" className="btn btn-primary px-4 py-2 text-sm">
+              Add Meals
+            </Link>
+            <Link to="/" className="btn btn-secondary px-4 py-2 text-sm">
+              Plan My Week
+            </Link>
+          </div>
+        </section>
+      ) : (
+        <>
+          <section
+            className="grid grid-cols-2 gap-3 lg:grid-cols-4"
+            aria-label="Family overview"
+          >
+            <StatCard
+              label="Meals in Library"
+              value={String(overview.total_active_meals)}
+              footnote={
+                overview.blocked_meals_count > 0
+                  ? `${overview.blocked_meals_count} blocked for safety`
+                  : undefined
+              }
+            />
+            <StatCard
+              label="Kid-Fork Ready"
+              value={`${overview.kid_fork_coverage_pct}%`}
+              footnote={`${overview.meals_with_kid_forks} meals with kid forks`}
+            />
+            <StatCard
+              label="Weeks Locked"
+              value={String(overview.total_plans_locked)}
+              footnote={`${overview.total_feedback_count} feedback ratings`}
+            />
+            <StatCard
+              label="Deal-Powered Dinners"
+              value={String(deals.deal_matched_dinners)}
+              footnote={`${deals.shopping_items_on_sale} sale items shopped`}
+            />
+          </section>
+
+          <section className="card" aria-labelledby="overdue-heading">
+            <h2 id="overdue-heading" className="text-lg font-semibold">
+              Bring These Back
+            </h2>
+            <p className="muted mt-0.5 text-sm">
+              Loved meals your family hasn&apos;t had in 3+ weeks.
+            </p>
+            {data.overdue_favorites.length === 0 ? (
+              <p className="muted mt-3 text-sm">
+                Nice rotation! Every favorite is fresh in the mix — nothing is gathering dust.
+              </p>
+            ) : (
+              <ul className="mt-3 divide-y divide-stone-100 dark:divide-stone-800">
+                {data.overdue_favorites.map((favorite) => (
+                  <li
+                    key={favorite.meal_id}
+                    className="flex flex-wrap items-center gap-2 py-2.5"
+                  >
+                    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                      {favorite.days_since_planned} days ago
+                    </span>
+                    <Link
+                      to={`/meals/${favorite.meal_id}`}
+                      className="font-medium text-emerald-700 hover:underline dark:text-emerald-400"
+                    >
+                      {favorite.title}
+                    </Link>
+                    <RatingBadge rating={favorite.avg_rating} />
+                    <span className="muted text-xs">{favorite.times_planned}× planned</span>
+                    <span className="ml-auto">
+                      {draftPlan ? (
+                        <AddToWeekPicker favorite={favorite} plan={draftPlan} />
+                      ) : (
+                        <Link
+                          to="/"
+                          className="btn btn-secondary px-2.5 py-1 text-xs font-semibold"
+                        >
+                          Plan This Week
+                        </Link>
+                      )}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <div className="grid gap-4 lg:grid-cols-2">
+            <section className="card" aria-labelledby="hits-heading">
+              <h2 id="hits-heading" className="text-lg font-semibold">
+                Top Family Hits
+              </h2>
+              {data.top_favorites.length === 0 ? (
+                <p className="muted mt-2 text-sm">
+                  Rate a few dinners after eating and your greatest hits will rank here.
+                </p>
+              ) : (
+                <ol className="mt-3 space-y-2">
+                  {data.top_favorites.map((favorite, index) => (
+                    <li key={favorite.meal_id} className="flex items-center gap-2 text-sm">
+                      <span className="muted w-5 text-right text-xs font-semibold">
+                        {index + 1}
+                      </span>
+                      <Link
+                        to={`/meals/${favorite.meal_id}`}
+                        className="truncate font-medium text-emerald-700 hover:underline dark:text-emerald-400"
+                      >
+                        {favorite.title}
+                      </Link>
+                      <RatingBadge rating={favorite.avg_rating} />
+                      <span className="muted text-xs">{favorite.times_planned}×</span>
+                      {favorite.kid_variation_notes &&
+                        favorite.kid_variation_notes.trim() !== '' && (
+                          <span className="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+                            Kid Fork
+                          </span>
+                        )}
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </section>
+
+            <section className="card" aria-labelledby="deals-heading">
+              <h2 id="deals-heading" className="text-lg font-semibold">
+                Weekly Deal Wins
+              </h2>
+              <p className="muted mt-0.5 text-sm">
+                {deals.plans_using_deals} of {deals.plans_in_window} plans in the last{' '}
+                {deals.weeks_analyzed} weeks used store deals.
+              </p>
+              {deals.top_deal_stores.length === 0 ? (
+                <p className="muted mt-2 text-sm">
+                  No deal matches yet — refresh weekly flyers and plan a week to start saving.
+                </p>
+              ) : (
+                <ul className="mt-3 space-y-2.5">
+                  {deals.top_deal_stores.map((store) => {
+                    const max = Math.max(
+                      ...deals.top_deal_stores.map((item) => item.matched_count),
+                    )
+                    return (
+                      <li key={store.store_id} className="flex items-center gap-2.5">
+                        <StoreEmblem slug={store.store_slug} name={store.store_name} size="sm" />
+                        <span className="w-28 shrink-0 truncate text-sm font-medium">
+                          {store.store_name}
+                        </span>
+                        <span className="h-2.5 flex-1 overflow-hidden rounded-full bg-stone-100 dark:bg-stone-800">
+                          <span
+                            className="block h-full rounded-full bg-emerald-500 dark:bg-emerald-600"
+                            style={{
+                              width: `${Math.max(6, Math.round((store.matched_count / max) * 100))}%`,
+                            }}
+                          />
+                        </span>
+                        <span className="muted w-8 text-right text-xs font-semibold">
+                          {store.matched_count}
+                        </span>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+            </section>
+          </div>
+
+          <section className="card" aria-labelledby="mix-heading">
+            <h2 id="mix-heading" className="text-lg font-semibold">
+              Rotation &amp; Corpus Mix
+            </h2>
+            <div className="mt-4 grid gap-6 md:grid-cols-3">
+              <HorizontalBars
+                title="Top Proteins"
+                rows={data.top_proteins.map((row) => ({
+                  label: titleCase(row.label),
+                  count: row.count,
+                }))}
+                colorClass="bg-emerald-500 dark:bg-emerald-600"
+              />
+              <HorizontalBars
+                title="Top Cuisines"
+                rows={data.top_cuisines.map((row) => ({
+                  label: titleCase(row.label),
+                  count: row.count,
+                }))}
+                colorClass="bg-amber-500 dark:bg-amber-600"
+              />
+              <HorizontalBars
+                title="Meal Sources"
+                rows={overview.source_breakdown.map((row) => ({
+                  label: SOURCE_LABELS[row.label] ?? titleCase(row.label),
+                  count: row.count,
+                }))}
+                colorClass="bg-stone-400 dark:bg-stone-500"
+              />
+            </div>
+          </section>
+        </>
+      )}
+    </div>
+  )
+}
