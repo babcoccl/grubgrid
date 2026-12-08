@@ -25,6 +25,7 @@ class ShoppingListItemOut(BaseModel):
     source_type: str
     source_meal_ids: list[uuid.UUID]
     source_meal_titles: list[str]
+    source_routine_titles: list[str] = Field(default_factory=list)
     deal_badge: str | None
     status: Status
     preferred_product_url: str | None
@@ -61,6 +62,7 @@ class ShoppingListGenerateRequest(BaseModel):
     meal_plan_id: uuid.UUID | None = None
     week_start_date: date | None = None
     include_staples: bool = True
+    include_routines: bool = True
     staple_cadences: list[Cadence] = Field(
         default_factory=lambda: list[Cadence](["weekly", "biweekly"])
     )

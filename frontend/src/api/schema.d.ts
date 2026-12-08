@@ -699,6 +699,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/routines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Routines */
+        get: operations["list_routines_api_v1_routines_get"];
+        put?: never;
+        /** Create Routine */
+        post: operations["create_routine_api_v1_routines_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/routines/presets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Presets */
+        get: operations["list_presets_api_v1_routines_presets_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/routines/{template_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Routine */
+        delete: operations["delete_routine_api_v1_routines__template_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Routine */
+        patch: operations["update_routine_api_v1_routines__template_id__patch"];
+        trace?: never;
+    };
     "/api/v1/shopping-lists/current": {
         parameters: {
             query?: never;
@@ -2177,6 +2230,174 @@ export interface components {
             /** Queued Count */
             queued_count: number;
         };
+        /** RoutineItemIn */
+        RoutineItemIn: {
+            /**
+             * Category
+             * @default other
+             */
+            category: string;
+            /** Default Store Id */
+            default_store_id?: string | null;
+            /** Display Name */
+            display_name: string;
+            /**
+             * Per Occurrence
+             * @default false
+             */
+            per_occurrence: boolean;
+            /** Quantity */
+            quantity?: number | null;
+            /** Unit */
+            unit?: string | null;
+        };
+        /** RoutineItemOut */
+        RoutineItemOut: {
+            /** Canonical Name */
+            canonical_name: string;
+            /** Category */
+            category: string;
+            /** Default Store Id */
+            default_store_id: string | null;
+            /** Display Name */
+            display_name: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Per Occurrence */
+            per_occurrence: boolean;
+            /** Quantity */
+            quantity: number | null;
+            /** Sort Order */
+            sort_order: number;
+            /** Store Name */
+            store_name?: string | null;
+            /** Store Slug */
+            store_slug?: string | null;
+            /** Unit */
+            unit: string | null;
+        };
+        /** RoutinePresetItemOut */
+        RoutinePresetItemOut: {
+            /** Category */
+            category: string;
+            /** Display Name */
+            display_name: string;
+            /**
+             * Per Occurrence
+             * @default false
+             */
+            per_occurrence: boolean;
+            /** Quantity */
+            quantity: number | null;
+            /** Unit */
+            unit: string | null;
+        };
+        /** RoutinePresetOut */
+        RoutinePresetOut: {
+            /** Active Days */
+            active_days: number[];
+            /** Items */
+            items: components["schemas"]["RoutinePresetItemOut"][];
+            /**
+             * Period
+             * @enum {string}
+             */
+            period: "breakfast" | "school_lunch";
+            /** Slug */
+            slug: string;
+            /** Title */
+            title: string;
+        };
+        /** RoutineTemplateCreateRequest */
+        RoutineTemplateCreateRequest: {
+            /** Active Days */
+            active_days: number[];
+            /**
+             * Is Active
+             * @default true
+             */
+            is_active: boolean;
+            /** Items */
+            items?: components["schemas"]["RoutineItemIn"][];
+            /** Notes */
+            notes?: string | null;
+            /**
+             * Period
+             * @enum {string}
+             */
+            period: "breakfast" | "school_lunch";
+            /** Person Id */
+            person_id?: string | null;
+            /** Title */
+            title: string;
+        };
+        /** RoutineTemplateOut */
+        RoutineTemplateOut: {
+            /** Active Days */
+            active_days: number[];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** External Calendar Meta */
+            external_calendar_meta: {
+                [key: string]: unknown;
+            };
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Is Active */
+            is_active: boolean;
+            /** Items */
+            items: components["schemas"]["RoutineItemOut"][];
+            /** Notes */
+            notes: string | null;
+            /**
+             * Period
+             * @enum {string}
+             */
+            period: "breakfast" | "school_lunch";
+            /** Person Id */
+            person_id: string | null;
+            /** Person Name */
+            person_name: string | null;
+            /** Person Role */
+            person_role: string | null;
+            /** Sort Order */
+            sort_order: number;
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** RoutineTemplateUpdateRequest */
+        RoutineTemplateUpdateRequest: {
+            /** Active Days */
+            active_days?: number[] | null;
+            /** Is Active */
+            is_active?: boolean | null;
+            /** Items */
+            items?: components["schemas"]["RoutineItemIn"][] | null;
+            /** Notes */
+            notes?: string | null;
+            /** Period */
+            period?: ("breakfast" | "school_lunch") | null;
+            /** Person Id */
+            person_id?: string | null;
+            /** Sort Order */
+            sort_order?: number | null;
+            /** Title */
+            title?: string | null;
+        };
         /** SaveProductLinkRequest */
         SaveProductLinkRequest: {
             /**
@@ -2267,6 +2488,11 @@ export interface components {
              */
             include_optional_ingredients: boolean;
             /**
+             * Include Routines
+             * @default true
+             */
+            include_routines: boolean;
+            /**
              * Include Staples
              * @default true
              */
@@ -2309,6 +2535,8 @@ export interface components {
             source_meal_ids: string[];
             /** Source Meal Titles */
             source_meal_titles: string[];
+            /** Source Routine Titles */
+            source_routine_titles?: string[];
             /** Source Type */
             source_type: string;
             /**
@@ -4395,6 +4623,155 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_routines_api_v1_routines_get: {
+        parameters: {
+            query?: {
+                period?: ("breakfast" | "school_lunch") | null;
+                active_only?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoutineTemplateOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_routine_api_v1_routines_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoutineTemplateCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoutineTemplateOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_presets_api_v1_routines_presets_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoutinePresetOut"][];
+                };
+            };
+        };
+    };
+    delete_routine_api_v1_routines__template_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_routine_api_v1_routines__template_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoutineTemplateUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoutineTemplateOut"];
+                };
             };
             /** @description Validation Error */
             422: {

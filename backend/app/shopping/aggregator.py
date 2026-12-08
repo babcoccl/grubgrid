@@ -50,6 +50,7 @@ class IngredientInput:
     meal_id: Any = None
     default_store_id: Any = None
     preferred_product_url: str | None = None
+    routine_title: str | None = None
 
 
 @dataclass
@@ -62,6 +63,7 @@ class AggregatedItem:
     category: str
     source_type: str
     source_meal_ids: list[Any] = field(default_factory=list)
+    source_routine_titles: list[str] = field(default_factory=list)
     default_store_id: Any = None
     preferred_product_url: str | None = None
 
@@ -112,6 +114,15 @@ def aggregate_items(entries: list[IngredientInput]) -> list[AggregatedItem]:
         preferred = next(
             (value.preferred_product_url for value in values if value.preferred_product_url), None
         )
+        routine_titles = list(
+            dict.fromkeys(value.routine_title for value in values if value.routine_title)
+        )
+        if any(value.source_type == "meal" for value in values):
+            source_type = "meal"
+        elif any(value.source_type == "routine" for value in values):
+            source_type = "routine"
+        else:
+            source_type = "staple"
         result.append(
             AggregatedItem(
                 canonical_name=canonical,
@@ -120,8 +131,9 @@ def aggregate_items(entries: list[IngredientInput]) -> list[AggregatedItem]:
                 unit=unit,
                 quantity_display=quantity_display,
                 category=next((v.category for v in values if v.category), "other"),
-                source_type="meal" if any(v.source_type == "meal" for v in values) else "staple",
+                source_type=source_type,
                 source_meal_ids=meal_ids,
+                source_routine_titles=routine_titles,
                 default_store_id=explicit_store,
                 preferred_product_url=preferred,
             )

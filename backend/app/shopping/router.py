@@ -14,6 +14,7 @@ from app.deals.service import current_week_start
 from app.households.models import Household, HouseholdStore
 from app.meals.models import Meal, MealIngredient
 from app.planner.models import MealPlan, MealPlanSlot
+from app.routines.models import RoutineMealTemplate
 from app.shopping.aggregator import IngredientInput, aggregate_items, normalize_unit
 from app.shopping.models import HouseholdProductLink, ShoppingList, ShoppingListItem
 from app.shopping.product_links import (
@@ -190,6 +191,7 @@ async def _hydrate(db: AsyncSession, ctx: AuthContext, shopping: ShoppingList) -
                 source_type=row.source_type,
                 source_meal_ids=row_meal_ids,
                 source_meal_titles=[meals[mid].title for mid in row_meal_ids if mid in meals],
+                source_routine_titles=[str(title) for title in row.source_routine_titles or []],
                 deal_badge=row.deal_badge,
                 status=row.status,
                 preferred_product_url=row.preferred_product_url,
@@ -414,6 +416,39 @@ async def generate(
             )
             for staple in staples
         )
+    if data.include_routines:
+        routine_templates = list(
+            (
+                await db.scalars(
+                    select(RoutineMealTemplate).where(
+                        RoutineMealTemplate.household_id == ctx.household_id,
+                        RoutineMealTemplate.is_active.is_(True),
+                    )
+                )
+            ).all()
+        )
+        for template in routine_templates:
+            active_day_count = max(1, len(template.active_days or []))
+            for routine_item in template.items:
+                quantity = (
+                    float(routine_item.quantity) * active_day_count
+                    if routine_item.per_occurrence and routine_item.quantity is not None
+                    else float(routine_item.quantity)
+                    if routine_item.quantity is not None
+                    else None
+                )
+                inputs.append(
+                    IngredientInput(
+                        canonical_name=routine_item.canonical_name,
+                        display_name=routine_item.display_name,
+                        quantity=quantity,
+                        unit=routine_item.unit,
+                        category=routine_item.category,
+                        source_type="routine",
+                        default_store_id=routine_item.default_store_id,
+                        routine_title=template.title,
+                    )
+                )
     aggregated = aggregate_items(inputs)
     stores = list(
         (
@@ -487,6 +522,7 @@ async def generate(
                 category=item.category,
                 source_type=item.source_type,
                 source_meal_ids=[str(value) for value in item.source_meal_ids],
+                source_routine_titles=item.source_routine_titles,
                 deal_badge=badge,
                 status=old_status,
                 preferred_product_url=link_url

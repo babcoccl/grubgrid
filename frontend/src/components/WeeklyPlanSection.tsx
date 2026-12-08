@@ -523,6 +523,46 @@ function PlanningSkeleton() {
   )
 }
 
+
+function routineDayLabel(days: number[]) {
+  if (days.length === 7) return 'Every day'
+  if (JSON.stringify(days) === JSON.stringify([1, 2, 3, 4, 5])) return 'Mon–Fri'
+  if (JSON.stringify(days) === JSON.stringify([0, 6])) return 'Weekends'
+  return days.map((day) => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][day]).join(', ')
+}
+
+function RoutinesSummaryStrip({ routines }: { routines: Schemas['RoutineTemplateOut'][] }) {
+  const [open, setOpen] = useState(false)
+  if (!routines.length) return null
+  return (
+    <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50/75 px-3 py-2 dark:border-amber-900 dark:bg-amber-950/25">
+      <button
+        type="button"
+        className="flex w-full items-center gap-2 text-left"
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+      >
+        <span className="text-sm font-semibold text-amber-950 dark:text-amber-200">
+          Breakfasts & School Lunches · {routines.length} active
+        </span>
+        <Link to="/staples?tab=routines" className="ml-auto text-xs font-semibold text-emerald-700 hover:underline dark:text-emerald-400" onClick={(event) => event.stopPropagation()}>
+          Manage
+        </Link>
+        <ChevronDown className={`size-4 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+      </button>
+      {open && (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {routines.map((routine) => (
+            <span key={routine.id} className="rounded-full bg-white/80 px-2.5 py-1 text-xs font-medium text-stone-700 dark:bg-stone-900/70 dark:text-stone-300">
+              {routine.person_name ?? 'Household'} · {routine.period === 'school_lunch' ? 'School Lunch' : routine.title} ({routineDayLabel(routine.active_days)})
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function WeeklyPlanSection() {
   const { session } = useAuth()
   const queryClient = useQueryClient()
@@ -558,6 +598,11 @@ export function WeeklyPlanSection() {
     setDaysCustomized(false)
     setWeekStart(addWeeks(displayedWeekStart, weeks))
   }
+
+  const routinesQuery = useQuery({
+    queryKey: ['routines', 'active-summary'],
+    queryFn: async () => (await api.GET('/api/v1/routines', { params: { query: { active_only: true } } })).data ?? [],
+  })
 
   const mealsQuery = useQuery({
     queryKey: ['meals', 'planner-active'],
@@ -754,6 +799,8 @@ export function WeeklyPlanSection() {
           </button>
         )}
       </div>
+
+      <RoutinesSummaryStrip routines={routinesQuery.data ?? []} />
 
       {plan?.status === 'locked' && (
         <div className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-300">

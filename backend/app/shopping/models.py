@@ -45,6 +45,9 @@ class ShoppingListItem(TenantMixin, TimestampMixin, Base):
     source_meal_ids: Mapped[list[Any]] = mapped_column(
         JSONB, default=list, server_default=text("'[]'::jsonb")
     )
+    source_routine_titles: Mapped[list[Any]] = mapped_column(
+        JSONB, default=list, server_default=text("'[]'::jsonb"), nullable=False
+    )
     deal_badge: Mapped[str | None] = mapped_column(String(160))
     status: Mapped[str] = mapped_column(String(24), default="needed", server_default="needed")
     preferred_product_url: Mapped[str | None] = mapped_column(String(512))
