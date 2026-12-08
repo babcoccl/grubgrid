@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import AuthContext, CurrentContext, DbSession
 from app.households.models import HouseholdStore
-from app.shopping.models import HouseholdProductLink
+from app.shopping.models import HouseholdProductLink, ShoppingListItem
 from app.shopping.schemas import ProductLinkOut, ProductLinkUpsertRequest
 from app.staples.models import PantryStaple
 from app.staples.schemas import canonicalize
@@ -44,6 +44,35 @@ async def _links_out(
             )
         )
     return out
+
+
+async def clear_product_link_dependents(
+    db: AsyncSession,
+    ctx: AuthContext,
+    *,
+    canonical: str,
+    store_id: uuid.UUID | None,
+) -> None:
+    item_stmt = select(ShoppingListItem).where(
+        ShoppingListItem.household_id == ctx.household_id,
+        ShoppingListItem.canonical_name == canonical,
+    )
+    staple_stmt = select(PantryStaple).where(
+        PantryStaple.household_id == ctx.household_id,
+        PantryStaple.canonical_name == canonical,
+    )
+    if store_id is None:
+        item_stmt = item_stmt.where(ShoppingListItem.store_id.is_(None))
+    else:
+        item_stmt = item_stmt.where(ShoppingListItem.store_id == store_id)
+        staple_stmt = staple_stmt.where(
+            or_(PantryStaple.default_store_id == store_id, PantryStaple.default_store_id.is_(None))
+        )
+    for item in (await db.scalars(item_stmt)).all():
+        item.preferred_product_url = None
+        item.preferred_product_label = None
+    for staple in (await db.scalars(staple_stmt)).all():
+        staple.preferred_product_url = None
 
 
 def _link_out(row: HouseholdProductLink, store: HouseholdStore | None) -> ProductLinkOut:
@@ -174,14 +203,16 @@ async def upsert_product_link(
 
 @product_links_router.delete("/{link_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_product_link(link_id: uuid.UUID, ctx: CurrentContext, db: DbSession) -> None:
-    deleted = await db.scalar(
-        delete(HouseholdProductLink)
-        .where(
+    row = await db.scalar(
+        select(HouseholdProductLink).where(
             HouseholdProductLink.id == link_id,
             HouseholdProductLink.household_id == ctx.household_id,
         )
-        .returning(HouseholdProductLink.id)
     )
-    if deleted is None:
+    if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Product link not found")
+    await clear_product_link_dependents(
+        db, ctx, canonical=row.canonical_name, store_id=row.store_id
+    )
+    await db.delete(row)
     await db.commit()

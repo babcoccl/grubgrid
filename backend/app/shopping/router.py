@@ -16,7 +16,10 @@ from app.meals.models import Meal, MealIngredient
 from app.planner.models import MealPlan, MealPlanSlot
 from app.shopping.aggregator import IngredientInput, aggregate_items, normalize_unit
 from app.shopping.models import HouseholdProductLink, ShoppingList, ShoppingListItem
-from app.shopping.product_links import upsert_household_product_link
+from app.shopping.product_links import (
+    clear_product_link_dependents,
+    upsert_household_product_link,
+)
 from app.shopping.schemas import (
     CurrentShoppingListResponse,
     SaveProductLinkRequest,
@@ -654,6 +657,9 @@ async def clear_product_link(
     row.preferred_product_url = None
     row.preferred_product_label = None
     if remove_from_household:
+        await clear_product_link_dependents(
+            db, ctx, canonical=row.canonical_name, store_id=row.store_id
+        )
         stmt = delete(HouseholdProductLink).where(
             HouseholdProductLink.household_id == ctx.household_id,
             HouseholdProductLink.canonical_name == row.canonical_name,
