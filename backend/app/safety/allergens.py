@@ -487,7 +487,7 @@ def _object_scope_end(text: str, end: int, allergen: str) -> int:
         numeric_ratio = (
             ratio_mark
             and compact_or_spaced
-            and len(tokens) == 1
+            and all(token.group(0).isdigit() for token in tokens)
             and previous_word.isdigit()
             and match.group(0).isdigit()
         )
