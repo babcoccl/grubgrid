@@ -575,7 +575,8 @@ def _people_prompt_lines(context: PlannerContext) -> str:
         likes = ", ".join(person.likes) or "none"
         dislikes = ", ".join(person.dislikes) or "none"
         lines.append(
-            f"- {person.person_name} ({person.role}): {allergy_text}; likes: {likes}; dislikes: {dislikes}"
+            f"- {person.person_name} ({person.role}): {allergy_text}; likes: {likes}; "
+            f"dislikes: {dislikes}"
         )
     return "\n".join(lines) or "- none"
 
