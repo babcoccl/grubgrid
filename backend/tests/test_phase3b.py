@@ -371,3 +371,16 @@ async def test_pre_prep_reminders_hydrate_chronologically_and_prefer_custom_note
     assert reminders[1]["meal_title"] == "Tuesday Chicken"
     assert hydrated["slots"][2]["max_active_minutes"] is None
     assert hydrated["slots"][2]["schedule_label"] is None
+
+
+async def test_cooking_method_tag_filter_matches_normalized_slugs(
+    client_factory: ClientFactory,
+) -> None:
+    async with client_factory() as client:
+        await register(client, "tag-normalization@example.com")
+        await add_meal(client, "Slow Cooker Chicken", cooking_methods=["slow_cooker"])
+
+        response = await client.get("/api/v1/meals", params={"tag": "slow cooker"})
+
+        assert response.status_code == 200, response.text
+        assert [meal["title"] for meal in response.json()] == ["Slow Cooker Chicken"]

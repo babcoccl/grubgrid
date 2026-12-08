@@ -30,6 +30,7 @@ from app.meals.schemas import (
     MealSummaryOut,
     MealUpdateRequest,
     empty_tags,
+    normalize_cooking_method,
 )
 from app.safety.allergens import AllergenAssessment
 from app.staples.schemas import canonicalize
@@ -227,16 +228,23 @@ async def detail_out(db: AsyncSession, meal: Meal) -> MealDetailOut:
 
 def tag_matches(meal: Meal, tag: str) -> bool:
     needle = tag.strip().lower()
+    method_needle = normalize_cooking_method(tag)
     tags = meal.tags or {}
     values: list[str] = []
-    for key in ("proteins", "cuisines", "cooking_methods"):
+    for key in ("proteins", "cuisines"):
         raw = tags.get(key, [])
         if isinstance(raw, list):
             values.extend(str(item).lower() for item in raw)
     effort = tags.get("effort_level")
     if effort:
         values.append(str(effort).lower())
-    return needle in values
+    raw_methods = tags.get("cooking_methods", [])
+    cooking_methods = (
+        [normalize_cooking_method(str(item)) for item in raw_methods]
+        if isinstance(raw_methods, list)
+        else []
+    )
+    return needle in values or method_needle in cooking_methods
 
 
 async def list_meals(
