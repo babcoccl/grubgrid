@@ -138,7 +138,8 @@ function RoutineForm({
         : [...current.active_days, day].sort(),
     }))
   const hasInvalidQuantity = form.items.some(
-    (item) => item.quantity.trim() && !Number.isFinite(Number(item.quantity)),
+    (item) =>
+      item.display_name.trim() && item.quantity.trim() && !Number.isFinite(Number(item.quantity)),
   )
   const submit = (event: FormEvent) => {
     event.preventDefault()
