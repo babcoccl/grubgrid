@@ -100,6 +100,7 @@ def test_free_claims_do_not_cross_coordinated_ingredients() -> None:
 
 def test_unicode_hyphens_do_not_reverse_free_or_vegan_claims() -> None:
     assert detected_allergens("non‑vegan mayonnaise") == {"eggs"}
+    assert detected_allergens("non–vegan mayonnaise") == {"eggs"}
     assert detected_allergens("gluten‑free soy sauce") == {"soy"}
 
 
