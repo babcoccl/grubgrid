@@ -1,8 +1,8 @@
 # SupperGrid — Project Documentation Index
 
-> **Current Project Stage:** Phase 1 MVP Complete (`7b31ae4`) — Ready for DS920+ & Cloudflare Deployment Testing  
+> **Current Project Stage:** Phase 1 MVP + UX Refinement Complete (`b5a641f`) — Phase 2 Specs Ready for Sequential Devin Execution  
 > **Repository:** `babcoccl/grubgrid`  
-> **Last Updated:** 2026-12-07
+> **Last Updated:** 2026-12-08
 
 This directory is the durable system of record for SupperGrid's product requirements, system architecture, phased roadmap, Devin.ai execution workflow, Architecture Decision Records (ADRs), and implementation specifications.
 
@@ -17,7 +17,7 @@ This directory is the durable system of record for SupperGrid's product requirem
 | [02-architecture-and-data-model.md](./02-architecture-and-data-model.md) | System topology (DS920+ / Cloudflare → AWS), stack, adapters, PostgreSQL data model, staged LLM pipeline, open smart-board interfaces | Approved Baseline v1 |
 | [03-phased-roadmap.md](./03-phased-roadmap.md) | Phases 0–6 delivery plan, MVP vertical increments (1A–1E), and Devin.ai Max Lite/Pro execution strategy | Approved Baseline v1 |
 | [04-devin-execution-playbook.md](./04-devin-execution-playbook.md) | Standardized Devin.ai prompt template (`babcoccl/grubgrid`), skill & model matrix, self-review checklist, and human PR approval gate | Approved Baseline v1 |
-| [05-ux-refinement-design-brief.md](./05-ux-refinement-design-brief.md) | "Plan First, Configure Later" UX Refinement Sprint brief & consolidated live-testing feedback (#1–#12) | Specs Authored (UX-1 to UX-3) |
+| [05-ux-refinement-design-brief.md](./05-ux-refinement-design-brief.md) | "Plan First, Configure Later" UX Refinement Sprint brief & consolidated live-testing feedback (#1–#12) | Completed (`UX-1` to `UX-3` Merged) |
 
 ---
 
@@ -35,6 +35,7 @@ This directory is the durable system of record for SupperGrid's product requirem
 | [ADR-0008](./adr/0008-rebrand-to-suppergrid.md) | Rebrand application & infrastructure from Grubgrid to **SupperGrid** (`suppergrid.com`) prior to initial deployment | Accepted |
 | [ADR-0009](./adr/0009-plan-first-ux-and-read-first-cards.md) | "Plan First, Configure Later" UX paradigm, read-first recipe cards & progressive disclosure | Accepted |
 | [ADR-0010](./adr/0010-warm-kitchen-design-system-and-store-emblems.md) | Warm Kitchen Editorial design system (`stone` + `emerald` + `amber`), copyright-safe store emblems, canonical UI categories & kitchen/admin IA separation | Accepted |
+| [ADR-0011](./adr/0011-companion-extension-and-safety-engine.md) | Chromium MV3 Companion Extension (`sgc_` revocable API tokens, Hannaford helper, JSON-LD recipe clipper) & Deterministic Allergen Safety Engine | Accepted |
 
 ---
 
@@ -49,7 +50,11 @@ This directory is the durable system of record for SupperGrid's product requirem
 | [phase-1d-staged-ai-planner.md](./specs/phase-1d-staged-ai-planner.md) | 4-stage hybrid AI weekly meal planner, `SearXNGSearchAdapter`, 1-click night reroll, lock/unlock & "This Week" hero UI | Completed & Merged (`efe91e4`) |
 | [phase-1e-shopping-list-feedback.md](./specs/phase-1e-shopping-list-feedback.md) | Merged store-grouped shopping list, unit aggregation, "Already Have It" toggle, Hannaford search deep-links, `CartExportAdapter` & 1-tap meal feedback | Completed & Merged (`7b31ae4`) |
 | [chore-rebrand-suppergrid.md](./specs/chore-rebrand-suppergrid.md) | Full codebase, infra, CI & living-docs rebrand from Grubgrid to **SupperGrid** (`suppergrid.com`) | Completed & Merged (`ca6da81`) |
-| [phase-1f-mvp-functional-polish.md](./specs/phase-1f-mvp-functional-polish.md) | Hannaford `/search?keyword=` fix, Flipp food photos, `<think>` stripping, "less is more" enrichment, `403` paste/title fallbacks, staples-only list & preferred food blogs | Ready for Devin (Higher) |
-| [ux-1-design-system-shell-and-onboarding.md](./specs/ux-1-design-system-shell-and-onboarding.md) | Warm Kitchen Editorial tokens, copyright-safe `StoreEmblem` & `CategoryBadge` primitives, wider `AppShell`, Members/Invites/API status moved to Settings & 5-step Onboarding landing on `/` | Ready for Devin (Lite) |
-| [ux-2-this-week-and-recipe-cards.md](./specs/ux-2-this-week-and-recipe-cards.md) | Decluttered "This Week" dinner cards (split Reroll, `Edit Night` drawer, lock-gated feedback, staged shimmer loading), Read-First Recipe Card (`/meals/:mealId`) & 3-path Meals intake guidance | Ready for Devin (Higher) |
-| [ux-3-staples-deals-and-shopping-polish.md](./specs/ux-3-staples-deals-and-shopping-polish.md) | `/staples` inline card-expand edit fix + Purpose/Store/Category grouping, `/deals` visual flyer photo gallery & `/shopping` emblems, aisle icons & mobile row polish | Ready for Devin (Lite) |
+| [phase-1f-mvp-functional-polish.md](./specs/phase-1f-mvp-functional-polish.md) | Hannaford `/search?keyword=` fix, Flipp food photos, `<think>` stripping, "less is more" enrichment, `403` paste/title fallbacks, staples-only list & preferred food blogs | Completed & Merged (`503d68d`) |
+| [ux-1-design-system-shell-and-onboarding.md](./specs/ux-1-design-system-shell-and-onboarding.md) | Warm Kitchen Editorial tokens, copyright-safe `StoreEmblem` & `CategoryBadge` primitives, wider `AppShell`, Members/Invites/API status moved to Settings & 5-step Onboarding landing on `/` | Completed & Merged (`990d322`) |
+| [ux-2-this-week-and-recipe-cards.md](./specs/ux-2-this-week-and-recipe-cards.md) | Decluttered "This Week" dinner cards (split Reroll, `Edit Night` drawer, lock-gated feedback, staged shimmer loading), Read-First Recipe Card (`/meals/:mealId`) & 3-path Meals intake guidance | Completed & Merged (`8c3d5ac`) |
+| [ux-3-staples-deals-and-shopping-polish.md](./specs/ux-3-staples-deals-and-shopping-polish.md) | `/staples` inline card-expand edit fix + Purpose/Store/Category grouping, `/deals` visual flyer photo gallery & `/shopping` emblems, aisle icons & mobile row polish | Completed & Merged (`b5a641f`) |
+| [phase-2-devin-prompts.md](./specs/phase-2-devin-prompts.md) | Mobile-friendly sequential Devin kickoff prompt launcher for `PHASE-2A`, `PHASE-2B`, and `PHASE-2C` | Ready to Run |
+| [phase-2a-browser-companion-extension.md](./specs/phase-2a-browser-companion-extension.md) | `PHASE-2A`: Chrome/Edge MV3 Companion Extension (Hannaford To Go guided helper + 1-click JSON-LD Recipe Clipper) & revocable `sgc_` Companion API Tokens | Ready for Devin (Higher) |
+| [phase-2b-deterministic-allergy-safety.md](./specs/phase-2b-deterministic-allergy-safety.md) | `PHASE-2B`: Deterministic FDA Top 9 + hidden-ingredient Allergen Safety Engine, allergen-scoped negations, planner hard-blocking & `SafetyBadge` UI | Ready for Devin (Higher) |
+| [phase-2c-taste-profile-and-insights.md](./specs/phase-2c-taste-profile-and-insights.md) | `PHASE-2C`: Taste Profile & Weekly Deal Insights (`/insights`), top hits, overdue favorites (1-click Add to This Week) & store deal wins | Ready for Devin (Lite) |

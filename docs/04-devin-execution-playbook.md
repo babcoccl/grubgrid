@@ -40,8 +40,9 @@ Every implementation increment in SupperGrid follows a repeatable, human-gated l
 | **UX-1** — Warm Kitchen Design System, Shell, Settings Admin & 5-Step Onboarding | **Lite** | Pure frontend design tokens, reusable SVG emblems/badges, admin-to-Settings cleanup & 5-step onboarding on existing APIs |
 | **UX-2** — Decluttered "This Week" Dinner Cards & Read-First Recipe Cards | **Higher** | Core UX centerpiece: split Reroll menu, progressive-disclosure `Edit Night`, staged shimmer loading & Read-First `/meals/:mealId` with Phase 1F fallbacks |
 | **UX-3** — Staples Inline Edit & Grouping, Visual Deals Gallery & Shopping Polish | **Lite** | Focused frontend polish reusing UX-1 primitives across `/staples`, `/deals`, and `/shopping` |
-| **Phase 2A** — Hannaford To Go Browser Companion Extension | **Higher** | Chrome/Edge MV3 extension messaging, DOM matching, and user-in-the-loop UX |
-| **Phase 2B** — Deterministic Allergen Safety Engine | **Higher** | Safety-critical rule engine, taxonomy normalization, and exhaustive edge-case tests |
+| **Phase 2A** (`PHASE-2A`) — Chrome/Edge Companion Extension (Hannaford Helper + Recipe Clipper) & `sgc_` Tokens | **Higher** | MV3 Chromium extension architecture, secure Bearer companion auth, JSON-LD extraction, and CI wiring |
+| **Phase 2B** (`PHASE-2B`) — Deterministic Allergen & Hidden-Ingredient Safety Engine | **Higher** | Safety-critical rule engine, taxonomy normalization, allergen-scoped negations, and exhaustive edge-case tests |
+| **Phase 2C** (`PHASE-2C`) — Taste Profile & Weekly Deal Insights Dashboard | **Lite** | Clean tenant-scoped SQL aggregations + Warm Kitchen summary cards (zero DB migrations) |
 
 ---
 
@@ -51,11 +52,12 @@ Copy the block below into a new Devin session and replace each `<PLACEHOLDER>`.
 
 ```markdown
 Repository: babcoccl/grubgrid
+Spec ID: <SPEC_ID>
 Model Mode: <Lite | Higher>
 Skills to use when appropriate: caveman, caveman-compress, rtk, ponytail
 
 ## Task
-Implement the product increment defined in:
+Implement Spec ID `<SPEC_ID>` defined in:
 - Spec: `docs/specs/<SPEC_FILENAME>.md`
 
 Before writing any code, read:
