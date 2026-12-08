@@ -127,6 +127,10 @@ def test_plural_allergen_names_stay_inside_free_claim_scope() -> None:
     assert detected_allergens("egg-free aiolis") == set()
 
 
+def test_decomposed_accents_do_not_break_free_claim_scope() -> None:
+    assert detected_allergens("vegan béchamel") == set()
+
+
 def test_combined_llm_allergen_flags_map_each_top9_allergen() -> None:
     metadata = detect_meal_allergens("Dinner", ["rice"], [], ["milk and eggs"])
     assert metadata["detected_top9"] == ["milk", "eggs"]

@@ -472,7 +472,7 @@ def _object_scope_end(text: str, end: int, allergen: str) -> int:
     tokens: list[re.Match[str]] = []
     previous_end = 0
     previous_word = ""
-    for match in re.finditer(r"\w+", stripped):
+    for match in re.finditer(r"[\w\u0300-\u036f]+", stripped):
         separator = stripped[previous_end : match.start()]
         ratio_mark = separator.strip() in {":", "/"}
         compact_or_spaced = separator in {":", "/"} or (
