@@ -159,6 +159,17 @@ def test_non_latin_combining_marks_distinguish_custom_allergens() -> None:
     assert sesame.status == "blocked_allergen"
 
 
+def test_arabic_optional_marks_do_not_hide_custom_allergens() -> None:
+    result = assess_meal_safety(
+        title="Dinner",
+        ingredients=["سمّاق"],
+        components=[],
+        llm_allergen_flags=[],
+        household_allergies=["سماق"],
+    )
+    assert result.status == "blocked_allergen"
+
+
 def test_non_latin_custom_allergen_does_not_match_inside_longer_words() -> None:
     cabbage = assess_meal_safety(
         title="Dinner",
