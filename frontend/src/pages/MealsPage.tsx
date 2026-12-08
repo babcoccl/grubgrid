@@ -14,7 +14,6 @@ const SOURCE_OPTIONS: { value: '' | SourceType; label: string }[] = [
   { value: '', label: 'All types' },
   { value: 'text_casual', label: 'Casual' },
   { value: 'recipe_url', label: 'Recipe URL' },
-  { value: 'ai_discovered', label: 'AI Discovered' },
   { value: 'meal_helper', label: 'Meal Helper' },
 ]
 
