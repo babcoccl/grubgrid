@@ -126,6 +126,46 @@ def test_non_latin_custom_allergen_matches_exact_ingredient_text() -> None:
     assert result.hits[0].ingredient == "そば"
 
 
+def test_non_latin_combining_marks_distinguish_custom_allergens() -> None:
+    oil = assess_meal_safety(
+        title="Dinner",
+        ingredients=["तेल"],
+        components=[],
+        llm_allergen_flags=[],
+        household_allergies=["तिल"],
+    )
+    assert oil.status == "safe"
+
+    sesame = assess_meal_safety(
+        title="Dinner",
+        ingredients=["तिल"],
+        components=[],
+        llm_allergen_flags=[],
+        household_allergies=["तिल"],
+    )
+    assert sesame.status == "blocked_allergen"
+
+
+def test_non_latin_custom_allergen_does_not_match_inside_longer_words() -> None:
+    cabbage = assess_meal_safety(
+        title="Dinner",
+        ingredients=["양배추"],
+        components=[],
+        llm_allergen_flags=[],
+        household_allergies=["배"],
+    )
+    assert cabbage.status == "safe"
+
+    pear = assess_meal_safety(
+        title="Dinner",
+        ingredients=["배"],
+        components=[],
+        llm_allergen_flags=[],
+        household_allergies=["배"],
+    )
+    assert pear.status == "blocked_allergen"
+
+
 def test_packaged_items_warn_only_when_household_has_allergies() -> None:
     result = assess("taco seasoning", ["wheat"])
     assert result.status == "warning"

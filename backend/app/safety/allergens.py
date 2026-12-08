@@ -89,9 +89,14 @@ def _normalize(value: str) -> str:
     decomposed = unicodedata.normalize("NFKD", value.lower())
     chars: list[str] = []
     for char in decomposed:
-        if unicodedata.combining(char):
-            continue
-        chars.append(char if char.isalnum() else " ")
+        category = unicodedata.category(char)
+        if category.startswith("M"):
+            if ord(char) > 0x036F:
+                chars.append(char)
+        elif char.isalnum():
+            chars.append(char)
+        else:
+            chars.append(" ")
     return re.sub(r"\s+", " ", "".join(chars)).strip()
 
 
@@ -118,7 +123,17 @@ def _phrase_regex(term: str, *, plural: bool = True) -> re.Pattern[str]:
     normalized = _normalize(term)
     words = r"\s+".join(re.escape(word) for word in normalized.split())
     suffix = r"(?:es|s)?" if plural else ""
-    return re.compile(rf"(?<![a-z0-9]){words}{suffix}(?![a-z0-9])")
+    return re.compile(rf"{words}{suffix}")
+
+
+def _is_word_char(char: str) -> bool:
+    return char == "_" or char.isalnum() or unicodedata.category(char).startswith("M")
+
+
+def _has_word_boundaries(text: str, start: int, end: int) -> bool:
+    return (start == 0 or not _is_word_char(text[start - 1])) and (
+        end == len(text) or not _is_word_char(text[end])
+    )
 
 
 def canonical_allergen(value: str) -> str:
@@ -419,13 +434,17 @@ _AMBIGUOUS_TERMS = [
 
 
 def _term_spans(term: str, text: str) -> list[tuple[int, int]]:
-    return [(match.start(), match.end()) for match in _phrase_regex(term).finditer(text)]
+    return [
+        (match.start(), match.end())
+        for match in _phrase_regex(term).finditer(text)
+        if _has_word_boundaries(text, match.start(), match.end())
+    ]
 
 
 def _within_safe_compound(allergen: str, text: str, span: tuple[int, int]) -> bool:
     for phrase in _SAFE_COMPOUNDS.get(allergen, []):
-        for match in _phrase_regex(phrase).finditer(text):
-            if span[0] >= match.start() and span[1] <= match.end():
+        for compound_span in _term_spans(phrase, text):
+            if span[0] >= compound_span[0] and span[1] <= compound_span[1]:
                 return True
     return False
 
