@@ -555,12 +555,16 @@ def _ambiguous_items(texts: list[str]) -> list[str]:
 
 
 def canonical_allergens_in_flag(value: str) -> list[str]:
-    variants = _text_variants(value)
+    variants_by_allergen = {
+        allergen: _unnegated_variants(value, allergen) for allergen in TOP9_ALLERGENS
+    }
     found: set[str] = set()
     for alias, canonical in sorted(
         ALLERGEN_ALIASES.items(), key=lambda item: len(item[0]), reverse=True
     ):
-        if canonical in TOP9_ALLERGENS and any(_term_spans(alias, variant) for variant in variants):
+        if canonical in TOP9_ALLERGENS and any(
+            _term_spans(alias, variant) for variant in variants_by_allergen[canonical]
+        ):
             found.add(canonical)
     if found:
         return [allergen for allergen in TOP9_ALLERGENS if allergen in found]

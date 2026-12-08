@@ -95,6 +95,12 @@ def test_combined_llm_allergen_flags_map_each_top9_allergen() -> None:
     assert {source["allergen"] for source in metadata["detected_sources"]} == {"milk", "eggs"}
 
 
+def test_negative_llm_allergen_flags_are_not_confirmed_sources() -> None:
+    metadata = detect_meal_allergens("Dinner", ["rice"], [], ["dairy-free"])
+    assert metadata["detected_top9"] == []
+    assert metadata["detected_sources"] == []
+
+
 def test_custom_allergen_blocks_with_singular_plural_matching() -> None:
     result = assess_meal_safety(
         title="Fresh strawberry salad",
