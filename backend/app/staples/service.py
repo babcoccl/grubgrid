@@ -163,6 +163,8 @@ async def update_staple(
     )
     if staple is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Staple not found")
+    previous_store_id = staple.default_store_id
+    previous_product_url = staple.preferred_product_url
     if data.display_name is not None:
         canonical = canonicalize(data.display_name)
         conflict = await db.scalar(
@@ -201,6 +203,11 @@ async def update_staple(
         staple.preferred_product_url = data.preferred_product_url
     if "notes" in fields:
         staple.notes = data.notes
+    if (
+        staple.default_store_id != previous_store_id
+        and staple.preferred_product_url == previous_product_url
+    ):
+        staple.preferred_product_url = None
     await db.flush()
     await sync_staple_product_link(db, ctx, staple)
     await db.commit()
