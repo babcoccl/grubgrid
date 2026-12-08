@@ -1,7 +1,7 @@
 # SupperGrid — Phased Delivery Roadmap & Devin.ai Execution Strategy
 
-> **Status:** Approved Baseline v1  
-> **Last Updated:** 2026-12-06
+> **Status:** Approved Baseline v2 (Updated Post-Phase 2 — ADR-0012)  
+> **Last Updated:** 2026-12-08
 
 ---
 
@@ -12,8 +12,8 @@ SupperGrid is structured into incremental, usable phases. Each phase produces a 
 ```mermaid
 flowchart LR
     P0["Phase 0<br/>Foundation &<br/>Dev Harness"] --> P1["Phase 1<br/>Core MVP<br/>(Family Daily Driver)"]
-    P1 --> P2["Phase 2<br/>Hannaford Helper &<br/>Allergy Safety"]
-    P2 --> P3["Phase 3<br/>Household Profiles,<br/>Appliances & Schedules"]
+    P1 --> P2["Phase 2<br/>Allergy Safety,<br/>Insights & Product Memory"]
+    P2 --> P3["Phase 3<br/>Profiles, Appliances,<br/>Schedules & Instacart IDP"]
     P3 --> P4["Phase 4<br/>Receipts, SKUs &<br/>Smart Boards"]
     P4 --> P5["Phase 5<br/>Clinical Picky-Eater<br/>Progression"]
     P5 --> P6["Phase 6<br/>Public Multi-Tenant<br/>SaaS on AWS"]
@@ -49,28 +49,30 @@ flowchart LR
   - Per-night controls: 1-click reroll, pick specific meal from corpus, toggle *Leftovers / Eat Out / Skip*, edit kid variation or pre-prep note, and lock plan.
 - **Increment 1E — Shopping List & Feedback Loop:**
   - Auto-generated shopping list merging locked meal ingredients + active recurring staples, normalized & grouped by store.
-  - Fast **"Already Have It"** tap-off toggle, manual add, and **1-click Hannaford search deep-links** (`hannaford.com/search/product?keyword=...`) + mobile check-off mode for Aldi/TJ's/Costco.
+  - Fast **"Already Have It"** tap-off toggle, manual add, and **1-click Hannaford search deep-links** (`hannaford.com/search?keyword=...`) + mobile check-off mode for Aldi/TJ's/Costco.
   - 1-tap post-meal feedback (`Loved` / `OK` / `Skip Next Time` / `Never Again` + note) feeding directly back into future planning weights and cooldowns.
-- **Exit Criteria:** Founding family successfully plans 2+ consecutive real weeks of dinners and Hannaford/Aldi/TJ's/Costco shopping lists faster than their old manual process.
+- **Increment 1F & UX Refinement (`UX-1`–`UX-3`) — Completed & Merged:**
+  - Flipp food photography, `<think>` tag stripping, `403` paste/title fallbacks, preferred food blogs, Warm Kitchen Editorial design system (`ADR-0010`), and "Plan First, Configure Later" onboarding & read-first recipe cards (`ADR-0009`).
+- **Exit Criteria:** Founding family successfully plans 2+ consecutive real weeks of dinners and Hannaford/Aldi/TJ's/Costco shopping lists faster than their old manual process. *(Completed)*
 
-### Phase 2: Curbside Automation & Allergy Safety Engine
-*Goal: Eliminate the biggest remaining manual friction (keying items into Hannaford To Go) and harden food safety.*
-- **Hannaford To Go User-in-the-Loop Browser Companion:** Lightweight Chrome/Edge extension that reads the locked Hannaford items from SupperGrid inside the user's already-authenticated Hannaford tab, steps through items with guided search/add, and saves the user's chosen product URL back to SupperGrid so repeat orders become nearly 1-click (no credential storage, no anti-bot fragility).
-- **Deterministic Allergy & Ingredient Safety Engine:** FDA Top 9 allergen taxonomy + custom household allergens + hidden-ingredient rulebook (e.g., soy sauce → wheat/soy, pesto → tree nuts) running deterministically over all candidate meals before presentation, with explicit warning/unverified badges.
-- **Taste Profile Insights:** Lightweight dashboard showing meal rotation frequency, top family hits, and sale savings leveraged.
+### Phase 2: Allergy Safety, Taste Insights, Companion & Backend Polish
+*Goal: Harden food-allergy safety, surface household meal/deal insights, and solidify backend recipe discovery & recurring product memory.*
+- **Increment 2A (`PHASE-2A` — Completed):** Optional Chrome/Edge MV3 Companion Extension & revocable `sgc_` companion tokens (`ADR-0011`; kept in maintenance-only/optional posture per `ADR-0012`—no brittle retailer DOM cart automation).
+- **Increment 2B (`PHASE-2B` — Completed):** Deterministic FDA Top 9 + hidden-ingredient Allergen Safety Engine, allergen-scoped negations, planner hard-blocking, and zero-clutter `SafetyBadge` UI.
+- **Increment 2C (`PHASE-2C` — Completed):** Taste Profile & Weekly Deal Insights (`/insights`) showing top family hits, overdue favorites (1-click Add to This Week), deal utilization, and protein/cuisine mix.
+- **Increment 2D (`PHASE-2D` — Immediate Backend Polish):** Resilient backend-first autonomous recipe discovery (walk past `403` search hits + 7-day `recipe_domain_cooldowns` cache) and first-class web-app **Household Product Memory** (`household_product_links`) so recurring items (e.g., weekly peanut butter, baby potatoes) remember exact product URLs & labels across all future lists for gated retailers like Hannaford To Go (`ADR-0012`).
 
-### Phase 3: Household Profiles, Cooking Appliances & Time Schedules
-*Goal: Deepen personalization for multi-person families and busy weeknight rhythms.*
-- Individual household member profiles (adults & kids, per-person likes/dislikes, individual allergies, per-person meal ratings).
-- Kitchen appliance inventory (range, oven, air fryer, Instant Pot, slow cooker, grill) guiding meal & recipe discovery.
-- Day-of-week time budgets (e.g., 30 min active cook on soccer nights + morning/night-before pre-prep tasks and reminders).
-- Optional standardized rotating breakfast & school-lunch planner.
+### Phase 3: Household Profiles, Appliances, Schedules & Selective Retailer Carts
+*Goal: Deepen personalization for multi-person families, busy weeknight rhythms, and selectively enable low-friction official retailer cart APIs (`ADR-0012`). Followed by a dedicated post-Phase-3 UX Review.*
+- **Increment 3A — Household Member Profiles & Per-Person Preferences:** Non-login `household_people` (adults & kids) with individual allergies (rolled into the deterministic Phase 2B safety engine), dislikes, favorite foods, and per-person meal feedback tags.
+- **Increment 3B — Kitchen Appliances & Day-of-Week Time/Pre-Prep Schedules:** Household appliance inventory (range, oven, air fryer, Instant Pot, slow cooker, grill) and per-day cook-time budgets (e.g., 30 min max on soccer nights + morning/night-before pre-prep task strip) steering meal planning and discovery.
+- **Increment 3C — Rotating Breakfast & School-Lunch Planner:** Optional lightweight weekly breakfast & lunchbox rotation templates flowing cleanly into the weekly shopping list.
+- **Increment 3D — Selective Low-Friction Retailer Cart Integration (Instacart IDP):** Feature-flagged `InstacartIDPAdapter` behind `CartExportAdapter` (`POST /idp/v1/shopping_lists`), enabled selectively only for low-friction supported retailers (Aldi curbside, Costco, Target, Walmart, Shaw's). Closed/gated retailers (Hannaford To Go, Trader Joe's, Market Basket) remain intentionally off the automated cart list, served cleanly by Household Product Memory + mobile check-off.
 
-### Phase 4: Receipt Scanning, SKU Catalog & Open Smart Planning Boards
-*Goal: Automate pantry/grocery memory and put the weekly plan on the kitchen wall.*
-- Vision-LLM receipt scanning (photo/PDF upload → extract purchased items, store, price, SKU/brand) and optional barcode scanning to map canonical staples to exact store products.
+### Phase 4: Receipt Scanning, Automated Product Memory & Open Smart Planning Boards
+*Goal: Passively populate household product memory from receipts/order confirmations and put the weekly plan on the kitchen wall.*
+- Vision-LLM receipt & order-confirmation scanning (photo/PDF/text upload → extract purchased items, store, price, brand/product name) feeding directly into `household_product_links` and optional barcode scanning.
 - Open smart-board interfaces: tokenized `.ics` iCal calendar feed, read-only JSON endpoint, and clean kiosk embed view compatible with **Home Assistant**, **MagicMirror²**, **Home Screens**, and **DAKboard**.
-- Optional Instacart Developer Platform (IDP) 1-click cart link adapter for Aldi/Costco/Target/Walmart.
 
 ### Phase 5: Clinical Picky-Eater Progressive Reintroduction (Dedicated R&D Phase)
 *Goal: Evidence-based support for gradually expanding children's accepted foods.*

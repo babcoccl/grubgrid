@@ -113,7 +113,7 @@ backend/app/
     llm/          # OpenAI-compatible LLMProvider (text + structured JSON + future vision slot)
     search/       # SearchProvider (SearXNGAdapter, BraveAdapter, StubAdapter for tests)
     flyers/       # FlyerProvider (FlippZipAdapter, ManualLLMFlyerAdapter)
-    exports/      # CartExportAdapter (HannafordSearchLinks, Markdown/CSV, future BrowserExtension/Instacart)
+    exports/      # CartExportAdapter (StoreSearchExportAdapter, Markdown/CSV, Phase 3D Instacart IDP)
     storage/      # StorageProvider (LocalVolumeAdapter -> S3Adapter later)
 ```
 
@@ -155,7 +155,7 @@ erDiagram
    - `settings_json` (`jsonb` — extensible bucket for Phase 3 appliances, prep-time schedules, etc., before promoting to normalized tables)
 
 2. **`household_stores`**
-   - `id`, `household_id`, `name` (e.g., `"Hannaford"`, `"Aldi"`, `"Trader Joe's"`, `"Costco"`), `chain_slug`, `is_primary_curbside` (`bool`), `supports_flyers` (`bool`), `search_url_template` (e.g., `https://www.hannaford.com/search/product?keyword={query}`), `sort_order`
+   - `id`, `household_id`, `name` (e.g., `"Hannaford"`, `"Aldi"`, `"Trader Joe's"`, `"Costco"`), `chain_slug`, `is_primary_curbside` (`bool`), `supports_flyers` (`bool`), `search_url_template` (e.g., `https://www.hannaford.com/search?keyword={query}`), `sort_order`
 
 3. **`meals`** *(The heart of SupperGrid — supports both formal recipes and casual assemblies)*
    - `id`, `household_id`, `title`, `source_type` (`text_casual` | `recipe_url` | `ai_discovered` | `meal_helper`), `source_url` (nullable)
@@ -175,7 +175,15 @@ erDiagram
    - `id`, `meal_id`, `canonical_name`, `display_name`, `quantity` (`numeric`, nullable), `unit` (nullable), `category` (`produce` | `meat` | `dairy` | `pantry` | `frozen` | `bakery` | `other`), `is_optional` (`bool`), `for_kid_variation` (`bool`), `default_store_id` (nullable FK)
 
 6. **`pantry_staples`** *(Low-friction recurring items: school lunches, breakfasts, household basics)*
-   - `id`, `household_id`, `canonical_name`, `display_name`, `default_quantity`, `default_unit`, `category`, `staple_group` (`school_lunch` | `breakfast` | `pantry_core` | `household`), `cadence` (`weekly` | `biweekly` | `as_needed`), `default_store_id`, `is_active`, `preferred_product_url` *(nullable — primed for Phase 2 Hannaford browser helper & Phase 4 SKUs!)*
+   - `id`, `household_id`, `canonical_name`, `display_name`, `default_quantity`, `default_unit`, `category`, `staple_group` (`school_lunch` | `breakfast` | `pantry_core` | `household`), `cadence` (`weekly` | `biweekly` | `as_needed`), `default_store_id`, `is_active`, `preferred_product_url` *(nullable — kept in sync with `household_product_links`)*
+
+6b. **`household_product_links`** *(Household Product Memory — `ADR-0012`)*
+   - `id`, `household_id`, `canonical_name`, `store_id` (nullable FK → `household_stores.id` for store-specific vs. household-default link), `product_url`, `product_label` (nullable human-friendly product name/size), `notes`
+   - Automatically applied across future shopping lists for both meal ingredients and staples, lowering friction for gated retailers (like Hannaford To Go) without brittle store scrapers.
+
+6c. **`recipe_domain_cooldowns`** *(Global operational scrape-health cache — zero tenant/PII data)*
+   - `domain` (PK — bare lowercase hostname), `last_status_code`, `failure_count`, `blocked_until`, `updated_at`
+   - Prevents autonomous Stage 2 planner discovery from repeatedly hitting WAF-blocked (`403`/`429`) domains; never blocks explicitly pasted user recipe URLs.
 
 7. **`store_deals`** *(Cached weekly circular deals — refreshed once/week per ZIP/store)*
    - `id`, `household_id`, `store_id`, `week_start_date`, `valid_through`, `item_name`, `normalized_ingredient`, `sale_price_text` (e.g., `"$3.99/lb"`), `category`, `source_adapter` (`flipp` | `manual_llm`), `raw_payload` (`jsonb`)

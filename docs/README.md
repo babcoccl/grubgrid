@@ -1,6 +1,6 @@
 # SupperGrid — Project Documentation Index
 
-> **Current Project Stage:** Phase 2 Complete (`9086de9`) — Ready for DS920+ Redeploy, Extension Sideloading & Phase 3 Planning  
+> **Current Project Stage:** Phase 2A–2C Merged (`9086de9`); `PHASE-2D` Ready for Devin; Phase 3 Scoping  
 > **Repository:** `babcoccl/grubgrid`  
 > **Last Updated:** 2026-12-08
 
@@ -36,6 +36,7 @@ This directory is the durable system of record for SupperGrid's product requirem
 | [ADR-0009](./adr/0009-plan-first-ux-and-read-first-cards.md) | "Plan First, Configure Later" UX paradigm, read-first recipe cards & progressive disclosure | Accepted |
 | [ADR-0010](./adr/0010-warm-kitchen-design-system-and-store-emblems.md) | Warm Kitchen Editorial design system (`stone` + `emerald` + `amber`), copyright-safe store emblems, canonical UI categories & kitchen/admin IA separation | Accepted |
 | [ADR-0011](./adr/0011-companion-extension-and-safety-engine.md) | Chromium MV3 Companion Extension (`sgc_` revocable API tokens, Hannaford helper, JSON-LD recipe clipper) & Deterministic Allergen Safety Engine | Accepted |
+| [ADR-0012](./adr/0012-selective-retailer-integrations-and-product-memory.md) | Selective low-friction retailer cart integrations (Instacart IDP), first-class web-app Household Product Memory (`household_product_links`), and backend-first recipe discovery resilience | Accepted |
 
 ---
 
@@ -58,3 +59,4 @@ This directory is the durable system of record for SupperGrid's product requirem
 | [phase-2a-browser-companion-extension.md](./specs/phase-2a-browser-companion-extension.md) | `PHASE-2A`: Chrome/Edge MV3 Companion Extension (Hannaford To Go guided helper + 1-click JSON-LD Recipe Clipper) & revocable `sgc_` Companion API Tokens | Completed & Merged (PR #12) |
 | [phase-2b-deterministic-allergy-safety.md](./specs/phase-2b-deterministic-allergy-safety.md) | `PHASE-2B`: Deterministic FDA Top 9 + hidden-ingredient Allergen Safety Engine, allergen-scoped negations, planner hard-blocking & `SafetyBadge` UI | Completed & Merged (`7f88b4f`) |
 | [phase-2c-taste-profile-and-insights.md](./specs/phase-2c-taste-profile-and-insights.md) | `PHASE-2C`: Taste Profile & Weekly Deal Insights (`/insights`), top hits, overdue favorites (1-click Add to This Week) & store deal wins | Completed & Merged (`9086de9`) |
+| [phase-2d-discovery-resilience-and-product-memory.md](./specs/phase-2d-discovery-resilience-and-product-memory.md) | `PHASE-2D`: Resilient backend-first autonomous recipe discovery (walk past `403` + 7-day domain cooldowns), Household Product Memory (`household_product_links` + `/shopping` & `/settings` UI), and Phase 2 audit cleanups | Ready for Devin.ai |
