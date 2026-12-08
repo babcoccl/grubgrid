@@ -1,6 +1,6 @@
 # SupperGrid — Project Documentation Index
 
-> **Current Project Stage:** Phase 2A–2C Merged (`9086de9`); `PHASE-2D` Ready for Devin; Phase 3 Scoping  
+> **Current Project Stage:** Phase 2A–2C Merged (`9086de9`); `PHASE-2D` & Phase 3 (`3A`–`3D`) Specs Ready for Devin.ai  
 > **Repository:** `babcoccl/grubgrid`  
 > **Last Updated:** 2026-12-08
 
@@ -37,6 +37,7 @@ This directory is the durable system of record for SupperGrid's product requirem
 | [ADR-0010](./adr/0010-warm-kitchen-design-system-and-store-emblems.md) | Warm Kitchen Editorial design system (`stone` + `emerald` + `amber`), copyright-safe store emblems, canonical UI categories & kitchen/admin IA separation | Accepted |
 | [ADR-0011](./adr/0011-companion-extension-and-safety-engine.md) | Chromium MV3 Companion Extension (`sgc_` revocable API tokens, Hannaford helper, JSON-LD recipe clipper) & Deterministic Allergen Safety Engine | Accepted |
 | [ADR-0012](./adr/0012-selective-retailer-integrations-and-product-memory.md) | Selective low-friction retailer cart integrations (Instacart IDP), first-class web-app Household Product Memory (`household_product_links`), and backend-first recipe discovery resilience | Accepted |
+| [ADR-0013](./adr/0013-phase-3-personalization-and-digital-cart-transparency.md) | Phase 3 Personalization: non-blocking bold per-person allergy alerts (`household_people`), lightweight breakfast/school-lunch routines (Phase 4 school lunch calendar hook), and vendor digital-cart transparency | Accepted |
 
 ---
 
@@ -60,3 +61,8 @@ This directory is the durable system of record for SupperGrid's product requirem
 | [phase-2b-deterministic-allergy-safety.md](./specs/phase-2b-deterministic-allergy-safety.md) | `PHASE-2B`: Deterministic FDA Top 9 + hidden-ingredient Allergen Safety Engine, allergen-scoped negations, planner hard-blocking & `SafetyBadge` UI | Completed & Merged (`7f88b4f`) |
 | [phase-2c-taste-profile-and-insights.md](./specs/phase-2c-taste-profile-and-insights.md) | `PHASE-2C`: Taste Profile & Weekly Deal Insights (`/insights`), top hits, overdue favorites (1-click Add to This Week) & store deal wins | Completed & Merged (`9086de9`) |
 | [phase-2d-discovery-resilience-and-product-memory.md](./specs/phase-2d-discovery-resilience-and-product-memory.md) | `PHASE-2D`: Resilient backend-first autonomous recipe discovery (walk past `403` + 7-day domain cooldowns), Household Product Memory (`household_product_links` + `/shopping` & `/settings` UI), and Phase 2 audit cleanups | Ready for Devin.ai |
+| [phase-3-devin-prompts.md](./specs/phase-3-devin-prompts.md) | Mobile-friendly sequential Devin kickoff prompt launcher for `PHASE-3A`, `PHASE-3B`, `PHASE-3C`, and `PHASE-3D` (following `PHASE-2D`) | Ready for Devin.ai |
+| [phase-3a-household-people-and-allergen-alerts.md](./specs/phase-3a-household-people-and-allergen-alerts.md) | `PHASE-3A`: Non-login `household_people` (adults & kids), bold named per-person allergy alerts (non-blocking by default, opt-in hard-block), likes/dislikes & per-person meal feedback | Ready for Devin.ai |
+| [phase-3b-appliances-and-weekly-schedule.md](./specs/phase-3b-appliances-and-weekly-schedule.md) | `PHASE-3B`: Kitchen appliance inventory (`households.appliances`), day-of-week time budgets & rhythm (`household_day_schedules`), schedule-aware planner & This Week Pre-Prep Reminders strip | Ready for Devin.ai |
+| [phase-3c-rotating-breakfast-and-school-lunches.md](./specs/phase-3c-rotating-breakfast-and-school-lunches.md) | `PHASE-3C`: Lightweight rotating breakfast & per-person school-lunch templates (`routine_meal_templates`/`items`), automatic shopping list expansion & compact summary strip | Ready for Devin.ai |
+| [phase-3d-selective-instacart-idp-and-cart-badges.md](./specs/phase-3d-selective-instacart-idp-and-cart-badges.md) | `PHASE-3D`: Official `InstacartIDPAdapter` (`POST /idp/v1/products/products_link`, `line_item_measurements`, URL caching) selectively enabled for Aldi/Costco/Target/Walmart/Shaw's + explicit Digital Cart vs. Manual vendor badges | Ready for Devin.ai |
