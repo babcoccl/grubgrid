@@ -156,6 +156,7 @@ function PeopleCard() {
   const [name, setName] = useState('')
   const [role, setRole] = useState<'adult' | 'kid'>('kid')
   const [allergies, setAllergies] = useState<string[]>([])
+  const [customAllergy, setCustomAllergy] = useState('')
   const [likes, setLikes] = useState('')
   const [dislikes, setDislikes] = useState('')
   const [notes, setNotes] = useState('')
@@ -199,12 +200,12 @@ function PeopleCard() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['household-people'] }),
   })
   const reset = () => {
-    setEditing(null); setName(''); setRole('kid'); setAllergies([]); setLikes('');
+    setEditing(null); setName(''); setRole('kid'); setAllergies([]); setCustomAllergy(''); setLikes('');
     setDislikes(''); setNotes(''); setBlock(false)
   }
   const edit = (person: Schemas['HouseholdPersonOut']) => {
     setEditing(person.id); setName(person.name); setRole(person.role as 'adult' | 'kid')
-    setAllergies(person.allergies); setLikes(person.likes.join(', ')); setDislikes(person.dislikes.join(', '))
+    setAllergies(person.allergies); setCustomAllergy(''); setLikes(person.likes.join(', ')); setDislikes(person.dislikes.join(', '))
     setNotes(person.notes ?? ''); setBlock(person.block_household_plan)
   }
   return (
@@ -233,7 +234,10 @@ function PeopleCard() {
           <label className="text-sm">Name<input className="input mt-1" required value={name} onChange={(event) => setName(event.target.value)} /></label>
           <label className="text-sm">Role<select className="input mt-1" value={role} onChange={(event) => setRole(event.target.value as 'adult' | 'kid')}><option value="kid">Kid</option><option value="adult">Adult</option></select></label>
         </div>
-        <div className="flex flex-wrap gap-2">{FDA_TOP_9.map((item) => <button key={item} type="button" aria-label={`Person allergy ${item}`} className={chipClass(allergies.includes(item))} onClick={() => setAllergies((current) => current.includes(item) ? current.filter((value) => value !== item) : [...current, item])}>{item}</button>)}</div>
+        <div className="flex flex-wrap gap-2">{FDA_TOP_9.map((item) => <button key={item} type="button" aria-label={`Person allergy ${item}`} className={chipClass(allergies.includes(item))} onClick={() => setAllergies((current) => current.includes(item) ? current.filter((value) => value !== item) : [...current, item])}>{item}</button>)}
+          {allergies.filter((item) => !FDA_TOP_9.includes(item)).map((item) => <button key={item} type="button" className={chipClass(true)} onClick={() => setAllergies((current) => current.filter((value) => value !== item))}>{item} <X className="inline size-3" aria-hidden="true" /></button>)}
+        </div>
+        <div className="flex gap-2"><input className="input" placeholder="Custom allergy (e.g. mustard)" aria-label="Custom person allergy" value={customAllergy} onChange={(event) => setCustomAllergy(event.target.value)} /><button type="button" className="btn btn-secondary shrink-0" onClick={() => { const value = customAllergy.trim().toLowerCase(); if (value && !allergies.includes(value)) setAllergies((current) => [...current, value]); setCustomAllergy('') }}>Add</button></div>
         <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={block} onChange={(event) => setBlock(event.target.checked)} /><span><strong>Hard-block meals from weekly plans</strong><span className="muted block text-xs">Off (default): meals still appear with a bold alert naming this person so you can fork or substitute.</span></span></label>
         <div className="grid gap-3 sm:grid-cols-2"><label className="text-sm">Likes<input className="input mt-1" placeholder="comma-separated" value={likes} onChange={(event) => setLikes(event.target.value)} /></label><label className="text-sm">Dislikes<input className="input mt-1" placeholder="comma-separated" value={dislikes} onChange={(event) => setDislikes(event.target.value)} /></label></div>
         <label className="text-sm">Notes<textarea className="input mt-1" rows={2} value={notes} onChange={(event) => setNotes(event.target.value)} /></label>
