@@ -107,6 +107,10 @@ def test_em_dash_free_range_is_not_an_allergen_free_claim() -> None:
     assert detected_allergens("Eggs—free-range, large") == {"eggs"}
 
 
+def test_numeric_ratios_do_not_end_allergen_free_object_scope() -> None:
+    assert detected_allergens("gluten-free 1:1 baking flour") == set()
+
+
 def test_combined_llm_allergen_flags_map_each_top9_allergen() -> None:
     metadata = detect_meal_allergens("Dinner", ["rice"], [], ["milk and eggs"])
     assert metadata["detected_top9"] == ["milk", "eggs"]

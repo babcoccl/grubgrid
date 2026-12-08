@@ -459,15 +459,22 @@ def _object_scope_end(text: str, end: int) -> int:
     end_offset = 0
     word_count = 0
     previous_end = 0
+    previous_word = ""
     for match in re.finditer(r"\w+", stripped):
         separator = stripped[previous_end : match.start()]
-        if any(not char.isspace() and char not in "-'’" for char in separator):
+        numeric_ratio = (
+            separator.strip() in {":", "/"} and previous_word.isdigit() and match.group(0).isdigit()
+        )
+        if not numeric_ratio and any(
+            not char.isspace() and char not in "-'’" for char in separator
+        ):
             break
         if match.group(0) in _SCOPE_STOP_WORDS or word_count >= 5:
             break
         end_offset = match.end()
         word_count += 1
         previous_end = match.end()
+        previous_word = match.group(0)
     if not end_offset:
         return end
     return end + leading_space + end_offset
