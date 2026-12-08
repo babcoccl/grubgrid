@@ -640,13 +640,34 @@ def detect_meal_allergens(
     }
 
 
-def _custom_allergen_hits(allergy: str, texts: list[str]) -> list[AllergenHit]:
+def _has_arabic_vowel_marks(value: str) -> bool:
+    return any(
+        0x064B <= ord(char) <= 0x065F and ord(char) != 0x0651 or ord(char) == 0x0670
+        for char in value
+    )
+
+
+def _strip_arabic_vowel_marks(value: str) -> str:
+    return "".join(
+        char for char in value if not (0x064B <= ord(char) <= 0x065F or ord(char) == 0x0670)
+    )
+
+
+def _custom_match_variants(allergy: str, ingredient: str) -> tuple[set[str], set[str]]:
     allergy_variants = _text_variants(allergy)
-    if not allergy_variants:
+    ingredient_variants = _text_variants(ingredient)
+    if not (_has_arabic_vowel_marks(allergy) and _has_arabic_vowel_marks(ingredient)):
+        allergy_variants.update(_text_variants(_strip_arabic_vowel_marks(allergy)))
+        ingredient_variants.update(_text_variants(_strip_arabic_vowel_marks(ingredient)))
+    return allergy_variants, ingredient_variants
+
+
+def _custom_allergen_hits(allergy: str, texts: list[str]) -> list[AllergenHit]:
+    if not _text_variants(allergy):
         return []
     hits: list[AllergenHit] = []
     for ingredient in texts:
-        ingredient_variants = _text_variants(ingredient)
+        allergy_variants, ingredient_variants = _custom_match_variants(allergy, ingredient)
         if any(
             _term_spans(allergy_variant, variant)
             for allergy_variant in allergy_variants

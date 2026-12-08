@@ -179,6 +179,18 @@ def test_arabic_optional_marks_do_not_hide_custom_allergens() -> None:
     assert result.status == "blocked_allergen"
 
 
+def test_arabic_vowel_marks_are_optional_when_one_spelling_omits_them() -> None:
+    for allergy, ingredient in (("سَمَك", "سمك"), ("سمك", "سَمَك")):
+        result = assess_meal_safety(
+            title="Dinner",
+            ingredients=[ingredient],
+            components=[],
+            llm_allergen_flags=[],
+            household_allergies=[allergy],
+        )
+        assert result.status == "blocked_allergen"
+
+
 def test_arabic_vowel_marks_still_distinguish_custom_allergens() -> None:
     thickness = assess_meal_safety(
         title="Dinner",
