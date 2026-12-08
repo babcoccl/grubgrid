@@ -53,11 +53,13 @@ def _completed_quantity_covers(
     old_unit: str | None,
     new_quantity: float | None,
     new_unit: str | None,
+    old_quantity_display: str | None = None,
+    new_quantity_display: str | None = None,
 ) -> bool:
     if old_unit != new_unit:
         return False
     if old_quantity is None or new_quantity is None:
-        return old_quantity == new_quantity
+        return old_quantity == new_quantity and old_quantity_display == new_quantity_display
     return new_quantity <= old_quantity
 
 
@@ -317,6 +319,7 @@ async def generate(
             row.store_id,
             float(row.quantity) if row.quantity is not None else None,
             row.unit,
+            row.quantity_display,
             row.preferred_product_url,
             row.preferred_product_label,
         )
@@ -495,11 +498,17 @@ async def generate(
                 store_id,
                 old_quantity,
                 old_unit,
+                old_quantity_display,
                 old_preferred_product_url,
                 old_preferred_product_label,
             ) = preserved[item.canonical_name]
             if old_status in {"have_at_home", "purchased"} and not _completed_quantity_covers(
-                old_quantity, old_unit, item.quantity, item.unit
+                old_quantity,
+                old_unit,
+                item.quantity,
+                item.unit,
+                old_quantity_display,
+                item.quantity_display,
             ):
                 old_status = "needed"
         else:
