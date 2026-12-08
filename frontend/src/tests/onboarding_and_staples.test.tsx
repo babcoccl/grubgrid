@@ -476,9 +476,7 @@ describe('staples page', () => {
         ),
       ).toBe(true),
     )
-    const saveCall = calls.findLast(
-      (call) => call.route === 'PATCH /api/v1/staples/st1',
-    )
+    const saveCall = [...calls].reverse().find((call) => call.route === 'PATCH /api/v1/staples/st1')
     expect(saveCall?.body).not.toHaveProperty('default_store_id')
     expect(saveCall?.body).toMatchObject({ clear_default_store: false })
   })
