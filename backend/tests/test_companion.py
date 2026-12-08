@@ -301,6 +301,62 @@ async def test_product_link_rejects_non_https_urls(client: AsyncClient) -> None:
         assert response.status_code == 422
 
 
+async def test_product_link_survives_shopping_list_sync_without_staple(client: AsyncClient) -> None:
+    await register(client, "sync-product@example.com")
+    confirmed = await client.patch(
+        "/api/v1/households/current", json={"allergies": [], "confirm_allergies": True}
+    )
+    assert confirmed.status_code == 200, confirmed.text
+    meal = await client.post(
+        "/api/v1/meals",
+        json={
+            "title": "Cereal night",
+            "auto_enrich": False,
+            "components": [{"role": "main", "name": "Cereal night"}],
+            "ingredients": [{"display_name": "Milk", "quantity": 1, "unit": "gallon"}],
+        },
+    )
+    assert meal.status_code == 201, meal.text
+    meal_id = meal.json()["id"]
+    fixture = {
+        "slots": [
+            {
+                "day_of_week": day,
+                "existing_meal_id": meal_id,
+                "new_meal": None,
+                "custom_kid_notes": None,
+                "custom_pre_prep_notes": None,
+                "reasoning_badge": "Favorite",
+                "matched_deal_ids": [],
+            }
+            for day in range(1, 6)
+        ]
+    }
+    from app.core.deps import get_llm_provider
+    from app.main import app
+
+    provider = app.dependency_overrides.get(get_llm_provider, get_llm_provider)()
+    provider.set_json_fixture("PlannedWeekDraft", fixture)
+    plan = await client.post("/api/v1/meal-plans/generate", json={})
+    assert plan.status_code == 201, plan.text
+
+    shopping = await client.post("/api/v1/shopping-lists/generate", json={})
+    assert shopping.status_code == 201, shopping.text
+    first = shopping.json()
+    item = next(row for row in first["items"] if row["canonical_name"] == "milk")
+    product_url = "https://www.hannaford.com/product/12345/milk"
+    linked = await client.post(
+        f"/api/v1/shopping-lists/{first['id']}/items/{item['id']}/product-link",
+        json={"preferred_product_url": product_url},
+    )
+    assert linked.status_code == 200, linked.text
+
+    regenerated = await client.post("/api/v1/shopping-lists/generate", json={})
+    assert regenerated.status_code == 201, regenerated.text
+    synced = next(row for row in regenerated.json()["items"] if row["canonical_name"] == "milk")
+    assert synced["preferred_product_url"] == product_url
+
+
 async def test_companion_multi_tenant_isolation(client_factory: ClientFactory) -> None:
     async with client_factory() as household_a, client_factory() as household_b:
         await register(household_a, "a@example.com", "Household A")

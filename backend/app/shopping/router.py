@@ -277,6 +277,7 @@ async def generate(
             row.store_id,
             float(row.quantity) if row.quantity is not None else None,
             row.unit,
+            row.preferred_product_url,
         )
         for row in old
         if row.source_type != "manual"
@@ -409,10 +410,13 @@ async def generate(
             None,
         )
         auto_store_id = item.default_store_id or (deal.store_id if deal else primary)
+        old_preferred_product_url = None
         if item.canonical_name in preserved:
             # Surviving items keep their exact prior store assignment,
             # including an explicit Unassigned (None) selection.
-            old_status, store_id, old_quantity, old_unit = preserved[item.canonical_name]
+            old_status, store_id, old_quantity, old_unit, old_preferred_product_url = preserved[
+                item.canonical_name
+            ]
             if old_status in {"have_at_home", "purchased"} and not _completed_quantity_covers(
                 old_quantity, old_unit, item.quantity, item.unit
             ):
@@ -437,7 +441,7 @@ async def generate(
                 source_meal_ids=[str(value) for value in item.source_meal_ids],
                 deal_badge=badge,
                 status=old_status,
-                preferred_product_url=item.preferred_product_url,
+                preferred_product_url=item.preferred_product_url or old_preferred_product_url,
             )
         )
     await db.commit()
