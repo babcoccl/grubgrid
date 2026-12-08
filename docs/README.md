@@ -1,6 +1,6 @@
 # SupperGrid — Project Documentation Index
 
-> **Current Project Stage:** Phase 1 MVP + UX Refinement Complete (`b5a641f`) — Phase 2 Specs Ready for Sequential Devin Execution  
+> **Current Project Stage:** Phase 2 Complete (`9086de9`) — Ready for DS920+ Redeploy, Extension Sideloading & Phase 3 Planning  
 > **Repository:** `babcoccl/grubgrid`  
 > **Last Updated:** 2026-12-08
 
@@ -54,7 +54,7 @@ This directory is the durable system of record for SupperGrid's product requirem
 | [ux-1-design-system-shell-and-onboarding.md](./specs/ux-1-design-system-shell-and-onboarding.md) | Warm Kitchen Editorial tokens, copyright-safe `StoreEmblem` & `CategoryBadge` primitives, wider `AppShell`, Members/Invites/API status moved to Settings & 5-step Onboarding landing on `/` | Completed & Merged (`990d322`) |
 | [ux-2-this-week-and-recipe-cards.md](./specs/ux-2-this-week-and-recipe-cards.md) | Decluttered "This Week" dinner cards (split Reroll, `Edit Night` drawer, lock-gated feedback, staged shimmer loading), Read-First Recipe Card (`/meals/:mealId`) & 3-path Meals intake guidance | Completed & Merged (`8c3d5ac`) |
 | [ux-3-staples-deals-and-shopping-polish.md](./specs/ux-3-staples-deals-and-shopping-polish.md) | `/staples` inline card-expand edit fix + Purpose/Store/Category grouping, `/deals` visual flyer photo gallery & `/shopping` emblems, aisle icons & mobile row polish | Completed & Merged (`b5a641f`) |
-| [phase-2-devin-prompts.md](./specs/phase-2-devin-prompts.md) | Mobile-friendly sequential Devin kickoff prompt launcher for `PHASE-2A`, `PHASE-2B`, and `PHASE-2C` | Ready to Run |
-| [phase-2a-browser-companion-extension.md](./specs/phase-2a-browser-companion-extension.md) | `PHASE-2A`: Chrome/Edge MV3 Companion Extension (Hannaford To Go guided helper + 1-click JSON-LD Recipe Clipper) & revocable `sgc_` Companion API Tokens | Ready for Devin (Higher) |
-| [phase-2b-deterministic-allergy-safety.md](./specs/phase-2b-deterministic-allergy-safety.md) | `PHASE-2B`: Deterministic FDA Top 9 + hidden-ingredient Allergen Safety Engine, allergen-scoped negations, planner hard-blocking & `SafetyBadge` UI | Ready for Devin (Higher) |
-| [phase-2c-taste-profile-and-insights.md](./specs/phase-2c-taste-profile-and-insights.md) | `PHASE-2C`: Taste Profile & Weekly Deal Insights (`/insights`), top hits, overdue favorites (1-click Add to This Week) & store deal wins | Ready for Devin (Lite) |
+| [phase-2-devin-prompts.md](./specs/phase-2-devin-prompts.md) | Mobile-friendly sequential Devin kickoff prompt launcher for `PHASE-2A`, `PHASE-2B`, and `PHASE-2C` | Completed (`2A`–`2C` Merged) |
+| [phase-2a-browser-companion-extension.md](./specs/phase-2a-browser-companion-extension.md) | `PHASE-2A`: Chrome/Edge MV3 Companion Extension (Hannaford To Go guided helper + 1-click JSON-LD Recipe Clipper) & revocable `sgc_` Companion API Tokens | Completed & Merged (PR #12) |
+| [phase-2b-deterministic-allergy-safety.md](./specs/phase-2b-deterministic-allergy-safety.md) | `PHASE-2B`: Deterministic FDA Top 9 + hidden-ingredient Allergen Safety Engine, allergen-scoped negations, planner hard-blocking & `SafetyBadge` UI | Completed & Merged (`7f88b4f`) |
+| [phase-2c-taste-profile-and-insights.md](./specs/phase-2c-taste-profile-and-insights.md) | `PHASE-2C`: Taste Profile & Weekly Deal Insights (`/insights`), top hits, overdue favorites (1-click Add to This Week) & store deal wins | Completed & Merged (`9086de9`) |
