@@ -1,12 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Pencil, Plus, Sparkles, Trash2, X } from 'lucide-react'
-import { useMemo, useState, type FormEvent } from 'react'
+import { ChevronDown, Pencil, Plus, Sparkles, Trash2, X } from 'lucide-react'
+import { useMemo, useState, type FormEvent, type KeyboardEvent } from 'react'
 
 import { api, errorMessage, type Schemas } from '../api/client'
+import { CategoryBadge, CategoryIcon } from '../components/CategoryBadge'
+import { StoreEmblem } from '../components/StoreEmblem'
+import { CATEGORY_ORDER, categoryLabel } from '../lib/categories'
 
 type Staple = Schemas['StapleOut']
 type Store = Schemas['StoreOut']
 type StaplePreset = Schemas['StaplePresetOut']
+type StapleUpdate = Schemas['StapleUpdateRequest']
 
 const GROUPS = [
   { value: 'school_lunch', label: 'School Lunch' },
@@ -21,16 +25,7 @@ const CADENCES = [
   { value: 'as_needed', label: 'As needed' },
 ] as const
 
-const CATEGORIES = [
-  'produce',
-  'meat',
-  'dairy',
-  'pantry',
-  'frozen',
-  'bakery',
-  'household',
-  'other',
-] as const
+type GroupMode = 'purpose' | 'store' | 'category'
 
 const groupLabel = (value: string) => GROUPS.find((g) => g.value === value)?.label ?? value
 const cadenceLabel = (value: string) => CADENCES.find((c) => c.value === value)?.label ?? value
@@ -47,21 +42,27 @@ function useStapleMutations() {
       }),
     onSuccess: refresh,
   })
+  const assignStore = useMutation({
+    mutationFn: ({ staple, storeId }: { staple: Staple; storeId: string }) =>
+      api.PATCH('/api/v1/staples/{staple_id}', {
+        params: { path: { staple_id: staple.id } },
+        body: {
+          clear_default_store: !storeId,
+          ...(storeId ? { default_store_id: storeId } : {}),
+          clear_preferred_product_url: false,
+        },
+      }),
+    onSuccess: refresh,
+  })
   const remove = useMutation({
     mutationFn: (id: string) =>
       api.DELETE('/api/v1/staples/{staple_id}', { params: { path: { staple_id: id } } }),
     onSuccess: refresh,
   })
-  return { toggleActive, remove }
+  return { toggleActive, assignStore, remove }
 }
 
-function StarterPackDrawer({
-  existing,
-  onClose,
-}: {
-  existing: Set<string>
-  onClose: () => void
-}) {
+function StarterPackDrawer({ existing, onClose }: { existing: Set<string>; onClose: () => void }) {
   const queryClient = useQueryClient()
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const starterPack = useQuery({
@@ -92,7 +93,7 @@ function StarterPackDrawer({
   })
 
   return (
-    <div className="card mt-4" role="dialog" aria-label="Starter pack">
+    <div className="mt-4 rounded-2xl border border-stone-200 bg-stone-50 p-4 dark:border-stone-800 dark:bg-stone-950/50" role="dialog" aria-label="Starter pack">
       <div className="mb-3 flex items-center justify-between">
         <h2 className="font-semibold">Quick-Pick Starter Staples</h2>
         <button type="button" onClick={onClose} aria-label="Close starter pack" className="btn px-2">
@@ -115,10 +116,10 @@ function StarterPackDrawer({
                     disabled={added}
                     className={`rounded-full border px-3 py-1.5 text-sm font-medium ${
                       added
-                        ? 'cursor-default border-zinc-200 text-zinc-400 dark:border-zinc-800'
+                        ? 'cursor-default border-stone-200 text-stone-400 dark:border-stone-800'
                         : isSelected
                           ? 'border-emerald-600 bg-emerald-50 text-emerald-800 dark:border-emerald-500 dark:bg-emerald-950/50 dark:text-emerald-300'
-                          : 'border-zinc-300 text-zinc-700 hover:border-zinc-400 dark:border-zinc-700 dark:text-zinc-300'
+                          : 'border-stone-300 text-stone-700 hover:border-stone-400 dark:border-stone-700 dark:text-stone-300'
                     }`}
                     onClick={() =>
                       setSelected((prev) => {
@@ -154,24 +155,15 @@ function StarterPackDrawer({
   )
 }
 
-function EditStapleModal({ staple, stores, onClose }: { staple: Staple; stores: Store[]; onClose: () => void }) {
+function InlineEditStapleForm({ staple, stores, onClose }: { staple: Staple; stores: Store[]; onClose: () => void }) {
   const queryClient = useQueryClient()
-  const [form, setForm] = useState<{
-    display_name: string
-    default_quantity: string
-    default_unit: string
-    staple_group: NonNullable<Schemas['StapleUpdateRequest']['staple_group']>
-    category: NonNullable<Schemas['StapleUpdateRequest']['category']>
-    cadence: NonNullable<Schemas['StapleUpdateRequest']['cadence']>
-    default_store_id: string
-    notes: string
-  }>({
+  const [form, setForm] = useState({
     display_name: staple.display_name,
     default_quantity: staple.default_quantity?.toString() ?? '',
     default_unit: staple.default_unit ?? '',
-    staple_group: staple.staple_group as NonNullable<Schemas['StapleUpdateRequest']['staple_group']>,
-    category: staple.category as NonNullable<Schemas['StapleUpdateRequest']['category']>,
-    cadence: staple.cadence as NonNullable<Schemas['StapleUpdateRequest']['cadence']>,
+    staple_group: staple.staple_group as NonNullable<StapleUpdate['staple_group']>,
+    category: staple.category as NonNullable<StapleUpdate['category']>,
+    cadence: staple.cadence as NonNullable<StapleUpdate['cadence']>,
     default_store_id: staple.default_store_id ?? '',
     notes: staple.notes ?? '',
   })
@@ -182,14 +174,12 @@ function EditStapleModal({ staple, stores, onClose }: { staple: Staple; stores: 
         body: {
           display_name: form.display_name,
           default_unit: form.default_unit || null,
-          staple_group: form.staple_group as NonNullable<Schemas['StapleUpdateRequest']['staple_group']>,
-          category: form.category as NonNullable<Schemas['StapleUpdateRequest']['category']>,
-          cadence: form.cadence as NonNullable<Schemas['StapleUpdateRequest']['cadence']>,
+          staple_group: form.staple_group,
+          category: form.category,
+          cadence: form.cadence,
           notes: form.notes || null,
           clear_preferred_product_url: false,
-          ...(form.default_quantity
-            ? { default_quantity: Number(form.default_quantity) }
-            : {}),
+          ...(form.default_quantity ? { default_quantity: Number(form.default_quantity) } : {}),
           clear_default_store: !form.default_store_id,
           ...(form.default_store_id ? { default_store_id: form.default_store_id } : {}),
         },
@@ -201,94 +191,189 @@ function EditStapleModal({ staple, stores, onClose }: { staple: Staple; stores: 
       onClose()
     },
   })
+  const handleKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
+    if (event.key === 'Escape') onClose()
+  }
+
   return (
-    <div className="card mt-4" role="dialog" aria-label={`Edit ${staple.display_name}`}>
-      <div className="mb-3 flex items-center justify-between">
-        <h2 className="font-semibold">Edit staple</h2>
-        <button type="button" onClick={onClose} aria-label="Close editor" className="btn px-2">
-          <X className="size-4" aria-hidden="true" />
+    <form
+      className="mt-3 grid gap-3 border-t border-stone-200 pt-3 sm:grid-cols-2 dark:border-stone-800"
+      onKeyDown={handleKeyDown}
+      onSubmit={(event) => {
+        event.preventDefault()
+        save.mutate()
+      }}
+    >
+      <label className="text-sm font-medium sm:col-span-2">
+        Name
+        <input
+          className="input mt-1"
+          value={form.display_name}
+          onChange={(e) => setForm({ ...form, display_name: e.target.value })}
+        />
+      </label>
+      <label className="text-sm font-medium">
+        Quantity
+        <input
+          className="input mt-1"
+          inputMode="decimal"
+          value={form.default_quantity}
+          onChange={(e) => setForm({ ...form, default_quantity: e.target.value })}
+        />
+      </label>
+      <label className="text-sm font-medium">
+        Unit
+        <input
+          className="input mt-1"
+          value={form.default_unit}
+          onChange={(e) => setForm({ ...form, default_unit: e.target.value })}
+        />
+      </label>
+      <label className="text-sm font-medium">
+        Group
+        <select
+          className="input mt-1"
+          value={form.staple_group}
+          onChange={(e) => setForm({ ...form, staple_group: e.target.value as typeof form.staple_group })}
+        >
+          {GROUPS.map((g) => (
+            <option key={g.value} value={g.value}>
+              {g.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="text-sm font-medium">
+        Category
+        <select
+          className="input mt-1"
+          value={form.category}
+          onChange={(e) => setForm({ ...form, category: e.target.value as typeof form.category })}
+        >
+          {CATEGORY_ORDER.map((category) => (
+            <option key={category} value={category}>
+              {categoryLabel(category)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="text-sm font-medium">
+        Cadence
+        <select
+          className="input mt-1"
+          value={form.cadence}
+          onChange={(e) => setForm({ ...form, cadence: e.target.value as typeof form.cadence })}
+        >
+          {CADENCES.map((c) => (
+            <option key={c.value} value={c.value}>
+              {c.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="text-sm font-medium">
+        Store
+        <select
+          className="input mt-1"
+          value={form.default_store_id}
+          onChange={(e) => setForm({ ...form, default_store_id: e.target.value })}
+        >
+          <option value="">Unassigned</option>
+          {stores.map((store) => (
+            <option key={store.id} value={store.id}>
+              {store.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="text-sm font-medium sm:col-span-2">
+        Notes
+        <textarea
+          className="input mt-1"
+          rows={2}
+          value={form.notes}
+          onChange={(e) => setForm({ ...form, notes: e.target.value })}
+        />
+      </label>
+      {save.error && (
+        <p role="alert" className="error-banner sm:col-span-2">
+          {save.error.message}
+        </p>
+      )}
+      <div className="flex justify-end gap-2 sm:col-span-2">
+        <button type="button" className="btn btn-secondary" onClick={onClose}>
+          Cancel
+        </button>
+        <button type="submit" className="btn btn-primary" disabled={save.isPending}>
+          Save changes
         </button>
       </div>
-      <form
-        className="grid gap-3 sm:grid-cols-2"
-        onSubmit={(event) => {
-          event.preventDefault()
-          save.mutate()
-        }}
-      >
-        <label className="text-sm font-medium sm:col-span-2">
-          Name
-          <input
-            className="input mt-1"
-            value={form.display_name}
-            onChange={(e) => setForm({ ...form, display_name: e.target.value })}
+    </form>
+  )
+}
+
+function StapleRow({
+  staple,
+  stores,
+  editing,
+  onToggleEdit,
+  onCloseEdit,
+  groupMode,
+}: {
+  staple: Staple
+  stores: Store[]
+  editing: boolean
+  onToggleEdit: () => void
+  onCloseEdit: () => void
+  groupMode: GroupMode
+}) {
+  const { toggleActive, assignStore, remove } = useStapleMutations()
+  const assignedStore = stores.find((store) => store.id === staple.default_store_id)
+
+  return (
+    <li className="card py-3">
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          role="switch"
+          aria-checked={staple.is_active}
+          aria-label={`${staple.display_name} active`}
+          onClick={() => toggleActive.mutate(staple)}
+          className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
+            staple.is_active ? 'bg-emerald-600' : 'bg-stone-300 dark:bg-stone-700'
+          }`}
+        >
+          <span
+            className={`absolute top-0.5 size-5 rounded-full bg-white shadow transition-transform ${
+              staple.is_active ? 'left-0 translate-x-5.5' : 'left-0.5'
+            }`}
           />
-        </label>
-        <label className="text-sm font-medium">
-          Quantity
-          <input
-            className="input mt-1"
-            inputMode="decimal"
-            value={form.default_quantity}
-            onChange={(e) => setForm({ ...form, default_quantity: e.target.value })}
-          />
-        </label>
-        <label className="text-sm font-medium">
-          Unit
-          <input
-            className="input mt-1"
-            value={form.default_unit}
-            onChange={(e) => setForm({ ...form, default_unit: e.target.value })}
-          />
-        </label>
-        <label className="text-sm font-medium">
-          Group
+        </button>
+        <div className="min-w-36 flex-1">
+          <span className={`font-medium ${staple.is_active ? '' : 'muted line-through'}`}>{staple.display_name}</span>
+          {staple.default_quantity != null && (
+            <span className="muted ml-2 text-sm">
+              {staple.default_quantity}
+              {staple.default_unit ? ` ${staple.default_unit}` : ''}
+            </span>
+          )}
+          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
+            <CategoryBadge category={staple.category} size="sm" />
+            {groupMode !== 'purpose' && (
+              <span className="rounded-full bg-stone-100 px-2 py-0.5 dark:bg-stone-800">
+                {groupLabel(staple.staple_group)}
+              </span>
+            )}
+            <span className="muted px-1 py-0.5">{cadenceLabel(staple.cadence)}</span>
+          </div>
+        </div>
+        <div className="flex min-w-36 items-center gap-1.5">
+          {assignedStore && <StoreEmblem slug={assignedStore.chain_slug} name={assignedStore.name} size="xs" />}
           <select
-            className="input mt-1"
-            value={form.staple_group}
-            onChange={(e) => setForm({ ...form, staple_group: e.target.value as typeof form.staple_group })}
-          >
-            {GROUPS.map((g) => (
-              <option key={g.value} value={g.value}>
-                {g.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="text-sm font-medium">
-          Category
-          <select
-            className="input mt-1"
-            value={form.category}
-            onChange={(e) => setForm({ ...form, category: e.target.value as typeof form.category })}
-          >
-            {CATEGORIES.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="text-sm font-medium">
-          Cadence
-          <select
-            className="input mt-1"
-            value={form.cadence}
-            onChange={(e) => setForm({ ...form, cadence: e.target.value as typeof form.cadence })}
-          >
-            {CADENCES.map((c) => (
-              <option key={c.value} value={c.value}>
-                {c.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="text-sm font-medium">
-          Store
-          <select
-            className="input mt-1"
-            value={form.default_store_id}
-            onChange={(e) => setForm({ ...form, default_store_id: e.target.value })}
+            className="input w-auto px-2 py-1 text-xs"
+            aria-label={`Store for ${staple.display_name}`}
+            value={staple.default_store_id ?? ''}
+            onChange={(event) => assignStore.mutate({ staple, storeId: event.target.value })}
           >
             <option value="">Unassigned</option>
             {stores.map((store) => (
@@ -297,31 +382,28 @@ function EditStapleModal({ staple, stores, onClose }: { staple: Staple; stores: 
               </option>
             ))}
           </select>
-        </label>
-        <label className="text-sm font-medium sm:col-span-2">
-          Notes
-          <textarea
-            className="input mt-1"
-            rows={2}
-            value={form.notes}
-            onChange={(e) => setForm({ ...form, notes: e.target.value })}
-          />
-        </label>
-        {save.error && (
-          <p role="alert" className="error-banner sm:col-span-2">
-            {save.error.message}
-          </p>
-        )}
-        <div className="flex justify-end gap-2 sm:col-span-2">
-          <button type="button" className="btn btn-secondary" onClick={onClose}>
-            Cancel
-          </button>
-          <button type="submit" className="btn btn-primary" disabled={save.isPending}>
-            Save changes
-          </button>
         </div>
-      </form>
-    </div>
+        <button
+          type="button"
+          className="btn btn-secondary px-2.5 py-1.5"
+          aria-label={`Edit ${staple.display_name}`}
+          aria-expanded={editing}
+          onClick={onToggleEdit}
+        >
+          <Pencil className="size-4" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          className="btn btn-secondary px-2.5 py-1.5"
+          aria-label={`Delete ${staple.display_name}`}
+          disabled={remove.isPending}
+          onClick={() => remove.mutate(staple.id)}
+        >
+          <Trash2 className="size-4" aria-hidden="true" />
+        </button>
+      </div>
+      {editing && <InlineEditStapleForm staple={staple} stores={stores} onClose={onCloseEdit} />}
+    </li>
   )
 }
 
@@ -332,7 +414,9 @@ export function StaplesPage() {
   const [search, setSearch] = useState('')
   const [activeOnly, setActiveOnly] = useState(false)
   const [showStarterPack, setShowStarterPack] = useState(false)
-  const [editing, setEditing] = useState<Staple | null>(null)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [groupMode, setGroupMode] = useState<GroupMode>('purpose')
+  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set())
 
   const [quickName, setQuickName] = useState('')
   const [quickGroup, setQuickGroup] = useState<Schemas['StapleCreateRequest']['staple_group']>('pantry_core')
@@ -348,7 +432,6 @@ export function StaplesPage() {
     queryKey: ['stores'],
     queryFn: async () => (await api.GET('/api/v1/households/stores')).data ?? [],
   })
-  const { toggleActive, remove } = useStapleMutations()
 
   const quickAdd = useMutation({
     mutationFn: async () => {
@@ -382,25 +465,83 @@ export function StaplesPage() {
     return (staples.data ?? []).filter((staple) => {
       if (groupFilter !== 'all' && staple.staple_group !== groupFilter) return false
       if (storeFilter === 'unassigned' && staple.default_store_id !== null) return false
-      if (storeFilter !== 'all' && storeFilter !== 'unassigned' && staple.default_store_id !== storeFilter)
-        return false
+      if (storeFilter !== 'all' && storeFilter !== 'unassigned' && staple.default_store_id !== storeFilter) return false
       if (activeOnly && !staple.is_active) return false
       if (search && !staple.display_name.toLowerCase().includes(search.toLowerCase())) return false
       return true
     })
   }, [staples.data, groupFilter, storeFilter, activeOnly, search])
 
-  const storeName = (id: string | null) =>
-    id ? (stores.data ?? []).find((store) => store.id === id)?.name : null
-
   const existingCanonicals = useMemo(
     () => new Set((staples.data ?? []).map((s) => s.canonical_name)),
     [staples.data],
   )
 
+  const sortedStores = useMemo(
+    () =>
+      [...(stores.data ?? [])].sort(
+        (a, b) => Number(b.is_primary_curbside) - Number(a.is_primary_curbside) || a.sort_order - b.sort_order || a.name.localeCompare(b.name),
+      ),
+    [stores.data],
+  )
+
+  const sections = useMemo(() => {
+    if (groupMode === 'purpose') {
+      return GROUPS.map((group) => ({
+        key: group.value,
+        title: group.label,
+        icon: null,
+        items: filtered.filter((staple) => staple.staple_group === group.value),
+      })).filter((section) => section.items.length > 0)
+    }
+    if (groupMode === 'store') {
+      const assigned = sortedStores.map((store) => ({
+        key: store.id,
+        title: store.name,
+        icon: <StoreEmblem slug={store.chain_slug} name={store.name} size="sm" />,
+        items: filtered.filter((staple) => staple.default_store_id === store.id),
+      }))
+      const unassigned = filtered.filter((staple) => !staple.default_store_id)
+      return [
+        ...assigned.filter((section) => section.items.length > 0),
+        ...(unassigned.length
+          ? [{ key: 'unassigned', title: 'Unassigned', icon: null, items: unassigned }]
+          : []),
+      ]
+    }
+    return CATEGORY_ORDER.map((category) => ({
+      key: category,
+      title: categoryLabel(category),
+      icon: <CategoryIcon category={category} className="size-5" />,
+      items: filtered.filter((staple) => staple.category === category),
+    })).filter((section) => section.items.length > 0)
+  }, [filtered, groupMode, sortedStores])
+
+  const activeCount = (staples.data ?? []).filter((staple) => staple.is_active).length
+  const totalCount = (staples.data ?? []).length
+
+  const toggleGroup = (key: string) => {
+    setCollapsedGroups((prev) => {
+      const next = new Set(prev)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  }
+
   return (
     <div>
-      <h1 className="mb-4 text-2xl font-semibold">Staples</h1>
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold">Staples</h1>
+          <p className="muted mt-1 text-sm">
+            Active weekly and biweekly staples are automatically merged into your Shopping List each week.
+          </p>
+        </div>
+        <span className="rounded-full bg-emerald-50 px-3 py-1.5 text-sm font-medium text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">
+          {activeCount} active of {totalCount}
+        </span>
+      </div>
 
       <section className="card" aria-label="Quick add">
         <form onSubmit={submitQuickAdd} className="flex flex-wrap items-center gap-2">
@@ -482,7 +623,7 @@ export function StaplesPage() {
               className={`rounded-full px-3 py-1.5 text-sm font-medium ${
                 groupFilter === g.value
                   ? 'bg-emerald-600 text-white'
-                  : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800'
+                  : 'text-stone-600 hover:bg-stone-100 dark:text-stone-400 dark:hover:bg-stone-800'
               }`}
               onClick={() => setGroupFilter(g.value)}
             >
@@ -512,79 +653,76 @@ export function StaplesPage() {
           onChange={(e) => setSearch(e.target.value)}
         />
         <label className="flex items-center gap-2 text-sm font-medium">
-          <input
-            type="checkbox"
-            checked={activeOnly}
-            onChange={(e) => setActiveOnly(e.target.checked)}
-          />
+          <input type="checkbox" checked={activeOnly} onChange={(e) => setActiveOnly(e.target.checked)} />
           Active only
         </label>
+        <div className="ml-auto flex items-center gap-1 rounded-full border border-stone-200 p-1 dark:border-stone-800" aria-label="Group by">
+          <span className="muted px-2 text-xs font-medium">Group by:</span>
+          {(
+            [
+              ['purpose', 'Purpose'],
+              ['store', 'Store'],
+              ['category', 'Category'],
+            ] as const
+          ).map(([mode, label]) => (
+            <button
+              key={mode}
+              type="button"
+              aria-pressed={groupMode === mode}
+              className={`rounded-full px-2.5 py-1 text-xs font-medium ${
+                groupMode === mode
+                  ? 'bg-emerald-600 text-white'
+                  : 'text-stone-600 hover:bg-stone-100 dark:text-stone-400 dark:hover:bg-stone-800'
+              }`}
+              onClick={() => setGroupMode(mode)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
 
-      <ul className="mt-4 space-y-2">
-        {filtered.map((staple) => (
-          <li key={staple.id} className="card flex flex-wrap items-center gap-3 py-3">
-            <button
-              type="button"
-              role="switch"
-              aria-checked={staple.is_active}
-              aria-label={`${staple.display_name} active`}
-              onClick={() => toggleActive.mutate(staple)}
-              className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
-                staple.is_active ? 'bg-emerald-600' : 'bg-zinc-300 dark:bg-zinc-700'
-              }`}
-            >
-              <span
-                className={`absolute top-0.5 size-5 rounded-full bg-white shadow transition-transform ${
-                  staple.is_active ? 'translate-x-5.5 left-0' : 'left-0.5'
-                }`}
-              />
-            </button>
-            <div className="min-w-0 flex-1">
-              <span className={`font-medium ${staple.is_active ? '' : 'muted line-through'}`}>
-                {staple.display_name}
-              </span>
-              {staple.default_quantity != null && (
-                <span className="muted ml-2 text-sm">
-                  {staple.default_quantity}
-                  {staple.default_unit ? ` ${staple.default_unit}` : ''}
+      <div className="mt-4 space-y-4">
+        {sections.map((section) => {
+          const collapsed = collapsedGroups.has(`${groupMode}:${section.key}`)
+          const active = section.items.filter((staple) => staple.is_active).length
+          return (
+            <section key={`${groupMode}:${section.key}`} aria-label={section.title}>
+              <button
+                type="button"
+                aria-expanded={!collapsed}
+                className="mb-2 flex w-full items-center gap-2 text-left"
+                onClick={() => toggleGroup(`${groupMode}:${section.key}`)}
+              >
+                {section.icon}
+                <h2 className="text-lg font-semibold">{section.title}</h2>
+                <span className="rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-700 dark:bg-stone-800 dark:text-stone-300">
+                  {section.items.length} items · {active} active
                 </span>
+                <ChevronDown
+                  className={`muted ml-auto size-4 transition-transform ${collapsed ? '-rotate-90' : ''}`}
+                  aria-hidden="true"
+                />
+              </button>
+              {!collapsed && (
+                <ul className="space-y-2">
+                  {section.items.map((staple) => (
+                    <StapleRow
+                      key={staple.id}
+                      staple={staple}
+                      stores={stores.data ?? []}
+                      editing={editingId === staple.id}
+                      onToggleEdit={() => setEditingId(editingId === staple.id ? null : staple.id)}
+                      onCloseEdit={() => setEditingId(null)}
+                      groupMode={groupMode}
+                    />
+                  ))}
+                </ul>
               )}
-              <div className="mt-0.5 flex flex-wrap gap-1.5 text-xs">
-                <span className="rounded-full bg-zinc-100 px-2 py-0.5 dark:bg-zinc-800">
-                  {groupLabel(staple.staple_group)}
-                </span>
-                <span className="rounded-full bg-zinc-100 px-2 py-0.5 capitalize dark:bg-zinc-800">
-                  {staple.category}
-                </span>
-                {storeName(staple.default_store_id) && (
-                  <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
-                    {storeName(staple.default_store_id)}
-                  </span>
-                )}
-                <span className="muted px-1 py-0.5">{cadenceLabel(staple.cadence)}</span>
-              </div>
-            </div>
-            <button
-              type="button"
-              className="btn btn-secondary px-2.5 py-1.5"
-              aria-label={`Edit ${staple.display_name}`}
-              onClick={() => setEditing(editing?.id === staple.id ? null : staple)}
-            >
-              <Pencil className="size-4" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary px-2.5 py-1.5"
-              aria-label={`Delete ${staple.display_name}`}
-              disabled={remove.isPending}
-              onClick={() => remove.mutate(staple.id)}
-            >
-              <Trash2 className="size-4" aria-hidden="true" />
-            </button>
-          </li>
-        ))}
-      </ul>
+            </section>
+          )
+        })}
+      </div>
 
       {!filtered.length && (
         <div className="card mt-4 flex flex-col items-center gap-2 py-12 text-center">
@@ -593,24 +731,14 @@ export function StaplesPage() {
           </p>
           {!(staples.data ?? []).length && (
             <>
-              <p className="muted text-sm">
-                Start with the starter pack — common family staples in one tap.
-              </p>
-              <button
-                type="button"
-                className="btn btn-primary mt-1"
-                onClick={() => setShowStarterPack(true)}
-              >
+              <p className="muted text-sm">Start with the starter pack — common family staples in one tap.</p>
+              <button type="button" className="btn btn-primary mt-1" onClick={() => setShowStarterPack(true)}>
                 <Sparkles className="size-4" aria-hidden="true" />
                 Open Starter Pack
               </button>
             </>
           )}
         </div>
-      )}
-
-      {editing && (
-        <EditStapleModal key={editing.id} staple={editing} stores={stores.data ?? []} onClose={() => setEditing(null)} />
       )}
     </div>
   )

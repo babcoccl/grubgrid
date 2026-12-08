@@ -1,24 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { FileInput, RefreshCw, Star, Trash2, X } from 'lucide-react'
+import { FileInput, Plus, RefreshCw, Star, Trash2, X } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 
 import { api, errorMessage, type Schemas } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
+import { CategoryBadge, CategoryIcon } from '../components/CategoryBadge'
+import { StoreBadge, StoreEmblem } from '../components/StoreEmblem'
+import { CATEGORY_ORDER, categoryLabel, getCategoryMeta } from '../lib/categories'
 
 type Deal = Schemas['StoreDealOut']
 type Store = Schemas['StoreOut']
-
-const CATEGORIES = [
-  'produce',
-  'meat',
-  'dairy',
-  'pantry',
-  'frozen',
-  'bakery',
-  'household',
-  'other',
-] as const
+type Category = (typeof CATEGORY_ORDER)[number]
 
 const SOURCE_LABELS: Record<string, string> = {
   flipp: 'Flipp',
@@ -63,7 +56,7 @@ function ImportTextModal({ stores, onClose }: { stores: Store[]; onClose: () => 
   }
 
   return (
-    <div className="card mt-4" role="dialog" aria-label="Import flyer text">
+    <div className="card" role="dialog" aria-label="Import flyer text">
       <div className="mb-3 flex items-center justify-between">
         <h2 className="font-semibold">Import Flyer Text</h2>
         <button type="button" onClick={onClose} aria-label="Close import" className="btn px-2">
@@ -127,7 +120,7 @@ function QuickAddBar({ stores }: { stores: Store[] }) {
   const [storeId, setStoreId] = useState('')
   const [itemName, setItemName] = useState('')
   const [price, setPrice] = useState('')
-  const [category, setCategory] = useState<(typeof CATEGORIES)[number]>('other')
+  const [category, setCategory] = useState<Category>('other')
 
   const add = useMutation({
     mutationFn: async () => {
@@ -208,11 +201,11 @@ function QuickAddBar({ stores }: { stores: Store[] }) {
           id="qa-category"
           className="input"
           value={category}
-          onChange={(event) => setCategory(event.target.value as (typeof CATEGORIES)[number])}
+          onChange={(event) => setCategory(event.target.value as Category)}
         >
-          {CATEGORIES.map((cat) => (
+          {CATEGORY_ORDER.map((cat) => (
             <option key={cat} value={cat}>
-              {cat}
+              {categoryLabel(cat)}
             </option>
           ))}
         </select>
@@ -229,7 +222,35 @@ function QuickAddBar({ stores }: { stores: Store[] }) {
   )
 }
 
-function DealRow({ deal }: { deal: Deal }) {
+function DealMedia({ deal }: { deal: Deal }) {
+  const [imgError, setImgError] = useState(false)
+  const meta = getCategoryMeta(deal.category)
+  return (
+    <div className="relative h-36 overflow-hidden rounded-t-2xl border-b border-stone-200/80 dark:border-stone-800">
+      {deal.image_url && !imgError ? (
+        <img
+          src={deal.image_url}
+          alt={deal.item_name}
+          loading="lazy"
+          onError={() => setImgError(true)}
+          className="h-full w-full bg-white object-contain p-3"
+        />
+      ) : (
+        <div className={`flex h-full w-full flex-col items-center justify-center gap-2 ${meta.tileClass}`}>
+          <span className="flex size-14 items-center justify-center rounded-full bg-white/75 text-stone-700 shadow-xs dark:bg-stone-950/45 dark:text-stone-100">
+            <CategoryIcon category={deal.category} className="size-8" />
+          </span>
+          <span className="text-xs font-medium text-stone-600 dark:text-stone-300">{categoryLabel(deal.category)}</span>
+        </div>
+      )}
+      <div className="absolute top-2 left-2 shadow-xs">
+        <StoreBadge slug={deal.store_slug} name={deal.store_name} size="sm" />
+      </div>
+    </div>
+  )
+}
+
+function DealCard({ deal }: { deal: Deal }) {
   const queryClient = useQueryClient()
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['deals'] })
 
@@ -252,57 +273,65 @@ function DealRow({ deal }: { deal: Deal }) {
       : null
 
   return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 py-3">
-      {deal.image_url && (
-        <img
-          src={deal.image_url}
-          alt=""
-          loading="lazy"
-          className="size-12 rounded-lg object-cover"
-          onError={(event) => {
-            event.currentTarget.style.display = 'none'
-          }}
-        />
-      )}
-      <button
-        type="button"
-        aria-pressed={deal.is_featured}
-        aria-label={deal.is_featured ? `Unstar ${deal.item_name}` : `Star ${deal.item_name}`}
-        onClick={() => toggleStar.mutate()}
-        className={`btn px-1.5 ${
-          deal.is_featured
-            ? 'text-amber-500 dark:text-amber-400'
-            : 'text-zinc-300 hover:text-amber-400 dark:text-zinc-600'
-        }`}
-      >
-        <Star className="size-5" aria-hidden="true" fill={deal.is_featured ? 'currentColor' : 'none'} />
-      </button>
-      <div className="min-w-32 flex-1">
-        <span className="font-medium">{deal.item_name}</span>
-        {normalizedHint && <span className="muted block text-xs">{normalizedHint}</span>}
+    <li className="overflow-hidden rounded-2xl border border-stone-200/90 bg-white shadow-xs dark:border-stone-800 dark:bg-stone-900">
+      <div className="relative">
+        <DealMedia deal={deal} />
+        <button
+          type="button"
+          aria-pressed={deal.is_featured}
+          aria-label={deal.is_featured ? `Unstar ${deal.item_name}` : `Star ${deal.item_name}`}
+          onClick={() => toggleStar.mutate()}
+          className={`absolute top-2 right-2 flex size-9 items-center justify-center rounded-full bg-white/90 shadow-xs transition-colors dark:bg-stone-900/90 ${
+            deal.is_featured
+              ? 'text-amber-500 dark:text-amber-400'
+              : 'text-stone-300 hover:text-amber-400 dark:text-stone-600'
+          }`}
+        >
+          <Star className="size-5" aria-hidden="true" fill={deal.is_featured ? 'currentColor' : 'none'} />
+        </button>
       </div>
-      <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
-        {deal.sale_price_text}
-      </span>
-      <span className="rounded-full border border-zinc-200 px-2 py-0.5 text-xs dark:border-zinc-700">
-        {deal.store_name}
-      </span>
-      <span className="muted text-xs capitalize">{deal.category}</span>
-      {deal.valid_through && (
-        <span className="muted text-xs">
-          thru {new Date(`${deal.valid_through}T00:00:00`).toLocaleDateString(undefined, { month: 'numeric', day: 'numeric' })}
-        </span>
-      )}
-      <span className="muted text-xs">{SOURCE_LABELS[deal.source_adapter] ?? deal.source_adapter}</span>
-      <button
-        type="button"
-        aria-label={`Delete ${deal.item_name}`}
-        onClick={() => remove.mutate()}
-        className="btn px-1.5 text-zinc-400 hover:text-red-600 dark:hover:text-red-400"
-      >
-        <Trash2 className="size-4" aria-hidden="true" />
-      </button>
+      <div className="flex flex-1 flex-col p-4">
+        <span className="badge-deal self-start px-3 py-1 text-sm">{deal.sale_price_text}</span>
+        <h3 className="mt-2 line-clamp-2 font-semibold text-stone-900 dark:text-stone-100">{deal.item_name}</h3>
+        {normalizedHint && <span className="muted mt-0.5 text-xs">{normalizedHint}</span>}
+        <div className="mt-auto flex items-center justify-between gap-2 pt-3">
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+            <CategoryBadge category={deal.category} size="sm" />
+            {deal.valid_through && (
+              <span className="muted text-xs">
+                thru {new Date(`${deal.valid_through}T00:00:00`).toLocaleDateString(undefined, { month: 'numeric', day: 'numeric' })}
+              </span>
+            )}
+            <span className="rounded-full border border-stone-200 px-1.5 py-0.5 text-[10px] font-medium text-stone-500 dark:border-stone-700 dark:text-stone-400">{SOURCE_LABELS[deal.source_adapter] ?? deal.source_adapter}</span>
+          </div>
+          <button
+            type="button"
+            aria-label={`Delete ${deal.item_name}`}
+            onClick={() => remove.mutate()}
+            className="btn shrink-0 px-1.5 text-stone-400 hover:text-red-600 dark:hover:text-red-400"
+          >
+            <Trash2 className="size-4" aria-hidden="true" />
+          </button>
+        </div>
+      </div>
     </li>
+  )
+}
+
+function GallerySkeleton() {
+  return (
+    <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" aria-label="Loading deals">
+      {Array.from({ length: 8 }, (_, index) => (
+        <li key={index} className="overflow-hidden rounded-2xl border border-stone-200/90 dark:border-stone-800">
+          <div className="skeleton-shimmer h-36 rounded-none" />
+          <div className="space-y-3 p-4">
+            <div className="skeleton-shimmer h-6 w-24 rounded-full" />
+            <div className="skeleton-shimmer h-5 w-4/5" />
+            <div className="skeleton-shimmer h-4 w-2/3" />
+          </div>
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -314,6 +343,7 @@ export function DealsPage() {
   const [search, setSearch] = useState('')
   const [starredOnly, setStarredOnly] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
+  const [quickAddOpen, setQuickAddOpen] = useState(false)
   const [refreshError, setRefreshError] = useState<string | null>(null)
   const [warnings, setWarnings] = useState<string[]>([])
 
@@ -326,7 +356,7 @@ export function DealsPage() {
         params: {
           query: {
             ...(storeFilter ? { store_id: storeFilter } : {}),
-            ...(categoryFilter ? { category: categoryFilter as (typeof CATEGORIES)[number] } : {}),
+            ...(categoryFilter ? { category: categoryFilter as Category } : {}),
             ...(search.trim() ? { q: search.trim() } : {}),
             featured_only: starredOnly,
           },
@@ -369,7 +399,7 @@ export function DealsPage() {
           <h1 className="text-2xl font-semibold">Weekly Store Deals</h1>
           {deals.data && (
             <p className="muted mt-1 text-sm">
-              <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs font-medium dark:bg-zinc-800">
+              <span className="rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium dark:bg-stone-800">
                 {weekLabel(deals.data.week_start_date)}
               </span>
               {deals.data.last_refreshed_at && (
@@ -380,7 +410,7 @@ export function DealsPage() {
             </p>
           )}
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button
             type="button"
             className="btn btn-primary"
@@ -394,6 +424,17 @@ export function DealsPage() {
             <FileInput className="size-4" aria-hidden="true" />
             Import Flyer Text
           </button>
+          {stores.data && (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              aria-expanded={quickAddOpen}
+              onClick={() => setQuickAddOpen((open) => !open)}
+            >
+              <Plus className="size-4" aria-hidden="true" />
+              Add Deal
+            </button>
+          )}
         </div>
       </header>
 
@@ -421,8 +462,7 @@ export function DealsPage() {
       )}
 
       {importOpen && stores.data && <ImportTextModal stores={stores.data} onClose={() => setImportOpen(false)} />}
-
-      {stores.data && stores.data.length > 0 && <QuickAddBar stores={stores.data} />}
+      {quickAddOpen && stores.data && <QuickAddBar stores={stores.data} />}
 
       <div className="flex flex-wrap items-center gap-2">
         <button
@@ -430,7 +470,7 @@ export function DealsPage() {
           className={`rounded-full border px-3 py-1 text-sm font-medium ${
             !storeFilter
               ? 'border-emerald-600 bg-emerald-50 text-emerald-800 dark:border-emerald-500 dark:bg-emerald-950/50 dark:text-emerald-300'
-              : 'border-zinc-300 text-zinc-700 dark:border-zinc-700 dark:text-zinc-300'
+              : 'border-stone-300 text-stone-700 dark:border-stone-700 dark:text-stone-300'
           }`}
           onClick={() => setStoreFilter('')}
         >
@@ -440,13 +480,14 @@ export function DealsPage() {
           <button
             key={store.id}
             type="button"
-            className={`rounded-full border px-3 py-1 text-sm font-medium ${
+            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-sm font-medium ${
               storeFilter === store.id
                 ? 'border-emerald-600 bg-emerald-50 text-emerald-800 dark:border-emerald-500 dark:bg-emerald-950/50 dark:text-emerald-300'
-                : 'border-zinc-300 text-zinc-700 dark:border-zinc-700 dark:text-zinc-300'
+                : 'border-stone-300 text-stone-700 dark:border-stone-700 dark:text-stone-300'
             }`}
             onClick={() => setStoreFilter(storeFilter === store.id ? '' : store.id)}
           >
+            <StoreEmblem slug={store.chain_slug} name={store.name} size="xs" />
             {store.name}
           </button>
         ))}
@@ -457,9 +498,9 @@ export function DealsPage() {
           onChange={(event) => setCategoryFilter(event.target.value)}
         >
           <option value="">All categories</option>
-          {CATEGORIES.map((cat) => (
+          {CATEGORY_ORDER.map((cat) => (
             <option key={cat} value={cat}>
-              {cat}
+              {categoryLabel(cat)}
             </option>
           ))}
         </select>
@@ -482,23 +523,23 @@ export function DealsPage() {
         </button>
       </div>
 
-      <section className="card" aria-label="Deals list">
+      <section aria-label="Deals list">
         {deals.isPending ? (
-          <p className="muted text-sm">Loading deals…</p>
+          <GallerySkeleton />
         ) : deals.error ? (
           <p role="alert" className="error-banner">
             {deals.error.message}
           </p>
         ) : deals.data && deals.data.deals.length > 0 ? (
-          <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
+          <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {deals.data.deals.map((deal) => (
-              <DealRow key={deal.id} deal={deal} />
+              <DealCard key={deal.id} deal={deal} />
             ))}
           </ul>
         ) : (
-          <div className="py-6 text-center">
+          <div className="card flex flex-col items-center py-10 text-center">
             <p className="font-medium">No deals yet this week</p>
-            <p className="muted mt-1 text-sm">
+            <p className="muted mt-1 max-w-md text-sm">
               Click <span className="font-medium">Refresh Flyers</span> to fetch this week&apos;s circulars, or{' '}
               <span className="font-medium">Import Flyer Text</span> to paste deals manually.
             </p>

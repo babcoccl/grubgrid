@@ -8,7 +8,7 @@ import type { Schemas } from '../api/client'
 import { AuthProvider } from '../auth/AuthContext'
 import { ThemeProvider } from '../theme/ThemeProvider'
 
-type Handler = (body: unknown) => { status: number; body?: unknown }
+type Handler = (body: unknown, url?: URL) => { status: number; body?: unknown }
 
 const weekStart = '2030-01-06'
 const hannaford = {
@@ -90,15 +90,15 @@ function makeList(items: Schemas['ShoppingListItemOut'][]): Schemas['ShoppingLis
 }
 
 function mockApi(routes: Record<string, Handler>) {
-  const calls: { route: string; body: unknown }[] = []
+  const calls: { route: string; body: unknown; url?: string }[] = []
   vi.mocked(fetch).mockImplementation(async (input) => {
     const request = input as Request
     const route = `${request.method} ${new URL(request.url).pathname}`
     const handler = routes[route]
     if (!handler) throw new Error(`Unmocked API call: ${route}`)
     const body = request.method === 'GET' ? undefined : await request.json().catch(() => undefined)
-    calls.push({ route, body })
-    const result = handler(body)
+    calls.push({ route, body, url: `${request.method} ${new URL(request.url).pathname}${new URL(request.url).search}` })
+    const result = handler(body, new URL(request.url))
     return new Response(result.body === undefined ? null : JSON.stringify(result.body), {
       status: result.status,
       headers: { 'Content-Type': 'application/json' },
@@ -210,8 +210,12 @@ describe('shopping list page', () => {
     expect(searchLink).toHaveAttribute('href', expect.stringContaining('hannaford.com/search?keyword='))
     expect(searchLink).toHaveAttribute('target', '_blank')
 
-    // Store group heading with counts
+    // Store group heading with emblem, progress, counts, and Title Case aisle
     expect(screen.getByRole('heading', { name: /Hannaford/ })).toBeInTheDocument()
+    expect(document.querySelector('[data-store-emblem="hannaford"]')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Meat & Seafood' })).toBeInTheDocument()
+    expect(screen.getByText('Primary curbside')).toBeInTheDocument()
+    expect(screen.getByText('Draft')).toBeInTheDocument()
 
     // Toggle have-at-home
     await user.click(screen.getByRole('button', { name: 'Have it' }))
@@ -240,6 +244,27 @@ describe('shopping list page', () => {
     )
     expect(await navigator.clipboard.readText()).toContain('Ground beef')
   })
+
+  it('selects the linked week through the week_start search param', async () => {
+    const linkedWeek = '2030-01-13'
+    const calls = mockApi({
+      'GET /api/v1/auth/me': () => ({ status: 200, body: session() }),
+      'GET /api/v1/households/stores': () => ({ status: 200, body: [hannaford] }),
+      'GET /api/v1/shopping-lists/current': () => ({
+        status: 200,
+        body: { week_start_date: linkedWeek, shopping_list: null },
+      }),
+      'GET /api/v1/meal-plans/current': () => ({
+        status: 200,
+        body: { week_start_date: linkedWeek, plan: null },
+      }),
+    })
+    renderApp('/shopping?week_start=2030-01-13')
+
+    expect(await screen.findByText('Week of Jan 13')).toBeInTheDocument()
+    expect(calls.some((call) => call.url?.includes('/api/v1/shopping-lists/current?week_start=2030-01-13'))).toBe(true)
+  })
+
   it('builds a staples-only list without a meal plan', async () => {
     const user = userEvent.setup()
     let list: Schemas['ShoppingListOut'] | null = null
@@ -262,7 +287,7 @@ describe('shopping list page', () => {
     renderApp('/shopping')
 
     expect(await screen.findByText('No meal plan for this week yet')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Plan My Week' })).toHaveAttribute('href', '/')
+    expect(screen.getByRole('link', { name: "Plan This Week's Dinners" })).toHaveAttribute('href', '/')
     await user.click(screen.getByRole('button', { name: 'Build Staples-Only List' }))
 
     await waitFor(() => expect(screen.getByText('Milk')).toBeInTheDocument())

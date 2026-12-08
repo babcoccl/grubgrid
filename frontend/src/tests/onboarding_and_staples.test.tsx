@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 
@@ -346,6 +346,74 @@ describe('staples page', () => {
     await user.click(screen.getByRole('button', { name: /Quick-Pick Starter Staples/ }))
     expect(await screen.findByRole('button', { name: /Milk· Added/ })).toBeInTheDocument()
   })
+
+  it('edits inline inside the clicked staple card, groups sections, and assigns stores in one click', async () => {
+    const user = userEvent.setup()
+    const hannaford = { ...storeOut('s1', 'hannaford', 'Hannaford'), is_primary_curbside: true }
+    let staples: Schemas['StapleOut'][] = [stapleOut({})]
+    const calls = mockApi({
+      ...commonRoutes(baseSession('2030-01-01T00:00:00Z')),
+      'GET /api/v1/staples': () => ({ status: 200, body: staples }),
+      'GET /api/v1/staples/starter-pack': () => ({ status: 200, body: starterPack }),
+      'GET /api/v1/households/stores': () => ({ status: 200, body: [hannaford] }),
+      'PATCH /api/v1/staples/st1': (body) => {
+        const patch = body as {
+          display_name?: string
+          default_store_id?: string
+          clear_default_store?: boolean
+        }
+        staples = staples.map((s) =>
+          s.id === 'st1'
+            ? {
+                ...s,
+                display_name: patch.display_name ?? s.display_name,
+                default_store_id: patch.clear_default_store
+                  ? null
+                  : (patch.default_store_id ?? s.default_store_id),
+              }
+            : s,
+        )
+        return { status: 200, body: staples.find((s) => s.id === 'st1') }
+      },
+    })
+    renderApp('/staples')
+
+    // Inline editing renders inside the exact Milk <li>, not below the list.
+    await user.click(await screen.findByRole('button', { name: 'Edit Milk' }))
+    const milkRow = screen.getByText('Milk').closest('li')
+    expect(milkRow).not.toBeNull()
+    expect(within(milkRow!).getByLabelText('Name')).toHaveValue('Milk')
+    expect(within(milkRow!).getByRole('button', { name: 'Save changes' })).toBeInTheDocument()
+    await user.clear(within(milkRow!).getByLabelText('Name'))
+    await user.type(within(milkRow!).getByLabelText('Name'), 'Whole Milk')
+    await user.click(within(milkRow!).getByRole('button', { name: 'Save changes' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument())
+    expect(await screen.findByText('Whole Milk')).toBeInTheDocument()
+
+    // One-click inline store assignment immediately patches default_store_id.
+    await user.selectOptions(screen.getByLabelText('Store for Whole Milk'), 's1')
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (call) =>
+            call.route === 'PATCH /api/v1/staples/st1' &&
+            (call.body as { default_store_id?: string }).default_store_id === 's1',
+        ),
+      ).toBe(true),
+    )
+
+    // Purpose -> Category -> Store grouping renders canonical titles and collapses sections.
+    expect(screen.getByRole('heading', { name: 'Breakfast' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Category' }))
+    expect(await screen.findByRole('heading', { name: 'Dairy & Eggs' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Store' }))
+    expect(await screen.findByRole('heading', { name: 'Hannaford' })).toBeInTheDocument()
+    const storeSection = screen.getByRole('button', { name: /Hannaford/ })
+    await user.click(storeSection)
+    await waitFor(() => expect(storeSection).toHaveAttribute('aria-expanded', 'false'))
+    expect(screen.queryByText('Whole Milk')).not.toBeInTheDocument()
+  })
+
 })
 
 describe('settings page', () => {
