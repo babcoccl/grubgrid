@@ -249,7 +249,7 @@ describe('phase 3b appliance and weekly schedule settings', () => {
     expect(await screen.findByDisplayValue('Soccer night')).toBeInTheDocument()
   })
 
-  it('does not offer or save a preferred appliance removed from the household inventory', async () => {
+  it('does not offer unknown appliance preferences or erase them when inventory data is stale', async () => {
     const user = userEvent.setup()
     const schedule = defaultSchedule()
     schedule[2]!.preferred_appliances = ['slow_cooker']
@@ -274,7 +274,9 @@ describe('phase 3b appliance and weekly schedule settings', () => {
     const request = calls.find((call) => call.route === 'PUT /api/v1/households/schedule')?.body as {
       days: Schemas['DayScheduleUpsert'][]
     }
-    expect(request.days.find((day) => day.day_of_week === 2)?.preferred_appliances).toEqual([])
+    expect(request.days.find((day) => day.day_of_week === 2)?.preferred_appliances).toEqual([
+      'slow_cooker',
+    ])
   })
 })
 

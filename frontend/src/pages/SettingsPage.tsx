@@ -293,19 +293,14 @@ function WeeklyScheduleCard() {
   })
 
   const owned = session?.household.appliances ?? DEFAULT_APPLIANCES
-  const ownedSet = new Set(owned)
   const storedByDay = new Map((scheduleQuery.data ?? []).map((row) => [row.day_of_week, row]))
   const draftForDay = (day: number): DayScheduleUpsert => {
     const stored = storedByDay.get(day)
-    const merged = {
+    return {
       ...defaultScheduleDay(day),
       ...(stored ? scheduleUpsertFromOut(stored) : {}),
       ...edits[day],
       day_of_week: day,
-    }
-    return {
-      ...merged,
-      preferred_appliances: (merged.preferred_appliances ?? []).filter((item) => ownedSet.has(item)),
     }
   }
 
