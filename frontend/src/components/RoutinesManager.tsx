@@ -137,9 +137,12 @@ function RoutineForm({
         ? current.active_days.filter((value) => value !== day)
         : [...current.active_days, day].sort(),
     }))
+  const hasInvalidQuantity = form.items.some(
+    (item) => item.quantity.trim() && !Number.isFinite(Number(item.quantity)),
+  )
   const submit = (event: FormEvent) => {
     event.preventDefault()
-    if (form.title.trim() && form.active_days.length) save.mutate()
+    if (form.title.trim() && form.active_days.length && !hasInvalidQuantity) save.mutate()
   }
 
   return (
@@ -226,10 +229,11 @@ function RoutineForm({
           </div>
         ))}
       </div>
+      {hasInvalidQuantity && <p role="alert" className="error-banner">Quantities must be decimal numbers, such as 0.5.</p>}
       {save.error && <p role="alert" className="error-banner">{save.error.message}</p>}
       <div className="flex justify-end gap-2">
         <button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button>
-        <button type="submit" className="btn btn-primary" disabled={save.isPending || !form.title.trim() || !form.active_days.length}>Save routine</button>
+        <button type="submit" className="btn btn-primary" disabled={save.isPending || !form.title.trim() || !form.active_days.length || hasInvalidQuantity}>Save routine</button>
       </div>
     </form>
   )
