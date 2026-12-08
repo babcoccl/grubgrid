@@ -1,5 +1,6 @@
 import uuid
 from datetime import date
+from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, status
@@ -431,7 +432,7 @@ async def generate(
             active_day_count = max(1, len(template.active_days or []))
             for routine_item in template.items:
                 quantity = (
-                    float(routine_item.quantity) * active_day_count
+                    float(Decimal(str(routine_item.quantity)) * active_day_count)
                     if routine_item.per_occurrence and routine_item.quantity is not None
                     else float(routine_item.quantity)
                     if routine_item.quantity is not None
