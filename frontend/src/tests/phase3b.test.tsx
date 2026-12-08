@@ -300,4 +300,36 @@ describe('phase 3b weekly plan rhythm and pre-prep UI', () => {
     expect(screen.queryByText('Pre-Prep Ahead')).not.toBeInTheDocument()
     expect(screen.queryByText(/≤30m/)).not.toBeInTheDocument()
   })
+
+  it('omits explicit days and overrides when generation was not customized', async () => {
+    const user = userEvent.setup()
+    const calls = mockApi({
+      'GET /api/v1/auth/me': () => ({ status: 200, body: session() }),
+      'GET /api/v1/deals': () => ({
+        status: 200,
+        body: { week_start_date: weekStart, deals: [], last_refreshed_at: null },
+      }),
+      'GET /api/v1/meal-plans/current': () => ({
+        status: 200,
+        body: { week_start_date: weekStart, plan: null },
+      }),
+      'POST /api/v1/meal-plans/generate': () => ({
+        status: 201,
+        body: planWithRhythm(false),
+      }),
+    })
+    renderApp('/')
+
+    await user.click(await screen.findByRole('button', { name: 'Plan My Week' }))
+    await waitFor(() =>
+      expect(calls.some((call) => call.route === 'POST /api/v1/meal-plans/generate')).toBe(true),
+    )
+    const body = calls.find((call) => call.route === 'POST /api/v1/meal-plans/generate')?.body as Record<
+      string,
+      unknown
+    >
+    expect(body.days).toBeUndefined()
+    expect(body.slot_overrides).toBeUndefined()
+    expect(body.dinners_count).toBe(5)
+  })
 })

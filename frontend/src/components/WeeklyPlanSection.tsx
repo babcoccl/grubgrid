@@ -534,6 +534,7 @@ export function WeeklyPlanSection() {
   const [dayTypes, setDayTypes] = useState<Record<number, SlotType>>(() =>
     defaultDayTypes(session?.household.default_dinners_per_week ?? 5),
   )
+  const [daysCustomized, setDaysCustomized] = useState(false)
 
   const planQuery = useQuery({
     queryKey: ['meal-plan', 'current', weekStart ?? 'household-current'],
@@ -554,6 +555,7 @@ export function WeeklyPlanSection() {
     setUseDeals(true)
     setNotes('')
     setDayTypes(defaultDayTypes(defaultCount))
+    setDaysCustomized(false)
     setWeekStart(addWeeks(displayedWeekStart, weeks))
   }
 
@@ -584,8 +586,7 @@ export function WeeklyPlanSection() {
       const body: Schemas['MealPlanGenerateRequest'] = {
         week_start_date: currentWeek.week_start_date,
         dinners_count: Math.max(1, Math.min(7, plannedDays.length || dinnerCount)),
-        days: plannedDays,
-        slot_overrides: overrides,
+        ...(daysCustomized ? { days: plannedDays, slot_overrides: overrides } : {}),
         use_deals: useDeals,
         notes: notes.trim() || null,
         replace_locked: false,
@@ -821,9 +822,10 @@ export function WeeklyPlanSection() {
                   className="input mt-1"
                   aria-label={`${name} plan type`}
                   value={dayTypes[day]}
-                  onChange={(event) =>
+                  onChange={(event) => {
+                    setDaysCustomized(true)
                     setDayTypes((current) => ({ ...current, [day]: event.target.value as SlotType }))
-                  }
+                  }}
                 >
                   {Object.entries(SLOT_LABELS).map(([value, label]) => (
                     <option key={value} value={value}>
