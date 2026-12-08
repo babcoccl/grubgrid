@@ -128,17 +128,23 @@ function routes(meals: Schemas['MealSummaryOut'][], extra: Record<string, Handle
     'GET /api/v1/households/invites': () => ({ status: 200, body: [] }),
     'GET /api/v1/households/stores': () => ({ status: 200, body: [] }),
     'GET /api/v1/meals': () => ({ status: 200, body: meals }),
+    'GET /api/v1/meals/m1/feedback': () => ({ status: 200, body: [] }),
     ...extra,
   }
 }
 
 describe('meals library', () => {
-  it('quick-adds casual text and recipe URL meals', async () => {
+  it('teaches the 3-path intake model and quick-adds casual text and recipe URL meals', async () => {
     const user = userEvent.setup()
     const calls = mockApi(routes([], {
       'POST /api/v1/meals': (body) => ({ status: 201, body: mealDetail({ title: (body as { raw_input?: string }).raw_input ?? 'Recipe' }) }),
     }))
     renderApp('/meals')
+
+    expect(await screen.findByText('Simple (2–3 words)')).toBeInTheDocument()
+    expect(screen.getByText('With your tweaks')).toBeInTheDocument()
+    expect(screen.getByText('Imports ingredients & link')).toBeInTheDocument()
+    expect(screen.getByText(/adding ~10 go-to dinners/i)).toBeInTheDocument()
 
     const input = await screen.findByLabelText('Meal description or recipe URL')
     await user.type(input, 'Tacos: plain beef for kids')
@@ -181,7 +187,7 @@ describe('meals library', () => {
     ])
   })
 
-  it('filters meals, shows pending state, and retries failed enrichment', async () => {
+  it('filters meals, shows pending state, and preserves failed-enrichment recovery actions', async () => {
     const user = userEvent.setup()
     const meals = [
       mealSummary({ id: 'm-pending', title: 'Pending pasta', enrichment_status: 'pending' }),
@@ -213,7 +219,7 @@ describe('meals library', () => {
 
     await user.click(screen.getByRole('button', { name: 'Paste Recipe Text' }))
     await user.type(screen.getByLabelText('Paste recipe text'), 'Chicken and rice ingredients')
-    await user.click(screen.getByRole('button', { name: 'Enrich Pasted Recipe' }))
+    await user.click(screen.getByRole('button', { name: 'Enrich from Pasted Text' }))
     await waitFor(() =>
       expect(
         calls.some(
@@ -247,8 +253,82 @@ describe('meals library', () => {
   })
 })
 
-describe('meal detail editor', () => {
-  it('edits kid notes, adds and removes ingredients, and saves', async () => {
+describe('meal detail recipe card', () => {
+  it('defaults to a read-first recipe card with ingredients, steps, callouts, and source link', async () => {
+    const detail = mealDetail({
+      source_url: 'https://example.com/tacos',
+      pre_prep_notes: 'Chop toppings ahead.',
+      components: [
+        {
+          id: 'c1',
+          role: 'main',
+          name: 'Taco beef',
+          prep_style: 'from_scratch',
+          instructions: 'Brown beef.',
+          recipe_url: null,
+          sort_order: 0,
+        },
+        {
+          id: 'c2',
+          role: 'side',
+          name: 'Frozen Spanish rice',
+          prep_style: 'store_bought',
+          instructions: 'Heat according to package directions.',
+          recipe_url: null,
+          sort_order: 1,
+        },
+      ],
+    })
+    mockApi(routes([mealSummary()], {
+      'GET /api/v1/meals/m1': () => ({ status: 200, body: detail }),
+    }))
+    renderApp('/meals/m1')
+
+    expect(await screen.findByRole('heading', { name: 'Tacos' })).toBeInTheDocument()
+    expect(screen.getByText('Prep 10m · Cook 20m')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Open Original Recipe/ })).toHaveAttribute('href', 'https://example.com/tacos')
+    expect(screen.getByRole('heading', { name: 'Kid Fork' })).toBeInTheDocument()
+    expect(screen.getByText('Plain beef for kids.')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Pre-Prep Ahead' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Ingredients' })).toBeInTheDocument()
+    expect(screen.getByText('Ground beef')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Assembly & Steps' })).toBeInTheDocument()
+    expect(screen.getByText('Frozen Spanish rice')).toBeInTheDocument()
+    expect(screen.getByText('Store-Bought Shortcut')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Family Feedback' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('Kid Variation Notes')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Save Changes' })).not.toBeInTheDocument()
+  })
+
+  it('keeps Phase 1F paste, title, and URL recovery actions on failed detail enrichment', async () => {
+    const user = userEvent.setup()
+    const detail = mealDetail({
+      source_url: 'https://example.com/blocked',
+      enrichment_status: 'failed',
+      enrichment_error: 'Recipe site returned 403 Forbidden',
+    })
+    const calls = mockApi(routes([mealSummary()], {
+      'GET /api/v1/meals/m1': () => ({ status: 200, body: detail }),
+      'POST /api/v1/meals/m1/enrich': () => ({ status: 202, body: detail }),
+    }))
+    renderApp('/meals/m1')
+
+    expect(await screen.findByText(/403 Forbidden/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Paste Recipe Text' }))
+    await user.type(screen.getByLabelText('Paste recipe text'), 'Taco recipe text')
+    await user.click(screen.getByRole('button', { name: 'Enrich from Pasted Text' }))
+    await user.click(screen.getByRole('button', { name: 'Enrich from Title' }))
+    await user.click(screen.getByRole('button', { name: 'Retry URL' }))
+
+    await waitFor(() => {
+      const enrichCalls = calls.filter((call) => call.route === 'POST /api/v1/meals/m1/enrich')
+      expect(enrichCalls.some((call) => (call.body as { pasted_text?: string } | undefined)?.pasted_text === 'Taco recipe text')).toBe(true)
+      expect(enrichCalls.some((call) => (call.body as { title_only?: boolean } | undefined)?.title_only === true)).toBe(true)
+      expect(enrichCalls.some((call) => call.body === undefined)).toBe(true)
+    })
+  })
+
+  it('enters edit mode, edits notes and ingredients, saves, and returns to read view', async () => {
     const user = userEvent.setup()
     let detail = mealDetail()
     const calls = mockApi(routes([mealSummary()], {
@@ -260,6 +340,7 @@ describe('meal detail editor', () => {
     }))
     renderApp('/meals/m1')
 
+    await user.click(await screen.findByRole('button', { name: 'Edit Meal' }))
     const kidNotes = await screen.findByLabelText('Kid Variation Notes')
     await user.clear(kidNotes)
     await user.type(kidNotes, 'Serve butter noodles before adding sauce.')
@@ -275,6 +356,30 @@ describe('meal detail editor', () => {
     expect(patch.ingredients).toHaveLength(1)
     expect(patch.ingredients?.[0]).toMatchObject({ display_name: 'Parmesan', category: 'other', quantity: 0.5 })
     expect(await screen.findByText('Saved changes.')).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Edit Meal' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('Kid Variation Notes')).not.toBeInTheDocument()
+  })
+
+  it('saving only note edits does not replace enriched ingredients or steps', async () => {
+    const user = userEvent.setup()
+    const detail = mealDetail()
+    const calls = mockApi(routes([mealSummary()], {
+      'GET /api/v1/meals/m1': () => ({ status: 200, body: detail }),
+      'PATCH /api/v1/meals/m1': () => ({ status: 200, body: detail }),
+    }))
+    renderApp('/meals/m1')
+
+    await user.click(await screen.findByRole('button', { name: 'Edit Meal' }))
+    const kidNotes = await screen.findByLabelText('Kid Variation Notes')
+    await user.clear(kidNotes)
+    await user.type(kidNotes, 'Keep sauce on the side.')
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }))
+
+    await waitFor(() => expect(calls.some((call) => call.route === 'PATCH /api/v1/meals/m1')).toBe(true))
+    const patch = calls.find((call) => call.route === 'PATCH /api/v1/meals/m1')?.body as Schemas['MealUpdateRequest']
+    expect(patch).toEqual({ kid_variation_notes: 'Keep sauce on the side.' })
+    expect(patch).not.toHaveProperty('ingredients')
+    expect(patch).not.toHaveProperty('components')
   })
 
   it('rejects quantities the backend cannot store exactly', async () => {
@@ -286,6 +391,7 @@ describe('meal detail editor', () => {
     }))
     renderApp('/meals/m1')
 
+    await user.click(await screen.findByRole('button', { name: 'Edit Meal' }))
     const quantity = await screen.findByLabelText('Ingredient 1 quantity')
     await user.clear(quantity)
     await user.type(quantity, '1/8')
