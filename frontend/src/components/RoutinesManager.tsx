@@ -326,7 +326,7 @@ export function RoutinesManager() {
       )}
 
       {formState && (
-        <RoutineForm initial={formState} people={people.data ?? []} stores={stores.data ?? []} onClose={() => setFormState(null)} />
+        <RoutineForm key={formState.id ?? 'new'} initial={formState} people={people.data ?? []} stores={stores.data ?? []} onClose={() => setFormState(null)} />
       )}
 
       <div className="mt-5 space-y-5">
