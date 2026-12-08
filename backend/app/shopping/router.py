@@ -657,10 +657,7 @@ async def clear_product_link(
     row.preferred_product_url = None
     row.preferred_product_label = None
     if remove_from_household:
-        await clear_product_link_dependents(
-            db, ctx, canonical=row.canonical_name, store_id=row.store_id
-        )
-        stmt = delete(HouseholdProductLink).where(
+        stmt = select(HouseholdProductLink).where(
             HouseholdProductLink.household_id == ctx.household_id,
             HouseholdProductLink.canonical_name == row.canonical_name,
         )
@@ -668,7 +665,16 @@ async def clear_product_link(
             stmt = stmt.where(HouseholdProductLink.store_id.is_(None))
         else:
             stmt = stmt.where(HouseholdProductLink.store_id == row.store_id)
-        await db.execute(stmt)
+        link = await db.scalar(stmt)
+        if link is not None:
+            await clear_product_link_dependents(
+                db,
+                ctx,
+                canonical=row.canonical_name,
+                store_id=row.store_id,
+                product_url=link.product_url,
+            )
+            await db.delete(link)
     await db.commit()
     return await _item_out(db, ctx, shopping, row.id)
 

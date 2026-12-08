@@ -52,6 +52,7 @@ async def clear_product_link_dependents(
     *,
     canonical: str,
     store_id: uuid.UUID | None,
+    product_url: str,
 ) -> None:
     item_stmt = select(ShoppingListItem).where(
         ShoppingListItem.household_id == ctx.household_id,
@@ -69,10 +70,12 @@ async def clear_product_link_dependents(
             or_(PantryStaple.default_store_id == store_id, PantryStaple.default_store_id.is_(None))
         )
     for item in (await db.scalars(item_stmt)).all():
-        item.preferred_product_url = None
-        item.preferred_product_label = None
+        if item.preferred_product_url == product_url:
+            item.preferred_product_url = None
+            item.preferred_product_label = None
     for staple in (await db.scalars(staple_stmt)).all():
-        staple.preferred_product_url = None
+        if staple.preferred_product_url == product_url:
+            staple.preferred_product_url = None
 
 
 def _link_out(row: HouseholdProductLink, store: HouseholdStore | None) -> ProductLinkOut:
@@ -212,7 +215,11 @@ async def delete_product_link(link_id: uuid.UUID, ctx: CurrentContext, db: DbSes
     if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Product link not found")
     await clear_product_link_dependents(
-        db, ctx, canonical=row.canonical_name, store_id=row.store_id
+        db,
+        ctx,
+        canonical=row.canonical_name,
+        store_id=row.store_id,
+        product_url=row.product_url,
     )
     await db.delete(row)
     await db.commit()

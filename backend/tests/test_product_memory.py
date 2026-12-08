@@ -1,8 +1,10 @@
 from datetime import date, timedelta
 
 from httpx import AsyncClient
+from sqlalchemy import select
 
-from tests.conftest import ClientFactory
+from app.shopping.models import ShoppingListItem
+from tests.conftest import ClientFactory, TestSession
 
 
 async def _register(client: AsyncClient, email: str) -> None:
@@ -234,6 +236,59 @@ async def test_delete_product_link_removes_household_link(client: AsyncClient) -
     assert resp.json()["preferred_product_label"] is None
     resp = await client.get("/api/v1/product-links")
     assert resp.json() == []
+
+
+async def test_delete_product_link_preserves_different_dependent_urls(client: AsyncClient) -> None:
+    await _register(client, "preserve-url@example.com")
+    await _add_store(client)
+    shopping, item, _meal = await _setup_list_with_item(client)
+    saved_url = "https://www.hannaford.com/product/little-duos/123"
+    other_url = "https://www.hannaford.com/product/other-potatoes/456"
+    resp = await client.post(
+        f"/api/v1/shopping-lists/{shopping['id']}/items/{item['id']}/product-link",
+        json={"preferred_product_url": saved_url, "mark_in_cart": False},
+    )
+    assert resp.status_code == 200
+
+    async with TestSession() as db:
+        original = await db.scalar(
+            select(ShoppingListItem).where(ShoppingListItem.id == item["id"])
+        )
+        assert original is not None
+        duplicate = ShoppingListItem(
+            household_id=original.household_id,
+            shopping_list_id=original.shopping_list_id,
+            store_id=original.store_id,
+            canonical_name=original.canonical_name,
+            display_name=original.display_name,
+            category=original.category,
+            source_type="manual",
+            source_meal_ids=[],
+            preferred_product_url=other_url,
+            preferred_product_label="Other potatoes",
+        )
+        db.add(duplicate)
+        await db.commit()
+
+    resp = await client.delete(
+        f"/api/v1/shopping-lists/{shopping['id']}/items/{item['id']}/product-link"
+        "?remove_from_household=true"
+    )
+    assert resp.status_code == 200, resp.text
+
+    async with TestSession() as db:
+        rows = list(
+            (
+                await db.scalars(
+                    select(ShoppingListItem).where(
+                        ShoppingListItem.shopping_list_id == shopping["id"],
+                        ShoppingListItem.canonical_name == "baby potatoes",
+                    )
+                )
+            ).all()
+        )
+        urls = sorted(row.preferred_product_url or "" for row in rows)
+        assert other_url in urls
 
 
 async def test_patch_store_change_reresolves_product_link(client: AsyncClient) -> None:
