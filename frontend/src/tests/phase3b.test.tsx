@@ -362,4 +362,41 @@ describe('phase 3b weekly plan rhythm and pre-prep UI', () => {
     expect(body.slot_overrides).toBeUndefined()
     expect(body.dinners_count).toBe(5)
   })
+
+  it('sends explicit customized days after editing only the dinner count', async () => {
+    const user = userEvent.setup()
+    const calls = mockApi({
+      'GET /api/v1/auth/me': () => ({ status: 200, body: session() }),
+      'GET /api/v1/deals': () => ({
+        status: 200,
+        body: { week_start_date: weekStart, deals: [], last_refreshed_at: null },
+      }),
+      'GET /api/v1/meal-plans/current': () => ({
+        status: 200,
+        body: { week_start_date: weekStart, plan: null },
+      }),
+      'POST /api/v1/meal-plans/generate': () => ({
+        status: 201,
+        body: planWithRhythm(false),
+      }),
+    })
+    renderApp('/')
+
+    await user.click(await screen.findByRole('button', { name: 'Customize this week' }))
+    const count = screen.getByLabelText('Dinners this week')
+    await user.click(count)
+    await user.keyboard('{Control>}a{/Control}2')
+    await user.click(screen.getByRole('button', { name: 'Plan My Week' }))
+
+    await waitFor(() =>
+      expect(calls.some((call) => call.route === 'POST /api/v1/meal-plans/generate')).toBe(true),
+    )
+    const body = calls.find((call) => call.route === 'POST /api/v1/meal-plans/generate')?.body as Record<
+      string,
+      unknown
+    >
+    expect(body.days).toEqual([1, 2])
+    expect(body.dinners_count).toBe(2)
+    expect(body.slot_overrides).toMatchObject({ 0: 'skip', 3: 'skip', 4: 'skip', 5: 'skip', 6: 'skip' })
+  })
 })

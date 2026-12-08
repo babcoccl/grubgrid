@@ -654,6 +654,7 @@ export function WeeklyPlanSection() {
     const clamped = Math.max(1, Math.min(7, count))
     setDinnerCount(clamped)
     setDayTypes(defaultDayTypes(clamped))
+    setDaysCustomized(true)
   }
 
   const sortedSlots = [...(plan?.slots ?? [])].sort((a, b) => a.slot_date.localeCompare(b.slot_date))
