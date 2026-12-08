@@ -12,6 +12,9 @@ APPLIANCE_CATALOG: list[AppliancePresetOut] = [
     AppliancePresetOut(slug="slow_cooker", label="Slow Cooker / Crock-Pot", category="countertop"),
     AppliancePresetOut(slug="grill", label="Outdoor Grill", category="outdoor"),
     AppliancePresetOut(slug="smoker", label="Smoker", category="outdoor"),
+    AppliancePresetOut(
+        slug="blender_food_processor", label="Blender / Food Processor", category="countertop"
+    ),
     AppliancePresetOut(slug="rice_cooker", label="Rice Cooker", category="countertop"),
     AppliancePresetOut(slug="dutch_oven", label="Dutch Oven", category="cookware"),
     AppliancePresetOut(slug="skillet_cast_iron", label="Cast-Iron / Skillet", category="cookware"),

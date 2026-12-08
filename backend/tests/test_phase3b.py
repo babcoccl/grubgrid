@@ -116,6 +116,7 @@ async def test_appliance_catalog_household_update_and_schedule_crud_are_tenant_s
             "slow_cooker",
             "grill",
             "smoker",
+            "blender_food_processor",
             "rice_cooker",
             "dutch_oven",
             "skillet_cast_iron",
