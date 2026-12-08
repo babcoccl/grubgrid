@@ -261,6 +261,21 @@ async def test_clip_extracted_text_fallback_and_content_validation(client: Async
     assert empty.status_code == 422
 
 
+async def test_clip_sparse_json_ld_keeps_visible_text(client: AsyncClient) -> None:
+    await register(client, "clip-sparse@example.com")
+    response = await client.post(
+        "/api/v1/meals/clip",
+        json={
+            "source_url": "https://food.example.com/sparse-soup",
+            "json_ld_recipe": {"@type": "Recipe", "name": "Sparse Soup"},
+            "extracted_text": "Sparse Soup 1 onion 2 cups broth Simmer gently.",
+            "auto_enrich": False,
+        },
+    )
+    assert response.status_code == 201, response.text
+    assert "1 onion" in response.json()["raw_input"]
+
+
 async def _staples_only_shopping(
     client: AsyncClient, staple_name: str = "Milk"
 ) -> tuple[dict, dict]:

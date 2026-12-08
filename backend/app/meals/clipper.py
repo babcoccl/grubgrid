@@ -129,7 +129,7 @@ def format_clipped_recipe(data: MealClipRequest) -> tuple[str, str, int | None, 
             "Instructions:\n"
             + "\n".join(f"{index}. {step}" for index, step in enumerate(instructions, 1))
         )
-    if not ingredients and not instructions and data.extracted_text:
+    if data.extracted_text and (not ingredients or not instructions):
         fallback = _clean(data.extracted_text)
         if fallback:
             sections.append(f"Extracted page text:\n{fallback}")

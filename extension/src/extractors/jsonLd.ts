@@ -109,7 +109,7 @@ export function extractRecipeFromDocument(doc?: Document): RecipeExtraction {
   return {
     page_title: sourceDoc.title || null,
     json_ld_recipe: recipe,
-    extracted_text: recipe ? null : cleanedText ? cleanedText.slice(0, 12000) : null,
+    extracted_text: cleanedText ? cleanedText.slice(0, 12000) : null,
   }
 }
 

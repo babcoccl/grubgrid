@@ -73,4 +73,14 @@ describe('JSON-LD recipe extractor', () => {
     expect(result.extracted_text).toBe('Pancakes 1 cup flour 2 eggs')
     expect(result.page_title).toBe('Test Page')
   })
+
+  it('keeps visible text beside sparse recipe metadata', () => {
+    const doc = documentWithJsonLd(
+      [{ '@type': 'Recipe', name: 'Sparse Soup' }],
+      'Sparse Soup 1 onion 2 cups broth Simmer gently.',
+    )
+    const result = extractRecipeFromDocument(doc)
+    expect(result.json_ld_recipe).toMatchObject({ name: 'Sparse Soup' })
+    expect(result.extracted_text).toBe('Sparse Soup 1 onion 2 cups broth Simmer gently.')
+  })
 })
