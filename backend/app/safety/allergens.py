@@ -469,6 +469,12 @@ def _object_scope_end(text: str, end: int, allergen: str) -> int:
     rest = text[end:]
     leading_space = len(rest) - len(rest.lstrip())
     stripped = rest.lstrip()
+    terms = _allergen_rule_terms(allergen)
+    for term in terms:
+        if " and " in term:
+            hyphenated = term.replace(" ", "-")
+            compounded = term.replace(" ", "_")
+            stripped = re.sub(rf"(?<!\w){re.escape(hyphenated)}(?!\w)", compounded, stripped)
     tokens: list[re.Match[str]] = []
     previous_end = 0
     previous_word = ""
@@ -489,8 +495,7 @@ def _object_scope_end(text: str, end: int, allergen: str) -> int:
             not char.isspace() and char not in "-'’" for char in separator
         ):
             break
-        hyphenated_compound = separator == "-"
-        if (match.group(0) in _SCOPE_STOP_WORDS and not hyphenated_compound) or len(tokens) >= 5:
+        if match.group(0) in _SCOPE_STOP_WORDS or len(tokens) >= 5:
             break
         tokens.append(match)
         previous_end = match.end()
@@ -498,7 +503,6 @@ def _object_scope_end(text: str, end: int, allergen: str) -> int:
     if not tokens:
         return end
 
-    terms = _allergen_rule_terms(allergen)
     words = [match.group(0) for match in tokens]
     best_token_count = 0
     for end_index in range(1, len(words) + 1):
