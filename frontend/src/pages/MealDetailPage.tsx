@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Clock, ExternalLink, Pencil, Plus, Trash2 } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 
 import { api, errorMessage, type Schemas } from '../api/client'
@@ -133,6 +133,61 @@ function formFromMeal(meal: Meal): MealForm {
       for_kid_variation: ingredient.for_kid_variation,
     })),
   }
+}
+
+function updatePayloadFromForm(form: MealForm) {
+  return {
+    title: form.title,
+    source_type: form.source_type,
+    source_url: form.source_url || null,
+    raw_input: form.raw_input || null,
+    prep_minutes: form.prep_minutes ? Number(form.prep_minutes) : null,
+    cook_minutes: form.cook_minutes ? Number(form.cook_minutes) : null,
+    pre_prep_notes: form.pre_prep_notes || null,
+    kid_variation_notes: form.kid_variation_notes || null,
+    status: form.status,
+    tags: {
+      proteins: tagsFromCsv(form.proteins),
+      cuisines: tagsFromCsv(form.cuisines),
+      cooking_methods: tagsFromCsv(form.cooking_methods),
+      effort_level: form.effort_level || null,
+    },
+    components: form.components.filter((component) => component.name.trim()).map((component) => ({
+      role: component.role,
+      name: component.name.trim(),
+      prep_style: component.prep_style,
+      instructions: component.instructions || null,
+      recipe_url: component.recipe_url || null,
+    })),
+    ingredients: form.ingredients.filter((ingredient) => ingredient.display_name.trim()).map((ingredient) => ({
+      display_name: ingredient.display_name.trim(),
+      quantity: parseQuantity(ingredient.quantity),
+      unit: ingredient.unit || null,
+      category: ingredient.category,
+      default_store_id: ingredient.default_store_id || null,
+      is_optional: ingredient.is_optional,
+      for_kid_variation: ingredient.for_kid_variation,
+    })),
+  }
+}
+
+function diffMealUpdate(form: MealForm, baseline: MealForm): Schemas['MealUpdateRequest'] {
+  const current = updatePayloadFromForm(form)
+  const original = updatePayloadFromForm(baseline)
+  const body: Schemas['MealUpdateRequest'] = {}
+  if (current.title !== original.title) body.title = current.title
+  if (current.source_type !== original.source_type) body.source_type = current.source_type
+  if (current.source_url !== original.source_url) body.source_url = current.source_url
+  if (current.raw_input !== original.raw_input) body.raw_input = current.raw_input
+  if (current.prep_minutes !== original.prep_minutes) body.prep_minutes = current.prep_minutes
+  if (current.cook_minutes !== original.cook_minutes) body.cook_minutes = current.cook_minutes
+  if (current.pre_prep_notes !== original.pre_prep_notes) body.pre_prep_notes = current.pre_prep_notes
+  if (current.kid_variation_notes !== original.kid_variation_notes) body.kid_variation_notes = current.kid_variation_notes
+  if (current.status !== original.status) body.status = current.status
+  if (JSON.stringify(current.tags) !== JSON.stringify(original.tags)) body.tags = current.tags
+  if (JSON.stringify(current.components) !== JSON.stringify(original.components)) body.components = current.components
+  if (JSON.stringify(current.ingredients) !== JSON.stringify(original.ingredients)) body.ingredients = current.ingredients
+  return body
 }
 
 function timeLabel(meal: Meal) {
@@ -478,6 +533,7 @@ export function MealDetailPage() {
   const queryClient = useQueryClient()
   const [isEditing, setIsEditing] = useState(false)
   const [form, setForm] = useState<MealForm | null>(null)
+  const editBaselineRef = useRef<MealForm | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [ratingOverride, setRatingOverride] = useState<number | null>(null)
@@ -515,40 +571,9 @@ export function MealDetailPage() {
 
   const save = useMutation({
     mutationFn: async () => {
-      if (!form) return
-      const body: Schemas['MealUpdateRequest'] = {
-        title: form.title,
-        source_type: form.source_type,
-        source_url: form.source_url || null,
-        raw_input: form.raw_input || null,
-        prep_minutes: form.prep_minutes ? Number(form.prep_minutes) : null,
-        cook_minutes: form.cook_minutes ? Number(form.cook_minutes) : null,
-        pre_prep_notes: form.pre_prep_notes || null,
-        kid_variation_notes: form.kid_variation_notes || null,
-        status: form.status,
-        tags: {
-          proteins: tagsFromCsv(form.proteins),
-          cuisines: tagsFromCsv(form.cuisines),
-          cooking_methods: tagsFromCsv(form.cooking_methods),
-          effort_level: form.effort_level || null,
-        },
-        components: form.components.filter((component) => component.name.trim()).map((component) => ({
-          role: component.role,
-          name: component.name.trim(),
-          prep_style: component.prep_style,
-          instructions: component.instructions || null,
-          recipe_url: component.recipe_url || null,
-        })),
-        ingredients: form.ingredients.filter((ingredient) => ingredient.display_name.trim()).map((ingredient) => ({
-          display_name: ingredient.display_name.trim(),
-          quantity: parseQuantity(ingredient.quantity),
-          unit: ingredient.unit || null,
-          category: ingredient.category,
-          default_store_id: ingredient.default_store_id || null,
-          is_optional: ingredient.is_optional,
-          for_kid_variation: ingredient.for_kid_variation,
-        })),
-      }
+      if (!form || !editBaselineRef.current) return
+      const body = diffMealUpdate(form, editBaselineRef.current)
+      if (Object.keys(body).length === 0) return
       const { error } = await api.PATCH('/api/v1/meals/{meal_id}', {
         params: { path: { meal_id: mealId } },
         body,
@@ -559,6 +584,7 @@ export function MealDetailPage() {
       setNotice('Saved changes.')
       setIsEditing(false)
       setForm(null)
+      editBaselineRef.current = null
       setConfirmDelete(false)
       await invalidate()
     },
@@ -607,7 +633,9 @@ export function MealDetailPage() {
   const tags = mealTagValues(meal.tags)
   const stores = storesQuery.data ?? []
   const startEdit = () => {
-    setForm(formFromMeal(meal))
+    const nextForm = formFromMeal(meal)
+    editBaselineRef.current = nextForm
+    setForm(nextForm)
     setNotice(null)
     setConfirmDelete(false)
     setIsEditing(true)
@@ -615,6 +643,7 @@ export function MealDetailPage() {
   const cancelEdit = () => {
     setIsEditing(false)
     setForm(null)
+    editBaselineRef.current = null
     setConfirmDelete(false)
   }
 
