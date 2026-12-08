@@ -240,7 +240,12 @@ async def update_routine(
     if data.sort_order is not None:
         row.sort_order = data.sort_order
     if data.items is not None:
-        await db.execute(delete(RoutineMealItem).where(RoutineMealItem.template_id == row.id))
+        await db.execute(
+            delete(RoutineMealItem).where(
+                RoutineMealItem.template_id == row.id,
+                RoutineMealItem.household_id == ctx.household_id,
+            )
+        )
         await db.flush()
         db.add_all(_make_items(row, ctx, data.items))
     await db.commit()
