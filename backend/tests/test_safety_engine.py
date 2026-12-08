@@ -103,6 +103,10 @@ def test_unicode_hyphens_do_not_reverse_free_or_vegan_claims() -> None:
     assert detected_allergens("gluten‑free soy sauce") == {"soy"}
 
 
+def test_em_dash_free_range_is_not_an_allergen_free_claim() -> None:
+    assert detected_allergens("Eggs—free-range, large") == {"eggs"}
+
+
 def test_combined_llm_allergen_flags_map_each_top9_allergen() -> None:
     metadata = detect_meal_allergens("Dinner", ["rice"], [], ["milk and eggs"])
     assert metadata["detected_top9"] == ["milk", "eggs"]
