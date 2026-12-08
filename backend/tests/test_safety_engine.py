@@ -78,6 +78,17 @@ def test_free_claims_do_not_hide_explicit_allergens_elsewhere_in_text() -> None:
     assert detected_allergens("vegan mayonnaise") == set()
 
 
+def test_free_claims_cover_multiword_food_objects() -> None:
+    assert detected_allergens("dairy-free cream cheese") == set()
+    assert detected_allergens("gluten-free brown rice pasta") == set()
+    assert detected_allergens("gluten-free soy sauce and bread") == {"wheat", "soy"}
+
+
+def test_parenthesized_free_from_claim_scopes_to_preceding_food() -> None:
+    assert detected_allergens("soy sauce (free from gluten)") == {"soy"}
+    assert detected_allergens("bread, soy sauce (free from gluten)") == {"wheat", "soy"}
+
+
 def test_combined_llm_allergen_flags_map_each_top9_allergen() -> None:
     metadata = detect_meal_allergens("Dinner", ["rice"], [], ["milk and eggs"])
     assert metadata["detected_top9"] == ["milk", "eggs"]

@@ -430,41 +430,60 @@ def _within_safe_compound(allergen: str, text: str, span: tuple[int, int]) -> bo
     return False
 
 
+_SCOPE_STOP_WORDS = {"and", "or", "with", "without", "plus", "on", "in"}
+
+
 def _object_scope_end(text: str, end: int) -> int:
     rest = text[end:]
     leading_space = len(rest) - len(rest.lstrip())
     stripped = rest.lstrip()
-    if not stripped:
+    end_offset = 0
+    word_count = 0
+    for match in re.finditer(r"\w+", stripped):
+        if match.group(0) in _SCOPE_STOP_WORDS or word_count >= 5:
+            break
+        end_offset = match.end()
+        word_count += 1
+    if not end_offset:
         return end
-    word_matches = list(re.finditer(r"\w+", stripped))
-    if not word_matches:
-        return end
-    words = [match.group(0) for match in word_matches]
-    terms = {_normalize(rule.term) for rule in _RULES}
-    for compounds in _SAFE_COMPOUNDS.values():
-        terms.update(_normalize(term) for term in compounds)
-    best = 1
-    for count in range(1, min(4, len(words)) + 1):
-        if " ".join(words[:count]) in terms:
-            best = count
-    return end + leading_space + word_matches[best - 1].end()
+    return end + leading_space + end_offset
 
 
-def _negation_spans(normalized: str, allergen: str) -> list[tuple[int, int]]:
+def _trailing_scope_start(text: str, start: int) -> int:
+    prefix = text[:start].rstrip()
+    parenthesized = prefix.endswith("(")
+    if parenthesized:
+        prefix = prefix[:-1].rstrip()
+    boundary = max(prefix.rfind(","), prefix.rfind(";"))
+    if boundary == -1:
+        return 0
+    if parenthesized:
+        scope_start = boundary + 1
+        while scope_start < len(text) and text[scope_start].isspace():
+            scope_start += 1
+        return scope_start
+    return start
+
+
+def _negation_spans(text: str, allergen: str) -> list[tuple[int, int]]:
     spans: list[tuple[int, int]] = []
     for phrase, allergens in _NEGATION_CLEARS:
         if allergen not in allergens:
             continue
         words = r"\s+".join(re.escape(word) for word in phrase.split())
-        prefix = rf"(?<!\w){words}(?:es|s)?\s+free(?!\w)"
-        for match in re.finditer(prefix, normalized):
-            spans.append((match.start(), _object_scope_end(normalized, match.end())))
+        prefix = rf"(?<!\w){words}(?:es|s)?(?:\s+|-)free(?!\w)"
+        for match in re.finditer(prefix, text):
+            spans.append((match.start(), _object_scope_end(text, match.end())))
         freeform = rf"(?<!\w)free\s+(?:of|from)\s+{words}(?:es|s)?(?!\w)"
-        spans.extend((match.start(), match.end()) for match in re.finditer(freeform, normalized))
+        for match in re.finditer(freeform, text):
+            if not text[: match.start()].strip():
+                spans.append((match.start(), _object_scope_end(text, match.end())))
+            else:
+                spans.append((_trailing_scope_start(text, match.start()), match.end()))
     if allergen in _VEGAN_CLEARS:
-        vegan = r"(?<!\w)(?<!non )(?<!not )vegan(?!\w)"
-        for match in re.finditer(vegan, normalized):
-            spans.append((match.start(), _object_scope_end(normalized, match.end())))
+        vegan = r"(?<!\w)(?<!non )(?<!non-)(?<!not )(?<!not-)vegan(?!\w)"
+        for match in re.finditer(vegan, text):
+            spans.append((match.start(), _object_scope_end(text, match.end())))
     return spans
 
 
@@ -479,8 +498,8 @@ def _mask_spans(text: str, spans: list[tuple[int, int]]) -> str:
 
 
 def _unnegated_variants(ingredient: str, allergen: str) -> set[str]:
-    normalized = _normalize(ingredient)
-    masked = _mask_spans(normalized, _negation_spans(normalized, allergen))
+    lowered = ingredient.lower()
+    masked = _mask_spans(lowered, _negation_spans(lowered, allergen))
     return _text_variants(masked)
 
 
