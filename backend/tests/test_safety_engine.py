@@ -110,6 +110,7 @@ def test_em_dash_free_range_is_not_an_allergen_free_claim() -> None:
 
 def test_numeric_ratios_do_not_end_allergen_free_object_scope() -> None:
     assert detected_allergens("gluten-free 1:1 baking flour") == set()
+    assert detected_allergens("gluten-free 1 : 1 baking flour") == set()
     assert detected_allergens("Vegan mayo for 2: 1 egg") == {"eggs"}
 
 

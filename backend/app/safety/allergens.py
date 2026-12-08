@@ -472,8 +472,15 @@ def _object_scope_end(text: str, end: int, allergen: str) -> int:
     previous_word = ""
     for match in re.finditer(r"\w+", stripped):
         separator = stripped[previous_end : match.start()]
+        ratio_mark = separator.strip() in {":", "/"}
+        compact_or_spaced = separator in {":", "/"} or (
+            len(separator) > 2 and separator[0].isspace() and separator[-1].isspace()
+        )
         numeric_ratio = (
-            separator in {":", "/"} and previous_word.isdigit() and match.group(0).isdigit()
+            ratio_mark
+            and compact_or_spaced
+            and previous_word.isdigit()
+            and match.group(0).isdigit()
         )
         if not numeric_ratio and any(
             not char.isspace() and char not in "-'’" for char in separator
