@@ -593,6 +593,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/product-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Product Links */
+        get: operations["list_product_links_api_v1_product_links_get"];
+        /** Upsert Product Link */
+        put: operations["upsert_product_link_api_v1_product_links_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/product-links/{link_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Product Link */
+        delete: operations["delete_product_link_api_v1_product_links__link_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/shopping-lists/current": {
         parameters: {
             query?: never;
@@ -707,7 +742,8 @@ export interface paths {
         put?: never;
         /** Save Product Link */
         post: operations["save_product_link_api_v1_shopping_lists__list_id__items__item_id__product_link_post"];
-        delete?: never;
+        /** Clear Product Link */
+        delete: operations["clear_product_link_api_v1_shopping_lists__list_id__items__item_id__product_link_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1751,6 +1787,56 @@ export interface components {
             /** Title */
             title: string;
         };
+        /** ProductLinkOut */
+        ProductLinkOut: {
+            /** Canonical Name */
+            canonical_name: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Notes */
+            notes: string | null;
+            /** Product Label */
+            product_label: string | null;
+            /** Product Url */
+            product_url: string;
+            /** Store Id */
+            store_id: string | null;
+            /** Store Name */
+            store_name: string | null;
+            /** Store Slug */
+            store_slug: string | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** ProductLinkUpsertRequest */
+        ProductLinkUpsertRequest: {
+            /** Item Name */
+            item_name: string;
+            /** Notes */
+            notes?: string | null;
+            /** Product Label */
+            product_label?: string | null;
+            /** Product Url */
+            product_url: string;
+            /** Store Id */
+            store_id?: string | null;
+            /**
+             * Sync Staples
+             * @default true
+             */
+            sync_staples: boolean;
+        };
         /** ReadyResponse */
         ReadyResponse: {
             /**
@@ -1796,8 +1882,17 @@ export interface components {
              * @default true
              */
             mark_in_cart: boolean;
+            /** Notes */
+            notes?: string | null;
             /** Preferred Product Url */
             preferred_product_url: string;
+            /** Product Label */
+            product_label?: string | null;
+            /**
+             * Save To Household
+             * @default true
+             */
+            save_to_household: boolean;
             /**
              * Save To Staple
              * @default true
@@ -1898,6 +1993,8 @@ export interface components {
             id: string;
             /** Is Primary Curbside */
             is_primary_curbside: boolean;
+            /** Preferred Product Label */
+            preferred_product_label?: string | null;
             /** Preferred Product Url */
             preferred_product_url: string | null;
             /** Quantity */
@@ -3708,6 +3805,100 @@ export interface operations {
             };
         };
     };
+    list_product_links_api_v1_product_links_get: {
+        parameters: {
+            query?: {
+                store_id?: string | null;
+                search?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductLinkOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upsert_product_link_api_v1_product_links_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductLinkUpsertRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductLinkOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_product_link_api_v1_product_links__link_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                link_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     current_api_v1_shopping_lists_current_get: {
         parameters: {
             query?: {
@@ -3957,6 +4148,40 @@ export interface operations {
                 "application/json": components["schemas"]["SaveProductLinkRequest"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShoppingListItemOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    clear_product_link_api_v1_shopping_lists__list_id__items__item_id__product_link_delete: {
+        parameters: {
+            query?: {
+                remove_from_household?: boolean;
+            };
+            header?: never;
+            path: {
+                list_id: string;
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

@@ -16,6 +16,24 @@ from app.staples.schemas import (
 )
 
 
+async def sync_staple_product_link(
+    db: AsyncSession, ctx: AuthContext, staple: PantryStaple
+) -> None:
+    """Keep household_product_links in sync with a staple's saved product URL."""
+    from app.shopping.product_links import upsert_household_product_link
+
+    url = (staple.preferred_product_url or "").strip()
+    if not url.startswith("https://"):
+        return
+    await upsert_household_product_link(
+        db,
+        ctx,
+        canonical=staple.canonical_name,
+        store_id=staple.default_store_id,
+        product_url=url,
+    )
+
+
 async def verify_store_in_household(
     db: AsyncSession, ctx: AuthContext, store_id: uuid.UUID
 ) -> None:
@@ -90,6 +108,8 @@ async def create_staple(
     staple = PantryStaple(household_id=ctx.household_id)
     _apply_create(staple, data)
     db.add(staple)
+    await db.flush()
+    await sync_staple_product_link(db, ctx, staple)
     await db.commit()
     await db.refresh(staple)
     return staple
@@ -123,6 +143,9 @@ async def bulk_create_staples(
         _apply_create(staple, item)
         db.add(staple)
         created.append(staple)
+    await db.flush()
+    for staple in created:
+        await sync_staple_product_link(db, ctx, staple)
     await db.commit()
     for staple in created:
         await db.refresh(staple)
@@ -140,6 +163,8 @@ async def update_staple(
     )
     if staple is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Staple not found")
+    previous_store_id = staple.default_store_id
+    previous_product_url = staple.preferred_product_url
     if data.display_name is not None:
         canonical = canonicalize(data.display_name)
         conflict = await db.scalar(
@@ -178,6 +203,13 @@ async def update_staple(
         staple.preferred_product_url = data.preferred_product_url
     if "notes" in fields:
         staple.notes = data.notes
+    if (
+        staple.default_store_id != previous_store_id
+        and staple.preferred_product_url == previous_product_url
+    ):
+        staple.preferred_product_url = None
+    await db.flush()
+    await sync_staple_product_link(db, ctx, staple)
     await db.commit()
     await db.refresh(staple)
     return staple

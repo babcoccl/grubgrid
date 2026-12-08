@@ -48,4 +48,36 @@ class ShoppingListItem(TenantMixin, TimestampMixin, Base):
     deal_badge: Mapped[str | None] = mapped_column(String(160))
     status: Mapped[str] = mapped_column(String(24), default="needed", server_default="needed")
     preferred_product_url: Mapped[str | None] = mapped_column(String(512))
+    preferred_product_label: Mapped[str | None] = mapped_column(String(200))
     sort_order: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+
+
+class HouseholdProductLink(TenantMixin, TimestampMixin, Base):
+    __tablename__ = "household_product_links"
+    __table_args__ = (
+        Index(
+            "uq_product_links_household_canonical_store",
+            "household_id",
+            "canonical_name",
+            "store_id",
+            unique=True,
+            postgresql_where=text("store_id IS NOT NULL"),
+        ),
+        Index(
+            "uq_product_links_household_canonical_default",
+            "household_id",
+            "canonical_name",
+            unique=True,
+            postgresql_where=text("store_id IS NULL"),
+        ),
+        Index("ix_product_links_household_canonical", "household_id", "canonical_name"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    canonical_name: Mapped[str] = mapped_column(String(160), nullable=False)
+    store_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("household_stores.id", ondelete="SET NULL"), index=True
+    )
+    product_url: Mapped[str] = mapped_column(String(512), nullable=False)
+    product_label: Mapped[str | None] = mapped_column(String(200))
+    notes: Mapped[str | None] = mapped_column(String(300))

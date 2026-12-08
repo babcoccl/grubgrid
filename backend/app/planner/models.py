@@ -2,7 +2,17 @@ import uuid
 from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, text
+from sqlalchemy import (
+    Date,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -52,4 +62,24 @@ class MealPlanSlot(TenantMixin, TimestampMixin, Base):
     reasoning_badge: Mapped[str | None] = mapped_column(String(160))
     matched_deal_ids: Mapped[list[Any]] = mapped_column(
         JSONB, default=list, server_default=text("'[]'::jsonb")
+    )
+
+
+class RecipeDomainCooldown(Base):
+    """Global operational scrape-health cache: bare hostnames + status codes only.
+
+    Intentionally non-tenant: never stores full URLs, query parameters, or
+    household/user identifiers.
+    """
+
+    __tablename__ = "recipe_domain_cooldowns"
+
+    domain: Mapped[str] = mapped_column(String(255), primary_key=True)
+    last_status_code: Mapped[int | None] = mapped_column(Integer)
+    failure_count: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    blocked_until: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, index=True
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
     )

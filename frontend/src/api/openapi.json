@@ -3037,6 +3037,165 @@
         "title": "PlanSlotMealOut",
         "type": "object"
       },
+      "ProductLinkOut": {
+        "properties": {
+          "canonical_name": {
+            "title": "Canonical Name",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "product_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Label"
+          },
+          "product_url": {
+            "title": "Product Url",
+            "type": "string"
+          },
+          "store_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Store Id"
+          },
+          "store_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Store Name"
+          },
+          "store_slug": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Store Slug"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "canonical_name",
+          "store_id",
+          "store_name",
+          "store_slug",
+          "product_url",
+          "product_label",
+          "notes",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "ProductLinkOut",
+        "type": "object"
+      },
+      "ProductLinkUpsertRequest": {
+        "properties": {
+          "item_name": {
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Item Name",
+            "type": "string"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "product_label": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Label"
+          },
+          "product_url": {
+            "maxLength": 512,
+            "title": "Product Url",
+            "type": "string"
+          },
+          "store_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Store Id"
+          },
+          "sync_staples": {
+            "default": true,
+            "title": "Sync Staples",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "item_name",
+          "product_url"
+        ],
+        "title": "ProductLinkUpsertRequest",
+        "type": "object"
+      },
       "ReadyResponse": {
         "properties": {
           "database": {
@@ -3136,10 +3295,39 @@
             "title": "Mark In Cart",
             "type": "boolean"
           },
+          "notes": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
           "preferred_product_url": {
             "maxLength": 512,
             "title": "Preferred Product Url",
             "type": "string"
+          },
+          "product_label": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Label"
+          },
+          "save_to_household": {
+            "default": true,
+            "title": "Save To Household",
+            "type": "boolean"
           },
           "save_to_staple": {
             "default": true,
@@ -3435,6 +3623,17 @@
           "is_primary_curbside": {
             "title": "Is Primary Curbside",
             "type": "boolean"
+          },
+          "preferred_product_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preferred Product Label"
           },
           "preferred_product_url": {
             "anyOf": [
@@ -6772,6 +6971,151 @@
         ]
       }
     },
+    "/api/v1/product-links": {
+      "get": {
+        "operationId": "list_product_links_api_v1_product_links_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "store_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Store Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ProductLinkOut"
+                  },
+                  "title": "Response List Product Links Api V1 Product Links Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Product Links",
+        "tags": [
+          "product-links"
+        ]
+      },
+      "put": {
+        "operationId": "upsert_product_link_api_v1_product_links_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductLinkUpsertRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductLinkOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Upsert Product Link",
+        "tags": [
+          "product-links"
+        ]
+      }
+    },
+    "/api/v1/product-links/{link_id}": {
+      "delete": {
+        "operationId": "delete_product_link_api_v1_product_links__link_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "link_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Link Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Product Link",
+        "tags": [
+          "product-links"
+        ]
+      }
+    },
     "/api/v1/shopping-lists/current": {
       "get": {
         "operationId": "current_api_v1_shopping_lists_current_get",
@@ -7147,6 +7491,67 @@
       }
     },
     "/api/v1/shopping-lists/{list_id}/items/{item_id}/product-link": {
+      "delete": {
+        "operationId": "clear_product_link_api_v1_shopping_lists__list_id__items__item_id__product_link_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "list_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "List Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "remove_from_household",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Remove From Household",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShoppingListItemOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Clear Product Link",
+        "tags": [
+          "shopping"
+        ]
+      },
       "post": {
         "operationId": "save_product_link_api_v1_shopping_lists__list_id__items__item_id__product_link_post",
         "parameters": [

@@ -5,13 +5,15 @@ from collections import Counter
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
+from urllib.parse import urlparse
 
+import httpx
 from fastapi import HTTPException, status
 from sqlalchemy import delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.adapters.llm.base import LLMProvider
-from app.adapters.recipes.base import RecipeFetcher, ScrapedRecipe
+from app.adapters.recipes.base import RecipeFetcher, RecipeFetchError, ScrapedRecipe
 from app.adapters.search.base import SearchProvider, SearchResult
 from app.core.deps import AuthContext
 from app.deals.models import StoreDeal
@@ -19,7 +21,7 @@ from app.deals.service import current_week_start
 from app.households.models import Household
 from app.meals.models import Meal, MealComponent, MealIngredient
 from app.meals.safety import apply_safety_metadata, component_safety_values, load_meal_safety_texts
-from app.planner.models import MealPlan, MealPlanSlot
+from app.planner.models import MealPlan, MealPlanSlot, RecipeDomainCooldown
 from app.planner.schemas import (
     MealPlanGenerateRequest,
     PlannedSlotDraft,
@@ -324,6 +326,62 @@ def _search_queries(context: PlannerContext, desired_new: int) -> list[str]:
     return queries[:2]
 
 
+WAF_BLOCK_STATUS_CODES = {401, 403, 406, 429, 451}
+DOMAIN_BLOCK_COOLDOWN = timedelta(days=7)
+DOMAIN_TRANSIENT_COOLDOWN = timedelta(hours=6)
+MAX_DISCOVERY_FETCH_ATTEMPTS = 6
+
+
+def normalize_domain(url: str) -> str | None:
+    try:
+        hostname = urlparse(url).hostname
+    except ValueError:
+        return None
+    if not hostname:
+        return None
+    normalized = hostname.lower().rstrip(".")
+    if normalized.startswith("www."):
+        normalized = normalized[4:]
+    return normalized or None
+
+
+def _is_clean_scrape(scraped: ScrapedRecipe) -> bool:
+    return bool(scraped.title and scraped.title.strip()) and (
+        len(scraped.raw_ingredients) >= 2
+        or bool(scraped.fallback_text and len(scraped.fallback_text.strip()) >= 200)
+    )
+
+
+async def _record_domain_cooldown(
+    db: AsyncSession,
+    domain: str,
+    *,
+    status_code: int | None,
+    blocked_until: datetime,
+) -> None:
+    try:
+        async with db.begin_nested():
+            now = datetime.now(UTC)
+            row = await db.get(RecipeDomainCooldown, domain)
+            if row is None:
+                row = RecipeDomainCooldown(
+                    domain=domain,
+                    last_status_code=status_code,
+                    failure_count=1,
+                    blocked_until=blocked_until,
+                    updated_at=now,
+                )
+                db.add(row)
+            else:
+                row.last_status_code = status_code
+                row.failure_count = (row.failure_count or 0) + 1
+                row.blocked_until = blocked_until
+                row.updated_at = now
+            await db.flush()
+    except Exception as exc:
+        logger.warning("Failed to persist domain cooldown for %s: %s", domain, exc)
+
+
 async def discover_recipes(
     context: PlannerContext,
     search_provider: SearchProvider,
@@ -331,6 +389,7 @@ async def discover_recipes(
     *,
     desired_new: int,
     deal_focused: bool = False,
+    db: AsyncSession | None = None,
 ) -> DiscoveryContext:
     if desired_new <= 0:
         return DiscoveryContext(results=[], scraped={}, allowed_urls=set())
@@ -343,17 +402,114 @@ async def discover_recipes(
     results: list[SearchResult] = []
     seen: set[str] = set()
     for query in queries[:2]:
-        for result in await search_provider.search(query, max_results=4):
+        for result in await search_provider.search(query, max_results=6):
             if result.url not in seen:
                 seen.add(result.url)
                 results.append(result)
+
+    blocked_domains: set[str] = set()
+    if db is not None:
+        now = datetime.now(UTC)
+        candidate_domains = {
+            domain for url in seen if (domain := normalize_domain(url)) is not None
+        }
+        if candidate_domains:
+            rows = (
+                await db.scalars(
+                    select(RecipeDomainCooldown).where(
+                        RecipeDomainCooldown.domain.in_(sorted(candidate_domains)),
+                        RecipeDomainCooldown.blocked_until > now,
+                    )
+                )
+            ).all()
+            blocked_domains = {row.domain for row in rows}
+
+    def _is_cooled(result: SearchResult) -> bool:
+        domain = normalize_domain(result.url)
+        return domain is not None and domain in blocked_domains
+
+    open_candidates = [result for result in results if not _is_cooled(result)]
+
+    target_scrapes = min(3, max(2, desired_new))
     scraped: dict[str, ScrapedRecipe] = {}
-    for result in results[:2]:
+    clean_count = 0
+    attempts = 0
+    runtime_blocked_domains: set[str] = set()
+    for result in open_candidates:
+        if attempts >= MAX_DISCOVERY_FETCH_ATTEMPTS or clean_count >= target_scrapes:
+            break
+        domain = normalize_domain(result.url)
+        if domain is not None and domain in runtime_blocked_domains:
+            continue
+        attempts += 1
         try:
-            scraped[result.url] = await recipe_fetcher.fetch(result.url)
+            recipe = await recipe_fetcher.fetch(result.url)
         except Exception as exc:
             logger.warning("Recipe fetch failed for %s: %s", result.url, exc)
-    return DiscoveryContext(results=results, scraped=scraped, allowed_urls=set(seen))
+            if isinstance(exc, RecipeFetchError) and exc.status_code in WAF_BLOCK_STATUS_CODES:
+                failed_domain = normalize_domain(exc.final_url or result.url)
+                if failed_domain is not None:
+                    runtime_blocked_domains.add(failed_domain)
+            if db is not None:
+                failure_url = (
+                    exc.final_url
+                    if isinstance(exc, RecipeFetchError) and exc.final_url
+                    else result.url
+                )
+                domain = normalize_domain(failure_url)
+                if domain is not None:
+                    now = datetime.now(UTC)
+                    if (
+                        isinstance(exc, RecipeFetchError)
+                        and exc.status_code in WAF_BLOCK_STATUS_CODES
+                    ):
+                        await _record_domain_cooldown(
+                            db,
+                            domain,
+                            status_code=exc.status_code,
+                            blocked_until=now + DOMAIN_BLOCK_COOLDOWN,
+                        )
+                    elif (
+                        isinstance(exc, RecipeFetchError)
+                        and exc.is_transient
+                        or isinstance(exc, (TimeoutError, httpx.HTTPError))
+                    ):
+                        await _record_domain_cooldown(
+                            db,
+                            domain,
+                            status_code=getattr(exc, "status_code", None),
+                            blocked_until=now + DOMAIN_TRANSIENT_COOLDOWN,
+                        )
+            continue
+        scraped[result.url] = recipe
+        if _is_clean_scrape(recipe):
+            clean_count += 1
+            if db is not None:
+                domain = normalize_domain(result.url)
+                if domain is not None:
+                    try:
+                        async with db.begin_nested():
+                            await db.execute(
+                                delete(RecipeDomainCooldown).where(
+                                    RecipeDomainCooldown.domain == domain
+                                )
+                            )
+                    except Exception as exc:
+                        logger.warning("Failed to clear domain cooldown for %s: %s", domain, exc)
+
+    prompt_results = open_candidates if open_candidates else list(results)
+    order = {result.url: index for index, result in enumerate(results)}
+
+    def _sort_key(result: SearchResult) -> tuple[int, int]:
+        recipe = scraped.get(result.url)
+        if recipe is not None and _is_clean_scrape(recipe):
+            return (0, order[result.url])
+        if recipe is not None:
+            return (1, order[result.url])
+        return (2, order[result.url])
+
+    prompt_results = sorted(prompt_results, key=_sort_key)
+    return DiscoveryContext(results=prompt_results, scraped=scraped, allowed_urls=set(seen))
 
 
 def _meal_prompt_lines(context: PlannerContext, excluded_ids: set[uuid.UUID] | None = None) -> str:
@@ -708,7 +864,7 @@ async def generate_plan(
     )
     desired_new = desired_new_count(len(planned_days), ratio, len(context.eligible_favorites))
     discovery = await discover_recipes(
-        context, search_provider, recipe_fetcher, desired_new=desired_new
+        context, search_provider, recipe_fetcher, desired_new=desired_new, db=db
     )
     draft = await _complete_weekly_draft(
         llm,
@@ -858,6 +1014,7 @@ async def reroll_slot(
         recipe_fetcher,
         desired_new=1 if wants_discovery else 0,
         deal_focused=data.mode == "deal_focused",
+        db=db,
     )
     try:
         proposal = await llm.complete_json(

@@ -339,9 +339,13 @@ async def _taste_mix(
         if not isinstance(tags, dict):
             continue
         for value in tags.get("proteins") or []:
-            proteins[str(value).strip().lower()] += 1
+            cleaned = str(value).strip().lower()
+            if cleaned:
+                proteins[cleaned] += 1
         for value in tags.get("cuisines") or []:
-            cuisines[str(value).strip().lower()] += 1
+            cleaned = str(value).strip().lower()
+            if cleaned:
+                cuisines[cleaned] += 1
 
     def top(counter: Counter[str]) -> list[LabelCountOut]:
         ordered = sorted(counter.items(), key=lambda kv: (-kv[1], kv[0]))[:6]

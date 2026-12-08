@@ -42,6 +42,7 @@ from app.households.schemas import (
     StoreUpdateRequest,
     UserOut,
 )
+from app.shopping.models import HouseholdProductLink
 
 BOOTSTRAP_LOCK_ID = 0x67727562  # arbitrary app-wide advisory lock key
 
@@ -454,6 +455,12 @@ async def update_store(
 
 
 async def delete_store(db: AsyncSession, ctx: AuthContext, store_id: uuid.UUID) -> None:
+    await db.execute(
+        delete(HouseholdProductLink).where(
+            HouseholdProductLink.household_id == ctx.household_id,
+            HouseholdProductLink.store_id == store_id,
+        )
+    )
     deleted = await db.scalar(
         delete(HouseholdStore)
         .where(

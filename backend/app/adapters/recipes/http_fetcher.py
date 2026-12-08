@@ -9,7 +9,7 @@ import httpx
 from bs4 import BeautifulSoup
 from recipe_scrapers import scrape_html
 
-from app.adapters.recipes.base import ScrapedRecipe
+from app.adapters.recipes.base import RecipeFetchError, ScrapedRecipe
 
 MAX_REDIRECTS = 3
 MAX_RESPONSE_BYTES = 2 * 1024 * 1024
@@ -176,6 +176,18 @@ class HttpRecipeFetcher:
     """SSRF-safe HTTP recipe fetcher using recipe-scrapers with a text fallback."""
 
     async def fetch(self, url: str) -> ScrapedRecipe:
+        try:
+            return await self._fetch(url)
+        except RecipeFetchError:
+            raise
+        except (httpx.TimeoutException, TimeoutError, httpx.ConnectError) as exc:
+            raise RecipeFetchError(
+                "Recipe host timed out or could not be reached",
+                status_code=None,
+                is_transient=True,
+            ) from exc
+
+    async def _fetch(self, url: str) -> ScrapedRecipe:
         current_url = await validate_public_http_url(url)
         timeout = httpx.Timeout(FETCH_TIMEOUT_SECONDS)
         async with asyncio.timeout(FETCH_TIMEOUT_SECONDS):
@@ -202,8 +214,11 @@ class HttpRecipeFetcher:
                             )
                             continue
                         if response.status_code >= 400:
-                            raise ValueError(
-                                f"Recipe fetch failed with status {response.status_code}"
+                            raise RecipeFetchError(
+                                f"Recipe fetch failed with status {response.status_code}",
+                                status_code=response.status_code,
+                                is_transient=response.status_code >= 500,
+                                final_url=current_url,
                             )
                         content_length = response.headers.get("content-length")
                         if content_length and int(content_length) > MAX_RESPONSE_BYTES:
