@@ -71,6 +71,12 @@ def test_free_claims_do_not_hide_explicit_allergens_elsewhere_in_text() -> None:
     assert detected_allergens("vegan mayonnaise") == set()
 
 
+def test_combined_llm_allergen_flags_map_each_top9_allergen() -> None:
+    metadata = detect_meal_allergens("Dinner", ["rice"], [], ["milk and eggs"])
+    assert metadata["detected_top9"] == ["milk", "eggs"]
+    assert {source["allergen"] for source in metadata["detected_sources"]} == {"milk", "eggs"}
+
+
 def test_custom_allergen_blocks_with_singular_plural_matching() -> None:
     result = assess_meal_safety(
         title="Fresh strawberry salad",

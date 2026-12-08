@@ -528,6 +528,20 @@ def _ambiguous_items(texts: list[str]) -> list[str]:
     return ambiguous
 
 
+def canonical_allergens_in_flag(value: str) -> list[str]:
+    variants = _text_variants(value)
+    found: set[str] = set()
+    for alias, canonical in sorted(
+        ALLERGEN_ALIASES.items(), key=lambda item: len(item[0]), reverse=True
+    ):
+        if canonical in TOP9_ALLERGENS and any(_term_spans(alias, variant) for variant in variants):
+            found.add(canonical)
+    if found:
+        return [allergen for allergen in TOP9_ALLERGENS if allergen in found]
+    canonical = canonical_allergen(value)
+    return [canonical] if canonical in TOP9_ALLERGENS else []
+
+
 def detect_meal_allergens(
     title: str,
     ingredients: list[str],
@@ -539,16 +553,16 @@ def detect_meal_allergens(
     sources = _detect_confirmed_sources(texts)
     detected = {source["allergen"] for source in sources}
     for flag in llm_allergen_flags:
-        canonical = canonical_allergen(str(flag))
-        if canonical in TOP9_ALLERGENS and canonical not in detected:
-            detected.add(canonical)
-            sources.append(
-                {
-                    "allergen": canonical,
-                    "ingredient": "Reported allergen flags",
-                    "reason": f"{flag} was reported during meal enrichment",
-                }
-            )
+        for canonical in canonical_allergens_in_flag(str(flag)):
+            if canonical not in detected:
+                detected.add(canonical)
+                sources.append(
+                    {
+                        "allergen": canonical,
+                        "ingredient": "Reported allergen flags",
+                        "reason": f"{flag} was reported during meal enrichment",
+                    }
+                )
     ordered = [allergen for allergen in TOP9_ALLERGENS if allergen in detected]
     ambiguous_texts = _unique_texts([*ingredients, *components])
     return {
