@@ -28,6 +28,7 @@ class ShoppingListItemOut(BaseModel):
     deal_badge: str | None
     status: Status
     preferred_product_url: str | None
+    preferred_product_label: str | None = None
     sort_order: int
 
 
@@ -89,28 +90,58 @@ class ShoppingItemUpdateRequest(BaseModel):
     category: str | None = None
 
 
+def _validate_https_url(value: str) -> str:
+    trimmed = value.strip()
+    try:
+        parsed = urlparse(trimmed)
+        hostname = parsed.hostname
+        _port = parsed.port
+    except ValueError:
+        raise ValueError("Product URL must be a valid https:// URL") from None
+    if parsed.scheme != "https" or not hostname or any(char.isspace() for char in parsed.netloc):
+        raise ValueError("Product URL must be a valid https:// URL")
+    return trimmed
+
+
 class SaveProductLinkRequest(BaseModel):
     preferred_product_url: str = Field(max_length=512)
+    product_label: str | None = Field(default=None, max_length=200)
+    notes: str | None = Field(default=None, max_length=300)
     mark_in_cart: bool = True
     save_to_staple: bool = True
+    save_to_household: bool = True
 
     @field_validator("preferred_product_url")
     @classmethod
     def _validate_https_product_url(cls, value: str) -> str:
-        trimmed = value.strip()
-        try:
-            parsed = urlparse(trimmed)
-            hostname = parsed.hostname
-            _port = parsed.port
-        except ValueError:
-            raise ValueError("Product URL must be a valid https:// URL") from None
-        if (
-            parsed.scheme != "https"
-            or not hostname
-            or any(char.isspace() for char in parsed.netloc)
-        ):
-            raise ValueError("Product URL must be a valid https:// URL")
-        return trimmed
+        return _validate_https_url(value)
+
+
+class ProductLinkUpsertRequest(BaseModel):
+    item_name: str = Field(min_length=1, max_length=160)
+    store_id: uuid.UUID | None = None
+    product_url: str = Field(max_length=512)
+    product_label: str | None = Field(default=None, max_length=200)
+    notes: str | None = Field(default=None, max_length=300)
+    sync_staples: bool = True
+
+    @field_validator("product_url")
+    @classmethod
+    def _validate_product_url(cls, value: str) -> str:
+        return _validate_https_url(value)
+
+
+class ProductLinkOut(BaseModel):
+    id: uuid.UUID
+    canonical_name: str
+    store_id: uuid.UUID | None
+    store_name: str | None
+    store_slug: str | None
+    product_url: str
+    product_label: str | None
+    notes: str | None
+    created_at: datetime
+    updated_at: datetime
 
 
 class ShoppingListExportResponse(BaseModel):

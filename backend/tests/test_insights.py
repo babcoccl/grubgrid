@@ -352,3 +352,24 @@ async def test_insights_multi_tenant_isolation(client_factory: ClientFactory) ->
 async def test_insights_requires_auth(client: AsyncClient) -> None:
     resp = await client.get("/api/v1/insights/summary")
     assert resp.status_code == 401
+
+
+async def test_taste_mix_ignores_empty_and_whitespace_tags(client: AsyncClient) -> None:
+    household_id = await _register(client, "whitespace@example.com")
+    async with TestSession() as db:
+        db.add(
+            _meal(
+                household_id,
+                "Whitespace Meal",
+                proteins=["chicken", "", "   ", " "],
+                cuisines=["", "italian", "\t"],
+            )
+        )
+        await db.commit()
+    resp = await client.get("/api/v1/insights/summary")
+    assert resp.status_code == 200, resp.text
+    data = resp.json()
+    proteins = {row["label"]: row["count"] for row in data["top_proteins"]}
+    assert proteins == {"chicken": 1}
+    cuisines = {row["label"]: row["count"] for row in data["top_cuisines"]}
+    assert cuisines == {"italian": 1}

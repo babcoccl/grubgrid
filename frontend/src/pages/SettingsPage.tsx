@@ -1002,6 +1002,161 @@ function InviteCard() {
   )
 }
 
+
+function SavedStoreProductsCard() {
+  const queryClient = useQueryClient()
+  const [itemName, setItemName] = useState('')
+  const [storeId, setStoreId] = useState('')
+  const [productUrl, setProductUrl] = useState('')
+  const [productLabel, setProductLabel] = useState('')
+
+  const linksQuery = useQuery({
+    queryKey: ['product-links'],
+    queryFn: async () => {
+      const { data, error } = await api.GET('/api/v1/product-links')
+      if (error) throw new Error(errorMessage(error))
+      return data ?? []
+    },
+  })
+  const storesQuery = useQuery({
+    queryKey: ['stores'],
+    queryFn: async () => (await api.GET('/api/v1/households/stores')).data ?? [],
+  })
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['product-links'] })
+
+  const save = useMutation({
+    mutationFn: async () => {
+      const { error } = await api.PUT('/api/v1/product-links', {
+        body: {
+          item_name: itemName.trim(),
+          store_id: storeId || null,
+          product_url: productUrl.trim(),
+          product_label: productLabel.trim() || null,
+          sync_staples: true,
+        },
+      })
+      if (error) throw new Error(errorMessage(error))
+    },
+    onSuccess: async () => {
+      setItemName('')
+      setStoreId('')
+      setProductUrl('')
+      setProductLabel('')
+      await refresh()
+    },
+  })
+  const remove = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await api.DELETE('/api/v1/product-links/{link_id}', {
+        params: { path: { link_id: id } },
+      })
+      if (error) throw new Error(errorMessage(error))
+    },
+    onSuccess: refresh,
+  })
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    if (itemName.trim() && productUrl.trim()) save.mutate()
+  }
+
+  return (
+    <section className="card" aria-labelledby="saved-store-products-heading">
+      <h2 id="saved-store-products-heading" className="text-lg font-semibold">
+        Saved Store Products
+      </h2>
+      <p className="muted mt-1 text-sm">
+        Save exact product pages for items you buy regularly (like peanut butter or baby
+        potatoes) so future shopping lists link straight to them—especially helpful for
+        Hannaford To Go.
+      </p>
+      <form className="mt-3 flex flex-wrap items-center gap-2" onSubmit={submit}>
+        <input
+          className="input min-w-36 flex-1"
+          placeholder="Item name (e.g. Peanut butter)"
+          aria-label="Item name"
+          value={itemName}
+          onChange={(event) => setItemName(event.target.value)}
+        />
+        <select
+          className="input w-auto"
+          aria-label="Store"
+          value={storeId}
+          onChange={(event) => setStoreId(event.target.value)}
+        >
+          <option value="">Any store</option>
+          {(storesQuery.data ?? []).map((store) => (
+            <option key={store.id} value={store.id}>
+              {store.name} products
+            </option>
+          ))}
+        </select>
+        <input
+          className="input min-w-52 flex-1"
+          placeholder="Product URL (https://...)"
+          aria-label="Product URL"
+          value={productUrl}
+          onChange={(event) => setProductUrl(event.target.value)}
+        />
+        <input
+          className="input min-w-36 flex-1"
+          placeholder="Product label (optional)"
+          aria-label="Product label"
+          value={productLabel}
+          onChange={(event) => setProductLabel(event.target.value)}
+        />
+        <button
+          type="submit"
+          className="btn btn-primary"
+          disabled={save.isPending || !itemName.trim() || !productUrl.trim()}
+        >
+          Save Product
+        </button>
+      </form>
+      {save.error && (
+        <p role="alert" className="mt-2 text-sm text-red-600 dark:text-red-400">
+          {save.error.message}
+        </p>
+      )}
+      <ul className="mt-3 divide-y divide-stone-100 dark:divide-stone-800">
+        {(linksQuery.data ?? []).map((link) => (
+          <li key={link.id} className="flex flex-wrap items-center gap-2 py-2">
+            {link.store_slug ? (
+              <StoreEmblem slug={link.store_slug} name={link.store_name ?? ''} size="xs" />
+            ) : (
+              <span className="rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-600 dark:bg-stone-800 dark:text-stone-300">
+                Any store
+              </span>
+            )}
+            <span className="font-medium">{link.canonical_name}</span>
+            {link.product_label && <span className="muted text-sm">{link.product_label}</span>}
+            <a
+              href={link.product_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-sm font-semibold text-emerald-700 hover:underline dark:text-emerald-400"
+            >
+              Open
+            </a>
+            <button
+              type="button"
+              aria-label={`Delete saved product for ${link.canonical_name}`}
+              className="btn btn-secondary ml-auto px-2 py-1 text-xs text-red-600 dark:text-red-400"
+              disabled={remove.isPending}
+              onClick={() => remove.mutate(link.id)}
+            >
+              <Trash2 className="size-3.5" aria-hidden="true" />
+            </button>
+          </li>
+        ))}
+      </ul>
+      {linksQuery.isSuccess && (linksQuery.data ?? []).length === 0 && (
+        <p className="muted mt-2 text-sm">No saved products yet.</p>
+      )}
+    </section>
+  )
+}
+
 function SystemStatusCard() {
   return (
     <section className="card" aria-labelledby="system-status-heading">
@@ -1033,6 +1188,7 @@ export function SettingsPage() {
         <AllergiesCard />
         <FavoriteBlogsCard />
         <StoresCard />
+        <SavedStoreProductsCard />
         <BrowserCompanionCard />
         <MembersCard />
         {session?.role === 'owner' && <InviteCard />}

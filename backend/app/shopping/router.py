@@ -15,7 +15,8 @@ from app.households.models import Household, HouseholdStore
 from app.meals.models import Meal, MealIngredient
 from app.planner.models import MealPlan, MealPlanSlot
 from app.shopping.aggregator import IngredientInput, aggregate_items, normalize_unit
-from app.shopping.models import ShoppingList, ShoppingListItem
+from app.shopping.models import HouseholdProductLink, ShoppingList, ShoppingListItem
+from app.shopping.product_links import upsert_household_product_link
 from app.shopping.schemas import (
     CurrentShoppingListResponse,
     SaveProductLinkRequest,
@@ -79,6 +80,38 @@ def _store_for(
     stores: dict[uuid.UUID, HouseholdStore], store_id: uuid.UUID | None
 ) -> HouseholdStore | None:
     return stores.get(store_id) if store_id is not None else None
+
+
+def resolve_household_product_link(
+    links_by_key: dict[tuple[str, uuid.UUID | None], tuple[str, str | None]],
+    canonical_name: str,
+    store_id: uuid.UUID | None,
+) -> tuple[str | None, str | None]:
+    if store_id is not None:
+        hit = links_by_key.get((canonical_name, store_id))
+        if hit is not None:
+            return hit
+    hit = links_by_key.get((canonical_name, None))
+    if hit is not None:
+        return hit
+    return (None, None)
+
+
+async def load_product_links_map(
+    db: AsyncSession, ctx: AuthContext
+) -> dict[tuple[str, uuid.UUID | None], tuple[str, str | None]]:
+    rows = list(
+        (
+            await db.scalars(
+                select(HouseholdProductLink).where(
+                    HouseholdProductLink.household_id == ctx.household_id
+                )
+            )
+        ).all()
+    )
+    return {
+        (row.canonical_name, row.store_id): (row.product_url, row.product_label) for row in rows
+    }
 
 
 async def _hydrate(db: AsyncSession, ctx: AuthContext, shopping: ShoppingList) -> ShoppingListOut:
@@ -157,6 +190,7 @@ async def _hydrate(db: AsyncSession, ctx: AuthContext, shopping: ShoppingList) -
                 deal_badge=row.deal_badge,
                 status=row.status,
                 preferred_product_url=row.preferred_product_url,
+                preferred_product_label=row.preferred_product_label,
                 sort_order=row.sort_order,
             )
         )
@@ -278,6 +312,7 @@ async def generate(
             float(row.quantity) if row.quantity is not None else None,
             row.unit,
             row.preferred_product_url,
+            row.preferred_product_label,
         )
         for row in old
         if row.source_type != "manual"
@@ -404,6 +439,7 @@ async def generate(
         ),
         reverse=True,
     )
+    links_by_key = await load_product_links_map(db, ctx)
     for item in aggregated:
         deal = next(
             (d for d in deals if d.normalized_ingredient == item.canonical_name),
@@ -411,12 +447,18 @@ async def generate(
         )
         auto_store_id = item.default_store_id or (deal.store_id if deal else primary)
         old_preferred_product_url = None
+        old_preferred_product_label = None
         if item.canonical_name in preserved:
             # Surviving items keep their exact prior store assignment,
             # including an explicit Unassigned (None) selection.
-            old_status, store_id, old_quantity, old_unit, old_preferred_product_url = preserved[
-                item.canonical_name
-            ]
+            (
+                old_status,
+                store_id,
+                old_quantity,
+                old_unit,
+                old_preferred_product_url,
+                old_preferred_product_label,
+            ) = preserved[item.canonical_name]
             if old_status in {"have_at_home", "purchased"} and not _completed_quantity_covers(
                 old_quantity, old_unit, item.quantity, item.unit
             ):
@@ -426,6 +468,9 @@ async def generate(
         badge = None
         if deal is not None:
             badge = f"{store_names.get(deal.store_id, '')} {deal.sale_price_text}"[:160]
+        link_url, link_label = resolve_household_product_link(
+            links_by_key, item.canonical_name, store_id
+        )
         db.add(
             ShoppingListItem(
                 household_id=ctx.household_id,
@@ -441,7 +486,10 @@ async def generate(
                 source_meal_ids=[str(value) for value in item.source_meal_ids],
                 deal_badge=badge,
                 status=old_status,
-                preferred_product_url=item.preferred_product_url or old_preferred_product_url,
+                preferred_product_url=link_url
+                or item.preferred_product_url
+                or old_preferred_product_url,
+                preferred_product_label=(link_label if link_url else old_preferred_product_label),
             )
         )
     await db.commit()
@@ -475,17 +523,22 @@ async def add_item(
     shopping = await _get_list(db, ctx, list_id)
     if data.store_id is not None:
         await verify_store_in_household(db, ctx, data.store_id)
+    canonical = canonicalize(data.display_name)
+    links_by_key = await load_product_links_map(db, ctx)
+    link_url, link_label = resolve_household_product_link(links_by_key, canonical, data.store_id)
     row = ShoppingListItem(
         household_id=ctx.household_id,
         shopping_list_id=shopping.id,
         store_id=data.store_id,
-        canonical_name=canonicalize(data.display_name),
+        canonical_name=canonical,
         display_name=data.display_name,
         quantity=data.quantity,
         unit=normalize_unit(data.unit),
         category=data.category,
         source_type="manual",
         source_meal_ids=[],
+        preferred_product_url=link_url,
+        preferred_product_label=link_label if link_url else None,
     )
     db.add(row)
     await db.commit()
@@ -520,6 +573,13 @@ async def update_item(
             setattr(row, field, getattr(data, field))
     if "display_name" in data.model_fields_set:
         row.canonical_name = canonicalize(data.display_name or "")
+    if "store_id" in data.model_fields_set or "display_name" in data.model_fields_set:
+        links_by_key = await load_product_links_map(db, ctx)
+        link_url, link_label = resolve_household_product_link(
+            links_by_key, row.canonical_name, row.store_id
+        )
+        row.preferred_product_url = link_url
+        row.preferred_product_label = link_label if link_url else None
     await db.commit()
     return await _item_out(db, ctx, shopping, row.id)
 
@@ -543,8 +603,19 @@ async def save_product_link(
     if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Shopping item not found")
     row.preferred_product_url = data.preferred_product_url
+    row.preferred_product_label = data.product_label.strip() if data.product_label else None
     if data.mark_in_cart:
         row.status = "in_cart"
+    if data.save_to_household:
+        await upsert_household_product_link(
+            db,
+            ctx,
+            canonical=row.canonical_name,
+            store_id=row.store_id,
+            product_url=data.preferred_product_url,
+            product_label=data.product_label,
+            notes=data.notes,
+        )
     if data.save_to_staple:
         staples = list(
             (
@@ -558,6 +629,40 @@ async def save_product_link(
         )
         for staple in staples:
             staple.preferred_product_url = data.preferred_product_url
+    await db.commit()
+    return await _item_out(db, ctx, shopping, row.id)
+
+
+@shopping_router.delete("/{list_id}/items/{item_id}/product-link")
+async def clear_product_link(
+    list_id: uuid.UUID,
+    item_id: uuid.UUID,
+    ctx: CurrentContext,
+    db: DbSession,
+    remove_from_household: bool = False,
+) -> ShoppingListItemOut:
+    shopping = await _get_list(db, ctx, list_id)
+    row = await db.scalar(
+        select(ShoppingListItem).where(
+            ShoppingListItem.id == item_id,
+            ShoppingListItem.shopping_list_id == shopping.id,
+            ShoppingListItem.household_id == ctx.household_id,
+        )
+    )
+    if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Shopping item not found")
+    row.preferred_product_url = None
+    row.preferred_product_label = None
+    if remove_from_household:
+        stmt = delete(HouseholdProductLink).where(
+            HouseholdProductLink.household_id == ctx.household_id,
+            HouseholdProductLink.canonical_name == row.canonical_name,
+        )
+        if row.store_id is None:
+            stmt = stmt.where(HouseholdProductLink.store_id.is_(None))
+        else:
+            stmt = stmt.where(HouseholdProductLink.store_id == row.store_id)
+        await db.execute(stmt)
     await db.commit()
     return await _item_out(db, ctx, shopping, row.id)
 

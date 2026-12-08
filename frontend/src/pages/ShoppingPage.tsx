@@ -80,6 +80,53 @@ function ItemRow({
     },
     onSuccess: invalidate,
   })
+  const [linkFormOpen, setLinkFormOpen] = useState(false)
+  const [linkUrl, setLinkUrl] = useState(item.preferred_product_url ?? '')
+  const [linkLabel, setLinkLabel] = useState(item.preferred_product_label ?? '')
+  const saveLink = useMutation({
+    mutationFn: async () => {
+      const { data, error } = await api.POST(
+        '/api/v1/shopping-lists/{list_id}/items/{item_id}/product-link',
+        {
+          params: { path: { list_id: listId, item_id: item.id } },
+          body: {
+            preferred_product_url: linkUrl.trim(),
+            product_label: linkLabel.trim() || null,
+            mark_in_cart: false,
+            save_to_household: true,
+            save_to_staple: true,
+          },
+        },
+      )
+      if (!data) throw new Error(errorMessage(error))
+      return data
+    },
+    onSuccess: async () => {
+      setLinkFormOpen(false)
+      await invalidate()
+    },
+  })
+  const removeLink = useMutation({
+    mutationFn: async () => {
+      const { data, error } = await api.DELETE(
+        '/api/v1/shopping-lists/{list_id}/items/{item_id}/product-link',
+        {
+          params: {
+            path: { list_id: listId, item_id: item.id },
+            query: { remove_from_household: true },
+          },
+        },
+      )
+      if (!data) throw new Error(errorMessage(error))
+      return data
+    },
+    onSuccess: async () => {
+      setLinkFormOpen(false)
+      setLinkUrl('')
+      setLinkLabel('')
+      await invalidate()
+    },
+  })
   const checked = item.status === 'in_cart' || item.status === 'purchased'
   const haveAtHome = item.status === 'have_at_home'
 
@@ -115,18 +162,37 @@ function ItemRow({
             {item.deal_badge && <span className="badge-deal">{item.deal_badge}</span>}
           </div>
         </div>
-        {item.store_search_url && (
-          <a
-            href={item.store_search_url}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label={`Search ${item.display_name} on ${item.store_name ?? 'store'}`}
-            className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 dark:border-emerald-900/70 dark:bg-emerald-950/45 dark:text-emerald-300 dark:hover:bg-emerald-950/75"
-          >
-            <ExternalLink className="size-3.5" aria-hidden="true" />
-            <span className="hidden sm:inline">Search {item.display_name} on {item.store_name ?? 'store'}</span>
-            <span className="sm:hidden">Search</span>
-          </a>
+        {item.preferred_product_url ? (
+          <span className="ml-auto inline-flex shrink-0 flex-col items-end gap-0.5">
+            <a
+              href={item.preferred_product_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`Open saved product for ${item.display_name}`}
+              className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100 dark:border-amber-900/70 dark:bg-amber-950/45 dark:text-amber-300 dark:hover:bg-amber-950/75"
+            >
+              <ExternalLink className="size-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">★ Open Saved Product</span>
+              <span className="sm:hidden">★ Saved</span>
+            </a>
+            {item.preferred_product_label && (
+              <span className="muted max-w-48 truncate text-xs">★ {item.preferred_product_label}</span>
+            )}
+          </span>
+        ) : (
+          item.store_search_url && (
+            <a
+              href={item.store_search_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`Search ${item.display_name} on ${item.store_name ?? 'store'}`}
+              className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 dark:border-emerald-900/70 dark:bg-emerald-950/45 dark:text-emerald-300 dark:hover:bg-emerald-950/75"
+            >
+              <ExternalLink className="size-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">Search {item.display_name} on {item.store_name ?? 'store'}</span>
+              <span className="sm:hidden">Search</span>
+            </a>
+          )
         )}
       </div>
       <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1.5 pl-8 md:flex-nowrap">
@@ -154,6 +220,18 @@ function ItemRow({
         </select>
         <button
           type="button"
+          aria-expanded={linkFormOpen}
+          className="btn btn-secondary px-2 py-1 text-xs"
+          onClick={() => {
+            setLinkUrl(item.preferred_product_url ?? '')
+            setLinkLabel(item.preferred_product_label ?? '')
+            setLinkFormOpen((open) => !open)
+          }}
+        >
+          {item.preferred_product_url ? 'Edit link' : 'Link product'}
+        </button>
+        <button
+          type="button"
           aria-label={`Delete ${item.display_name}`}
           className="btn btn-secondary ml-auto px-2 py-1 text-xs text-red-600 md:ml-0 dark:text-red-400"
           onClick={() => remove.mutate()}
@@ -161,6 +239,52 @@ function ItemRow({
           <Trash2 className="size-3.5" aria-hidden="true" />
         </button>
       </div>
+      {linkFormOpen && (
+        <form
+          className="mt-2 flex flex-wrap items-center gap-2 pl-8"
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (linkUrl.trim()) saveLink.mutate()
+          }}
+        >
+          <input
+            className="input min-w-52 flex-1 px-2 py-1 text-xs"
+            placeholder="Product URL (https://...)"
+            aria-label={`Product URL for ${item.display_name}`}
+            value={linkUrl}
+            onChange={(event) => setLinkUrl(event.target.value)}
+          />
+          <input
+            className="input min-w-40 flex-1 px-2 py-1 text-xs"
+            placeholder="Product name / size (optional)"
+            aria-label={`Product label for ${item.display_name}`}
+            value={linkLabel}
+            onChange={(event) => setLinkLabel(event.target.value)}
+          />
+          <button
+            type="submit"
+            className="btn btn-primary px-2 py-1 text-xs"
+            disabled={saveLink.isPending || !linkUrl.trim()}
+          >
+            Save for future weeks
+          </button>
+          {item.preferred_product_url && (
+            <button
+              type="button"
+              className="btn btn-secondary px-2 py-1 text-xs text-red-600 dark:text-red-400"
+              disabled={removeLink.isPending}
+              onClick={() => removeLink.mutate()}
+            >
+              Remove link
+            </button>
+          )}
+          {(saveLink.error ?? removeLink.error) && (
+            <p role="alert" className="w-full text-xs text-red-600 dark:text-red-400">
+              {((saveLink.error ?? removeLink.error) as Error).message}
+            </p>
+          )}
+        </form>
+      )}
     </li>
   )
 }
