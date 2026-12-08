@@ -63,6 +63,14 @@ def test_allergen_scoped_negations_clear_only_the_matching_allergen() -> None:
     assert detected_allergens("peanut-free pad thai") == set()
 
 
+def test_free_claims_do_not_hide_explicit_allergens_elsewhere_in_text() -> None:
+    assert detected_allergens("Chicken with peanut-free sauce and crushed peanuts") == {"peanuts"}
+    assert detected_allergens("gluten-free soy sauce and bread") == {"wheat", "soy"}
+    assert detected_allergens("gluten-free soy sauce") == {"soy"}
+    assert detected_allergens("non-vegan mayonnaise") == {"eggs"}
+    assert detected_allergens("vegan mayonnaise") == set()
+
+
 def test_custom_allergen_blocks_with_singular_plural_matching() -> None:
     result = assess_meal_safety(
         title="Fresh strawberry salad",

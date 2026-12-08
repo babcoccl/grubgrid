@@ -423,18 +423,58 @@ def _within_safe_compound(allergen: str, text: str, span: tuple[int, int]) -> bo
     return False
 
 
-def _cleared_allergens(text: str) -> set[str]:
-    normalized = _normalize(text)
-    cleared: set[str] = set()
-    if re.search(r"(?<![a-z0-9])vegan(?![a-z0-9])", normalized):
-        cleared.update(_VEGAN_CLEARS)
+def _object_scope_end(text: str, end: int) -> int:
+    rest = text[end:]
+    leading_space = len(rest) - len(rest.lstrip())
+    stripped = rest.lstrip()
+    if not stripped:
+        return end
+    word_matches = list(re.finditer(r"\w+", stripped))
+    if not word_matches:
+        return end
+    words = [match.group(0) for match in word_matches]
+    terms = {_normalize(rule.term) for rule in _RULES}
+    for compounds in _SAFE_COMPOUNDS.values():
+        terms.update(_normalize(term) for term in compounds)
+    best = 1
+    for count in range(1, min(4, len(words)) + 1):
+        if " ".join(words[:count]) in terms:
+            best = count
+    return end + leading_space + word_matches[best - 1].end()
+
+
+def _negation_spans(normalized: str, allergen: str) -> list[tuple[int, int]]:
+    spans: list[tuple[int, int]] = []
     for phrase, allergens in _NEGATION_CLEARS:
+        if allergen not in allergens:
+            continue
         words = r"\s+".join(re.escape(word) for word in phrase.split())
-        if re.search(rf"(?<![a-z0-9]){words}(?:es|s)?\s+free(?![a-z0-9])", normalized) or re.search(
-            rf"(?<![a-z0-9])free\s+(?:of|from)\s+{words}(?:es|s)?(?![a-z0-9])", normalized
-        ):
-            cleared.update(allergens)
-    return cleared
+        prefix = rf"(?<!\w){words}(?:es|s)?\s+free(?!\w)"
+        for match in re.finditer(prefix, normalized):
+            spans.append((match.start(), _object_scope_end(normalized, match.end())))
+        freeform = rf"(?<!\w)free\s+(?:of|from)\s+{words}(?:es|s)?(?!\w)"
+        spans.extend((match.start(), match.end()) for match in re.finditer(freeform, normalized))
+    if allergen in _VEGAN_CLEARS:
+        vegan = r"(?<!\w)(?<!non )(?<!not )vegan(?!\w)"
+        for match in re.finditer(vegan, normalized):
+            spans.append((match.start(), _object_scope_end(normalized, match.end())))
+    return spans
+
+
+def _mask_spans(text: str, spans: list[tuple[int, int]]) -> str:
+    if not spans:
+        return text
+    chars = list(text)
+    for start, end in sorted(spans):
+        for index in range(start, min(end, len(chars))):
+            chars[index] = " "
+    return re.sub(r"\s+", " ", "".join(chars)).strip()
+
+
+def _unnegated_variants(ingredient: str, allergen: str) -> set[str]:
+    normalized = _normalize(ingredient)
+    masked = _mask_spans(normalized, _negation_spans(normalized, allergen))
+    return _text_variants(masked)
 
 
 def _unique_texts(values: list[str]) -> list[str]:
@@ -453,13 +493,14 @@ def _detect_confirmed_sources(texts: list[str]) -> list[dict[str, str]]:
     sources: list[dict[str, str]] = []
     seen: set[tuple[str, str]] = set()
     for ingredient in texts:
-        cleared = _cleared_allergens(ingredient)
-        variants = _text_variants(ingredient)
+        variants_by_allergen = {
+            allergen: _unnegated_variants(ingredient, allergen) for allergen in TOP9_ALLERGENS
+        }
         for rule in _RULES:
-            if rule.allergen in cleared or (rule.allergen, _normalize(ingredient)) in seen:
+            if (rule.allergen, _normalize(ingredient)) in seen:
                 continue
             matched = False
-            for variant in variants:
+            for variant in variants_by_allergen[rule.allergen]:
                 for span in _term_spans(rule.term, variant):
                     if not _within_safe_compound(rule.allergen, variant, span):
                         matched = True
