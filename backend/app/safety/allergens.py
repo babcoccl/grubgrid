@@ -358,6 +358,8 @@ _SAFE_COMPOUNDS: dict[str, list[str]] = {
         "coconut cream",
         "cream of tartar",
         "butternut squash",
+        "butter lettuce",
+        "butterhead lettuce",
     ],
     "wheat": [
         "gluten free flour",
@@ -370,6 +372,7 @@ _SAFE_COMPOUNDS: dict[str, list[str]] = {
         "tapioca flour",
     ],
     "tree nuts": ["butternut squash"],
+    "shellfish": ["oyster mushroom"],
 }
 
 _NEGATION_CLEARS: list[tuple[str, set[str]]] = [
@@ -421,7 +424,7 @@ def _term_spans(term: str, text: str) -> list[tuple[int, int]]:
 
 def _within_safe_compound(allergen: str, text: str, span: tuple[int, int]) -> bool:
     for phrase in _SAFE_COMPOUNDS.get(allergen, []):
-        for match in _phrase_regex(phrase, plural=False).finditer(text):
+        for match in _phrase_regex(phrase).finditer(text):
             if span[0] >= match.start() and span[1] <= match.end():
                 return True
     return False

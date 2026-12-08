@@ -54,6 +54,13 @@ def test_false_positive_compound_ingredient_guards() -> None:
     assert detected_allergens("mixed nuts") == {"tree nuts"}
 
 
+def test_food_name_compounds_do_not_false_trigger_allergens() -> None:
+    assert detected_allergens("oyster mushrooms") == set()
+    assert detected_allergens("butter lettuce") == set()
+    assert detected_allergens("rice flours") == set()
+    assert detected_allergens("peanut butters") == {"peanuts"}
+
+
 def test_allergen_scoped_negations_clear_only_the_matching_allergen() -> None:
     assert detected_allergens("gluten-free soy sauce") == {"soy"}
     assert detected_allergens("dairy-free cheese") == set()
