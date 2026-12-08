@@ -122,6 +122,7 @@ def test_word_endings_do_not_invalidate_vegan_claims() -> None:
 
 def test_hyphenated_compounds_do_not_end_free_claim_scope() -> None:
     assert detected_allergens("dairy-free half-and-half") == set()
+    assert detected_allergens("dairy-free half and half") == set()
     assert detected_allergens("Dairy-free pancakes-and-butter") == {"milk"}
 
 

@@ -472,9 +472,9 @@ def _object_scope_end(text: str, end: int, allergen: str) -> int:
     terms = _allergen_rule_terms(allergen)
     for term in terms:
         if " and " in term:
-            hyphenated = term.replace(" ", "-")
             compounded = term.replace(" ", "_")
-            stripped = re.sub(rf"(?<!\w){re.escape(hyphenated)}(?!\w)", compounded, stripped)
+            for variant in {term, term.replace(" ", "-")}:
+                stripped = re.sub(rf"(?<!\w){re.escape(variant)}(?!\w)", compounded, stripped)
     tokens: list[re.Match[str]] = []
     previous_end = 0
     previous_word = ""
