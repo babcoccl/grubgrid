@@ -78,6 +78,8 @@ class PersonAllergenProfile(BaseModel):
     person_name: str
     role: Literal["adult", "kid"] = "kid"
     allergies: list[str] = Field(default_factory=list)
+    dislikes: list[str] = Field(default_factory=list)
+    likes: list[str] = Field(default_factory=list)
     block_household_plan: bool = False
 
 

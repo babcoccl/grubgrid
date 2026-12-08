@@ -55,6 +55,8 @@ async def load_household_people_profiles(
             person_name=person.name,
             role=person.role if person.role in {"adult", "kid"} else "kid",
             allergies=[str(item) for item in person.allergies or []],
+            dislikes=[str(item) for item in person.dislikes or []],
+            likes=[str(item) for item in person.likes or []],
             block_household_plan=bool(person.block_household_plan),
         )
         for person in rows

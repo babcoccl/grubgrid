@@ -572,7 +572,11 @@ def _people_prompt_lines(context: PlannerContext) -> str:
         allergies = ", ".join(person.allergies) or "none"
         suffix = " (hard-block)" if person.block_household_plan else " (non-blocking alert only)"
         allergy_text = f"allergies: {allergies}{suffix}" if person.allergies else "allergies: none"
-        lines.append(f"- {person.person_name} ({person.role}): {allergy_text}")
+        likes = ", ".join(person.likes) or "none"
+        dislikes = ", ".join(person.dislikes) or "none"
+        lines.append(
+            f"- {person.person_name} ({person.role}): {allergy_text}; likes: {likes}; dislikes: {dislikes}"
+        )
     return "\n".join(lines) or "- none"
 
 
