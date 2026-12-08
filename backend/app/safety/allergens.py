@@ -452,12 +452,22 @@ def _within_safe_compound(allergen: str, text: str, span: tuple[int, int]) -> bo
 _SCOPE_STOP_WORDS = {"and", "or", "with", "without", "plus", "on", "in"}
 
 
-def _object_scope_end(text: str, end: int) -> int:
+def _allergen_rule_terms(allergen: str) -> set[str]:
+    terms: set[str] = set()
+    for rule in _RULES:
+        if rule.allergen != allergen:
+            continue
+        normalized = _normalize(rule.term)
+        terms.add(normalized)
+        terms.add(_singular_words(normalized))
+    return terms
+
+
+def _object_scope_end(text: str, end: int, allergen: str) -> int:
     rest = text[end:]
     leading_space = len(rest) - len(rest.lstrip())
     stripped = rest.lstrip()
-    end_offset = 0
-    word_count = 0
+    tokens: list[re.Match[str]] = []
     previous_end = 0
     previous_word = ""
     for match in re.finditer(r"\w+", stripped):
@@ -469,15 +479,25 @@ def _object_scope_end(text: str, end: int) -> int:
             not char.isspace() and char not in "-'’" for char in separator
         ):
             break
-        if match.group(0) in _SCOPE_STOP_WORDS or word_count >= 5:
+        if match.group(0) in _SCOPE_STOP_WORDS or len(tokens) >= 5:
             break
-        end_offset = match.end()
-        word_count += 1
+        tokens.append(match)
         previous_end = match.end()
         previous_word = match.group(0)
-    if not end_offset:
+    if not tokens:
         return end
-    return end + leading_space + end_offset
+
+    terms = _allergen_rule_terms(allergen)
+    words = [match.group(0) for match in tokens]
+    best_token_count = 0
+    for end_index in range(1, len(words) + 1):
+        for start_index in range(max(0, end_index - 4), end_index):
+            phrase = _normalize(" ".join(words[start_index:end_index]))
+            if phrase in terms or _singular_words(phrase) in terms:
+                best_token_count = max(best_token_count, end_index)
+    if not best_token_count:
+        return end
+    return end + leading_space + tokens[best_token_count - 1].end()
 
 
 def _trailing_scope_start(text: str, start: int) -> int:
@@ -507,11 +527,11 @@ def _negation_spans(text: str, allergen: str) -> list[tuple[int, int]]:
         words = r"\s+".join(re.escape(word) for word in phrase.split())
         prefix = rf"(?<!\w){words}(?:es|s)?(?:\s+|-)free(?!\w)"
         for match in re.finditer(prefix, text):
-            spans.append((match.start(), _object_scope_end(text, match.end())))
+            spans.append((match.start(), _object_scope_end(text, match.end(), allergen)))
         freeform = rf"(?<!\w)free\s+(?:of|from)\s+{words}(?:es|s)?(?!\w)"
         for match in re.finditer(freeform, text):
             if not text[: match.start()].strip():
-                spans.append((match.start(), _object_scope_end(text, match.end())))
+                spans.append((match.start(), _object_scope_end(text, match.end(), allergen)))
             else:
                 spans.append((_trailing_scope_start(text, match.start()), match.end()))
     if allergen in _VEGAN_CLEARS:
@@ -520,7 +540,7 @@ def _negation_spans(text: str, allergen: str) -> list[tuple[int, int]]:
             r"(?<!not )(?<!not-)(?<!not–)(?<!not—)vegan(?!\w)"
         )
         for match in re.finditer(vegan, text):
-            spans.append((match.start(), _object_scope_end(text, match.end())))
+            spans.append((match.start(), _object_scope_end(text, match.end(), allergen)))
     return spans
 
 
