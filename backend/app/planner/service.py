@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import AuthContext
 from app.deals.models import StoreDeal
-from app.households.models import HouseholdStore
+from app.households.models import HouseholdDaySchedule, HouseholdStore
 from app.meals.models import Meal, MealFeedback
 from app.meals.safety import (
     assess_loaded_meal,
@@ -24,6 +24,7 @@ from app.planner.schemas import (
     MealPlanSlotOut,
     MealPlanSummaryOut,
     PlanSlotMealOut,
+    PrePrepReminderOut,
     SlotDealBadgeOut,
     SlotUpdateRequest,
 )
@@ -103,6 +104,16 @@ async def hydrate_plan(db: AsyncSession, ctx: AuthContext, plan: MealPlan) -> Me
     ingredient_texts, component_texts = await load_meal_safety_texts(db, meals)
     household_allergies = await load_household_allergies(db, ctx.household_id)
     people = await load_household_people_profiles(db, ctx.household_id)
+    schedule_rows = list(
+        (
+            await db.scalars(
+                select(HouseholdDaySchedule).where(
+                    HouseholdDaySchedule.household_id == ctx.household_id
+                )
+            )
+        ).all()
+    )
+    schedules_by_day = {row.day_of_week: row for row in schedule_rows}
 
     deal_ids = {deal_id for slot in slots for deal_id in _uuid_strings(slot.matched_deal_ids or [])}
     deal_badges: dict[uuid.UUID, SlotDealBadgeOut] = {}
@@ -151,6 +162,7 @@ async def hydrate_plan(db: AsyncSession, ctx: AuthContext, plan: MealPlan) -> Me
             latest_by_slot[fb.meal_plan_slot_id] = fb
 
     slot_outs: list[MealPlanSlotOut] = []
+    pre_prep_reminders: list[PrePrepReminderOut] = []
     for slot in slots:
         meal = meals_by_id.get(slot.meal_id) if slot.meal_id else None
         meal_out = None
@@ -174,11 +186,27 @@ async def hydrate_plan(db: AsyncSession, ctx: AuthContext, plan: MealPlan) -> Me
             for deal_id in _uuid_strings(slot.matched_deal_ids or [])
             if deal_id in deal_badges
         ]
+        schedule = schedules_by_day.get(slot.day_of_week)
+        slot_date = plan.week_start_date + timedelta(days=slot.day_of_week)
+        custom_pre_prep = (slot.custom_pre_prep_notes or "").strip()
+        meal_pre_prep = (meal.pre_prep_notes or "").strip() if meal is not None else ""
+        pre_prep_note = custom_pre_prep or meal_pre_prep
+        if slot.slot_type == "planned_meal" and meal is not None and pre_prep_note:
+            pre_prep_reminders.append(
+                PrePrepReminderOut(
+                    slot_id=slot.id,
+                    day_of_week=slot.day_of_week,
+                    slot_date=slot_date,
+                    meal_title=meal.title,
+                    note=pre_prep_note,
+                    schedule_label=schedule.schedule_label if schedule is not None else None,
+                )
+            )
         slot_outs.append(
             MealPlanSlotOut(
                 id=slot.id,
                 day_of_week=slot.day_of_week,
-                slot_date=plan.week_start_date + timedelta(days=slot.day_of_week),
+                slot_date=slot_date,
                 meal_period=slot.meal_period,
                 slot_type=slot.slot_type,
                 meal_id=slot.meal_id,
@@ -198,6 +226,8 @@ async def hydrate_plan(db: AsyncSession, ctx: AuthContext, plan: MealPlan) -> Me
                 custom_pre_prep_notes=slot.custom_pre_prep_notes,
                 reasoning_badge=slot.reasoning_badge,
                 matched_deals=matched,
+                max_active_minutes=schedule.max_active_minutes if schedule is not None else None,
+                schedule_label=schedule.schedule_label if schedule is not None else None,
                 latest_feedback=(
                     SlotFeedbackSummaryOut(
                         id=latest_by_slot[slot.id].id,
@@ -217,6 +247,7 @@ async def hydrate_plan(db: AsyncSession, ctx: AuthContext, plan: MealPlan) -> Me
         locked_at=plan.locked_at,
         generation_summary=GenerationSummary.model_validate(plan.generation_summary or {}),
         slots=slot_outs,
+        pre_prep_reminders=pre_prep_reminders,
         created_at=plan.created_at,
         updated_at=plan.updated_at,
     )

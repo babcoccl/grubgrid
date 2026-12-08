@@ -176,6 +176,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/households/appliances/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Appliance Catalog */
+        get: operations["appliance_catalog_api_v1_households_appliances_catalog_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/households/companion-tokens": {
         parameters: {
             query?: never;
@@ -298,6 +315,24 @@ export interface paths {
         head?: never;
         /** Update Person */
         patch: operations["update_person_api_v1_households_people__person_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/households/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Weekly Schedule */
+        get: operations["get_weekly_schedule_api_v1_households_schedule_get"];
+        /** Put Weekly Schedule */
+        put: operations["put_weekly_schedule_api_v1_households_schedule_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/households/store-presets": {
@@ -887,6 +922,15 @@ export interface components {
              */
             severity: "confirmed" | "warning";
         };
+        /** AppliancePresetOut */
+        AppliancePresetOut: {
+            /** Category */
+            category: string;
+            /** Label */
+            label: string;
+            /** Slug */
+            slug: string;
+        };
         /** AuthSessionResponse */
         AuthSessionResponse: {
             household: components["schemas"]["HouseholdOut"];
@@ -961,6 +1005,48 @@ export interface components {
              * Format: date
              */
             week_start_date: string;
+        };
+        /** DayScheduleOut */
+        DayScheduleOut: {
+            /** Allow Pre Prep */
+            allow_pre_prep: boolean;
+            /** Day Of Week */
+            day_of_week: number;
+            /**
+             * Default Slot Type
+             * @enum {string}
+             */
+            default_slot_type: "planned_meal" | "leftovers" | "eat_out" | "skip";
+            /** Id */
+            id?: string | null;
+            /** Max Active Minutes */
+            max_active_minutes: number | null;
+            /** Preferred Appliances */
+            preferred_appliances: string[];
+            /** Schedule Label */
+            schedule_label: string | null;
+        };
+        /** DayScheduleUpsert */
+        DayScheduleUpsert: {
+            /**
+             * Allow Pre Prep
+             * @default true
+             */
+            allow_pre_prep: boolean;
+            /** Day Of Week */
+            day_of_week: number;
+            /**
+             * Default Slot Type
+             * @default planned_meal
+             * @enum {string}
+             */
+            default_slot_type: "planned_meal" | "leftovers" | "eat_out" | "skip";
+            /** Max Active Minutes */
+            max_active_minutes?: number | null;
+            /** Preferred Appliances */
+            preferred_appliances?: string[];
+            /** Schedule Label */
+            schedule_label?: string | null;
         };
         /** DealCreateRequest */
         DealCreateRequest: {
@@ -1154,6 +1240,8 @@ export interface components {
             allergies: string[];
             /** Allergies Confirmed At */
             allergies_confirmed_at: string | null;
+            /** Appliances */
+            appliances: string[];
             /** Default Dinners Per Week */
             default_dinners_per_week: number;
             /** Default New Meal Ratio */
@@ -1282,6 +1370,8 @@ export interface components {
         HouseholdUpdateRequest: {
             /** Allergies */
             allergies?: string[] | null;
+            /** Appliances */
+            appliances?: string[] | null;
             /** Confirm Allergies */
             confirm_allergies?: boolean | null;
             /** Default Dinners Per Week */
@@ -1702,6 +1792,8 @@ export interface components {
             id: string;
             /** Locked At */
             locked_at: string | null;
+            /** Pre Prep Reminders */
+            pre_prep_reminders?: components["schemas"]["PrePrepReminderOut"][];
             /** Slots */
             slots: components["schemas"]["MealPlanSlotOut"][];
             /** Status */
@@ -1733,6 +1825,8 @@ export interface components {
             latest_feedback?: components["schemas"]["SlotFeedbackSummaryOut"] | null;
             /** Matched Deals */
             matched_deals: components["schemas"]["SlotDealBadgeOut"][];
+            /** Max Active Minutes */
+            max_active_minutes?: number | null;
             meal: components["schemas"]["PlanSlotMealOut"] | null;
             /** Meal Id */
             meal_id: string | null;
@@ -1741,6 +1835,8 @@ export interface components {
             /** Reasoning Badge */
             reasoning_badge: string | null;
             safety?: components["schemas"]["AllergenAssessment"] | null;
+            /** Schedule Label */
+            schedule_label?: string | null;
             /**
              * Slot Date
              * Format: date
@@ -1971,6 +2067,27 @@ export interface components {
             tags: components["schemas"]["MealTags"];
             /** Title */
             title: string;
+        };
+        /** PrePrepReminderOut */
+        PrePrepReminderOut: {
+            /** Day Of Week */
+            day_of_week: number;
+            /** Meal Title */
+            meal_title: string;
+            /** Note */
+            note: string;
+            /** Schedule Label */
+            schedule_label?: string | null;
+            /**
+             * Slot Date
+             * Format: date
+             */
+            slot_date: string;
+            /**
+             * Slot Id
+             * Format: uuid
+             */
+            slot_id: string;
         };
         /** ProductLinkOut */
         ProductLinkOut: {
@@ -2653,6 +2770,11 @@ export interface components {
              */
             week_start_date: string;
         };
+        /** WeeklyScheduleUpdateRequest */
+        WeeklyScheduleUpdateRequest: {
+            /** Days */
+            days: components["schemas"]["DayScheduleUpsert"][];
+        };
     };
     responses: never;
     parameters: never;
@@ -3004,6 +3126,26 @@ export interface operations {
             };
         };
     };
+    appliance_catalog_api_v1_households_appliances_catalog_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppliancePresetOut"][];
+                };
+            };
+        };
+    };
     list_companion_tokens_api_v1_households_companion_tokens_get: {
         parameters: {
             query?: never;
@@ -3336,6 +3478,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HouseholdPersonOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_weekly_schedule_api_v1_households_schedule_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DayScheduleOut"][];
+                };
+            };
+        };
+    };
+    put_weekly_schedule_api_v1_households_schedule_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WeeklyScheduleUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DayScheduleOut"][];
                 };
             };
             /** @description Validation Error */

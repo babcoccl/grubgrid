@@ -20,6 +20,7 @@ from app.core.security import (
 from app.households.models import (
     CompanionToken,
     Household,
+    HouseholdDaySchedule,
     HouseholdInvite,
     HouseholdMember,
     HouseholdPerson,
@@ -31,6 +32,7 @@ from app.households.schemas import (
     CompanionTokenCreatedResponse,
     CompanionTokenCreateRequest,
     CompanionTokenOut,
+    DayScheduleOut,
     HouseholdOut,
     HouseholdPersonCreateRequest,
     HouseholdPersonUpdateRequest,
@@ -44,6 +46,7 @@ from app.households.schemas import (
     StoreCreateRequest,
     StoreUpdateRequest,
     UserOut,
+    WeeklyScheduleUpdateRequest,
 )
 from app.shopping.models import HouseholdProductLink
 
@@ -285,6 +288,8 @@ async def update_household(
         household.default_new_meal_ratio = data.default_new_meal_ratio
     if data.allergies is not None:
         household.allergies = data.allergies
+    if data.appliances is not None:
+        household.appliances = data.appliances
     if data.dislikes is not None:
         household.dislikes = data.dislikes
     if "dietary_notes" in fields:
@@ -298,6 +303,77 @@ async def update_household(
     await db.commit()
     await db.refresh(household)
     return household
+
+
+def _default_day_type(day_of_week: int) -> str:
+    return "planned_meal" if 1 <= day_of_week <= 5 else "skip"
+
+
+def _day_schedule_out(row: HouseholdDaySchedule | None, day_of_week: int) -> DayScheduleOut:
+    if row is None:
+        return DayScheduleOut(
+            id=None,
+            day_of_week=day_of_week,
+            default_slot_type=_default_day_type(day_of_week),
+            max_active_minutes=None,
+            preferred_appliances=[],
+            allow_pre_prep=True,
+            schedule_label=None,
+        )
+    return DayScheduleOut(
+        id=row.id,
+        day_of_week=row.day_of_week,
+        default_slot_type=row.default_slot_type,
+        max_active_minutes=row.max_active_minutes,
+        preferred_appliances=[str(item) for item in row.preferred_appliances or []],
+        allow_pre_prep=row.allow_pre_prep,
+        schedule_label=row.schedule_label,
+    )
+
+
+async def list_weekly_schedule(db: AsyncSession, ctx: AuthContext) -> list[DayScheduleOut]:
+    rows = list(
+        (
+            await db.scalars(
+                select(HouseholdDaySchedule).where(
+                    HouseholdDaySchedule.household_id == ctx.household_id
+                )
+            )
+        ).all()
+    )
+    by_day = {row.day_of_week: row for row in rows}
+    return [_day_schedule_out(by_day.get(day), day) for day in range(7)]
+
+
+async def update_weekly_schedule(
+    db: AsyncSession, ctx: AuthContext, data: WeeklyScheduleUpdateRequest
+) -> list[DayScheduleOut]:
+    rows = list(
+        (
+            await db.scalars(
+                select(HouseholdDaySchedule).where(
+                    HouseholdDaySchedule.household_id == ctx.household_id,
+                    HouseholdDaySchedule.day_of_week.in_([day.day_of_week for day in data.days]),
+                )
+            )
+        ).all()
+    )
+    by_day = {row.day_of_week: row for row in rows}
+    for day in data.days:
+        row = by_day.get(day.day_of_week)
+        if row is None:
+            row = HouseholdDaySchedule(
+                household_id=ctx.household_id,
+                day_of_week=day.day_of_week,
+            )
+            db.add(row)
+        row.default_slot_type = day.default_slot_type
+        row.max_active_minutes = day.max_active_minutes
+        row.preferred_appliances = list(day.preferred_appliances)
+        row.allow_pre_prep = day.allow_pre_prep
+        row.schedule_label = day.schedule_label
+    await db.commit()
+    return await list_weekly_schedule(db, ctx)
 
 
 async def _clear_other_primary(

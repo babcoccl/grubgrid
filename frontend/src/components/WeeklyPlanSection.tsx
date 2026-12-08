@@ -100,10 +100,55 @@ function mutationError(error: unknown) {
 
 function DayBadge({ slot }: { slot: Slot }) {
   const { dayName, shortDate } = slotDateParts(slot)
+  const rhythm = [
+    slot.schedule_label,
+    slot.max_active_minutes != null ? `≤${slot.max_active_minutes}m` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ')
   return (
     <div>
       <p className="text-sm font-bold text-stone-900 dark:text-stone-100">{dayName}</p>
       <p className="muted text-xs">{shortDate}</p>
+      {rhythm && (
+        <span className="mt-1 inline-flex rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-600 dark:bg-stone-800 dark:text-stone-400">
+          {rhythm}
+        </span>
+      )}
+    </div>
+  )
+}
+
+function PrePrepStrip({ reminders }: { reminders: NonNullable<Plan['pre_prep_reminders']> }) {
+  const [open, setOpen] = useState(true)
+  if (reminders.length === 0) return null
+  return (
+    <div className="mt-5 rounded-2xl border border-amber-200 bg-amber-50/80 p-3 dark:border-amber-900 dark:bg-amber-950/30">
+      <button
+        type="button"
+        className="flex w-full items-center justify-between gap-3 text-left"
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+      >
+        <span>
+          <span className="font-semibold text-amber-950 dark:text-amber-200">Pre-Prep Ahead</span>
+          <span className="muted ml-2 text-xs">{reminders.length} {reminders.length === 1 ? 'night' : 'nights'}</span>
+        </span>
+        <ChevronDown className={`size-4 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+      </button>
+      {open && (
+        <ul className="mt-3 space-y-2">
+          {reminders.map((reminder) => (
+            <li key={reminder.slot_id} className="text-sm text-stone-800 dark:text-stone-200">
+              <span className="font-semibold">
+                {DAY_NAMES[reminder.day_of_week]} ({reminder.meal_title})
+                {reminder.schedule_label ? ` · ${reminder.schedule_label}` : ''}:
+              </span>{' '}
+              {reminder.note}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   )
 }
@@ -489,6 +534,7 @@ export function WeeklyPlanSection() {
   const [dayTypes, setDayTypes] = useState<Record<number, SlotType>>(() =>
     defaultDayTypes(session?.household.default_dinners_per_week ?? 5),
   )
+  const [daysCustomized, setDaysCustomized] = useState(false)
 
   const planQuery = useQuery({
     queryKey: ['meal-plan', 'current', weekStart ?? 'household-current'],
@@ -509,6 +555,7 @@ export function WeeklyPlanSection() {
     setUseDeals(true)
     setNotes('')
     setDayTypes(defaultDayTypes(defaultCount))
+    setDaysCustomized(false)
     setWeekStart(addWeeks(displayedWeekStart, weeks))
   }
 
@@ -539,8 +586,7 @@ export function WeeklyPlanSection() {
       const body: Schemas['MealPlanGenerateRequest'] = {
         week_start_date: currentWeek.week_start_date,
         dinners_count: Math.max(1, Math.min(7, plannedDays.length || dinnerCount)),
-        days: plannedDays,
-        slot_overrides: overrides,
+        ...(daysCustomized ? { days: plannedDays, slot_overrides: overrides } : {}),
         use_deals: useDeals,
         notes: notes.trim() || null,
         replace_locked: false,
@@ -608,6 +654,7 @@ export function WeeklyPlanSection() {
     const clamped = Math.max(1, Math.min(7, count))
     setDinnerCount(clamped)
     setDayTypes(defaultDayTypes(clamped))
+    setDaysCustomized(true)
   }
 
   const sortedSlots = [...(plan?.slots ?? [])].sort((a, b) => a.slot_date.localeCompare(b.slot_date))
@@ -776,9 +823,10 @@ export function WeeklyPlanSection() {
                   className="input mt-1"
                   aria-label={`${name} plan type`}
                   value={dayTypes[day]}
-                  onChange={(event) =>
+                  onChange={(event) => {
+                    setDaysCustomized(true)
                     setDayTypes((current) => ({ ...current, [day]: event.target.value as SlotType }))
-                  }
+                  }}
                 >
                   {Object.entries(SLOT_LABELS).map(([value, label]) => (
                     <option key={value} value={value}>
@@ -798,6 +846,7 @@ export function WeeklyPlanSection() {
         <p className="muted mt-5">Loading this week…</p>
       ) : plan ? (
         <>
+          <PrePrepStrip reminders={plan.pre_prep_reminders ?? []} />
           <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             {mainSlots.map((slot) => (
               <DinnerSlotCard

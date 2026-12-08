@@ -15,6 +15,7 @@ const session = (role: 'owner' | 'member' = 'owner'): Schemas['AuthSessionRespon
   role,
   household: {
     id: 'h1',
+    appliances: ['oven', 'stovetop', 'sheet_pan', 'microwave'],
     name: 'The Smiths',
     zip_code: null,
     timezone: 'America/New_York',

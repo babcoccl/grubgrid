@@ -11,6 +11,19 @@ Role = Literal["owner", "member"]
 
 ZIP_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9\- ]{1,14}[A-Za-z0-9]$|^[A-Za-z0-9]$")
 DOMAIN_RE = re.compile(r"^[a-z0-9.-]+\.[a-z]{2,}$")
+APPLIANCE_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_]{0,39}$")
+DaySlotType = Literal["planned_meal", "leftovers", "eat_out", "skip"]
+
+
+def normalize_appliance_slugs(items: list[str]) -> list[str]:
+    out: list[str] = []
+    for item in items:
+        slug = re.sub(r"[^a-z0-9]+", "_", item.strip().lower()).strip("_")
+        if len(slug) > 40 or not APPLIANCE_SLUG_RE.fullmatch(slug):
+            raise ValueError("Appliance slugs must be 1-40 lowercase letters, numbers, or spaces")
+        if slug not in out:
+            out.append(slug)
+    return out
 
 
 def normalize_recipe_domains(domains: list[str]) -> list[str]:
@@ -69,6 +82,7 @@ class HouseholdOut(BaseModel):
     default_new_meal_ratio: float
     allergies_confirmed_at: datetime | None
     allergies: list[str]
+    appliances: list[str]
     dislikes: list[str]
     dietary_notes: str | None
     preferred_recipe_sites: list[str] = Field(default_factory=list, max_length=20)
@@ -81,6 +95,7 @@ class HouseholdUpdateRequest(BaseModel):
     default_dinners_per_week: int | None = Field(default=None, ge=1, le=7)
     default_new_meal_ratio: float | None = Field(default=None, ge=0.0, le=1.0)
     allergies: list[str] | None = Field(default=None, max_length=50)
+    appliances: list[str] | None = Field(default=None, max_length=30)
     confirm_allergies: bool | None = None
     dislikes: list[str] | None = Field(default=None, max_length=50)
     dietary_notes: str | None = Field(default=None, max_length=1000)
@@ -112,6 +127,60 @@ class HouseholdUpdateRequest(BaseModel):
             if len(item.strip()) > 80:
                 raise ValueError("Items must be 80 characters or fewer")
         return normalize_tag_list(value)
+
+    @field_validator("appliances")
+    @classmethod
+    def _normalize_appliances(cls, value: list[str] | None) -> list[str] | None:
+        return None if value is None else normalize_appliance_slugs(value)
+
+
+class AppliancePresetOut(BaseModel):
+    slug: str
+    label: str
+    category: str
+
+
+class DayScheduleOut(BaseModel):
+    id: uuid.UUID | None = None
+    day_of_week: int = Field(ge=0, le=6)
+    default_slot_type: DaySlotType
+    max_active_minutes: int | None
+    preferred_appliances: list[str]
+    allow_pre_prep: bool
+    schedule_label: str | None
+
+
+class DayScheduleUpsert(BaseModel):
+    day_of_week: int = Field(ge=0, le=6)
+    default_slot_type: DaySlotType = "planned_meal"
+    max_active_minutes: int | None = Field(default=None, ge=10, le=240)
+    preferred_appliances: list[str] = Field(default_factory=list, max_length=10)
+    allow_pre_prep: bool = True
+    schedule_label: str | None = Field(default=None, max_length=80)
+
+    @field_validator("preferred_appliances")
+    @classmethod
+    def _normalize_preferred_appliances(cls, value: list[str]) -> list[str]:
+        return normalize_appliance_slugs(value)
+
+    @field_validator("schedule_label")
+    @classmethod
+    def _normalize_schedule_label(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        label = " ".join(value.strip().split())
+        return label or None
+
+
+class WeeklyScheduleUpdateRequest(BaseModel):
+    days: list[DayScheduleUpsert] = Field(min_length=1, max_length=7)
+
+    @field_validator("days")
+    @classmethod
+    def _unique_days(cls, value: list[DayScheduleUpsert]) -> list[DayScheduleUpsert]:
+        if len({day.day_of_week for day in value}) != len(value):
+            raise ValueError("days must have unique day_of_week values")
+        return value
 
 
 class MemberOut(BaseModel):

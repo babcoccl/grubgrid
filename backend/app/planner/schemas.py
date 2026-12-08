@@ -146,6 +146,15 @@ class SlotDealBadgeOut(BaseModel):
     sale_price_text: str
 
 
+class PrePrepReminderOut(BaseModel):
+    slot_id: uuid.UUID
+    day_of_week: int
+    slot_date: date
+    meal_title: str
+    note: str
+    schedule_label: str | None = None
+
+
 class MealPlanSlotOut(BaseModel):
     id: uuid.UUID
     day_of_week: int
@@ -159,6 +168,8 @@ class MealPlanSlotOut(BaseModel):
     custom_pre_prep_notes: str | None
     reasoning_badge: str | None
     matched_deals: list[SlotDealBadgeOut]
+    max_active_minutes: int | None = None
+    schedule_label: str | None = None
     latest_feedback: "SlotFeedbackSummaryOut | None" = None
 
 
@@ -169,6 +180,7 @@ class MealPlanOut(BaseModel):
     locked_at: datetime | None
     generation_summary: GenerationSummary
     slots: list[MealPlanSlotOut]
+    pre_prep_reminders: list[PrePrepReminderOut] = Field(default_factory=list)
     created_at: datetime
     updated_at: datetime
 

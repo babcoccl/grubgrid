@@ -1,4 +1,21 @@
-from app.households.schemas import StorePresetOut
+from app.households.schemas import AppliancePresetOut, StorePresetOut
+
+APPLIANCE_CATALOG: list[AppliancePresetOut] = [
+    AppliancePresetOut(slug="oven", label="Oven", category="essential"),
+    AppliancePresetOut(slug="stovetop", label="Stovetop / Range", category="essential"),
+    AppliancePresetOut(slug="sheet_pan", label="Sheet Pan", category="essential"),
+    AppliancePresetOut(slug="microwave", label="Microwave", category="essential"),
+    AppliancePresetOut(slug="air_fryer", label="Air Fryer", category="countertop"),
+    AppliancePresetOut(
+        slug="instant_pot", label="Instant Pot / Pressure Cooker", category="countertop"
+    ),
+    AppliancePresetOut(slug="slow_cooker", label="Slow Cooker / Crock-Pot", category="countertop"),
+    AppliancePresetOut(slug="grill", label="Outdoor Grill", category="outdoor"),
+    AppliancePresetOut(slug="smoker", label="Smoker", category="outdoor"),
+    AppliancePresetOut(slug="rice_cooker", label="Rice Cooker", category="countertop"),
+    AppliancePresetOut(slug="dutch_oven", label="Dutch Oven", category="cookware"),
+    AppliancePresetOut(slug="skillet_cast_iron", label="Cast-Iron / Skillet", category="cookware"),
+]
 
 STORE_PRESETS: list[StorePresetOut] = [
     StorePresetOut(
