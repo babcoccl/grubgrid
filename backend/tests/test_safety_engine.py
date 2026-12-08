@@ -119,6 +119,12 @@ def test_packaged_items_warn_only_when_household_has_allergies() -> None:
     assert "corn or flour" in wheat.hits[0].reason
 
 
+def test_store_bought_noodles_keep_packaged_warning_for_unrelated_allergies() -> None:
+    result = assess("store-bought rice noodles", ["soy"])
+    assert result.status == "warning"
+    assert result.hits[0].ingredient == "store-bought rice noodles"
+
+
 def test_zero_ingredients_warns_when_allergies_are_configured() -> None:
     result = assess_meal_safety(
         title="Beef tacos",

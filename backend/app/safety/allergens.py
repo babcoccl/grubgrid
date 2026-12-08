@@ -612,14 +612,26 @@ def _warning_reason(ingredient: str, household_allergies: list[str]) -> str:
     return "packaged or composite item — verify the label for hidden allergens"
 
 
+def _has_independent_packaged_term(ingredient: str) -> bool:
+    variants = _text_variants(ingredient)
+    return any(
+        term not in {"tortilla", "noodles"} and _term_spans(term, variant)
+        for term in _AMBIGUOUS_TERMS
+        for variant in variants
+    )
+
+
 def _ambiguous_relevant(ingredient: str, household_allergies: list[str]) -> bool:
     normalized = _normalize(ingredient)
     allergies = set(household_allergies)
+    shape_specific = "tortilla" in normalized or re.search(
+        r"(?<![a-z0-9])noodles?(?![a-z0-9])", normalized
+    )
+    if not shape_specific or _has_independent_packaged_term(ingredient):
+        return True
     if "tortilla" in normalized:
         return "wheat" in allergies
-    if re.search(r"(?<![a-z0-9])noodles?(?![a-z0-9])", normalized):
-        return bool({"wheat", "eggs"} & allergies)
-    return True
+    return bool({"wheat", "eggs"} & allergies)
 
 
 def assess_meal_safety(
