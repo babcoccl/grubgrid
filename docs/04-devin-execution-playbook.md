@@ -36,6 +36,10 @@ Every implementation increment in SupperGrid follows a repeatable, human-gated l
 | **Phase 1C** — Weekly Flyers (`FlyerProvider` + Manual Fallback) | **Lite** *(escalate if Flipp parser proves tricky)* | Clean adapter + caching table + fallback UI |
 | **Phase 1D** — Staged AI Weekly Planner & Reroll | **Higher** | Core prompt engineering, Pydantic JSON repair, search orchestration, and variety/cooldown logic |
 | **Phase 1E** — Shopping List Aggregation, Hannaford Links & Feedback | **Lite** | Deterministic aggregation, store grouping, mobile check-off UI, 1-tap feedback |
+| **Phase 1F** — MVP Functional Polish (Photos, `403` Fallbacks, Blogs) | **Higher** | Crosses LLM prompt tuning, HTTP/2 recipe fetching, Flipp images, SearXNG blog queries & Alembic data migration |
+| **UX-1** — Warm Kitchen Design System, Shell, Settings Admin & 5-Step Onboarding | **Lite** | Pure frontend design tokens, reusable SVG emblems/badges, admin-to-Settings cleanup & 5-step onboarding on existing APIs |
+| **UX-2** — Decluttered "This Week" Dinner Cards & Read-First Recipe Cards | **Higher** | Core UX centerpiece: split Reroll menu, progressive-disclosure `Edit Night`, staged shimmer loading & Read-First `/meals/:mealId` with Phase 1F fallbacks |
+| **UX-3** — Staples Inline Edit & Grouping, Visual Deals Gallery & Shopping Polish | **Lite** | Focused frontend polish reusing UX-1 primitives across `/staples`, `/deals`, and `/shopping` |
 | **Phase 2A** — Hannaford To Go Browser Companion Extension | **Higher** | Chrome/Edge MV3 extension messaging, DOM matching, and user-in-the-loop UX |
 | **Phase 2B** — Deterministic Allergen Safety Engine | **Higher** | Safety-critical rule engine, taxonomy normalization, and exhaustive edge-case tests |
 

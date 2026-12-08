@@ -1,7 +1,7 @@
 # SupperGrid — UX Refinement Sprint Design Brief
 
-> **Status:** Ready for Dedicated UX Architecture Session (Spec Authoring — NOT Direct Coding)  
-> **Reference ADR:** `docs/adr/0009-plan-first-ux-and-read-first-cards.md`  
+> **Status:** Specs Authored — Ready for Sequential Devin Execution (`UX-1` → `UX-2` → `UX-3`)  
+> **Reference ADRs:** `docs/adr/0009-plan-first-ux-and-read-first-cards.md`, `docs/adr/0010-warm-kitchen-design-system-and-store-emblems.md`  
 > **Prerequisite:** `docs/specs/phase-1f-mvp-functional-polish.md` (supplies flyer photos, `403` fallbacks, staples-only shopping lists, Hannaford URL fix, and preferred blogs)  
 > **Last Updated:** 2026-12-07
 
@@ -57,10 +57,12 @@ Every item below came directly from dogfooding `suppergrid.com` and MUST be addr
 
 ---
 
-## 3. Target Output for the UX Refinement Session
+## 4. Approved UX Refinement Sprint Specifications
 
-The dedicated UX Architecture session should:
-1. Review the current frontend components (`frontend/src/`) and `frontend/src/index.css` to understand existing Tailwind v4 tokens and test structure.
-2. Clarify any remaining visual taste decisions with the owner (e.g., store logo style, card density, whether Members/Invites move to Settings).
-3. Produce a **Unified Visual Design System spec** + **2–3 PR-sized Devin frontend specifications** under `docs/specs/` (e.g., `ux-1-shell-design-system-and-onboarding.md`, `ux-2-this-week-and-recipe-cards.md`, `ux-3-staples-deals-and-shopping-polish.md`) with copy-pasteable Devin prompts following `docs/04-devin-execution-playbook.md`.
-4. Ensure all specs preserve existing backend contracts and keep `npm run lint`, `npm run typecheck`, `npm run test`, and `npm run build` green.
+All 12 dogfooding pain points above are decomposed into 3 non-overlapping, PR-sized frontend specifications sequenced directly after `phase-1f-mvp-functional-polish`:
+
+| Order | Spec | Model Tier | Focus |
+|---|---|---|---|
+| **1** | [`ux-1-design-system-shell-and-onboarding.md`](./specs/ux-1-design-system-shell-and-onboarding.md) | **Lite** | Warm Kitchen Editorial tokens (`stone`/`emerald`/`amber`), copyright-safe `StoreEmblem` & `CategoryBadge` primitives, `max-w-6xl` `AppShell` + mobile Deals link, Members/Invites/API status moved to Settings, and 5-step Onboarding landing on `/` |
+| **2** | [`ux-2-this-week-and-recipe-cards.md`](./specs/ux-2-this-week-and-recipe-cards.md) | **Higher** | Decluttered "This Week" dinner cards (1-click split Reroll, collapsible `Edit Night`, lock-gated feedback, compact unplanned strip, staged shimmer loading), Read-First Recipe Card (`/meals/:mealId`), and 3-path Meals intake guidance |
+| **3** | [`ux-3-staples-deals-and-shopping-polish.md`](./specs/ux-3-staples-deals-and-shopping-polish.md) | **Lite** | `/staples` inline card-expand editing bug fix + Purpose/Store/Category grouping + inline store picker, `/deals` visual flyer photo gallery, and `/shopping` store emblems, aisle icons & mobile row polish |
