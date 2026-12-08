@@ -112,6 +112,9 @@ class MealFeedback(TenantMixin, Base):
     user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     rating: Mapped[str] = mapped_column(String(24), nullable=False)
     notes: Mapped[str | None] = mapped_column(Text)
+    person_reactions: Mapped[list[Any]] = mapped_column(
+        JSONB, default=list, server_default=text("'[]'::jsonb")
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

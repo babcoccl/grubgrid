@@ -5,9 +5,14 @@ from datetime import UTC, datetime
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.households.models import Household
+from app.households.models import Household, HouseholdPerson
 from app.meals.models import Meal, MealComponent, MealIngredient
-from app.safety.allergens import AllergenAssessment, assess_meal_safety, detect_meal_allergens
+from app.safety.allergens import (
+    AllergenAssessment,
+    PersonAllergenProfile,
+    assess_meal_safety,
+    detect_meal_allergens,
+)
 
 
 def component_safety_values(name: str, prep_style: str) -> list[str]:
@@ -25,6 +30,37 @@ def component_safety_text(component: MealComponent) -> list[str]:
 async def load_household_allergies(db: AsyncSession, household_id: uuid.UUID) -> list[str]:
     values = await db.scalar(select(Household.allergies).where(Household.id == household_id))
     return [str(item) for item in values or []]
+
+
+async def load_household_people_profiles(
+    db: AsyncSession, household_id: uuid.UUID
+) -> list[PersonAllergenProfile]:
+    rows = (
+        (
+            await db.execute(
+                select(HouseholdPerson)
+                .where(
+                    HouseholdPerson.household_id == household_id,
+                    HouseholdPerson.is_active.is_(True),
+                )
+                .order_by(HouseholdPerson.sort_order, HouseholdPerson.role, HouseholdPerson.name)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return [
+        PersonAllergenProfile(
+            person_id=str(person.id),
+            person_name=person.name,
+            role=person.role if person.role in {"adult", "kid"} else "kid",
+            allergies=[str(item) for item in person.allergies or []],
+            dislikes=[str(item) for item in person.dislikes or []],
+            likes=[str(item) for item in person.likes or []],
+            block_household_plan=bool(person.block_household_plan),
+        )
+        for person in rows
+    ]
 
 
 async def load_meal_safety_texts(
@@ -76,6 +112,7 @@ def assess_loaded_meal(
     ingredient_texts: list[str],
     component_texts: list[str],
     household_allergies: list[str],
+    people: Sequence[PersonAllergenProfile] = (),
 ) -> AllergenAssessment:
     return assess_meal_safety(
         title=meal.title,
@@ -83,6 +120,7 @@ def assess_loaded_meal(
         components=component_texts,
         llm_allergen_flags=[str(item) for item in meal.allergen_flags or []],
         household_allergies=household_allergies,
+        people=people,
     )
 
 

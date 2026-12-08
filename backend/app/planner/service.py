@@ -9,7 +9,12 @@ from app.core.deps import AuthContext
 from app.deals.models import StoreDeal
 from app.households.models import HouseholdStore
 from app.meals.models import Meal, MealFeedback
-from app.meals.safety import assess_loaded_meal, load_household_allergies, load_meal_safety_texts
+from app.meals.safety import (
+    assess_loaded_meal,
+    load_household_allergies,
+    load_household_people_profiles,
+    load_meal_safety_texts,
+)
 from app.meals.schemas import MealTags, empty_tags
 from app.meals.service import count_children
 from app.planner.models import MealPlan, MealPlanSlot
@@ -97,6 +102,7 @@ async def hydrate_plan(db: AsyncSession, ctx: AuthContext, plan: MealPlan) -> Me
     child_counts = await count_children(db, meals)
     ingredient_texts, component_texts = await load_meal_safety_texts(db, meals)
     household_allergies = await load_household_allergies(db, ctx.household_id)
+    people = await load_household_people_profiles(db, ctx.household_id)
 
     deal_ids = {deal_id for slot in slots for deal_id in _uuid_strings(slot.matched_deal_ids or [])}
     deal_badges: dict[uuid.UUID, SlotDealBadgeOut] = {}
@@ -183,6 +189,7 @@ async def hydrate_plan(db: AsyncSession, ctx: AuthContext, plan: MealPlan) -> Me
                         ingredient_texts.get(meal.id, []),
                         component_texts.get(meal.id, []),
                         household_allergies,
+                        people,
                     )
                     if meal is not None
                     else None

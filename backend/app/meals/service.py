@@ -15,6 +15,7 @@ from app.meals.safety import (
     assess_loaded_meal,
     component_safety_text,
     load_household_allergies,
+    load_household_people_profiles,
     load_meal_safety_texts,
     refresh_meal_safety,
 )
@@ -213,7 +214,8 @@ async def detail_out(db: AsyncSession, meal: Meal) -> MealDetailOut:
         value for component in components for value in component_safety_text(component)
     ]
     allergies = await load_household_allergies(db, meal.household_id)
-    safety = assess_loaded_meal(meal, ingredient_texts, component_texts, allergies)
+    people = await load_household_people_profiles(db, meal.household_id)
+    safety = assess_loaded_meal(meal, ingredient_texts, component_texts, allergies, people)
     base = summary_out(meal, len(ingredients), len(components), safety=safety).model_dump()
     return MealDetailOut(
         **base,
@@ -273,6 +275,7 @@ async def list_meals(
     counts = await count_children(db, meals)
     ingredient_texts, component_texts = await load_meal_safety_texts(db, meals)
     allergies = await load_household_allergies(db, ctx.household_id)
+    people = await load_household_people_profiles(db, ctx.household_id)
     return [
         summary_out(
             meal,
@@ -282,6 +285,7 @@ async def list_meals(
                 ingredient_texts.get(meal.id, []),
                 component_texts.get(meal.id, []),
                 allergies,
+                people,
             ),
         )
         for meal in meals
@@ -294,6 +298,7 @@ async def summaries_out(
     counts = await count_children(db, meals)
     ingredient_texts, component_texts = await load_meal_safety_texts(db, meals)
     allergies = await load_household_allergies(db, ctx.household_id)
+    people = await load_household_people_profiles(db, ctx.household_id)
     return [
         summary_out(
             meal,
@@ -303,6 +308,7 @@ async def summaries_out(
                 ingredient_texts.get(meal.id, []),
                 component_texts.get(meal.id, []),
                 allergies,
+                people,
             ),
         )
         for meal in meals

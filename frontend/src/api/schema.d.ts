@@ -264,6 +264,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/households/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List People */
+        get: operations["list_people_api_v1_households_people_get"];
+        put?: never;
+        /** Create Person */
+        post: operations["create_person_api_v1_households_people_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/households/people/{person_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Person */
+        delete: operations["delete_person_api_v1_households_people__person_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Person */
+        patch: operations["update_person_api_v1_households_people__person_id__patch"];
+        trace?: never;
+    };
     "/api/v1/households/store-presets": {
         parameters: {
             query?: never;
@@ -829,6 +865,8 @@ export interface components {
             detected_top9: string[];
             /** Hits */
             hits: components["schemas"]["AllergenHit"][];
+            /** Person Alerts */
+            person_alerts?: components["schemas"]["PersonAllergenAlert"][];
             /**
              * Status
              * @enum {string}
@@ -1138,6 +1176,108 @@ export interface components {
             /** Zip Code */
             zip_code: string | null;
         };
+        /** HouseholdPersonCreateRequest */
+        HouseholdPersonCreateRequest: {
+            /** Allergies */
+            allergies?: string[];
+            /**
+             * Block Household Plan
+             * @default false
+             */
+            block_household_plan: boolean;
+            /** Dislikes */
+            dislikes?: string[];
+            /** Likes */
+            likes?: string[];
+            /** Linked User Id */
+            linked_user_id?: string | null;
+            /** Name */
+            name: string;
+            /** Notes */
+            notes?: string | null;
+            /**
+             * Role
+             * @default kid
+             * @enum {string}
+             */
+            role: "adult" | "kid";
+            /**
+             * Sort Order
+             * @default 0
+             */
+            sort_order: number;
+        };
+        /** HouseholdPersonOut */
+        HouseholdPersonOut: {
+            /** Allergies */
+            allergies: string[];
+            /** Block Household Plan */
+            block_household_plan: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Dislikes */
+            dislikes: string[];
+            /**
+             * Household Id
+             * Format: uuid
+             */
+            household_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Is Active */
+            is_active: boolean;
+            /** Likes */
+            likes: string[];
+            /** Linked User Id */
+            linked_user_id: string | null;
+            /** Name */
+            name: string;
+            /** Notes */
+            notes: string | null;
+            /** Role */
+            role: string;
+            /** Sort Order */
+            sort_order: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** HouseholdPersonUpdateRequest */
+        HouseholdPersonUpdateRequest: {
+            /** Allergies */
+            allergies?: string[] | null;
+            /** Block Household Plan */
+            block_household_plan?: boolean | null;
+            /**
+             * Clear Linked User
+             * @default false
+             */
+            clear_linked_user: boolean;
+            /** Dislikes */
+            dislikes?: string[] | null;
+            /** Is Active */
+            is_active?: boolean | null;
+            /** Likes */
+            likes?: string[] | null;
+            /** Linked User Id */
+            linked_user_id?: string | null;
+            /** Name */
+            name?: string | null;
+            /** Notes */
+            notes?: string | null;
+            /** Role */
+            role?: ("adult" | "kid") | null;
+            /** Sort Order */
+            sort_order?: number | null;
+        };
         /** HouseholdUpdateRequest */
         HouseholdUpdateRequest: {
             /** Allergies */
@@ -1421,6 +1561,8 @@ export interface components {
             meal_plan_slot_id?: string | null;
             /** Notes */
             notes?: string | null;
+            /** Person Reactions */
+            person_reactions?: components["schemas"]["PersonReactionInOut"][];
             /**
              * Rating
              * @enum {string}
@@ -1456,6 +1598,8 @@ export interface components {
             meal_plan_slot_id: string | null;
             /** Notes */
             notes: string | null;
+            /** Person Reactions */
+            person_reactions?: components["schemas"]["PersonReactionInOut"][];
             /** Rating */
             rating: string;
             /** User Display Name */
@@ -1757,6 +1901,47 @@ export interface components {
             times_planned: number;
             /** Title */
             title: string;
+        };
+        /** PersonAllergenAlert */
+        PersonAllergenAlert: {
+            /**
+             * Block Household Plan
+             * @default false
+             */
+            block_household_plan: boolean;
+            /** Hits */
+            hits: components["schemas"]["AllergenHit"][];
+            /** Matched Allergens */
+            matched_allergens: string[];
+            /** Person Id */
+            person_id: string;
+            /** Person Name */
+            person_name: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "adult" | "kid";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "warning" | "allergen_alert";
+        };
+        /** PersonReactionInOut */
+        PersonReactionInOut: {
+            /**
+             * Person Id
+             * Format: uuid
+             */
+            person_id: string;
+            /** Person Name */
+            person_name?: string | null;
+            /**
+             * Reaction
+             * @enum {string}
+             */
+            reaction: "loved" | "ok" | "skipped";
         };
         /** PlanSlotMealOut */
         PlanSlotMealOut: {
@@ -3024,6 +3209,134 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_people_api_v1_households_people_get: {
+        parameters: {
+            query?: {
+                include_inactive?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HouseholdPersonOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_person_api_v1_households_people_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HouseholdPersonCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HouseholdPersonOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_person_api_v1_households_people__person_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_person_api_v1_households_people__person_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HouseholdPersonUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HouseholdPersonOut"];
+                };
             };
             /** @description Validation Error */
             422: {

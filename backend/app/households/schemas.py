@@ -267,3 +267,89 @@ class CompanionTokenOut(BaseModel):
     user_display_name: str
     last_used_at: datetime | None
     created_at: datetime
+
+
+PersonRole = Literal["adult", "kid"]
+
+
+def _normalize_person_tags(value: list[str] | None) -> list[str] | None:
+    if value is None:
+        return None
+    for item in value:
+        if len(item.strip()) > 80:
+            raise ValueError("Items must be 80 characters or fewer")
+    return normalize_tag_list(value)
+
+
+class HouseholdPersonCreateRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    role: PersonRole = "kid"
+    linked_user_id: uuid.UUID | None = None
+    allergies: list[str] = Field(default_factory=list, max_length=50)
+    block_household_plan: bool = False
+    dislikes: list[str] = Field(default_factory=list, max_length=50)
+    likes: list[str] = Field(default_factory=list, max_length=50)
+    notes: str | None = Field(default=None, max_length=500)
+    sort_order: int = 0
+
+    @field_validator("allergies", "dislikes", "likes")
+    @classmethod
+    def _normalize_lists(cls, value: list[str]) -> list[str]:
+        normalized = _normalize_person_tags(value)
+        return normalized or []
+
+    @field_validator("name")
+    @classmethod
+    def _strip_name(cls, value: str) -> str:
+        stripped = " ".join(value.strip().split())
+        if not stripped:
+            raise ValueError("Name is required")
+        return stripped[:80]
+
+
+class HouseholdPersonUpdateRequest(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=80)
+    role: PersonRole | None = None
+    linked_user_id: uuid.UUID | None = None
+    clear_linked_user: bool = False
+    allergies: list[str] | None = Field(default=None, max_length=50)
+    block_household_plan: bool | None = None
+    dislikes: list[str] | None = Field(default=None, max_length=50)
+    likes: list[str] | None = Field(default=None, max_length=50)
+    notes: str | None = Field(default=None, max_length=500)
+    is_active: bool | None = None
+    sort_order: int | None = None
+
+    @field_validator("allergies", "dislikes", "likes")
+    @classmethod
+    def _normalize_lists(cls, value: list[str] | None) -> list[str] | None:
+        return _normalize_person_tags(value)
+
+    @field_validator("name")
+    @classmethod
+    def _strip_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        stripped = " ".join(value.strip().split())
+        if not stripped:
+            raise ValueError("Name is required")
+        return stripped[:80]
+
+
+class HouseholdPersonOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    household_id: uuid.UUID
+    name: str
+    role: str
+    linked_user_id: uuid.UUID | None
+    allergies: list[str]
+    block_household_plan: bool
+    dislikes: list[str]
+    likes: list[str]
+    notes: str | None
+    is_active: bool
+    sort_order: int
+    created_at: datetime
+    updated_at: datetime

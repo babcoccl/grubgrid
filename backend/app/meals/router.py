@@ -14,7 +14,7 @@ from app.core.deps import (
     RecipeFetcherDep,
     SessionFactoryDep,
 )
-from app.households.models import User
+from app.households.models import HouseholdPerson, User
 from app.meals import service
 from app.meals.clipper import format_clipped_recipe
 from app.meals.enrichment import enrich_meal_task
@@ -37,6 +37,7 @@ from app.shopping.schemas import (
     MealFeedbackCreateRequest,
     MealFeedbackCreateResponse,
     MealFeedbackOut,
+    PersonReactionInOut,
 )
 
 meals_router = APIRouter(prefix="/meals", tags=["meals"])
@@ -262,8 +263,35 @@ async def _feedback_out(db: DbSession, row: MealFeedback) -> MealFeedbackOut:
         user_display_name=name,
         rating=row.rating,
         notes=row.notes,
+        person_reactions=[
+            PersonReactionInOut.model_validate(item) for item in row.person_reactions or []
+        ],
         created_at=row.created_at,
     )
+
+
+async def _validate_person_reactions(
+    db: DbSession, ctx: CurrentContext, reactions: list[PersonReactionInOut]
+) -> list[dict[str, str]]:
+    """Validate person_ids belong to this household and hydrate names at save time."""
+    hydrated: list[dict[str, str]] = []
+    for reaction in reactions:
+        person_name = await db.scalar(
+            select(HouseholdPerson.name).where(
+                HouseholdPerson.id == reaction.person_id,
+                HouseholdPerson.household_id == ctx.household_id,
+            )
+        )
+        if person_name is None:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "person_id not found in household")
+        hydrated.append(
+            {
+                "person_id": str(reaction.person_id),
+                "person_name": person_name,
+                "reaction": reaction.reaction,
+            }
+        )
+    return hydrated
 
 
 @meals_router.post("/{meal_id}/feedback", status_code=status.HTTP_201_CREATED)
@@ -288,6 +316,7 @@ async def create_feedback(
             raise HTTPException(
                 status.HTTP_400_BAD_REQUEST, "Meal plan slot not found in household"
             )
+    hydrated_reactions = await _validate_person_reactions(db, ctx, data.person_reactions)
     row = MealFeedback(
         household_id=ctx.household_id,
         meal_id=meal.id,
@@ -295,6 +324,7 @@ async def create_feedback(
         user_id=ctx.user_id,
         rating=data.rating,
         notes=data.notes,
+        person_reactions=hydrated_reactions,
     )
     db.add(row)
     await db.flush()

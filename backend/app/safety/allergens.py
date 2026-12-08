@@ -6,10 +6,11 @@ dependencies so every rule is fast and exhaustively testable offline.
 
 import re
 import unicodedata
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 TOP9_ALLERGENS = [
     "peanuts",
@@ -72,10 +73,31 @@ class AllergenHit(BaseModel):
     severity: Literal["confirmed", "warning"]
 
 
+class PersonAllergenProfile(BaseModel):
+    person_id: str
+    person_name: str
+    role: Literal["adult", "kid"] = "kid"
+    allergies: list[str] = Field(default_factory=list)
+    dislikes: list[str] = Field(default_factory=list)
+    likes: list[str] = Field(default_factory=list)
+    block_household_plan: bool = False
+
+
+class PersonAllergenAlert(BaseModel):
+    person_id: str
+    person_name: str
+    role: Literal["adult", "kid"]
+    status: Literal["warning", "allergen_alert"]
+    matched_allergens: list[str]
+    hits: list[AllergenHit]
+    block_household_plan: bool = False
+
+
 class AllergenAssessment(BaseModel):
     status: Literal["safe", "warning", "blocked_allergen"]
     hits: list[AllergenHit]
     detected_top9: list[str]
+    person_alerts: list[PersonAllergenAlert] = Field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -757,6 +779,80 @@ def _ambiguous_relevant(ingredient: str, household_allergies: list[str]) -> bool
     return bool({"wheat", "eggs"} & allergies)
 
 
+def _evaluate_person(
+    person: PersonAllergenProfile,
+    metadata: dict[str, Any],
+    texts: list[str],
+    ingredients: list[str],
+) -> PersonAllergenAlert | None:
+    """Run the deterministic engine against one person's allergy list."""
+    canonical_allergies = list(
+        dict.fromkeys(canonical_allergen(item) for item in person.allergies if str(item).strip())
+    )
+    if not canonical_allergies:
+        return None
+    person_hits: list[AllergenHit] = []
+    for allergy in canonical_allergies:
+        if allergy in TOP9_ALLERGENS:
+            for source in metadata["detected_sources"]:
+                if source["allergen"] == allergy:
+                    person_hits.append(
+                        AllergenHit(
+                            allergen=allergy,
+                            ingredient=str(source["ingredient"]),
+                            reason=str(source["reason"]),
+                            severity="confirmed",
+                        )
+                    )
+        else:
+            person_hits.extend(_custom_allergen_hits(allergy, texts))
+    confirmed = [hit for hit in person_hits if hit.severity == "confirmed"]
+    if confirmed:
+        return PersonAllergenAlert(
+            person_id=person.person_id,
+            person_name=person.person_name,
+            role=person.role,
+            status="allergen_alert",
+            matched_allergens=sorted({hit.allergen for hit in confirmed}),
+            hits=person_hits,
+            block_household_plan=person.block_household_plan,
+        )
+    warnings: list[AllergenHit] = []
+    if not ingredients:
+        warnings.append(
+            AllergenHit(
+                allergen="unknown",
+                ingredient="No ingredient list yet",
+                reason="No ingredient list yet — verify ingredients against household allergies",
+                severity="warning",
+            )
+        )
+    else:
+        for ingredient in metadata["ambiguous_ingredients"]:
+            ingredient_text = str(ingredient)
+            if not _ambiguous_relevant(ingredient_text, canonical_allergies):
+                continue
+            warnings.append(
+                AllergenHit(
+                    allergen="ambiguous",
+                    ingredient=ingredient_text,
+                    reason=_warning_reason(ingredient_text, canonical_allergies),
+                    severity="warning",
+                )
+            )
+    if warnings:
+        return PersonAllergenAlert(
+            person_id=person.person_id,
+            person_name=person.person_name,
+            role=person.role,
+            status="warning",
+            matched_allergens=canonical_allergies,
+            hits=warnings,
+            block_household_plan=person.block_household_plan,
+        )
+    return None
+
+
 def assess_meal_safety(
     *,
     title: str,
@@ -764,15 +860,47 @@ def assess_meal_safety(
     components: list[str],
     llm_allergen_flags: list[str],
     household_allergies: list[str],
+    people: Sequence[PersonAllergenProfile] = (),
 ) -> AllergenAssessment:
-    """Assess a meal against current household allergies using deterministic rules."""
+    """Assess a meal against current household allergies using deterministic rules.
+
+    Two-tier enforcement: household-level allergies (and people with
+    ``block_household_plan=True``) hard-block meals, while people with
+    ``block_household_plan=False`` only emit bold per-person alerts without
+    blocking the household from planning the meal.
+    """
     metadata = detect_meal_allergens(title, ingredients, components, llm_allergen_flags)
     detected_top9 = [str(item) for item in metadata["detected_top9"]]
+
+    blocking_allergies: list[str] = [str(item) for item in household_allergies]
+    for person in people:
+        if person.block_household_plan:
+            blocking_allergies.extend(str(item) for item in person.allergies)
     canonical_allergies = list(
-        dict.fromkeys(canonical_allergen(item) for item in household_allergies if str(item).strip())
+        dict.fromkeys(canonical_allergen(item) for item in blocking_allergies if str(item).strip())
     )
+
+    person_alerts: list[PersonAllergenAlert] = []
+    if people:
+        person_texts = _unique_texts(
+            [title, *ingredients, *components, *[str(flag) for flag in llm_allergen_flags]]
+        )
+        for person in people:
+            if not person.allergies:
+                continue
+            alert = _evaluate_person(person, metadata, person_texts, ingredients)
+            if alert is not None:
+                person_alerts.append(alert)
+
+    def _result(
+        status: Literal["safe", "warning", "blocked_allergen"], hits: list[AllergenHit]
+    ) -> AllergenAssessment:
+        return AllergenAssessment(
+            status=status, hits=hits, detected_top9=detected_top9, person_alerts=person_alerts
+        )
+
     if not canonical_allergies:
-        return AllergenAssessment(status="safe", hits=[], detected_top9=detected_top9)
+        return _result("safe", [])
 
     texts = _unique_texts(
         [title, *ingredients, *components, *[str(flag) for flag in llm_allergen_flags]]
@@ -794,9 +922,7 @@ def assess_meal_safety(
             confirmed.extend(_custom_allergen_hits(allergy, texts))
 
     if confirmed:
-        return AllergenAssessment(
-            status="blocked_allergen", hits=confirmed, detected_top9=detected_top9
-        )
+        return _result("blocked_allergen", confirmed)
 
     warnings: list[AllergenHit] = []
     if not ingredients:
@@ -822,5 +948,5 @@ def assess_meal_safety(
                 )
             )
     if warnings:
-        return AllergenAssessment(status="warning", hits=warnings, detected_top9=detected_top9)
-    return AllergenAssessment(status="safe", hits=[], detected_top9=detected_top9)
+        return _result("warning", warnings)
+    return _result("safe", [])

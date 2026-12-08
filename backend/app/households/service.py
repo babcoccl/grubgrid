@@ -22,6 +22,7 @@ from app.households.models import (
     Household,
     HouseholdInvite,
     HouseholdMember,
+    HouseholdPerson,
     HouseholdStore,
     User,
 )
@@ -31,6 +32,8 @@ from app.households.schemas import (
     CompanionTokenCreateRequest,
     CompanionTokenOut,
     HouseholdOut,
+    HouseholdPersonCreateRequest,
+    HouseholdPersonUpdateRequest,
     HouseholdUpdateRequest,
     InviteCreatedResponse,
     InviteCreateRequest,
@@ -471,4 +474,106 @@ async def delete_store(db: AsyncSession, ctx: AuthContext, store_id: uuid.UUID) 
     )
     if deleted is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Store not found")
+    await db.commit()
+
+
+# --- Phase 3A: household people profiles ------------------------------------
+
+
+async def _validate_linked_user(
+    db: AsyncSession, ctx: AuthContext, linked_user_id: uuid.UUID | None
+) -> None:
+    if linked_user_id is None:
+        return
+    member = await db.scalar(
+        select(HouseholdMember.id).where(
+            HouseholdMember.household_id == ctx.household_id,
+            HouseholdMember.user_id == linked_user_id,
+        )
+    )
+    if member is None:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, "linked_user_id is not a member of this household"
+        )
+
+
+async def list_people(
+    db: AsyncSession, ctx: AuthContext, *, include_inactive: bool = False
+) -> list[HouseholdPerson]:
+    stmt = select(HouseholdPerson).where(HouseholdPerson.household_id == ctx.household_id)
+    if not include_inactive:
+        stmt = stmt.where(HouseholdPerson.is_active.is_(True))
+    stmt = stmt.order_by(HouseholdPerson.sort_order, HouseholdPerson.role, HouseholdPerson.name)
+    return list((await db.scalars(stmt)).all())
+
+
+async def create_person(
+    db: AsyncSession, ctx: AuthContext, data: HouseholdPersonCreateRequest
+) -> HouseholdPerson:
+    await _validate_linked_user(db, ctx, data.linked_user_id)
+    person = HouseholdPerson(
+        household_id=ctx.household_id,
+        name=data.name,
+        role=data.role,
+        linked_user_id=data.linked_user_id,
+        allergies=list(data.allergies),
+        block_household_plan=data.block_household_plan,
+        dislikes=list(data.dislikes),
+        likes=list(data.likes),
+        notes=data.notes,
+        sort_order=data.sort_order,
+    )
+    db.add(person)
+    await db.commit()
+    await db.refresh(person)
+    return person
+
+
+async def get_person(db: AsyncSession, ctx: AuthContext, person_id: uuid.UUID) -> HouseholdPerson:
+    person = await db.scalar(
+        select(HouseholdPerson).where(
+            HouseholdPerson.id == person_id,
+            HouseholdPerson.household_id == ctx.household_id,
+        )
+    )
+    if person is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Person not found")
+    return person
+
+
+async def update_person(
+    db: AsyncSession, ctx: AuthContext, person_id: uuid.UUID, data: HouseholdPersonUpdateRequest
+) -> HouseholdPerson:
+    person = await get_person(db, ctx, person_id)
+    if data.name is not None:
+        person.name = data.name
+    if data.role is not None:
+        person.role = data.role
+    if data.clear_linked_user:
+        person.linked_user_id = None
+    elif data.linked_user_id is not None:
+        await _validate_linked_user(db, ctx, data.linked_user_id)
+        person.linked_user_id = data.linked_user_id
+    if data.allergies is not None:
+        person.allergies = list(data.allergies)
+    if data.block_household_plan is not None:
+        person.block_household_plan = data.block_household_plan
+    if data.dislikes is not None:
+        person.dislikes = list(data.dislikes)
+    if data.likes is not None:
+        person.likes = list(data.likes)
+    if "notes" in data.model_fields_set:
+        person.notes = data.notes
+    if data.is_active is not None:
+        person.is_active = data.is_active
+    if data.sort_order is not None:
+        person.sort_order = data.sort_order
+    await db.commit()
+    await db.refresh(person)
+    return person
+
+
+async def delete_person(db: AsyncSession, ctx: AuthContext, person_id: uuid.UUID) -> None:
+    person = await get_person(db, ctx, person_id)
+    await db.delete(person)
     await db.commit()

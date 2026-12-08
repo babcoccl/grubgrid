@@ -150,6 +150,104 @@ function HouseholdCard() {
   )
 }
 
+function PeopleCard() {
+  const queryClient = useQueryClient()
+  const [editing, setEditing] = useState<string | null>(null)
+  const [name, setName] = useState('')
+  const [role, setRole] = useState<'adult' | 'kid'>('kid')
+  const [allergies, setAllergies] = useState<string[]>([])
+  const [customAllergy, setCustomAllergy] = useState('')
+  const [likes, setLikes] = useState('')
+  const [dislikes, setDislikes] = useState('')
+  const [notes, setNotes] = useState('')
+  const [block, setBlock] = useState(false)
+  const people = useQuery({
+    queryKey: ['household-people'],
+    queryFn: async () => (await api.GET('/api/v1/households/people')).data ?? [],
+  })
+  const save = useMutation({
+    mutationFn: async () => {
+      const body = {
+        name,
+        role,
+        allergies,
+        likes: likes.split(',').map((item) => item.trim()).filter(Boolean),
+        dislikes: dislikes.split(',').map((item) => item.trim()).filter(Boolean),
+        notes: notes || null,
+        block_household_plan: block,
+        clear_linked_user: false,
+        sort_order: 0,
+      }
+      const result = editing
+        ? await api.PATCH('/api/v1/households/people/{person_id}', {
+            params: { path: { person_id: editing } }, body,
+          })
+        : await api.POST('/api/v1/households/people', { body })
+      if (result.error) throw new Error(errorMessage(result.error))
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['household-people'] })
+      reset()
+    },
+  })
+  const remove = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await api.DELETE('/api/v1/households/people/{person_id}', {
+        params: { path: { person_id: id } },
+      })
+      if (error) throw new Error(errorMessage(error))
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['household-people'] }),
+  })
+  const reset = () => {
+    setEditing(null); setName(''); setRole('kid'); setAllergies([]); setCustomAllergy(''); setLikes('');
+    setDislikes(''); setNotes(''); setBlock(false)
+  }
+  const edit = (person: Schemas['HouseholdPersonOut']) => {
+    setEditing(person.id); setName(person.name); setRole(person.role as 'adult' | 'kid')
+    setAllergies(person.allergies); setCustomAllergy(''); setLikes(person.likes.join(', ')); setDislikes(person.dislikes.join(', '))
+    setNotes(person.notes ?? ''); setBlock(person.block_household_plan)
+  }
+  return (
+    <section className="card" aria-labelledby="people-settings">
+      <h2 id="people-settings" className="font-semibold">Family & Household Profiles</h2>
+      <p className="muted mt-1 text-xs">Add adults and kids without requiring login accounts.</p>
+      <div className="mt-4 space-y-2">
+        {(people.data ?? []).map((person) => (
+          <div key={person.id} className="rounded-xl border border-zinc-200 p-3 dark:border-zinc-800">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <strong>{person.name}</strong>
+              <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs dark:bg-zinc-800">{person.role === 'adult' ? 'Adult' : 'Kid'}</span>
+            </div>
+            <div className="mt-2 flex flex-wrap gap-1.5 text-xs">
+              {person.allergies.map((item) => <span key={item} className="rounded-full bg-red-100 px-2 py-0.5 text-red-800 dark:bg-red-950 dark:text-red-300">{item}</span>)}
+              {person.likes.map((item) => <span key={`like-${item}`} className="rounded-full bg-emerald-100 px-2 py-0.5 text-emerald-800">Likes {item}</span>)}
+              {person.dislikes.map((item) => <span key={`dislike-${item}`} className="rounded-full bg-amber-100 px-2 py-0.5 text-amber-900">Avoids {item}</span>)}
+            </div>
+            <p className="mt-2 text-xs font-semibold">{person.block_household_plan ? 'Blocks meals' : 'Flags meals'}</p>
+            <div className="mt-2 flex gap-2"><button type="button" className="btn btn-secondary px-2 py-1 text-xs" onClick={() => edit(person)}>Edit</button><button type="button" className="btn btn-secondary px-2 py-1 text-xs" onClick={() => remove.mutate(person.id)}>Delete</button></div>
+          </div>
+        ))}
+      </div>
+      <form className="mt-4 space-y-3" onSubmit={(event) => { event.preventDefault(); save.mutate() }}>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="text-sm">Name<input className="input mt-1" required value={name} onChange={(event) => setName(event.target.value)} /></label>
+          <label className="text-sm">Role<select className="input mt-1" value={role} onChange={(event) => setRole(event.target.value as 'adult' | 'kid')}><option value="kid">Kid</option><option value="adult">Adult</option></select></label>
+        </div>
+        <div className="flex flex-wrap gap-2">{FDA_TOP_9.map((item) => <button key={item} type="button" aria-label={`Person allergy ${item}`} className={chipClass(allergies.includes(item))} onClick={() => setAllergies((current) => current.includes(item) ? current.filter((value) => value !== item) : [...current, item])}>{item}</button>)}
+          {allergies.filter((item) => !FDA_TOP_9.includes(item)).map((item) => <button key={item} type="button" className={chipClass(true)} onClick={() => setAllergies((current) => current.filter((value) => value !== item))}>{item} <X className="inline size-3" aria-hidden="true" /></button>)}
+        </div>
+        <div className="flex gap-2"><input className="input" placeholder="Custom allergy (e.g. mustard)" aria-label="Custom person allergy" value={customAllergy} onChange={(event) => setCustomAllergy(event.target.value)} /><button type="button" className="btn btn-secondary shrink-0" onClick={() => { const value = customAllergy.trim().toLowerCase(); if (value && !allergies.includes(value)) setAllergies((current) => [...current, value]); setCustomAllergy('') }}>Add</button></div>
+        <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={block} onChange={(event) => setBlock(event.target.checked)} /><span><strong>Hard-block meals from weekly plans</strong><span className="muted block text-xs">Off (default): meals still appear with a bold alert naming this person so you can fork or substitute.</span></span></label>
+        <div className="grid gap-3 sm:grid-cols-2"><label className="text-sm">Likes<input className="input mt-1" placeholder="comma-separated" value={likes} onChange={(event) => setLikes(event.target.value)} /></label><label className="text-sm">Dislikes<input className="input mt-1" placeholder="comma-separated" value={dislikes} onChange={(event) => setDislikes(event.target.value)} /></label></div>
+        <label className="text-sm">Notes<textarea className="input mt-1" rows={2} value={notes} onChange={(event) => setNotes(event.target.value)} /></label>
+        <div className="flex gap-2"><button type="submit" className="btn btn-primary" disabled={save.isPending}>{editing ? 'Save Person' : 'Add Person'}</button>{editing && <button type="button" className="btn btn-secondary" onClick={reset}>Cancel</button>}</div>
+        {(save.error || remove.error) && <p role="alert" className="error-banner">{(save.error ?? remove.error)?.message}</p>}
+      </form>
+    </section>
+  )
+}
+
 function AllergiesCard() {
   const { session, refreshSession } = useAuth()
   const household = session?.household
@@ -1185,6 +1283,7 @@ export function SettingsPage() {
       </div>
       <div className="space-y-6">
         <HouseholdCard />
+        <PeopleCard />
         <AllergiesCard />
         <FavoriteBlogsCard />
         <StoresCard />

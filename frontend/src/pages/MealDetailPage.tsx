@@ -811,6 +811,15 @@ export function MealDetailPage() {
                   {entry.user_display_name && <span className="muted"> by {entry.user_display_name}</span>}
                   <span className="muted"> — {new Date(entry.created_at).toLocaleDateString()}</span>
                   {entry.notes && <p className="muted mt-0.5">{entry.notes}</p>}
+                  {(entry.person_reactions ?? []).length > 0 && (
+                    <div className="mt-1 flex flex-wrap gap-1.5 text-xs">
+                      {(entry.person_reactions ?? []).map((reaction) => (
+                        <span key={`${entry.id}-${reaction.person_id}`} className="rounded-full bg-stone-200 px-2 py-0.5 text-stone-700 dark:bg-stone-800 dark:text-stone-300">
+                          {reaction.person_name ?? 'Household member'}: {reaction.reaction}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </li>
               ))}
               {feedbackQuery.data?.length === 0 && <li className="muted text-sm">No feedback yet.</li>}

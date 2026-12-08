@@ -16,6 +16,9 @@ from app.households.schemas import (
     CompanionTokenCreateRequest,
     CompanionTokenOut,
     HouseholdOut,
+    HouseholdPersonCreateRequest,
+    HouseholdPersonOut,
+    HouseholdPersonUpdateRequest,
     HouseholdUpdateRequest,
     InviteCreatedResponse,
     InviteCreateRequest,
@@ -182,3 +185,35 @@ async def update_store(
 @households_router.delete("/stores/{store_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_store(store_id: uuid.UUID, ctx: CurrentContext, db: DbSession) -> None:
     await service.delete_store(db, ctx, store_id)
+
+
+# --- Phase 3A: household people profiles -------------------------------------
+
+
+@households_router.get("/people")
+async def list_people(
+    ctx: CurrentContext, db: DbSession, include_inactive: bool = False
+) -> list[HouseholdPersonOut]:
+    people = await service.list_people(db, ctx, include_inactive=include_inactive)
+    return [HouseholdPersonOut.model_validate(person) for person in people]
+
+
+@households_router.post("/people", status_code=status.HTTP_201_CREATED)
+async def create_person(
+    data: HouseholdPersonCreateRequest, ctx: CurrentContext, db: DbSession
+) -> HouseholdPersonOut:
+    person = await service.create_person(db, ctx, data)
+    return HouseholdPersonOut.model_validate(person)
+
+
+@households_router.patch("/people/{person_id}")
+async def update_person(
+    person_id: uuid.UUID, data: HouseholdPersonUpdateRequest, ctx: CurrentContext, db: DbSession
+) -> HouseholdPersonOut:
+    person = await service.update_person(db, ctx, person_id, data)
+    return HouseholdPersonOut.model_validate(person)
+
+
+@households_router.delete("/people/{person_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_person(person_id: uuid.UUID, ctx: CurrentContext, db: DbSession) -> None:
+    await service.delete_person(db, ctx, person_id)
