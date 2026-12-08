@@ -91,7 +91,7 @@ def _normalize(value: str) -> str:
     for char in decomposed:
         category = unicodedata.category(char)
         if category.startswith("M"):
-            if ord(char) > 0x036F and not 0x0600 <= ord(char) <= 0x06FF:
+            if ord(char) > 0x036F and ord(char) != 0x0651:
                 chars.append(char)
         elif char.isalnum():
             chars.append(char)

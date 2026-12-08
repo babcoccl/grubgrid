@@ -179,6 +179,26 @@ def test_arabic_optional_marks_do_not_hide_custom_allergens() -> None:
     assert result.status == "blocked_allergen"
 
 
+def test_arabic_vowel_marks_still_distinguish_custom_allergens() -> None:
+    thickness = assess_meal_safety(
+        title="Dinner",
+        ingredients=["سُمْك"],
+        components=[],
+        llm_allergen_flags=[],
+        household_allergies=["سَمَك"],
+    )
+    assert thickness.status == "safe"
+
+    fish = assess_meal_safety(
+        title="Dinner",
+        ingredients=["سَمَك"],
+        components=[],
+        llm_allergen_flags=[],
+        household_allergies=["سَمَك"],
+    )
+    assert fish.status == "blocked_allergen"
+
+
 def test_non_latin_custom_allergen_does_not_match_inside_longer_words() -> None:
     cabbage = assess_meal_safety(
         title="Dinner",
