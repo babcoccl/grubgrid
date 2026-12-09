@@ -676,12 +676,24 @@ async def generate(
             preserved_store_id = store_id
             if deal_is_plan_matched and deal is not None and deal.store_id != store_id:
                 deal_store_name = store_names.get(deal.store_id, "")
+
                 # A badge naming the deal's own store is the same deal lineage even
                 # when a flyer refresh changed the price text — the shopper may have
                 # moved that item deliberately, so the assignment is preserved. Only
                 # badges auto-assigned from a *different* store's deal are stale.
-                same_lineage_badge = old_deal_badge is not None and old_deal_badge.startswith(
-                    f"{deal_store_name} "
+                def _badge_store_name(badge: str) -> str | None:
+                    # Longest match wins so "Walmart Supercenter ..." is not
+                    # mistaken for a "Walmart" badge.
+                    matches = [
+                        name
+                        for name in store_names.values()
+                        if name and badge.startswith(f"{name} ")
+                    ]
+                    return max(matches, key=len) if matches else None
+
+                same_lineage_badge = (
+                    old_deal_badge is not None
+                    and _badge_store_name(old_deal_badge) == deal_store_name
                 )
                 stale_auto_badge = old_deal_badge is not None and not same_lineage_badge
                 if (old_deal_badge is None and store_id == primary) or stale_auto_badge:
