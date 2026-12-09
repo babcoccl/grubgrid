@@ -185,6 +185,17 @@ export function MealDetailPage() {
     onSuccess: invalidate,
   })
 
+  const findReferences = useMutation({
+    mutationFn: async () => {
+      const { data, error } = await api.POST('/api/v1/meals/{meal_id}/find-references', {
+        params: { path: { meal_id: mealId } },
+      })
+      if (error) throw new Error(errorMessage(error))
+      return data
+    },
+    onSuccess: invalidate,
+  })
+
   const remove = useMutation({
     mutationFn: async () => {
       const { error } = await api.DELETE('/api/v1/meals/{meal_id}', {
@@ -376,6 +387,55 @@ export function MealDetailPage() {
             <IngredientsList meal={meal} kidForksEnabled={kidForksEnabled} />
             <AssemblySteps meal={meal} kidForksEnabled={kidForksEnabled} />
           </div>
+
+          <section className="card mt-4" aria-label="Similar Recipes & Citations">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="font-semibold">Similar Recipes & Citations</h2>
+                <p className="muted mt-1 text-sm">Compare trusted online versions of this dinner.</p>
+              </div>
+              <button
+                type="button"
+                className="btn btn-secondary px-2.5 py-1.5"
+                disabled={findReferences.isPending}
+                onClick={() => findReferences.mutate()}
+              >
+                <ExternalLink className="size-4" aria-hidden="true" />
+                {findReferences.isPending
+                  ? 'Searching…'
+                  : (meal.reference_recipes ?? []).length > 0
+                    ? 'Refresh'
+                    : 'Find similar recipes'}
+              </button>
+            </div>
+            {findReferences.error && (
+              <p role="alert" className="error-banner mt-3">{findReferences.error.message}</p>
+            )}
+            {(meal.reference_recipes ?? []).length > 0 ? (
+              <ul className="mt-3 space-y-2">
+                {(meal.reference_recipes ?? []).map((reference) => (
+                  <li key={reference.url} className="rounded-xl border border-stone-200 px-3 py-2 dark:border-stone-800">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <a
+                        href={reference.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-medium text-emerald-700 hover:underline dark:text-emerald-400"
+                      >
+                        {reference.title}
+                      </a>
+                      <span className="rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-600 dark:bg-stone-800 dark:text-stone-300">
+                        {reference.domain}
+                      </span>
+                    </div>
+                    {reference.snippet && <p className="muted mt-1 line-clamp-1 text-sm">{reference.snippet}</p>}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="muted mt-3 text-sm">No citations saved yet — find similar recipes in one click.</p>
+            )}
+          </section>
 
           <section className="card mt-4" aria-label="Family feedback">
             <h2 className="mb-2 font-semibold">Family Feedback</h2>

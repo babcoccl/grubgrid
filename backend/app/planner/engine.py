@@ -1,8 +1,11 @@
+import asyncio
 import logging
+import random
 import re
 import time
 import uuid
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
@@ -20,6 +23,7 @@ from app.core.deps import AuthContext
 from app.deals.models import StoreDeal
 from app.deals.service import current_week_start
 from app.households.models import Household, HouseholdDaySchedule
+from app.meals.enrichment import PRE_PREP_PROMPT_RULE
 from app.meals.models import Meal
 from app.meals.safety import (
     apply_safety_metadata,
@@ -88,6 +92,7 @@ class DiscoveryContext:
     results: list[SearchResult]
     scraped: dict[str, ScrapedRecipe]
     allowed_urls: set[str]
+    cache_hit: bool = False
 
 
 @dataclass
@@ -163,14 +168,55 @@ def _as_utc(value: datetime) -> datetime:
     return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
 
 
-def _sort_favorites(meals: list[Meal]) -> list[Meal]:
-    return sorted(
+def _favorite_weight(
+    meal: Meal, rng: random.Random, current_meal_ids: set[uuid.UUID] | None
+) -> float:
+    weight = 1.0 + (meal.avg_rating or 3.5) * 0.4
+    cutoff = datetime.now(UTC) - timedelta(days=REPEAT_COOLDOWN_DAYS)
+    if meal.last_planned_at is None or _as_utc(meal.last_planned_at) < cutoff:
+        weight *= 1.5
+    if current_meal_ids and meal.id in current_meal_ids:
+        weight *= 0.35
+    return max(0.01, weight * rng.uniform(0.6, 1.4))
+
+
+def _weighted_index(weights: list[float], rng: random.Random) -> int:
+    pick = rng.uniform(0, sum(weights))
+    running = 0.0
+    selected = len(weights) - 1
+    for candidate_index, weight in enumerate(weights):
+        running += weight
+        if pick <= running:
+            selected = candidate_index
+            break
+    return selected
+
+
+def _weighted_order(
+    meals: list[Meal],
+    rng: random.Random,
+    weight_for: Callable[[Meal], float],
+) -> list[Meal]:
+    remaining = list(meals)
+    ordered: list[Meal] = []
+    while remaining:
+        weights = [max(0.01, weight_for(meal)) for meal in remaining]
+        ordered.append(remaining.pop(_weighted_index(weights, rng)))
+    return ordered
+
+
+def _order_favorites_for_prompt(
+    meals: list[Meal],
+    *,
+    rng: random.Random | None = None,
+    current_meal_ids: set[uuid.UUID] | None = None,
+) -> list[Meal]:
+    """Weighted-random favorite ordering: quality matters, but order varies."""
+    active_rng = rng or random.SystemRandom()
+    return _weighted_order(
         meals,
-        key=lambda meal: (
-            -(meal.avg_rating or 0.0),
-            meal.times_planned,
-            -meal.updated_at.timestamp(),
-        ),
+        active_rng,
+        lambda meal: _favorite_weight(meal, active_rng, current_meal_ids),
     )
 
 
@@ -207,7 +253,11 @@ async def load_planner_context(
     *,
     week_start_date: date,
     use_deals: bool,
+    rng: random.Random | None = None,
+    current_meal_ids: set[uuid.UUID] | None = None,
+    previous_deal_ids: set[str] | None = None,
 ) -> PlannerContext:
+    active_rng = rng or random.SystemRandom()
     household = await db.scalar(select(Household).where(Household.id == ctx.household_id))
     if household is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Household not found")
@@ -290,15 +340,20 @@ async def load_planner_context(
         if meal.last_planned_at is None or _as_utc(meal.last_planned_at) < cutoff
     ]
     recent = [meal for meal in safe_meals if meal not in fresh]
-    eligible = _sort_favorites(fresh)
+    eligible = _order_favorites_for_prompt(fresh, rng=active_rng, current_meal_ids=current_meal_ids)
     if len(eligible) < 30:
-        eligible.extend(_sort_favorites(recent)[: 30 - len(eligible)])
+        eligible.extend(
+            _order_favorites_for_prompt(recent, rng=active_rng, current_meal_ids=current_meal_ids)[
+                : 30 - len(eligible)
+            ]
+        )
     else:
         eligible = eligible[:30]
+    sampled_deals = _sample_weekly_deals(deals, rng=active_rng, avoid_deal_ids=previous_deal_ids)
     return PlannerContext(
         household=household,
         week_start_date=week_start_date,
-        deals=deals,
+        deals=sampled_deals,
         eligible_favorites=eligible,
         ingredient_names=ingredient_names,
         component_names=component_names,
@@ -382,6 +437,84 @@ def desired_new_count(planned_count: int, ratio: float, favorites_count: int) ->
     return max(0, min(planned_count, desired))
 
 
+def _deal_weight(deal: StoreDeal) -> float:
+    weight = 1.0
+    if deal.is_featured:
+        weight *= 2.0
+    if deal.category in {"meat", "produce"}:
+        weight *= 1.6
+    return weight
+
+
+def _sample_weekly_deals(
+    deals: list[StoreDeal],
+    *,
+    rng: random.Random | None = None,
+    avoid_deal_ids: set[str] | None = None,
+    limit: int = 15,
+) -> list[StoreDeal]:
+    """Keep featured deals visible while rotating the broader weekly deal slice."""
+    active_rng = rng or random.SystemRandom()
+    featured = [deal for deal in deals if deal.is_featured][:limit]
+    remaining_slots = max(0, limit - len(featured))
+    others = [deal for deal in deals if not deal.is_featured]
+    avoid = avoid_deal_ids or set()
+    fresh = [deal for deal in others if str(deal.id) not in avoid]
+    pool = fresh if len(fresh) >= min(3, len(others)) else others
+
+    sampled: list[StoreDeal] = []
+    weighted_pool = list(pool)
+    while weighted_pool and len(sampled) < remaining_slots:
+        weights = [_deal_weight(deal) * active_rng.uniform(0.7, 1.3) for deal in weighted_pool]
+        sampled.append(weighted_pool.pop(_weighted_index(weights, active_rng)))
+
+    shuffled: list[StoreDeal] = []
+    weighted_pool = featured + sampled
+    while weighted_pool:
+        weights = [_deal_weight(deal) * active_rng.uniform(0.7, 1.3) for deal in weighted_pool]
+        shuffled.append(weighted_pool.pop(_weighted_index(weights, active_rng)))
+    return shuffled
+
+
+def _sample_deal_ingredients(
+    deals: list[StoreDeal],
+    excluded_terms: list[str] | None = None,
+    *,
+    rng: random.Random | None = None,
+    count: int | None = None,
+) -> list[str]:
+    """Randomly sample 2–3 distinct dinner-worthy ingredients across prioritized deals."""
+    active_rng = rng or random.SystemRandom()
+    excluded_terms = excluded_terms or []
+    candidates: list[tuple[str, float]] = []
+    seen: set[str] = set()
+    prioritized = sorted(
+        deals,
+        key=lambda deal: (
+            not deal.is_featured,
+            0 if deal.category in {"meat", "produce"} else 1,
+        ),
+    )
+    for deal in prioritized:
+        ingredient = deal.normalized_ingredient or canonicalize(deal.item_name)
+        if not ingredient or ingredient in seen:
+            continue
+        if any(_term_in_text(term, ingredient) for term in excluded_terms):
+            continue
+        seen.add(ingredient)
+        candidates.append((ingredient, _deal_weight(deal)))
+    if not candidates:
+        return []
+    target = min(len(candidates), count if count is not None else active_rng.choice((2, 3)))
+    selected: list[str] = []
+    pool = list(candidates)
+    while pool and len(selected) < target:
+        weights = [weight * active_rng.uniform(0.7, 1.3) for _, weight in pool]
+        ingredient, _weight = pool.pop(_weighted_index(weights, active_rng))
+        selected.append(ingredient)
+    return selected
+
+
 def _deal_ingredients(deals: list[StoreDeal], excluded_terms: list[str] | None = None) -> list[str]:
     featured = [deal for deal in deals if deal.is_featured]
     prioritized = featured + [
@@ -414,9 +547,14 @@ def _preferred_discovery_appliance(
 
 
 def _search_queries(
-    context: PlannerContext, desired_new: int, planned_days: list[int] | None = None
+    context: PlannerContext,
+    desired_new: int,
+    planned_days: list[int] | None = None,
+    rng: random.Random | None = None,
 ) -> list[str]:
-    ingredients = _deal_ingredients(context.deals, context.allergies + context.dislikes)
+    ingredients = _sample_deal_ingredients(
+        context.deals, context.allergies + context.dislikes, rng=rng
+    )
     preferred_sites = (context.household.settings_json or {}).get("preferred_recipe_sites", [])
     appliance = _preferred_discovery_appliance(context, planned_days) if desired_new > 0 else None
     if preferred_sites and desired_new > 0:
@@ -450,7 +588,9 @@ def _search_queries(
 WAF_BLOCK_STATUS_CODES = {401, 403, 406, 429, 451}
 DOMAIN_BLOCK_COOLDOWN = timedelta(days=7)
 DOMAIN_TRANSIENT_COOLDOWN = timedelta(hours=6)
-MAX_DISCOVERY_FETCH_ATTEMPTS = 6
+MAX_DISCOVERY_FETCH_ATTEMPTS = 5
+STAGE2_SEARCH_TIMEOUT_SECONDS = 5.0
+STAGE2_TOTAL_TIMEOUT_SECONDS = 8.0
 
 
 def normalize_domain(url: str) -> str | None:
@@ -571,6 +711,14 @@ def _assess_discovered_meal_safety(
     )
 
 
+async def _cancel_incomplete_tasks(tasks: list[asyncio.Task[None]]) -> None:
+    incomplete = [task for task in tasks if not task.done()]
+    for task in incomplete:
+        task.cancel()
+    if incomplete:
+        await asyncio.gather(*incomplete, return_exceptions=True)
+
+
 async def discover_recipes(
     context: PlannerContext,
     search_provider: SearchProvider,
@@ -580,24 +728,61 @@ async def discover_recipes(
     deal_focused: bool = False,
     db: AsyncSession | None = None,
     planned_days: list[int] | None = None,
+    bypass_cache: bool = False,
+    rng: random.Random | None = None,
 ) -> DiscoveryContext:
     if desired_new <= 0:
         return DiscoveryContext(results=[], scraped={}, allowed_urls=set())
-    queries = _search_queries(context, desired_new, planned_days)
+    active_rng = rng or random.SystemRandom()
+    queries = _search_queries(context, desired_new, planned_days, rng=active_rng)
     preferred_sites = (context.household.settings_json or {}).get("preferred_recipe_sites", [])
     if deal_focused and context.deals and not preferred_sites:
-        ingredients = _deal_ingredients(context.deals, context.allergies + context.dislikes)
+        ingredients = _sample_deal_ingredients(
+            context.deals, context.allergies + context.dislikes, rng=active_rng
+        )
         if ingredients:
             queries.insert(0, f"easy family dinner {ingredients[0]} recipe sale")
     cache_key = _discovery_cache_key(context, queries[:2], desired_new, deal_focused, planned_days)
-    cached = _cached_discovery(context, cache_key)
+    cached = None if bypass_cache else _cached_discovery(context, cache_key)
     if cached is not None:
-        return cached
+        return DiscoveryContext(
+            results=cached.results,
+            scraped=cached.scraped,
+            allowed_urls=cached.allowed_urls,
+            cache_hit=True,
+        )
+
+    search_outcomes: list[tuple[str, list[SearchResult] | BaseException]] = []
+
+    async def run_search(query: str) -> None:
+        try:
+            rows = await search_provider.search(query, max_results=6)
+        except Exception as exc:
+            search_outcomes.append((query, exc))
+        else:
+            search_outcomes.append((query, rows))
+
+    stage2_started = asyncio.get_running_loop().time()
+    search_tasks = [asyncio.create_task(run_search(query)) for query in queries[:2]]
+    try:
+        async with asyncio.timeout(STAGE2_SEARCH_TIMEOUT_SECONDS):
+            await asyncio.gather(*search_tasks, return_exceptions=True)
+    except TimeoutError:
+        logger.info("Stage 2 search reached the 5s timeout; using completed results")
+    finally:
+        await _cancel_incomplete_tasks(search_tasks)
+
+    rows_by_query = {
+        query: rows for query, rows in search_outcomes if not isinstance(rows, BaseException)
+    }
+    for query, outcome in search_outcomes:
+        if isinstance(outcome, BaseException):
+            logger.info("Discovery search failed for %r: %s", query, outcome)
 
     results: list[SearchResult] = []
     seen: set[str] = set()
     for query in queries[:2]:
-        for result in await search_provider.search(query, max_results=6):
+        for result in rows_by_query.get(query, []):
             if result.url in seen:
                 continue
             assessment = _assess_discovered_meal_safety(
@@ -633,72 +818,97 @@ async def discover_recipes(
         return domain is not None and domain in blocked_domains
 
     open_candidates = [result for result in results if not _is_cooled(result)]
+    fetch_batch: list[SearchResult] = []
+    batch_domains: set[str] = set()
+    for result in open_candidates:
+        domain = normalize_domain(result.url) or result.url
+        if domain in batch_domains:
+            continue
+        batch_domains.add(domain)
+        fetch_batch.append(result)
+        if len(fetch_batch) >= MAX_DISCOVERY_FETCH_ATTEMPTS:
+            break
 
-    target_scrapes = min(3, max(2, desired_new))
+    fetch_outcomes: list[tuple[SearchResult, ScrapedRecipe | None, BaseException | None]] = []
+
+    async def fetch_candidate(result: SearchResult) -> None:
+        try:
+            recipe = await asyncio.wait_for(recipe_fetcher.fetch(result.url), timeout=5.0)
+        except Exception as exc:
+            fetch_outcomes.append((result, None, exc))
+        else:
+            fetch_outcomes.append((result, recipe, None))
+
+    if fetch_batch:
+        stage2_elapsed = asyncio.get_running_loop().time() - stage2_started
+        remaining_stage2_budget = max(0.0, STAGE2_TOTAL_TIMEOUT_SECONDS - stage2_elapsed)
+        if remaining_stage2_budget > 0:
+            fetch_tasks = [asyncio.create_task(fetch_candidate(result)) for result in fetch_batch]
+            try:
+                async with asyncio.timeout(remaining_stage2_budget):
+                    await asyncio.gather(*fetch_tasks, return_exceptions=True)
+            except TimeoutError:
+                logger.info(
+                    "Stage 2 discovery reached the 8s total ceiling; using completed results"
+                )
+            finally:
+                await _cancel_incomplete_tasks(fetch_tasks)
+        else:
+            logger.info("Stage 2 discovery exhausted the 8s total ceiling before recipe fetches")
+
+    outcomes_by_url = {result.url: (recipe, exc) for result, recipe, exc in fetch_outcomes}
     scraped: dict[str, ScrapedRecipe] = {}
     unsafe_urls: set[str] = set()
-    clean_count = 0
-    attempts = 0
-    runtime_blocked_domains: set[str] = set()
-    for result in open_candidates:
-        if attempts >= MAX_DISCOVERY_FETCH_ATTEMPTS or clean_count >= target_scrapes:
-            break
-        domain = normalize_domain(result.url)
-        if domain is not None and domain in runtime_blocked_domains:
+    for result in fetch_batch:
+        fetch_outcome = outcomes_by_url.get(result.url)
+        if fetch_outcome is None:
             continue
-        attempts += 1
-        try:
-            recipe = await recipe_fetcher.fetch(result.url)
-        except Exception as exc:
-            logger.warning("Recipe fetch failed for %s: %s", result.url, exc)
-            if isinstance(exc, RecipeFetchError) and exc.status_code in WAF_BLOCK_STATUS_CODES:
-                failed_domain = normalize_domain(exc.final_url or result.url)
-                if failed_domain is not None:
-                    runtime_blocked_domains.add(failed_domain)
-            if db is not None:
+        fetched_recipe, fetch_error = fetch_outcome
+        if fetch_error is not None or fetched_recipe is None:
+            logger.warning("Recipe fetch failed for %s: %s", result.url, fetch_error)
+            if db is not None and fetch_error is not None:
                 failure_url = (
-                    exc.final_url
-                    if isinstance(exc, RecipeFetchError) and exc.final_url
+                    fetch_error.final_url
+                    if isinstance(fetch_error, RecipeFetchError) and fetch_error.final_url
                     else result.url
                 )
                 domain = normalize_domain(failure_url)
                 if domain is not None:
                     now = datetime.now(UTC)
                     if (
-                        isinstance(exc, RecipeFetchError)
-                        and exc.status_code in WAF_BLOCK_STATUS_CODES
+                        isinstance(fetch_error, RecipeFetchError)
+                        and fetch_error.status_code in WAF_BLOCK_STATUS_CODES
                     ):
                         await _record_domain_cooldown(
                             db,
                             domain,
-                            status_code=exc.status_code,
+                            status_code=fetch_error.status_code,
                             blocked_until=now + DOMAIN_BLOCK_COOLDOWN,
                         )
                     elif (
-                        isinstance(exc, RecipeFetchError)
-                        and exc.is_transient
-                        or isinstance(exc, (TimeoutError, httpx.HTTPError))
+                        isinstance(fetch_error, RecipeFetchError)
+                        and fetch_error.is_transient
+                        or isinstance(fetch_error, (TimeoutError, httpx.HTTPError))
                     ):
                         await _record_domain_cooldown(
                             db,
                             domain,
-                            status_code=getattr(exc, "status_code", None),
+                            status_code=getattr(fetch_error, "status_code", None),
                             blocked_until=now + DOMAIN_TRANSIENT_COOLDOWN,
                         )
             continue
         assessment = _assess_discovered_meal_safety(
             context,
-            title=recipe.title or result.title,
+            title=fetched_recipe.title or result.title,
             brief_description=result.snippet or "",
-            scraped=recipe,
+            scraped=fetched_recipe,
         )
         if assessment.status == "blocked_allergen":
             logger.info("Skipping allergen-conflicting scraped recipe: %s", result.title)
             unsafe_urls.add(result.url)
             continue
-        scraped[result.url] = recipe
-        if _is_clean_scrape(recipe):
-            clean_count += 1
+        scraped[result.url] = fetched_recipe
+        if _is_clean_scrape(fetched_recipe):
             if db is not None:
                 domain = normalize_domain(result.url)
                 if domain is not None:
@@ -709,8 +919,10 @@ async def discover_recipes(
                                     RecipeDomainCooldown.domain == domain
                                 )
                             )
-                    except Exception as exc:
-                        logger.warning("Failed to clear domain cooldown for %s: %s", domain, exc)
+                    except Exception as clear_exc:
+                        logger.warning(
+                            "Failed to clear domain cooldown for %s: %s", domain, clear_exc
+                        )
 
     prompt_results = open_candidates if open_candidates else list(results)
     order = {result.url: index for index, result in enumerate(results)}
@@ -846,8 +1058,20 @@ def _weekly_prompt(
     planned_days: list[int],
     desired_new: int,
     notes: str | None,
+    current_meals: list[tuple[uuid.UUID, str]] | None = None,
 ) -> str:
     target_days = ", ".join(f"{day}={DAY_NAMES[day]}" for day in planned_days)
+    current_lines = "\n".join(
+        f"- id={meal_id} title={title!r}" for meal_id, title in (current_meals or [])
+    )
+    current_section = (
+        "\n[CURRENTLY ON THIS WEEK — CHOOSE FRESH ALTERNATIVES]\n"
+        + (current_lines or "- none")
+        + "\nWhenever alternatives exist, choose different favorites and fresh deal-inspired "
+        "ideas instead of the meals listed here."
+        if current_meals
+        else ""
+    )
     return (
         "[HARD ALLERGY EXCLUSIONS]\n"
         + (", ".join(context.allergies) or "none")
@@ -867,6 +1091,7 @@ def _weekly_prompt(
         + _deal_prompt_lines(context)
         + "\n[ELIGIBLE FAMILY FAVORITES]\n"
         + _meal_prompt_lines(context)
+        + current_section
         + "\n[WEB-DISCOVERED RECIPE CANDIDATES]\n"
         + _discovery_prompt_lines(discovery)
         + "\n[TARGET DAYS & MIX]\n"
@@ -885,15 +1110,14 @@ PLANNER_SYSTEM_PROMPT = (
     "Never include allergens from HARD ALLERGY EXCLUSIONS. Avoid consecutive identical main "
     "proteins. Every slot must include either a non-null existing_meal_id copied exactly "
     "from ELIGIBLE FAMILY FAVORITES or a non-null new_meal object. Choose meals; do not "
-    "write full ingredient lists, recipe instructions, tags, "
-    "allergen flags, kid variation notes, or pre-prep notes; enrichment fills details "
-    "asynchronously. "
+    "write full ingredient lists, recipe instructions, tags, allergen flags, or kid "
+    "variation notes; enrichment fills recipe details asynchronously. "
     "For each new_meal, write one "
     "concise practical brief_description under 120 characters. When creating a new_meal, "
     "strongly prefer a real recipe from WEB-DISCOVERED RECIPE CANDIDATES and preserve "
     "its exact source_url. Set new_meal.source_url only to an exact candidate URL, "
     "otherwise null. Keep reasoning_badge crisp under 80 characters. Use matched_deal_ids "
-    "only from the supplied weekly deals."
+    "only from the supplied weekly deals. " + PRE_PREP_PROMPT_RULE
 )
 
 
@@ -909,6 +1133,7 @@ async def _complete_weekly_draft(
     planned_days: list[int],
     desired_new: int,
     notes: str | None,
+    current_meals: list[tuple[uuid.UUID, str]] | None = None,
 ) -> SlimPlannedWeekDraft:
     try:
         return await llm.complete_json(
@@ -919,10 +1144,12 @@ async def _complete_weekly_draft(
                 planned_days=planned_days,
                 desired_new=desired_new,
                 notes=notes,
+                current_meals=current_meals,
             ),
             response_model=SlimPlannedWeekDraft,
             max_tokens=WEEKLY_LINEUP_MAX_TOKENS,
             repair=False,
+            temperature=0.7,
         )
     except Exception as exc:
         logger.warning("Weekly meal plan LLM synthesis failed: %s", exc)
@@ -1202,6 +1429,24 @@ async def get_existing_plan(
     return await db.scalar(stmt)
 
 
+async def _planned_meal_entries(
+    db: AsyncSession, ctx: AuthContext, plan_id: uuid.UUID
+) -> list[tuple[uuid.UUID, str]]:
+    rows = (
+        await db.execute(
+            select(MealPlanSlot.meal_id, Meal.title)
+            .join(Meal, Meal.id == MealPlanSlot.meal_id)
+            .where(
+                MealPlanSlot.household_id == ctx.household_id,
+                MealPlanSlot.meal_plan_id == plan_id,
+                MealPlanSlot.slot_type == "planned_meal",
+                Meal.household_id == ctx.household_id,
+            )
+        )
+    ).all()
+    return [(meal_id, title) for meal_id, title in rows if meal_id is not None]
+
+
 async def generate_plan(
     db: AsyncSession,
     ctx: AuthContext,
@@ -1210,6 +1455,7 @@ async def generate_plan(
     recipe_fetcher: RecipeFetcher,
     data: MealPlanGenerateRequest,
 ) -> tuple[MealPlan, list[tuple[uuid.UUID, bool]]]:
+    total_started = time.perf_counter()
     household = await db.scalar(select(Household).where(Household.id == ctx.household_id))
     if household is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Household not found")
@@ -1230,7 +1476,33 @@ async def generate_plan(
             "Completed plans are protected. Explicitly pass replace_locked=true to regenerate.",
         )
 
-    context = await load_planner_context(db, ctx, week_start_date=week, use_deals=data.use_deals)
+    stage1_started = time.perf_counter()
+    current_entries = (
+        await _planned_meal_entries(db, ctx, existing.id)
+        if existing is not None and data.avoid_current_plan
+        else []
+    )
+    current_meal_ids = {meal_id for meal_id, _title in current_entries}
+    previous_summary = existing.generation_summary if existing is not None else {}
+    previous_deal_ids = {
+        str(deal_id)
+        for deal_id in (
+            previous_summary.get("sampled_deal_ids", [])
+            if isinstance(previous_summary, dict)
+            else []
+        )
+    }
+    planner_rng = random.SystemRandom()
+    context = await load_planner_context(
+        db,
+        ctx,
+        week_start_date=week,
+        use_deals=data.use_deals,
+        rng=planner_rng,
+        current_meal_ids=current_meal_ids,
+        previous_deal_ids=previous_deal_ids,
+    )
+    stage1_ms = round((time.perf_counter() - stage1_started) * 1000)
     slot_types = allocate_slot_types(
         data, household.default_dinners_per_week, context.day_schedules
     )
@@ -1245,6 +1517,7 @@ async def generate_plan(
         data.new_meal_ratio if data.new_meal_ratio is not None else household.default_new_meal_ratio
     )
     desired_new = desired_new_count(len(planned_days), ratio, len(context.eligible_favorites))
+    stage2_started = time.perf_counter()
     discovery = await discover_recipes(
         context,
         search_provider,
@@ -1252,7 +1525,11 @@ async def generate_plan(
         desired_new=desired_new,
         db=db,
         planned_days=planned_days,
+        bypass_cache=bool(existing is not None and data.avoid_current_plan),
+        rng=planner_rng,
     )
+    stage2_ms = round((time.perf_counter() - stage2_started) * 1000)
+    stage3_started = time.perf_counter()
     draft = await _complete_weekly_draft(
         llm,
         context,
@@ -1260,11 +1537,14 @@ async def generate_plan(
         planned_days=planned_days,
         desired_new=desired_new,
         notes=data.notes,
+        current_meals=current_entries or None,
     )
+    stage3_ms = round((time.perf_counter() - stage3_started) * 1000)
     choices, warnings, favorites_count, new_count = _resolve_weekly_choices(
         draft, context, discovery, planned_days
     )
 
+    stage4_started = time.perf_counter()
     # Only now take the row lock: external search, scraping, and LLM calls are complete.
     existing = await get_existing_plan(db, ctx, week, for_update=True)
     if existing is not None and existing.status == "locked" and not data.replace_locked:
@@ -1311,6 +1591,7 @@ async def generate_plan(
         "favorites_count": favorites_count,
         "new_meals_count": new_count,
         "deals_considered": len(context.deals),
+        "sampled_deal_ids": [str(deal.id) for deal in context.deals],
         "warnings": warnings,
     }
 
@@ -1397,6 +1678,19 @@ async def generate_plan(
     await record_meals_planned(db, ctx, planned_ids - previous_meal_ids)
     await db.commit()
     await db.refresh(plan)
+    stage4_ms = round((time.perf_counter() - stage4_started) * 1000)
+    total_ms = round((time.perf_counter() - total_started) * 1000)
+    logger.info(
+        "Planner generate_plan household=%s stage1_ms=%d stage2_ms=%d cache_hit=%s "
+        "stage3_ms=%d stage4_db_ms=%d total_ms=%d",
+        ctx.household_id,
+        stage1_ms,
+        stage2_ms,
+        discovery.cache_hit,
+        stage3_ms,
+        stage4_ms,
+        total_ms,
+    )
     return plan, pending_enrichment
 
 
@@ -1461,9 +1755,13 @@ async def reroll_slot(
     slot: MealPlanSlot,
     data: SlotRerollRequest,
 ) -> tuple[MealPlanSlot, list[tuple[uuid.UUID, bool]]]:
+    total_started = time.perf_counter()
+    stage1_started = time.perf_counter()
+    planner_rng = random.SystemRandom()
     context = await load_planner_context(
-        db, ctx, week_start_date=plan.week_start_date, use_deals=True
+        db, ctx, week_start_date=plan.week_start_date, use_deals=True, rng=planner_rng
     )
+    stage1_ms = round((time.perf_counter() - stage1_started) * 1000)
     other_slots = list(
         (
             await db.scalars(
@@ -1481,6 +1779,7 @@ async def reroll_slot(
     wants_discovery = data.mode in {"new", "deal_focused"} or (
         data.mode == "any" and len(context.eligible_favorites) < 3
     )
+    stage2_started = time.perf_counter()
     discovery = await discover_recipes(
         context,
         search_provider,
@@ -1489,7 +1788,10 @@ async def reroll_slot(
         deal_focused=data.mode == "deal_focused",
         db=db,
         planned_days=[slot.day_of_week],
+        rng=planner_rng,
     )
+    stage2_ms = round((time.perf_counter() - stage2_started) * 1000)
+    stage3_started = time.perf_counter()
     try:
         proposal = await llm.complete_json(
             system_prompt=_planner_system_prompt(context),
@@ -1504,6 +1806,7 @@ async def reroll_slot(
             response_model=SlimSingleSlotProposal,
             max_tokens=SINGLE_SLOT_MAX_TOKENS,
             repair=False,
+            temperature=0.7,
         )
     except Exception as exc:
         logger.warning("Single-slot reroll LLM synthesis failed: %s", exc)
@@ -1512,6 +1815,7 @@ async def reroll_slot(
             "The meal planning model could not produce a valid replacement; "
             "the slot was not changed.",
         ) from None
+    stage3_ms = round((time.perf_counter() - stage3_started) * 1000)
 
     warnings: list[str] = []
     used = set(excluded_ids)
@@ -1569,6 +1873,7 @@ async def reroll_slot(
             "Try a different reroll option or add more meals.",
         )
 
+    stage4_started = time.perf_counter()
     # Only now take row locks: search, scraping, and LLM calls are complete.
     locked_plan = await db.scalar(
         select(MealPlan)
@@ -1666,4 +1971,17 @@ async def reroll_slot(
         await record_meals_planned(db, ctx, {meal_id})
     await db.commit()
     await db.refresh(slot)
+    stage4_ms = round((time.perf_counter() - stage4_started) * 1000)
+    total_ms = round((time.perf_counter() - total_started) * 1000)
+    logger.info(
+        "Planner reroll_slot household=%s stage1_ms=%d stage2_ms=%d cache_hit=%s "
+        "stage3_ms=%d stage4_db_ms=%d total_ms=%d",
+        ctx.household_id,
+        stage1_ms,
+        stage2_ms,
+        discovery.cache_hit,
+        stage3_ms,
+        stage4_ms,
+        total_ms,
+    )
     return slot, pending_enrichment

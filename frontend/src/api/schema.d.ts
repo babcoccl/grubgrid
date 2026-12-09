@@ -681,6 +681,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/meals/{meal_id}/find-references": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Find Meal References */
+        post: operations["find_meal_references_api_v1_meals__meal_id__find_references_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/meals/{meal_id}/retry-enrichment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry Meal Enrichment */
+        post: operations["retry_meal_enrichment_api_v1_meals__meal_id__retry_enrichment_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/product-links": {
         parameters: {
             query?: never;
@@ -1779,6 +1813,8 @@ export interface components {
             raw_input: string | null;
             /** Recipe Summary */
             recipe_summary?: string | null;
+            /** Reference Recipes */
+            reference_recipes?: components["schemas"]["ReferenceRecipeOut"][];
             safety: components["schemas"]["AllergenAssessment"];
             /** Source Type */
             source_type: string;
@@ -1914,6 +1950,11 @@ export interface components {
         };
         /** MealPlanGenerateRequest */
         MealPlanGenerateRequest: {
+            /**
+             * Avoid Current Plan
+             * @default true
+             */
+            avoid_current_plan: boolean;
             /** Days */
             days?: number[] | null;
             /** Dinners Count */
@@ -2224,6 +2265,8 @@ export interface components {
             pre_prep_notes: string | null;
             /** Prep Minutes */
             prep_minutes: number | null;
+            /** Recipe Summary */
+            recipe_summary?: string | null;
             /** Source Type */
             source_type: string;
             /** Source Url */
@@ -2319,6 +2362,17 @@ export interface components {
              * @constant
              */
             status: "ready";
+        };
+        /** ReferenceRecipeOut */
+        ReferenceRecipeOut: {
+            /** Domain */
+            domain: string;
+            /** Snippet */
+            snippet?: string | null;
+            /** Title */
+            title: string;
+            /** Url */
+            url: string;
         };
         /** RegisterRequest */
         RegisterRequest: {
@@ -4719,6 +4773,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MealFeedbackCreateResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    find_meal_references_api_v1_meals__meal_id__find_references_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MealDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_meal_enrichment_api_v1_meals__meal_id__retry_enrichment_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MealDetailOut"];
                 };
             };
             /** @description Validation Error */

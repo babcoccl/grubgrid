@@ -22,6 +22,7 @@ class MealPlanGenerateRequest(BaseModel):
     use_deals: bool = True
     notes: str | None = Field(default=None, max_length=500)
     replace_locked: bool = True
+    avoid_current_plan: bool = True
 
     @field_validator("days")
     @classmethod
@@ -127,6 +128,7 @@ class GenerationSummary(BaseModel):
 class PlanSlotMealOut(BaseModel):
     id: uuid.UUID
     title: str
+    recipe_summary: str | None = None
     source_type: str
     source_url: str | None
     status: str

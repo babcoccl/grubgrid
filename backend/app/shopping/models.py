@@ -14,6 +14,13 @@ class ShoppingList(TenantMixin, TimestampMixin, Base):
     __table_args__ = (
         UniqueConstraint("household_id", "meal_plan_id", name="uq_shopping_lists_household_plan"),
         Index("ix_shopping_lists_household_week", "household_id", "week_start_date"),
+        Index(
+            "uq_shopping_lists_household_week_standalone",
+            "household_id",
+            "week_start_date",
+            unique=True,
+            postgresql_where=text("meal_plan_id IS NULL"),
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)

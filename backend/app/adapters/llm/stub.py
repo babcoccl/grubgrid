@@ -26,8 +26,9 @@ class StubLLMProvider:
         model: str | None = None,
         max_tokens: int | None = None,
         repair: bool = True,
+        temperature: float | None = None,
     ) -> T:
-        self._record(system_prompt, user_prompt, model, max_tokens)
+        self._record(system_prompt, user_prompt, model, max_tokens, temperature)
         if self.error is not None:
             raise self.error
         return response_model.model_validate(self._json_fixtures[response_model.__name__])
@@ -40,11 +41,16 @@ class StubLLMProvider:
         model: str | None = None,
         max_tokens: int | None = None,
     ) -> str:
-        self._record(system_prompt, user_prompt, model, max_tokens)
+        self._record(system_prompt, user_prompt, model, max_tokens, None)
         return self._text
 
     def _record(
-        self, system_prompt: str, user_prompt: str, model: str | None, max_tokens: int | None
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        model: str | None,
+        max_tokens: int | None,
+        temperature: float | None,
     ) -> None:
         self.calls.append(
             {
@@ -52,5 +58,6 @@ class StubLLMProvider:
                 "user_prompt": user_prompt,
                 "model": model,
                 "max_tokens": max_tokens,
+                "temperature": temperature,
             }
         )

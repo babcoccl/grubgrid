@@ -9,8 +9,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.adapters.llm.base import LLMProvider
 from app.adapters.recipes.base import RecipeFetcher, ScrapedRecipe
+from app.adapters.search.base import SearchProvider
+from app.households.models import Household
 from app.households.schemas import validate_url_template
 from app.meals.models import Meal, MealComponent, MealIngredient
+from app.meals.references import find_reference_recipes
 from app.meals.safety import (
     component_safety_values,
     load_household_allergies,
@@ -28,6 +31,16 @@ from app.staples.schemas import Category, canonicalize
 
 SessionFactory = Callable[[], AsyncSession]
 logger = logging.getLogger(__name__)
+
+PRE_PREP_PROMPT_RULE = (
+    "Set `pre_prep_notes` ONLY for genuine hours-ahead or night-before preparation "
+    "(such as marinating meat overnight, thawing frozen protein in the fridge, "
+    "chopping vegetables in the morning, or loading a slow cooker or Instant Pot "
+    "earlier in the day). NEVER put active in-the-moment cooking steps like "
+    "preheating the oven, patting meat dry, boiling water, or seasoning right "
+    "before cooking into `pre_prep_notes`. If a meal does not genuinely benefit "
+    "from ahead-of-time prep, set `pre_prep_notes` to null."
+)
 
 
 class EnrichedComponent(BaseModel):
@@ -91,7 +104,9 @@ def _enrichment_user_prompt(
         "ground beef or pork, and 145°F for pork chops, fish, and steaks. When scraped "
         "instructions are present, preserve their specific steps, temperatures, and times "
         "faithfully while filling any missing food-safety details; when expanding a casual "
-        "description, write concise practical steps rather than vague summaries.\n"
+        "description, write concise practical steps rather than vague summaries. "
+        + PRE_PREP_PROMPT_RULE
+        + "\n"
         f"Meal title: {title or ''}\n"
         f"User input: {raw_input or ''}"
         f"{scraped_text}"
@@ -226,6 +241,7 @@ async def _recipe_state(session: AsyncSession, meal: Meal) -> tuple[object, ...]
         meal.kid_variation_notes,
         meal.tags or {},
         list(meal.allergen_flags or []),
+        list(meal.reference_recipes or []),
         tuple(
             (
                 component.role,
@@ -258,6 +274,7 @@ async def _enrich_meal_task(
     llm: LLMProvider,
     recipe_fetcher: RecipeFetcher,
     skip_url_fetch: bool = False,
+    search_provider: SearchProvider | None = None,
 ) -> None:
     async with session_factory() as session:
         meal = await _get_meal(session, meal_id, household_id, for_update=True)
@@ -268,6 +285,11 @@ async def _enrich_meal_task(
         source_url = meal.source_url
         source_type = meal.source_type
         initial_recipe_state = await _recipe_state(session, meal)
+        initial_reference_recipes = list(meal.reference_recipes or [])
+        household = await session.get(Household, household_id)
+        preferred_recipe_sites = (
+            list(household.preferred_recipe_sites) if household is not None else []
+        )
         preserve_clipped_metadata = (
             meal.enrichment_skip_url_fetch
             and meal.source_type == "recipe_url"
@@ -311,6 +333,15 @@ async def _enrich_meal_task(
             response_model=MealEnrichmentResult,
             max_tokens=3000,
         )
+        reference_recipes: list[dict[str, str | None]] = []
+        if search_provider is not None and not initial_reference_recipes:
+            reference_recipes = await find_reference_recipes(
+                search_provider,
+                title=result.title or title or "",
+                exclude_url=source_url,
+                preferred_sites=preferred_recipe_sites,
+                limit=3,
+            )
     except Exception as exc:
         await _mark_failed(session_factory, meal_id, household_id, exc)
         return
@@ -372,6 +403,8 @@ async def _enrich_meal_task(
             meal.kid_variation_notes = result.kid_variation_notes
             meal.tags = result.tags.model_dump()
             meal.allergen_flags = result.allergen_flags
+            if reference_recipes and not meal.reference_recipes:
+                meal.reference_recipes = reference_recipes[:5]
             meal.enrichment_status = "ready"
             meal.enrichment_error = None
             await refresh_meal_safety(session, meal)
@@ -392,10 +425,17 @@ async def enrich_meal_task(
     llm: LLMProvider,
     recipe_fetcher: RecipeFetcher,
     skip_url_fetch: bool = False,
+    search_provider: SearchProvider | None = None,
 ) -> None:
     try:
         await _enrich_meal_task(
-            meal_id, household_id, session_factory, llm, recipe_fetcher, skip_url_fetch
+            meal_id,
+            household_id,
+            session_factory,
+            llm,
+            recipe_fetcher,
+            skip_url_fetch,
+            search_provider,
         )
     except Exception as exc:
         try:

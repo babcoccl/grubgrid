@@ -278,6 +278,9 @@ async def detail_out(db: AsyncSession, meal: Meal) -> MealDetailOut:
     return MealDetailOut(
         **base,
         raw_input=meal.raw_input,
+        reference_recipes=[
+            item for item in (meal.reference_recipes or []) if isinstance(item, dict)
+        ],
         components=[MealComponentOut.model_validate(item) for item in components],
         ingredients=[MealIngredientOut.model_validate(item) for item in ingredients],
     )

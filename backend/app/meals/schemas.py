@@ -238,8 +238,16 @@ class MealSummaryOut(BaseModel):
     updated_at: datetime
 
 
+class ReferenceRecipeOut(BaseModel):
+    title: str
+    url: str
+    domain: str
+    snippet: str | None = None
+
+
 class MealDetailOut(MealSummaryOut):
     raw_input: str | None
+    reference_recipes: list[ReferenceRecipeOut] = Field(default_factory=list)
     components: list[MealComponentOut]
     ingredients: list[MealIngredientOut]
 

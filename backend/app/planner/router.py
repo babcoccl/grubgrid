@@ -80,6 +80,7 @@ async def generate(
             llm,
             recipe_fetcher,
             skip_url_fetch,
+            search_provider=search_provider,
         )
     return await service.hydrate_plan(db, ctx, plan)
 
@@ -149,6 +150,7 @@ async def reroll(
             llm,
             recipe_fetcher,
             skip_url_fetch,
+            search_provider=search_provider,
         )
     return await _hydrated_slot(db, ctx, plan_id, slot_id)
 

@@ -78,6 +78,7 @@ class OpenAILLMAdapter:
         model: str | None = None,
         max_tokens: int | None = None,
         repair: bool = True,
+        temperature: float | None = None,
     ) -> T:
         schema = json.dumps(response_model.model_json_schema(), separators=(",", ":"))
         structured_system_prompt = (
@@ -91,6 +92,7 @@ class OpenAILLMAdapter:
             json_mode=True,
             response_model=response_model,
             max_tokens=max_tokens,
+            temperature=temperature,
         )
         try:
             return response_model.model_validate_json(_strip_json_fences(content))
@@ -112,6 +114,7 @@ class OpenAILLMAdapter:
                 json_mode=True,
                 response_model=response_model,
                 max_tokens=max_tokens,
+                temperature=temperature,
             )
             try:
                 return response_model.model_validate_json(_strip_json_fences(repaired))
@@ -128,6 +131,7 @@ class OpenAILLMAdapter:
         user_prompt: str,
         response_format: object,
         max_tokens: int | None,
+        temperature: float | None = None,
     ) -> str:
         create = cast(Any, self._client.chat.completions.create)
         completion = await create(
@@ -138,6 +142,7 @@ class OpenAILLMAdapter:
             ],
             response_format=response_format,
             max_tokens=max_tokens if max_tokens is not None else NOT_GIVEN,
+            temperature=temperature if temperature is not None else NOT_GIVEN,
         )
         return completion.choices[0].message.content or ""
 
@@ -150,6 +155,7 @@ class OpenAILLMAdapter:
         json_mode: bool,
         response_model: type[T] | None,
         max_tokens: int | None,
+        temperature: float | None = None,
     ) -> str:
         if not json_mode or response_model is None:
             self.last_response_format = None
@@ -159,6 +165,7 @@ class OpenAILLMAdapter:
                 user_prompt=user_prompt,
                 response_format=NOT_GIVEN,
                 max_tokens=max_tokens,
+                temperature=temperature,
             )
 
         try:
@@ -169,6 +176,7 @@ class OpenAILLMAdapter:
                 user_prompt=user_prompt,
                 response_format=_json_schema_format(response_model),
                 max_tokens=max_tokens,
+                temperature=temperature,
             )
         except Exception as exc:
             if not _json_schema_unsupported(exc):
@@ -181,4 +189,5 @@ class OpenAILLMAdapter:
                 user_prompt=user_prompt,
                 response_format=ResponseFormatJSONObject(type="json_object"),
                 max_tokens=max_tokens,
+                temperature=temperature,
             )
