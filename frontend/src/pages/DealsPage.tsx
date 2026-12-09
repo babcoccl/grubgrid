@@ -509,7 +509,7 @@ export function DealsPage() {
             <p className="font-medium">No deals yet this week</p>
             <p className="muted mt-1 max-w-md text-sm">
               Click <span className="font-medium">Refresh Flyers</span> to fetch this week&apos;s circulars, or{' '}
-              <span className="font-medium">Import Flyer Text</span> to paste deals manually.
+              <span className="font-medium">Add Deal</span> to quick-add one manually.
             </p>
           </div>
         )}

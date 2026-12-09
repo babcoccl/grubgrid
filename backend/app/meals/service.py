@@ -278,6 +278,9 @@ async def detail_out(db: AsyncSession, meal: Meal) -> MealDetailOut:
     return MealDetailOut(
         **base,
         raw_input=meal.raw_input,
+        reference_recipes=[
+            item for item in (meal.reference_recipes or []) if isinstance(item, dict)
+        ],
         components=[MealComponentOut.model_validate(item) for item in components],
         ingredients=[MealIngredientOut.model_validate(item) for item in ingredients],
     )
@@ -485,6 +488,8 @@ async def update_meal(
     meal = await get_meal(db, ctx, meal_id)
     if data.ingredients is not None:
         await validate_ingredient_stores(db, ctx, data.ingredients)
+    previous_title = meal.title
+    previous_source_url = meal.source_url
     fields = data.model_fields_set
     for field in (
         "title",
@@ -521,6 +526,10 @@ async def update_meal(
     if meal.enrichment_status == "failed" and data.ingredients:
         meal.enrichment_status = "ready"
         meal.enrichment_error = None
+    if ("title" in fields and meal.title != previous_title) or (
+        "source_url" in fields and meal.source_url != previous_source_url
+    ):
+        meal.reference_recipes = []
     await refresh_meal_safety(db, meal)
     await db.commit()
     await db.refresh(meal)

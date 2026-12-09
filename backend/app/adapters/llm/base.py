@@ -15,6 +15,7 @@ class LLMProvider(Protocol):
         model: str | None = None,
         max_tokens: int | None = None,
         repair: bool = True,
+        temperature: float | None = None,
     ) -> T: ...
 
     async def complete_text(

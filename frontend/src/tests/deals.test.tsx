@@ -156,6 +156,8 @@ describe('weekly deals page', () => {
     )
     renderApp('/deals')
     expect(await screen.findByText('No deals yet this week')).toBeInTheDocument()
+    expect(screen.queryByText(/Import Flyer Text/)).not.toBeInTheDocument()
+    expect(screen.getAllByText(/Add Deal/).length).toBeGreaterThan(0)
 
     await user.click(screen.getByRole('button', { name: /Refresh Flyers/ }))
     expect(await screen.findByText('Chicken thighs')).toBeInTheDocument()

@@ -7,18 +7,21 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.adapters.llm.base import LLMProvider
 from app.adapters.recipes.base import RecipeFetcher
+from app.adapters.search.base import SearchProvider
 from app.core.deps import (
     CurrentContext,
     DbSession,
     LLMProviderDep,
     RecipeFetcherDep,
+    SearchProviderDep,
     SessionFactoryDep,
 )
-from app.households.models import HouseholdPerson, User
+from app.households.models import Household, HouseholdPerson, User
 from app.meals import service
 from app.meals.clipper import format_clipped_recipe
 from app.meals.enrichment import enrich_meal_task
 from app.meals.models import Meal, MealFeedback
+from app.meals.references import find_reference_recipes
 from app.meals.safety import apply_safety_metadata
 from app.meals.schemas import (
     MealBulkCreateRequest,
@@ -51,6 +54,7 @@ def schedule_enrichment(
     llm: LLMProvider,
     recipe_fetcher: RecipeFetcher,
     skip_url_fetch: bool = False,
+    search_provider: SearchProvider | None = None,
 ) -> None:
     background_tasks.add_task(
         enrich_meal_task,
@@ -60,6 +64,7 @@ def schedule_enrichment(
         llm,
         recipe_fetcher,
         skip_url_fetch,
+        search_provider,
     )
 
 
@@ -100,6 +105,7 @@ async def clip_meal(
     session_factory: SessionFactoryDep,
     llm: LLMProviderDep,
     recipe_fetcher: RecipeFetcherDep,
+    search_provider: SearchProviderDep,
 ) -> MealDetailOut:
     title, raw_input, prep_minutes, cook_minutes = format_clipped_recipe(data)
     meal = Meal(
@@ -128,6 +134,7 @@ async def clip_meal(
             llm,
             recipe_fetcher,
             skip_url_fetch=True,
+            search_provider=search_provider,
         )
     return await service.detail_out(db, meal)
 
@@ -141,11 +148,18 @@ async def create_meal(
     session_factory: SessionFactoryDep,
     llm: LLMProviderDep,
     recipe_fetcher: RecipeFetcherDep,
+    search_provider: SearchProviderDep,
 ) -> MealDetailOut:
     meal = await service.create_meal(db, ctx, data)
     if service.should_enrich(data):
         schedule_enrichment(
-            background_tasks, meal.id, ctx.household_id, session_factory, llm, recipe_fetcher
+            background_tasks,
+            meal.id,
+            ctx.household_id,
+            session_factory,
+            llm,
+            recipe_fetcher,
+            search_provider=search_provider,
         )
     return await service.detail_out(db, meal)
 
@@ -159,12 +173,19 @@ async def bulk_create_meals(
     session_factory: SessionFactoryDep,
     llm: LLMProviderDep,
     recipe_fetcher: RecipeFetcherDep,
+    search_provider: SearchProviderDep,
 ) -> MealBulkCreateResponse:
     created = await service.bulk_create_meals(db, ctx, data)
     for meal, request in created:
         if service.should_enrich(request):
             schedule_enrichment(
-                background_tasks, meal.id, ctx.household_id, session_factory, llm, recipe_fetcher
+                background_tasks,
+                meal.id,
+                ctx.household_id,
+                session_factory,
+                llm,
+                recipe_fetcher,
+                search_provider=search_provider,
             )
     summaries = await service.summaries_out(db, ctx, [meal for meal, _ in created])
     return MealBulkCreateResponse(created=summaries)
@@ -187,6 +208,7 @@ async def enrich_meal(
     session_factory: SessionFactoryDep,
     llm: LLMProviderDep,
     recipe_fetcher: RecipeFetcherDep,
+    search_provider: SearchProviderDep,
     data: MealEnrichRequest | None = None,
 ) -> MealDetailOut:
     pasted_text = data.pasted_text if data else None
@@ -202,7 +224,54 @@ async def enrich_meal(
         llm,
         recipe_fetcher,
         meal.enrichment_skip_url_fetch,
+        search_provider=search_provider,
     )
+    return await service.detail_out(db, meal)
+
+
+@meals_router.post("/{meal_id}/retry-enrichment", status_code=status.HTTP_202_ACCEPTED)
+async def retry_meal_enrichment(
+    meal_id: uuid.UUID,
+    background_tasks: BackgroundTasks,
+    ctx: CurrentContext,
+    db: DbSession,
+    session_factory: SessionFactoryDep,
+    llm: LLMProviderDep,
+    recipe_fetcher: RecipeFetcherDep,
+    search_provider: SearchProviderDep,
+) -> MealDetailOut:
+    meal = await service.mark_pending_enrichment(db, ctx, meal_id)
+    schedule_enrichment(
+        background_tasks,
+        meal.id,
+        ctx.household_id,
+        session_factory,
+        llm,
+        recipe_fetcher,
+        meal.enrichment_skip_url_fetch,
+        search_provider=search_provider,
+    )
+    return await service.detail_out(db, meal)
+
+
+@meals_router.post("/{meal_id}/find-references")
+async def find_meal_references(
+    meal_id: uuid.UUID,
+    ctx: CurrentContext,
+    db: DbSession,
+    search_provider: SearchProviderDep,
+) -> MealDetailOut:
+    meal = await service.get_meal(db, ctx, meal_id)
+    household = await db.scalar(select(Household).where(Household.id == ctx.household_id))
+    meal.reference_recipes = await find_reference_recipes(
+        search_provider,
+        title=meal.title,
+        exclude_url=meal.source_url,
+        preferred_sites=household.preferred_recipe_sites if household is not None else [],
+        limit=3,
+    )
+    await db.commit()
+    await db.refresh(meal)
     return await service.detail_out(db, meal)
 
 
@@ -214,6 +283,7 @@ async def retry_failed_meals(
     session_factory: SessionFactoryDep,
     llm: LLMProviderDep,
     recipe_fetcher: RecipeFetcherDep,
+    search_provider: SearchProviderDep,
 ) -> RetryFailedMealsResponse:
     meals = list(
         (
@@ -237,6 +307,7 @@ async def retry_failed_meals(
             llm,
             recipe_fetcher,
             meal.enrichment_skip_url_fetch,
+            search_provider=search_provider,
         )
     await db.commit()
     meal_ids = [meal.id for meal in queued]

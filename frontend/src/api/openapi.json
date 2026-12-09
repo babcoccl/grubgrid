@@ -2344,6 +2344,13 @@
             ],
             "title": "Recipe Summary"
           },
+          "reference_recipes": {
+            "items": {
+              "$ref": "#/components/schemas/ReferenceRecipeOut"
+            },
+            "title": "Reference Recipes",
+            "type": "array"
+          },
           "safety": {
             "$ref": "#/components/schemas/AllergenAssessment"
           },
@@ -2757,6 +2764,11 @@
       },
       "MealPlanGenerateRequest": {
         "properties": {
+          "avoid_current_plan": {
+            "default": true,
+            "title": "Avoid Current Plan",
+            "type": "boolean"
+          },
           "days": {
             "anyOf": [
               {
@@ -3767,6 +3779,17 @@
             ],
             "title": "Prep Minutes"
           },
+          "recipe_summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipe Summary"
+          },
           "source_type": {
             "title": "Source Type",
             "type": "string"
@@ -4032,6 +4055,40 @@
           }
         },
         "title": "ReadyResponse",
+        "type": "object"
+      },
+      "ReferenceRecipeOut": {
+        "properties": {
+          "domain": {
+            "title": "Domain",
+            "type": "string"
+          },
+          "snippet": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snippet"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "url",
+          "domain"
+        ],
+        "title": "ReferenceRecipeOut",
         "type": "object"
       },
       "RegisterRequest": {
@@ -8766,6 +8823,92 @@
           }
         },
         "summary": "Create Feedback",
+        "tags": [
+          "meals"
+        ]
+      }
+    },
+    "/api/v1/meals/{meal_id}/find-references": {
+      "post": {
+        "operationId": "find_meal_references_api_v1_meals__meal_id__find_references_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "meal_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Meal Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MealDetailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Find Meal References",
+        "tags": [
+          "meals"
+        ]
+      }
+    },
+    "/api/v1/meals/{meal_id}/retry-enrichment": {
+      "post": {
+        "operationId": "retry_meal_enrichment_api_v1_meals__meal_id__retry_enrichment_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "meal_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Meal Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MealDetailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Retry Meal Enrichment",
         "tags": [
           "meals"
         ]

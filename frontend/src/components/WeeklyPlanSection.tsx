@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
+  Baby,
   CalendarDays,
   ChevronDown,
   ChevronLeft,
@@ -152,16 +153,26 @@ function PrePrepStrip({ reminders }: { reminders: NonNullable<Plan['pre_prep_rem
   )
 }
 
+type NightAction = 'pick_saved' | 'leftovers' | 'eat_out' | 'skip'
+
+const NIGHT_ACTIONS: { action: Exclude<NightAction, 'pick_saved'>; label: string }[] = [
+  { action: 'leftovers', label: 'Switch to Leftovers' },
+  { action: 'eat_out', label: 'Switch to Eat Out' },
+  { action: 'skip', label: 'Skip night' },
+]
+
 function RerollSplitButton({
   dayName,
   disabled,
   rerolling,
   onReroll,
+  onNightAction,
 }: {
   dayName: string
   disabled: boolean
   rerolling: boolean
   onReroll: (mode: RerollMode) => void
+  onNightAction: (action: NightAction) => void
 }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
@@ -185,6 +196,11 @@ function RerollSplitButton({
   const choose = (mode: RerollMode) => {
     setMenuOpen(false)
     onReroll(mode)
+  }
+
+  const chooseAction = (action: NightAction) => {
+    setMenuOpen(false)
+    onNightAction(action)
   }
 
   return (
@@ -213,7 +229,7 @@ function RerollSplitButton({
         <div
           role="menu"
           aria-label={`Reroll options for ${dayName}`}
-          className="absolute right-0 top-full z-20 mt-1 w-44 rounded-xl border border-stone-200 bg-white p-1 shadow-lg dark:border-stone-700 dark:bg-stone-900"
+          className="absolute right-0 top-full z-20 mt-1 w-52 rounded-xl border border-stone-200 bg-white p-1 shadow-lg dark:border-stone-700 dark:bg-stone-900"
         >
           {REROLL_OPTIONS.map((option) => (
             <button
@@ -226,8 +242,42 @@ function RerollSplitButton({
               {option.label}
             </button>
           ))}
+          <div className="my-1 border-t border-stone-200 dark:border-stone-700" aria-hidden="true" />
+          <button
+            type="button"
+            role="menuitem"
+            className="block w-full rounded-lg px-3 py-2 text-left text-sm text-stone-700 hover:bg-stone-100 focus-visible:bg-stone-100 focus-visible:outline-none dark:text-stone-200 dark:hover:bg-stone-800 dark:focus-visible:bg-stone-800"
+            onClick={() => chooseAction('pick_saved')}
+          >
+            Pick a saved meal…
+          </button>
+          {NIGHT_ACTIONS.map((option) => (
+            <button
+              key={option.action}
+              type="button"
+              role="menuitem"
+              className="block w-full rounded-lg px-3 py-2 text-left text-sm text-stone-700 hover:bg-stone-100 focus-visible:bg-stone-100 focus-visible:outline-none dark:text-stone-200 dark:hover:bg-stone-800 dark:focus-visible:bg-stone-800"
+              onClick={() => chooseAction(option.action)}
+            >
+              {option.label}
+            </button>
+          ))}
         </div>
       )}
+    </div>
+  )
+}
+
+function PendingRecipeBody() {
+  return (
+    <div role="status" aria-live="polite" className="space-y-2" aria-label="Preparing recipe details">
+      <div className="flex items-center gap-2 text-sm font-medium text-amber-800 dark:text-amber-300">
+        <span className="size-2 animate-pulse rounded-full bg-amber-500" aria-hidden="true" />
+        Preparing recipe details…
+      </div>
+      <div className="skeleton-shimmer h-4 w-full" aria-hidden="true" />
+      <div className="skeleton-shimmer h-4 w-4/5" aria-hidden="true" />
+      <div className="skeleton-shimmer h-4 w-2/3" aria-hidden="true" />
     </div>
   )
 }
@@ -254,11 +304,10 @@ function DinnerSlotCard({
   onFeedbackSaved: () => void
 }) {
   const { session } = useAuth()
+  const queryClient = useQueryClient()
   const kidForksEnabled = session?.household.enable_kid_forks ?? true
-  const [editOpen, setEditOpen] = useState(false)
-  const [kidNotes, setKidNotes] = useState(slot.custom_kid_notes ?? '')
-  const [prePrepNotes, setPrePrepNotes] = useState(slot.custom_pre_prep_notes ?? '')
-  const noteBaselineRef = useRef({ kid: '', prePrep: '' })
+  const [openNote, setOpenNote] = useState<'kid' | 'prep' | null>(null)
+  const [mealPickerOpen, setMealPickerOpen] = useState(false)
   const { dayName } = slotDateParts(slot)
   const total = totalMinutes(slot)
   const meal = slot.meal
@@ -268,24 +317,46 @@ function DinnerSlotCard({
   const kidNote = meal ? (slot.custom_kid_notes ?? meal.kid_variation_notes) : slot.custom_kid_notes
   const prePrepNote = meal ? (slot.custom_pre_prep_notes ?? meal.pre_prep_notes) : slot.custom_pre_prep_notes
 
-  const toggleEditor = () => {
-    if (!editOpen) {
-      const nextKidNotes = slot.custom_kid_notes ?? meal?.kid_variation_notes ?? ''
-      const nextPrePrepNotes = slot.custom_pre_prep_notes ?? meal?.pre_prep_notes ?? ''
-      noteBaselineRef.current = { kid: nextKidNotes, prePrep: nextPrePrepNotes }
-      setKidNotes(nextKidNotes)
-      setPrePrepNotes(nextPrePrepNotes)
+  const retryEnrichment = useMutation({
+    mutationFn: async () => {
+      if (!meal) throw new Error('No meal assigned to this night.')
+      const { error } = await api.POST('/api/v1/meals/{meal_id}/retry-enrichment', {
+        params: { path: { meal_id: meal.id } },
+      })
+      if (error) throw new Error(errorMessage(error))
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['meal-plan'] }),
+  })
+
+  const handleNightAction = (action: NightAction) => {
+    if (action === 'pick_saved') {
+      setMealPickerOpen((open) => !open)
+      return
     }
-    setEditOpen((open) => !open)
+    onPatch(slot, { slot_type: action })
   }
 
-  const saveNotes = () => {
-    const body: Schemas['SlotUpdateRequest'] = {}
-    if (kidForksEnabled && kidNotes !== noteBaselineRef.current.kid) body.custom_kid_notes = kidNotes || null
-    if (prePrepNotes !== noteBaselineRef.current.prePrep) body.custom_pre_prep_notes = prePrepNotes || null
-    if (Object.keys(body).length > 0) onPatch(slot, body)
-    setEditOpen(false)
-  }
+  const mealPicker = (
+    <select
+      className="input mt-2"
+      aria-label={`Pick a saved meal for ${dayName}`}
+      value=""
+      onChange={(event) => {
+        if (event.target.value) {
+          onPatch(slot, { meal_id: event.target.value })
+          setMealPickerOpen(false)
+        }
+      }}
+      disabled={disabled}
+    >
+      <option value="">Pick a saved meal…</option>
+      {meals.map((item) => (
+        <option key={item.id} value={item.id}>
+          {item.title}
+        </option>
+      ))}
+    </select>
+  )
 
   const cardClass = planned
     ? 'card flex h-full flex-col p-4'
@@ -332,40 +403,88 @@ function DinnerSlotCard({
                   {meal.status === 'candidate' ? 'New Idea' : 'Favorite'}
                 </span>
                 <SafetyBadge safety={slot.safety} />
-                {meal.enrichment_status === 'pending' && (
-                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-300">
-                    Preparing recipe & ingredients…
-                  </span>
-                )}
               </div>
             </div>
           </div>
 
-          {(slot.reasoning_badge || slot.matched_deals.length > 0) && (
-            <div className="flex flex-wrap gap-1.5">
-              {slot.reasoning_badge && (
-                <span className="rounded-full bg-stone-100 px-2 py-1 text-xs font-medium text-stone-700 dark:bg-stone-800 dark:text-stone-300">
-                  {slot.reasoning_badge}
-                </span>
-              )}
-              {slot.matched_deals.map((deal) => (
-                <span key={deal.id} className="badge-deal">
-                  <Tag className="size-3" aria-hidden="true" />
-                  {deal.item_name} {deal.sale_price_text}
-                </span>
-              ))}
+          {meal.enrichment_status === 'failed' && (
+            <div className="flex flex-wrap items-center gap-2 rounded-full bg-red-50 px-2.5 py-1 text-xs font-medium text-red-800 dark:bg-red-950/40 dark:text-red-300">
+              Recipe details failed
+              <button
+                type="button"
+                className="rounded-full bg-red-600 px-2 py-0.5 font-semibold text-white hover:bg-red-700 disabled:opacity-60"
+                onClick={() => retryEnrichment.mutate()}
+                disabled={disabled || retryEnrichment.isPending}
+              >
+                {retryEnrichment.isPending ? 'Retrying…' : 'Retry'}
+              </button>
             </div>
           )}
+          {retryEnrichment.error && <p role="alert" className="error-banner">{retryEnrichment.error.message}</p>}
 
-          {kidForksEnabled && kidNote && (
-            <p className="callout-kid">
-              <span className="font-semibold">Kid Fork:</span> {kidNote}
-            </p>
-          )}
-          {prePrepNote && (
-            <p className="callout-prep">
-              <span className="font-semibold">Pre-Prep:</span> {prePrepNote}
-            </p>
+          {meal.enrichment_status === 'pending' ? (
+            <PendingRecipeBody />
+          ) : (
+            <>
+              {meal.recipe_summary && <p className="muted line-clamp-2 text-sm">{meal.recipe_summary}</p>}
+
+              {(slot.reasoning_badge || slot.matched_deals.length > 0) && (
+                <div className="flex flex-wrap gap-1.5">
+                  {slot.reasoning_badge && (
+                    <span className="rounded-full bg-stone-100 px-2 py-1 text-xs font-medium text-stone-700 dark:bg-stone-800 dark:text-stone-300">
+                      {slot.reasoning_badge}
+                    </span>
+                  )}
+                  {slot.matched_deals.map((deal) => (
+                    <span key={deal.id} className="badge-deal">
+                      <Tag className="size-3" aria-hidden="true" />
+                      {deal.item_name} {deal.sale_price_text}
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              {((kidForksEnabled && kidNote) || prePrepNote) && (
+                <div className="space-y-2">
+                  <div className="flex flex-wrap gap-1.5">
+                    {kidForksEnabled && kidNote && (
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-200 dark:bg-amber-950/70 dark:text-amber-200 dark:hover:bg-amber-900/70"
+                        title={kidNote}
+                        aria-expanded={openNote === 'kid'}
+                        onClick={() => setOpenNote((open) => (open === 'kid' ? null : 'kid'))}
+                      >
+                        <Baby className="size-3.5" aria-hidden="true" />
+                        Kid Fork
+                      </button>
+                    )}
+                    {prePrepNote && (
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-1 rounded-full bg-stone-100 px-2.5 py-1 text-xs font-semibold text-stone-700 hover:bg-stone-200 dark:bg-stone-800 dark:text-stone-300 dark:hover:bg-stone-700"
+                        title={prePrepNote}
+                        aria-expanded={openNote === 'prep'}
+                        onClick={() => setOpenNote((open) => (open === 'prep' ? null : 'prep'))}
+                      >
+                        <Clock className="size-3.5" aria-hidden="true" />
+                        Pre-Prep
+                      </button>
+                    )}
+                  </div>
+                  {openNote === 'kid' && kidNote && (
+                    <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-950 dark:bg-amber-950/30 dark:text-amber-200">
+                      {kidNote}
+                    </p>
+                  )}
+                  {openNote === 'prep' && prePrepNote && (
+                    <p className="rounded-xl bg-stone-100 px-3 py-2 text-sm text-stone-800 dark:bg-stone-800/70 dark:text-stone-200">
+                      {prePrepNote}
+                    </p>
+                  )}
+                </div>
+              )}
+            </>
           )}
         </div>
       ) : planned ? (
@@ -388,93 +507,37 @@ function DinnerSlotCard({
 
       {isEditable && (
         <div className="mt-auto pt-4">
-          <div className="flex flex-wrap items-center gap-2">
-            {planned && (
+          {planned ? (
+            <>
               <RerollSplitButton
                 dayName={dayName}
                 disabled={disabled}
                 rerolling={rerolling}
                 onReroll={(mode) => onReroll(slot, mode)}
+                onNightAction={handleNightAction}
               />
-            )}
-            <button
-              type="button"
-              className="btn btn-secondary px-2.5 py-1.5"
-              aria-expanded={editOpen}
-              onClick={toggleEditor}
-              disabled={disabled}
-            >
-              Edit Night
-            </button>
-          </div>
-
-          {editOpen && (
-            <div className="mt-3 space-y-3 border-t border-stone-200 pt-3 dark:border-stone-800">
-              <div className="grid gap-2 sm:grid-cols-2">
-                <select
-                  className="input"
-                  aria-label={`Swap meal for ${dayName}`}
-                  value=""
-                  onChange={(event) => {
-                    if (event.target.value) onPatch(slot, { meal_id: event.target.value })
-                  }}
-                  disabled={disabled}
-                >
-                  <option value="">Swap Meal…</option>
-                  {meals.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.title}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  className="input"
-                  aria-label={`Dinner type for ${dayName}`}
-                  value={slot.slot_type}
-                  onChange={(event) => onPatch(slot, { slot_type: event.target.value as SlotType })}
-                  disabled={disabled}
-                >
-                  {Object.entries(SLOT_LABELS).map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              {kidForksEnabled && (
-                <div>
-                  <label className="label" htmlFor={`kid-notes-${slot.id}`}>
-                    Kid Fork note
-                  </label>
-                  <textarea
-                    id={`kid-notes-${slot.id}`}
-                    className="input min-h-16"
-                    value={kidNotes}
-                    onChange={(event) => setKidNotes(event.target.value)}
-                    disabled={disabled}
-                  />
-                </div>
-              )}
-              <div>
-                <label className="label" htmlFor={`prep-notes-${slot.id}`}>
-                  Pre-Prep note
-                </label>
-                <textarea
-                  id={`prep-notes-${slot.id}`}
-                  className="input min-h-16"
-                  value={prePrepNotes}
-                  onChange={(event) => setPrePrepNotes(event.target.value)}
-                  disabled={disabled}
-                />
-              </div>
-              <button
-                type="button"
-                className="btn btn-primary px-2.5 py-1.5"
-                onClick={saveNotes}
+              {mealPickerOpen && mealPicker}
+            </>
+          ) : (
+            <div className="space-y-2">
+              <select
+                className="input py-1.5 text-sm"
+                aria-label={`Dinner type for ${dayName}`}
+                value={slot.slot_type}
+                onChange={(event) => onPatch(slot, { slot_type: event.target.value as SlotType })}
                 disabled={disabled}
               >
-                Save Notes
-              </button>
+                {Object.entries(SLOT_LABELS).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+              {meals.length > 0 ? (
+                mealPicker
+              ) : (
+                <p className="muted text-xs">Add favorite meals to plan this night.</p>
+              )}
             </div>
           )}
         </div>
@@ -653,6 +716,7 @@ export function WeeklyPlanSection() {
         use_deals: useDeals,
         notes: notes.trim() || null,
         replace_locked: true,
+        avoid_current_plan: true,
       }
       const { data, error } = await api.POST('/api/v1/meal-plans/generate', { body })
       if (!data) throw new Error(errorMessage(error))

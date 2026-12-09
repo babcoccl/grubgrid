@@ -57,6 +57,7 @@ function plannerMeal(
     tags: { proteins: ['chicken'], cuisines: ['american'], cooking_methods: [], effort_level: 'quick' },
     ingredient_count: 3,
     enrichment_status: status === 'candidate' ? 'pending' : 'ready',
+    recipe_summary: status === 'active' ? 'Brown seasoned taco beef in a skillet.' : null,
   }
 }
 
@@ -209,14 +210,20 @@ describe('weekly meal planner', () => {
     expect(screen.getByText('Sheet Pan Chicken')).toBeInTheDocument()
     expect(screen.getByText('Family favorite on sale')).toBeInTheDocument()
     expect(screen.getByText(/Chicken thighs \$1\.99\/lb/)).toBeInTheDocument()
+    expect(screen.getByText('Brown seasoned taco beef in a skillet.')).toBeInTheDocument()
+    expect(screen.queryByText(/Plain taco beef/)).not.toBeInTheDocument()
+    const monday = screen.getByRole('article', { name: 'Monday dinner' })
+    await user.click(within(monday).getByRole('button', { name: 'Kid Fork' }))
     expect(screen.getByText(/Plain taco beef/)).toBeInTheDocument()
+    await user.click(within(monday).getByRole('button', { name: 'Pre-Prep' }))
     expect(screen.getByText(/Chop toppings ahead/)).toBeInTheDocument()
     expect(screen.getByText('New Idea')).toBeInTheDocument()
-    expect(screen.getByText('Preparing recipe & ingredients…')).toBeInTheDocument()
+    expect(screen.getByText('Preparing recipe details…')).toBeInTheDocument()
     expect(calls.find((call) => call.route === 'POST /api/v1/meal-plans/generate')?.body).toMatchObject({
       week_start_date: weekStart,
       use_deals: true,
       dinners_count: 5,
+      avoid_current_plan: true,
     })
   })
 
@@ -245,18 +252,24 @@ describe('weekly meal planner', () => {
     expect(within(monday).getByText(/taco seasoning/)).toBeInTheDocument()
   })
 
-  it('keeps draft dinner cards read-first until Edit Night is opened', async () => {
+  it('keeps draft dinner cards clean with Edit Night removed', async () => {
+    const user = userEvent.setup()
     mockApi(baseRoutes(makePlan()))
     renderApp()
 
     const monday = await screen.findByRole('article', { name: 'Monday dinner' })
     expect(within(monday).getByRole('button', { name: 'Reroll' })).toBeInTheDocument()
-    expect(within(monday).getByRole('button', { name: 'Edit Night' })).toBeInTheDocument()
-    expect(within(monday).queryByLabelText('Swap meal for Monday')).not.toBeInTheDocument()
-    expect(within(monday).queryByLabelText('Dinner type for Monday')).not.toBeInTheDocument()
+    expect(within(monday).queryByRole('button', { name: 'Edit Night' })).not.toBeInTheDocument()
+    expect(within(monday).queryByLabelText('Pick a saved meal for Monday')).not.toBeInTheDocument()
     expect(within(monday).queryByLabelText('Kid Fork note')).not.toBeInTheDocument()
     expect(within(monday).queryByLabelText('Pre-Prep note')).not.toBeInTheDocument()
     expect(within(monday).getByLabelText('Meal feedback')).toBeInTheDocument()
+
+    await user.click(within(monday).getByRole('button', { name: 'More reroll options for Monday' }))
+    expect(within(monday).getByRole('menuitem', { name: 'Pick a saved meal…' })).toBeInTheDocument()
+    expect(within(monday).getByRole('menuitem', { name: 'Switch to Leftovers' })).toBeInTheDocument()
+    expect(within(monday).getByRole('menuitem', { name: 'Switch to Eat Out' })).toBeInTheDocument()
+    expect(within(monday).getByRole('menuitem', { name: 'Skip night' })).toBeInTheDocument()
   })
 
   it('uses instant any-mode reroll from the split button primary action', async () => {
@@ -280,7 +293,7 @@ describe('weekly meal planner', () => {
     await user.click(within(monday).getByRole('button', { name: 'Reroll' }))
     expect(await screen.findByText('Rerolled Salmon')).toBeInTheDocument()
     expect(within(monday).queryByLabelText('Feedback note')).not.toBeInTheDocument()
-    expect(screen.getByText('Fresh reroll')).toBeInTheDocument()
+    expect(within(monday).getByText('Preparing recipe details…')).toBeInTheDocument()
     const rerollCall = calls.find((call) => call.route === 'POST /api/v1/meal-plans/plan-1/slots/slot-1/reroll')
     expect(rerollCall?.body).toEqual({ mode: 'any' })
   })
@@ -335,18 +348,11 @@ describe('weekly meal planner', () => {
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
   })
 
-  it('edits notes and slot types only inside the Edit Night disclosure', async () => {
+  it('folds night actions into the reroll dropdown', async () => {
     const user = userEvent.setup()
     const currentPlan = makePlan()
     const calls = mockApi({
       ...baseRoutes(currentPlan),
-      'PATCH /api/v1/meal-plans/plan-1/slots/slot-1': (body) => {
-        const patch = body as Schemas['SlotUpdateRequest']
-        const target = currentPlan.slots[1]!
-        if ('custom_kid_notes' in patch) target.custom_kid_notes = patch.custom_kid_notes ?? null
-        if ('custom_pre_prep_notes' in patch) target.custom_pre_prep_notes = patch.custom_pre_prep_notes ?? null
-        return { status: 200, body: target }
-      },
       'PATCH /api/v1/meal-plans/plan-1/slots/slot-2': (body) => {
         const patch = body as Schemas['SlotUpdateRequest']
         const target = currentPlan.slots[2]!
@@ -363,20 +369,10 @@ describe('weekly meal planner', () => {
     })
     renderApp()
 
-    const monday = (await screen.findByRole('article', { name: 'Monday dinner' })) as HTMLElement
-    expect(within(monday).queryByLabelText('Kid Fork note')).not.toBeInTheDocument()
-    await user.click(within(monday).getByRole('button', { name: 'Edit Night' }))
-    expect(within(monday).getByLabelText('Swap meal for Monday')).toBeInTheDocument()
-    expect(within(monday).getByLabelText('Dinner type for Monday')).toBeInTheDocument()
-    const kidNote = within(monday).getByLabelText('Kid Fork note')
-    await user.clear(kidNote)
-    await user.type(kidNote, 'Extra plain beef for kids.')
-    await user.click(within(monday).getByRole('button', { name: 'Save Notes' }))
-    expect(await screen.findByText(/Extra plain beef for kids/)).toBeInTheDocument()
+    const tuesday = await screen.findByRole('article', { name: 'Tuesday dinner' })
+    await user.click(within(tuesday).getByRole('button', { name: 'More reroll options for Tuesday' }))
+    await user.click(within(tuesday).getByRole('menuitem', { name: 'Switch to Leftovers' }))
 
-    const tuesday = screen.getByRole('article', { name: 'Tuesday dinner' })
-    await user.click(within(tuesday).getByRole('button', { name: 'Edit Night' }))
-    await user.selectOptions(within(tuesday).getByLabelText('Dinner type for Tuesday'), 'leftovers')
     expect(await within(tuesday).findByText('Leftovers', { selector: 'p' })).toBeInTheDocument()
     expect(
       calls.some(
@@ -407,10 +403,10 @@ describe('weekly meal planner', () => {
     renderApp()
 
     const monday = (await screen.findByRole('article', { name: 'Monday dinner' })) as HTMLElement
-    await user.click(within(monday).getByRole('button', { name: 'Edit Night' }))
-    await user.selectOptions(within(monday).getByLabelText('Swap meal for Monday'), 'meal-pasta')
+    await user.click(within(monday).getByRole('button', { name: 'More reroll options for Monday' }))
+    await user.click(within(monday).getByRole('menuitem', { name: 'Pick a saved meal…' }))
+    await user.selectOptions(within(monday).getByLabelText('Pick a saved meal for Monday'), 'meal-pasta')
     expect(await screen.findByRole('link', { name: 'Pasta Night' })).toBeInTheDocument()
-    await user.click(within(screen.getByRole('article', { name: 'Monday dinner' })).getByRole('button', { name: 'Save Notes' }))
 
     await waitFor(() =>
       expect(within(screen.getByRole('article', { name: 'Monday dinner' })).queryByLabelText('Kid Fork note')).not.toBeInTheDocument(),
@@ -420,7 +416,7 @@ describe('weekly meal planner', () => {
     expect(patchCalls[0]?.body).toEqual({ meal_id: 'meal-pasta' })
   })
 
-  it('can reroll an unassigned draft dinner', async () => {
+  it('can pick a saved meal on an unplanned night', async () => {
     const user = userEvent.setup()
     const currentPlan = makePlan()
     const calls = mockApi({
@@ -428,33 +424,47 @@ describe('weekly meal planner', () => {
       'PATCH /api/v1/meal-plans/plan-1/slots/slot-0': (body) => {
         const patch = body as Schemas['SlotUpdateRequest']
         const target = currentPlan.slots[0]!
-        if (patch.slot_type) target.slot_type = patch.slot_type
-        return { status: 200, body: target }
-      },
-      'POST /api/v1/meal-plans/plan-1/slots/slot-0/reroll': () => {
-        const target = currentPlan.slots[0]!
-        target.meal = plannerMeal('meal-rerolled-sunday', 'Sunday Salmon', 'candidate')
-        target.meal_id = 'meal-rerolled-sunday'
+        if (patch.meal_id) {
+          target.slot_type = 'planned_meal'
+          target.meal_id = patch.meal_id
+          target.meal = plannerMeal(patch.meal_id, 'Pasta Night', 'active')
+        }
         return { status: 200, body: target }
       },
     })
     renderApp()
 
     const skippedSunday = await screen.findByRole('article', { name: 'Sunday dinner' })
-    await user.click(within(skippedSunday).getByRole('button', { name: 'Edit Night' }))
-    await user.selectOptions(within(skippedSunday).getByLabelText('Dinner type for Sunday'), 'planned_meal')
+    await user.selectOptions(within(skippedSunday).getByLabelText('Pick a saved meal for Sunday'), 'meal-pasta')
 
-    expect(await screen.findByText('No meal assigned yet.')).toBeInTheDocument()
-    const unassignedSunday = screen.getByRole('article', { name: 'Sunday dinner' })
-    await user.click(within(unassignedSunday).getByRole('button', { name: 'Reroll' }))
+    expect(await screen.findByRole('link', { name: 'Pasta Night' })).toBeInTheDocument()
+    expect(calls).toContainEqual(
+      expect.objectContaining({
+        route: 'PATCH /api/v1/meal-plans/plan-1/slots/slot-0',
+        body: { meal_id: 'meal-pasta' },
+      }),
+    )
+  })
+
+  it('shows inline retry for failed enrichment and posts the retry endpoint', async () => {
+    const user = userEvent.setup()
+    const currentPlan = makePlan()
+    const failedMeal = plannerMeal('meal-failed', 'Failed Chicken', 'candidate')
+    failedMeal.enrichment_status = 'failed'
+    currentPlan.slots[2]!.meal = failedMeal
+    currentPlan.slots[2]!.meal_id = failedMeal.id
+    const calls = mockApi({
+      ...baseRoutes(currentPlan),
+      'POST /api/v1/meals/meal-failed/retry-enrichment': () => ({ status: 202, body: {} }),
+    })
+    renderApp()
+
+    const tuesday = await screen.findByRole('article', { name: 'Tuesday dinner' })
+    expect(within(tuesday).getByText('Recipe details failed')).toBeInTheDocument()
+    await user.click(within(tuesday).getByRole('button', { name: 'Retry' }))
+
     await waitFor(() =>
-      expect(
-        calls.some(
-          (call) =>
-            call.route === 'POST /api/v1/meal-plans/plan-1/slots/slot-0/reroll' &&
-            (call.body as { mode?: string }).mode === 'any',
-        ),
-      ).toBe(true),
+      expect(calls.some((call) => call.route === 'POST /api/v1/meals/meal-failed/retry-enrichment')).toBe(true),
     )
   })
 
@@ -498,7 +508,9 @@ describe('weekly meal planner', () => {
     expect(screen.getByText('Unplanned nights')).toBeInTheDocument()
     const sunday = screen.getByRole('article', { name: 'Sunday dinner' })
     expect(within(sunday).getByText('Unplanned / Skip')).toBeInTheDocument()
-    expect(within(sunday).getByRole('button', { name: 'Edit Night' })).toBeInTheDocument()
+    expect(within(sunday).queryByRole('button', { name: 'Edit Night' })).not.toBeInTheDocument()
+    expect(within(sunday).getByLabelText('Pick a saved meal for Sunday')).toBeInTheDocument()
+    expect(within(sunday).getByLabelText('Dinner type for Sunday')).toHaveValue('skip')
   })
 
   it('keeps every non-completed plan directly editable without lock or draft ceremony', async () => {
@@ -507,7 +519,7 @@ describe('weekly meal planner', () => {
 
     const monday = await screen.findByRole('article', { name: 'Monday dinner' })
     expect(within(monday).getByRole('button', { name: 'Reroll' })).toBeInTheDocument()
-    expect(within(monday).getByRole('button', { name: 'Edit Night' })).toBeInTheDocument()
+    expect(within(monday).queryByRole('button', { name: 'Edit Night' })).not.toBeInTheDocument()
     expect(within(monday).getByLabelText('Meal feedback')).toBeInTheDocument()
     const shoppingLink = screen.getByRole('link', { name: 'View Shopping List' })
     expect(shoppingLink).toHaveClass('btn-primary')

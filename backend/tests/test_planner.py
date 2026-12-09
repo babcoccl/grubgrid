@@ -393,12 +393,22 @@ async def test_generate_weekly_plan_mixes_favorites_candidates_overrides_and_dea
     assert candidates[0]["ingredient_count"] == 0
     assert candidates[0]["enrichment_status"] == "pending"
     assert candidates[0]["kid_variation_notes"] is None
+    active_meals = [slot["meal"] for slot in planned if slot["meal"]["status"] == "active"]
+    assert active_meals
+    assert all(meal["recipe_summary"] for meal in active_meals)
     assert by_day[1]["matched_deals"][0]["id"] == deal["id"]
     assert by_day[1]["matched_deals"][0]["store_name"] == "Hannaford"
     assert plan["generation_summary"]["dinners_requested"] == 5
     assert plan["generation_summary"]["favorites_count"] == 3
     assert plan["generation_summary"]["new_meals_count"] == 2
     assert plan["generation_summary"]["deals_considered"] == 1
+    planner_calls = [
+        call
+        for call in llm_provider.calls
+        if "fast weekly dinner lineup planner" in call["system_prompt"]
+    ]
+    assert planner_calls
+    assert all(call["temperature"] == 0.7 for call in planner_calls)
 
     current = await client.get("/api/v1/meal-plans/current")
     assert current.status_code == 200
@@ -712,6 +722,13 @@ async def test_lock_unlock_is_idempotent_and_regeneration_is_always_editable(
     assert blocked.status_code == 409
     replaced = await client.post("/api/v1/meal-plans/generate", json={})
     assert replaced.status_code == 201, replaced.text
+    regeneration_prompts = [
+        call["user_prompt"]
+        for call in llm_provider.calls
+        if "[CURRENTLY ON THIS WEEK — CHOOSE FRESH ALTERNATIVES]" in call["user_prompt"]
+    ]
+    assert regeneration_prompts
+    assert favorites[0]["id"] in regeneration_prompts[-1]
 
     async with TestSession() as session:
         for favorite in favorites[:3]:

@@ -334,6 +334,8 @@ describe('UX2-B weekly plan kid fork gating', () => {
   it('shows kid fork notes on the weekly plan when enabled and hides them when disabled', async () => {
     mockApi(plannerRoutes(session(true)))
     const first = renderApp('/')
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Kid Fork' }))
     expect(await screen.findByText(/Plain taco beef/)).toBeInTheDocument()
     first.unmount()
 
@@ -341,7 +343,7 @@ describe('UX2-B weekly plan kid fork gating', () => {
     renderApp('/')
     expect(await screen.findByText('Taco Night')).toBeInTheDocument()
     expect(screen.queryByText(/Plain taco beef/)).not.toBeInTheDocument()
-    expect(screen.queryByText(/Kid Fork note/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Kid Fork' })).not.toBeInTheDocument()
   })
 })
 

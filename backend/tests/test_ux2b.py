@@ -242,7 +242,8 @@ def test_planner_prompts_omit_kid_fork_guidance_when_disabled() -> None:
     assert "kid_fork=" not in _meal_prompt_lines(context)
     system = _planner_system_prompt(context)
     assert "kid_variation_notes" not in system
-    assert "pre_prep_notes" not in system
+    assert "hours-ahead or night-before" in system
+    assert "preheating the oven" in system
 
 
 async def test_generate_plan_suppresses_custom_kid_notes_when_disabled(

@@ -16,7 +16,7 @@ from app.meals.safety import (
     load_meal_safety_texts,
 )
 from app.meals.schemas import MealTags, empty_tags
-from app.meals.service import count_children
+from app.meals.service import count_children, derive_recipe_summary, load_meal_components
 from app.planner.models import MealPlan, MealPlanSlot
 from app.planner.schemas import (
     GenerationSummary,
@@ -101,6 +101,7 @@ async def hydrate_plan(db: AsyncSession, ctx: AuthContext, plan: MealPlan) -> Me
     )
     meals_by_id = {meal.id: meal for meal in meals}
     child_counts = await count_children(db, meals)
+    components_by_meal = await load_meal_components(db, meals)
     ingredient_texts, component_texts = await load_meal_safety_texts(db, meals)
     household_allergies = await load_household_allergies(db, ctx.household_id)
     people = await load_household_people_profiles(db, ctx.household_id)
@@ -172,6 +173,7 @@ async def hydrate_plan(db: AsyncSession, ctx: AuthContext, plan: MealPlan) -> Me
             meal_out = PlanSlotMealOut(
                 id=meal.id,
                 title=meal.title,
+                recipe_summary=derive_recipe_summary(meal, components_by_meal.get(meal.id, [])),
                 source_type=meal.source_type,
                 source_url=meal.source_url,
                 status=meal.status,

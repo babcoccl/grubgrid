@@ -357,6 +357,36 @@ describe('meal detail recipe card', () => {
     expect(screen.getByText('Contains: Wheat, Soy')).toBeInTheDocument()
   })
 
+  it('finds and renders similar recipe citations', async () => {
+    const user = userEvent.setup()
+    const detail = mealDetail({ reference_recipes: [] })
+    const calls = mockApi(routes([mealSummary()], {
+      'GET /api/v1/meals/m1': () => ({ status: 200, body: detail }),
+      'POST /api/v1/meals/m1/find-references': () => {
+        detail.reference_recipes = [
+          {
+            title: 'Best Taco Recipe',
+            url: 'https://www.budgetbytes.com/tacos',
+            domain: 'budgetbytes.com',
+            snippet: 'A practical homemade taco dinner.',
+          },
+        ]
+        return { status: 200, body: detail }
+      },
+    }))
+    renderApp('/meals/m1')
+
+    expect(await screen.findByRole('heading', { name: 'Similar Recipes & Citations' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Find similar recipes' }))
+
+    const link = await screen.findByRole('link', { name: /Best Taco Recipe/ })
+    expect(link).toHaveAttribute('href', 'https://www.budgetbytes.com/tacos')
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(screen.getByText('budgetbytes.com')).toBeInTheDocument()
+    expect(screen.getByText(/practical homemade taco dinner/)).toBeInTheDocument()
+    expect(calls.some((call) => call.route === 'POST /api/v1/meals/m1/find-references')).toBe(true)
+  })
+
   it('keeps Phase 1F paste, title, and URL recovery actions on failed detail enrichment', async () => {
     const user = userEvent.setup()
     const detail = mealDetail({
