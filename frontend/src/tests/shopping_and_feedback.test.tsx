@@ -482,8 +482,9 @@ describe('meal feedback', () => {
     renderApp('/shopping')
 
     expect(
-      await screen.findByText('2 planned meals are still preparing recipe ingredients. Refresh the list after preparation finishes to include them.'),
+      await screen.findByText('2 planned meals are still preparing recipe ingredients. Wait for preparation to finish before refreshing the list.'),
     ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Refresh from This Week' })).toBeDisabled()
   })
 
 })

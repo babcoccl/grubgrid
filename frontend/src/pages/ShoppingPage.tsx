@@ -618,7 +618,7 @@ export function ShoppingPage() {
           className="mb-4 rounded-2xl border border-amber-200 bg-amber-50/80 p-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200"
         >
           {pendingEnrichmentCount} planned {pendingEnrichmentCount === 1 ? 'meal is' : 'meals are'} still
-          preparing recipe ingredients. Refresh the list after preparation finishes to include them.
+          preparing recipe ingredients. Wait for preparation to finish before refreshing the list.
         </div>
       )}
 
@@ -629,7 +629,7 @@ export function ShoppingPage() {
               type="button"
               className="btn btn-primary self-start"
               onClick={() => generate.mutate(!hasMealPlan)}
-              disabled={generate.isPending || mealPlanQuery.isPending}
+              disabled={generate.isPending || mealPlanQuery.isPending || pendingEnrichmentCount > 0}
             >
               <ShoppingCart className="size-4" aria-hidden="true" />
               {generate.isPending ? 'Building…' : shoppingList ? 'Refresh from This Week' : 'Build List'}
@@ -650,7 +650,7 @@ export function ShoppingPage() {
               <button
                 type="button"
                 className="btn btn-primary"
-                disabled={generate.isPending}
+                disabled={generate.isPending || pendingEnrichmentCount > 0}
                 onClick={() => generate.mutate(false)}
               >
                 Build List

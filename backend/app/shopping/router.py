@@ -293,6 +293,14 @@ async def generate(
             status.HTTP_404_NOT_FOUND,
             "Generate a meal plan for this week before building a shopping list.",
         )
+    if plan is not None:
+        pending_enrichment = await _pending_enrichment_count(db, ctx, plan.week_start_date)
+        if pending_enrichment > 0:
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                "Wait for planned meal recipe preparation to finish before refreshing "
+                "the shopping list.",
+            )
     if plan is None:
         existing = await db.scalar(
             select(ShoppingList)

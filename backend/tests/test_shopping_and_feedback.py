@@ -720,3 +720,7 @@ async def test_current_shopping_response_counts_pending_planned_meal_enrichment(
 
     assert resp.status_code == 200, resp.text
     assert resp.json()["pending_enrichment_count"] == 1
+
+    generate = await client.post("/api/v1/shopping-lists/generate", json={})
+    assert generate.status_code == 409, generate.text
+    assert "recipe preparation" in generate.json()["detail"]
