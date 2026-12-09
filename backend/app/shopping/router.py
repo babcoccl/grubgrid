@@ -128,6 +128,7 @@ def _match_deal_for_item(
     item: AggregatedItem,
     deals: list[StoreDeal],
     slot_deal_ids_by_meal: dict[uuid.UUID, set[str]],
+    plan_matched_deal_ids: set[str],
 ) -> StoreDeal | None:
     """Three-tier deterministic deal match: meal-linked plan deals first (exact,
     then merge-key, then safe token-subset), then merge-key across all deals."""
@@ -153,6 +154,10 @@ def _match_deal_for_item(
     for deal in meal_linked:
         if _token_subset_match(deal.normalized_ingredient, canonical):
             return deal
+    plan_matched = [deal for deal in deals if str(deal.id) in plan_matched_deal_ids]
+    hit = exact_or_key(plan_matched)
+    if hit is not None:
+        return hit
     return exact_or_key(deals)
 
 
@@ -644,7 +649,7 @@ async def generate(
             # Manually stocked-up items (e.g. deal add-to-list) survive refresh as-is;
             # regenerating a second row for the same grocery would duplicate them.
             continue
-        deal = _match_deal_for_item(item, deals, slot_deal_ids_by_meal)
+        deal = _match_deal_for_item(item, deals, slot_deal_ids_by_meal, plan_matched_deal_ids)
         deal_is_plan_matched = deal is not None and str(deal.id) in plan_matched_deal_ids
         auto_store_id: uuid.UUID | None
         if deal_is_plan_matched and deal is not None:
@@ -921,13 +926,21 @@ async def clear_product_link(
     if remove_from_household:
         stmt = select(HouseholdProductLink).where(
             HouseholdProductLink.household_id == ctx.household_id,
-            HouseholdProductLink.canonical_name == row.canonical_name,
         )
         if row.store_id is None:
             stmt = stmt.where(HouseholdProductLink.store_id.is_(None))
         else:
             stmt = stmt.where(HouseholdProductLink.store_id == row.store_id)
-        link = await db.scalar(stmt)
+        merge_key = grocery_merge_key(row.canonical_name)
+        link = next(
+            (
+                candidate
+                for candidate in (await db.scalars(stmt)).all()
+                if candidate.canonical_name == row.canonical_name
+                or grocery_merge_key(candidate.canonical_name) == merge_key
+            ),
+            None,
+        )
         if link is not None:
             await clear_product_link_dependents(
                 db,
