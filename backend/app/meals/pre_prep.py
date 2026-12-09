@@ -35,9 +35,10 @@ def sanitize_pre_prep_notes(value: str | None) -> str | None:
     text = value.strip()
     if not text:
         return None
-    kept = [
+    sentences = [
         sentence.strip()
-        for sentence in re.split(r"(?<=[.!?])\s+", text)
-        if sentence.strip() and not is_active_cooking_text(sentence)
+        for line in text.splitlines()
+        for sentence in re.split(r"(?<=[.!?])\s+", line.strip())
     ]
+    kept = [sentence for sentence in sentences if sentence and not is_active_cooking_text(sentence)]
     return " ".join(kept) or None

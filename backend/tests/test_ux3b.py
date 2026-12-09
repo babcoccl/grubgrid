@@ -51,6 +51,10 @@ def test_sanitize_pre_prep_notes_strips_active_cooking_and_preserves_ahead_prep(
         sanitize_pre_prep_notes("Marinate chicken overnight in the fridge.")
         == "Marinate chicken overnight in the fridge."
     )
+    assert (
+        sanitize_pre_prep_notes("Dice tomatoes in the morning\nPreheat oven to 400°F")
+        == "Dice tomatoes in the morning"
+    )
 
 
 def _meal(title: str = "Sheet-Pan Chicken", **overrides: object) -> Meal:
