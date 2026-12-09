@@ -1,7 +1,149 @@
+import re
 from collections import defaultdict
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
+
+# Multi-word recipe qualifiers safe to strip (word-boundary matched, longest first).
+_STRIP_PHRASES = [
+    "at room temperature",
+    "room temperature",
+    "extra large",
+    "extra virgin",
+    "boneless skinless",
+    "skinless boneless",
+    "all purpose",
+    "finely chopped",
+    "freshly ground",
+    "freshly grated",
+    "thinly sliced",
+    "roughly chopped",
+    "cut into",
+    "for serving",
+    "to taste",
+    "as needed",
+]
+
+# Single-word non-differentiating size/prep/freshness modifiers.
+_STRIP_WORDS = {
+    "large",
+    "medium",
+    "small",
+    "jumbo",
+    "fresh",
+    "organic",
+    "raw",
+    "boneless",
+    "skinless",
+    "unsalted",
+    "salted",
+    "pure",
+    "ripe",
+    "chopped",
+    "diced",
+    "minced",
+    "sliced",
+    "shredded",
+    "grated",
+    "crushed",
+    "cubed",
+    "peeled",
+    "seeded",
+    "trimmed",
+    "halved",
+    "quartered",
+    "beaten",
+    "melted",
+    "softened",
+    "divided",
+    "optional",
+    "plain",
+    "lean",
+}
+
+_IRREGULAR_SINGULARS = {
+    "tomatoes": "tomato",
+    "potatoes": "potato",
+    "loaves": "loaf",
+    "halves": "half",
+    "leaves": "leaf",
+    "berries": "berry",
+    "cherries": "cherry",
+    "strawberries": "strawberry",
+    "blueberries": "blueberry",
+    "raspberries": "raspberry",
+    "blackberries": "blackberry",
+    "cranberries": "cranberry",
+    "tortillas": "tortilla",
+    "chiles": "chili",
+    "chilies": "chili",
+    "cloves": "clove",
+    "bunches": "bunch",
+    "peaches": "peach",
+    "radishes": "radish",
+    "anchovies": "anchovy",
+}
+
+# Words where a trailing "s" is part of the noun itself — never singularize.
+_PROTECTED_WORDS = {
+    "hummus",
+    "asparagus",
+    "couscous",
+    "molasses",
+    "oats",
+    "grits",
+    "greens",
+    "peas",
+    "beans",
+    "lentils",
+    "chips",
+    "fries",
+    "noodles",
+    "macaroni",
+    "spaghetti",
+    "swiss",
+    "tahini",
+    "salsa",
+    "pesto",
+    "tofu",
+}
+
+
+def _singularize_word(word: str) -> str:
+    if word in _PROTECTED_WORDS:
+        return word
+    if word in _IRREGULAR_SINGULARS:
+        return _IRREGULAR_SINGULARS[word]
+    if len(word) > 4 and word.endswith("ies"):
+        return word[:-3] + "y"
+    if len(word) > 4 and word.endswith(("ches", "shes", "xes", "zes")):
+        return word[:-2]
+    if len(word) > 3 and word.endswith("s") and not word.endswith(("ss", "us", "is")):
+        return word[:-1]
+    return word
+
+
+def grocery_merge_key(name: str) -> str:
+    """Deterministic grocery dedupe key: merges singular/plural and safe recipe
+    modifiers while protecting differentiating varieties (sweet/baby potato,
+    red/green onion, whole/almond milk)."""
+    text = name.lower()
+    text = re.sub(r"\([^)]*\)", " ", text)
+    text = re.sub(r"[-/,'.]", " ", text)
+    text = re.sub(r"[^a-z0-9\s]", " ", text)
+    text = re.sub(r"\s+", " ", text).strip()
+    for phrase in _STRIP_PHRASES:
+        text = re.sub(rf"\b{re.escape(phrase)}\b", " ", text)
+    words = [word for word in text.split() if word]
+    kept = [word for word in words if word not in _STRIP_WORDS]
+    if not kept:
+        kept = words
+    result = " ".join(_singularize_word(word) for word in kept)
+    result = re.sub(r"\s+", " ", result).strip()
+    if not result:
+        return " ".join(name.strip().lower().split())
+    return result
+
 
 UNIT_ALIASES = {
     **dict.fromkeys(("lb", "lbs", "pound", "pounds"), "lb"),
@@ -68,10 +210,19 @@ class AggregatedItem:
     preferred_product_url: str | None = None
 
 
+def _representative(values: list[IngredientInput]) -> IngredientInput:
+    def rank(value: IngredientInput) -> tuple[int, int]:
+        priority = {"staple": 0, "routine": 1}.get(value.source_type, 2)
+        return (priority, len(value.display_name.strip()))
+
+    return min(values, key=rank)
+
+
 def aggregate_items(entries: list[IngredientInput]) -> list[AggregatedItem]:
     grouped: dict[str, list[IngredientInput]] = defaultdict(list)
     for entry in entries:
-        grouped[entry.canonical_name.strip().lower()].append(entry)
+        merge_key = grocery_merge_key(entry.canonical_name or entry.display_name)
+        grouped[merge_key].append(entry)
     result: list[AggregatedItem] = []
     for canonical, values in grouped.items():
         buckets: dict[str | None, Decimal] = defaultdict(Decimal)
@@ -102,18 +253,26 @@ def aggregate_items(entries: list[IngredientInput]) -> list[AggregatedItem]:
                 for bucket, amount in buckets.items()
                 if amount != 0
             ]
-            if any(value.quantity is None for value in values):
+            has_quantified_staple = any(
+                value.quantity is not None and value.source_type in {"staple", "routine"}
+                for value in values
+            )
+            if any(value.quantity is None for value in values) and not has_quantified_staple:
                 parts.append("as needed")
             quantity_display = " + ".join(parts) or None
         meal_ids = list(
             dict.fromkeys(value.meal_id for value in values if value.meal_id is not None)
         )
-        explicit_store = next(
-            (value.default_store_id for value in values if value.default_store_id), None
-        )
-        preferred = next(
-            (value.preferred_product_url for value in values if value.preferred_product_url), None
-        )
+
+        def _first_by_priority(attr: str, values: list[IngredientInput] = values) -> Any:
+            ordered = sorted(
+                values,
+                key=lambda v: {"staple": 0, "routine": 1}.get(v.source_type, 2),
+            )
+            return next((getattr(v, attr) for v in ordered if getattr(v, attr)), None)
+
+        explicit_store = _first_by_priority("default_store_id")
+        preferred = _first_by_priority("preferred_product_url")
         routine_titles = list(
             dict.fromkeys(value.routine_title for value in values if value.routine_title)
         )
@@ -123,10 +282,11 @@ def aggregate_items(entries: list[IngredientInput]) -> list[AggregatedItem]:
             source_type = "routine"
         else:
             source_type = "staple"
+        rep = _representative(values)
         result.append(
             AggregatedItem(
-                canonical_name=canonical,
-                display_name=next((v.display_name for v in values if v.display_name), canonical),
+                canonical_name=(rep.canonical_name or canonical).strip().lower() or canonical,
+                display_name=(rep.display_name or canonical).strip(),
                 quantity=quantity,
                 unit=unit,
                 quantity_display=quantity_display,

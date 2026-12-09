@@ -94,6 +94,16 @@ class ShoppingItemUpdateRequest(BaseModel):
     category: str | None = None
 
 
+def _default_move_statuses() -> list[Status]:
+    return ["needed", "in_cart"]
+
+
+class MoveStoreItemsRequest(BaseModel):
+    from_store_id: uuid.UUID
+    to_store_id: uuid.UUID
+    statuses: list[Status] = Field(default_factory=_default_move_statuses)
+
+
 def _validate_https_url(value: str) -> str:
     trimmed = value.strip()
     try:
