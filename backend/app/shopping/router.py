@@ -765,7 +765,7 @@ def _digital_cart_payload_hash(store: HouseholdStore, rows: list[ShoppingListIte
             (
                 row.canonical_name,
                 row.display_name,
-                str(float(row.quantity)) if row.quantity is not None else None,
+                (str(float(row.quantity)) if row.quantity is not None else row.quantity_display),
                 row.unit,
             )
             for row in rows

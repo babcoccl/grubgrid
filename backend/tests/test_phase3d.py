@@ -15,7 +15,10 @@ from app.adapters.exports.instacart_idp import InstacartIDPAdapter, InstacartIDP
 from app.adapters.exports.stub import StubDigitalCartProvider
 from app.core.config import get_settings
 from app.core.deps import get_digital_cart_provider
+from app.households.models import HouseholdStore
 from app.main import app
+from app.shopping.models import ShoppingListItem
+from app.shopping.router import _digital_cart_payload_hash
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 
@@ -210,6 +213,23 @@ async def _build_list_with_item(client: AsyncClient, store_id: str) -> dict:
     )
     assert resp.status_code == 201, resp.text
     return shopping
+
+
+def test_digital_cart_hash_includes_mixed_quantity_display() -> None:
+    store = HouseholdStore(id=uuid.uuid4(), external_retailer_key=None)
+
+    def row(quantity_display: str) -> ShoppingListItem:
+        return ShoppingListItem(
+            canonical_name="eggs",
+            display_name="Eggs",
+            quantity=None,
+            unit=None,
+            quantity_display=quantity_display,
+        )
+
+    assert _digital_cart_payload_hash(store, [row("1 dozen + 2 count")]) != (
+        _digital_cart_payload_hash(store, [row("1 dozen + 3 count")])
+    )
 
 
 async def test_digital_cart_endpoint_caching_invalidation_and_validation(
