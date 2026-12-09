@@ -16,7 +16,8 @@ export function MealPhoto({
   alt: string
   className: string
 }) {
-  const [failed, setFailed] = useState(false)
+  const [failedFor, setFailedFor] = useState<string | null>(null)
+  const failed = failedFor === imageUrl
   if (!imageUrl || failed) return null
   return (
     <img
@@ -24,7 +25,7 @@ export function MealPhoto({
       alt={alt}
       className={className}
       loading="lazy"
-      onError={() => setFailed(true)}
+      onError={() => setFailedFor(imageUrl)}
     />
   )
 }

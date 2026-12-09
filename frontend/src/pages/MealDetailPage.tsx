@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Clock, ExternalLink, Heart, ImagePlus, Pencil, RefreshCw, Trash2, X } from 'lucide-react'
-import { useState } from 'react'
+import { useState, type KeyboardEvent } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 
 import { api, errorMessage } from '../api/client'
@@ -15,6 +15,13 @@ import { mealTagValues, mealVisual, titleCase } from '../lib/mealVisuals'
 import type { Schemas } from '../api/client'
 
 type Meal = Schemas['MealDetailOut']
+
+function uploadLabelKeyDown(event: KeyboardEvent<HTMLLabelElement>) {
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault()
+    event.currentTarget.querySelector<HTMLInputElement>('input[type="file"]')?.click()
+  }
+}
 
 function timeLabel(meal: Meal) {
   if (meal.prep_minutes && meal.cook_minutes) return `Prep ${meal.prep_minutes}m · Cook ${meal.cook_minutes}m`
@@ -306,7 +313,7 @@ export function MealDetailPage() {
                     <RefreshCw className="size-3" aria-hidden="true" />
                     {refreshImage.isPending ? 'Trying…' : 'Try another photo'}
                   </button>
-                  <label className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-black/50 px-2.5 py-1 text-xs font-medium text-white backdrop-blur-sm hover:bg-black/70">
+                  <label tabIndex={0} onKeyDown={uploadLabelKeyDown} className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-black/50 px-2.5 py-1 text-xs font-medium text-white backdrop-blur-sm hover:bg-black/70">
                     <ImagePlus className="size-3" aria-hidden="true" />
                     Upload photo
                     <input
@@ -343,7 +350,7 @@ export function MealDetailPage() {
                   <RefreshCw className="size-3.5" aria-hidden="true" />
                   {refreshImage.isPending ? 'Finding photo…' : 'Find a photo'}
                 </button>
-                <label className="btn btn-secondary cursor-pointer text-xs">
+                <label tabIndex={0} onKeyDown={uploadLabelKeyDown} className="btn btn-secondary cursor-pointer text-xs">
                   <ImagePlus className="size-3.5" aria-hidden="true" />
                   Upload photo
                   <input
