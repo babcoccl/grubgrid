@@ -30,6 +30,7 @@ from app.planner.engine import (
     discover_recipes,
     load_planner_context,
 )
+from app.planner.models import RecipeDomainCooldown
 from app.shopping.models import ShoppingList
 
 
@@ -474,6 +475,50 @@ async def test_stage_two_total_ceiling_cancels_slow_fetches(monkeypatch) -> None
 
     assert elapsed < 0.7
     assert discovery.scraped == {}
+    clear_discovery_cache()
+
+
+async def test_local_fetch_deadline_does_not_write_domain_cooldown(monkeypatch) -> None:
+    monkeypatch.setattr(planner_engine, "DISCOVERY_FETCH_TIMEOUT_SECONDS", 0.05)
+    clear_discovery_cache()
+    context = PlannerContext(
+        household=Household(id=uuid.uuid4(), name="Local Timeout House", settings_json={}),
+        week_start_date=date(2026, 12, 6),
+        deals=[],
+        eligible_favorites=[],
+        ingredient_names={},
+        component_names={},
+        allergies=[],
+        dislikes=[],
+    )
+    search = StubSearchProvider(
+        [SearchResult(title="Slow Recipe", url="https://slow-deadline.example.com/recipe")]
+    )
+
+    class SlowFetcher:
+        async def fetch(self, url: str) -> ScrapedRecipe:
+            await asyncio.sleep(1.0)
+            return ScrapedRecipe(url=url, title="Too late", raw_ingredients=["a", "b"])
+
+    from sqlalchemy import select
+
+    from tests.conftest import TestSession
+
+    async with TestSession() as session:
+        await discover_recipes(
+            context,
+            search,  # type: ignore[arg-type]
+            SlowFetcher(),  # type: ignore[arg-type]
+            desired_new=1,
+            db=session,
+        )
+        cooldown = await session.scalar(
+            select(RecipeDomainCooldown).where(
+                RecipeDomainCooldown.domain == "slow-deadline.example.com"
+            )
+        )
+
+    assert cooldown is None
     clear_discovery_cache()
 
 

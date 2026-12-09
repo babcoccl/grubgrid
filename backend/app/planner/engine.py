@@ -590,6 +590,7 @@ DOMAIN_TRANSIENT_COOLDOWN = timedelta(hours=6)
 MAX_DISCOVERY_FETCH_ATTEMPTS = 5
 STAGE2_SEARCH_TIMEOUT_SECONDS = 5.0
 STAGE2_TOTAL_TIMEOUT_SECONDS = 8.0
+DISCOVERY_FETCH_TIMEOUT_SECONDS = 5.0
 
 
 def normalize_domain(url: str) -> str | None:
@@ -832,7 +833,9 @@ async def discover_recipes(
 
     async def fetch_candidate(result: SearchResult) -> None:
         try:
-            recipe = await asyncio.wait_for(recipe_fetcher.fetch(result.url), timeout=5.0)
+            recipe = await asyncio.wait_for(
+                recipe_fetcher.fetch(result.url), timeout=DISCOVERY_FETCH_TIMEOUT_SECONDS
+            )
         except Exception as exc:
             fetch_outcomes.append((result, None, exc))
         else:
@@ -887,7 +890,7 @@ async def discover_recipes(
                     elif (
                         isinstance(fetch_error, RecipeFetchError)
                         and fetch_error.is_transient
-                        or isinstance(fetch_error, (TimeoutError, httpx.HTTPError))
+                        or isinstance(fetch_error, httpx.HTTPError)
                     ):
                         await _record_domain_cooldown(
                             db,
