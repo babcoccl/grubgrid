@@ -875,6 +875,35 @@ def test_discovery_prompt_includes_scraped_instructions_and_food_safety_guidance
     assert "cook durations" in PLANNER_SYSTEM_PROMPT
 
 
+async def test_feedback_does_not_follow_replaced_slot_meal(
+    client: AsyncClient, llm_provider: StubLLMProvider
+) -> None:
+    await _register(client, "feedback-replacement@example.com", dinners=1)
+    original = await _add_meal(client, "Original Dinner")
+    replacement = await _add_meal(client, "Replacement Dinner")
+    llm_provider.set_json_fixture(
+        "PlannedWeekDraft", {"slots": [_slot(1, existing_meal_id=original["id"])]}
+    )
+    plan = await _generate(client, {"dinners_count": 1})
+    target = next(slot for slot in plan["slots"] if slot["day_of_week"] == 1)
+
+    feedback = await client.post(
+        f"/api/v1/meals/{original['id']}/feedback",
+        json={"rating": "loved", "meal_plan_slot_id": target["id"]},
+    )
+    assert feedback.status_code == 201, feedback.text
+    resp = await client.patch(
+        f"/api/v1/meal-plans/{plan['id']}/slots/{target['id']}",
+        json={"meal_id": replacement["id"]},
+    )
+    assert resp.status_code == 200, resp.text
+
+    current = (await client.get("/api/v1/meal-plans/current")).json()["plan"]
+    replaced = next(slot for slot in current["slots"] if slot["id"] == target["id"])
+    assert replaced["meal_id"] == replacement["id"]
+    assert replaced["latest_feedback"] is None
+
+
 async def test_generate_and_manual_assignment_track_distinct_planned_meals(
     client: AsyncClient, llm_provider: StubLLMProvider
 ) -> None:

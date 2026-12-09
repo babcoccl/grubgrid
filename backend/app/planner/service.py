@@ -156,10 +156,12 @@ async def hydrate_plan(db: AsyncSession, ctx: AuthContext, plan: MealPlan) -> Me
         if slot_ids
         else []
     )
+    slots_by_id = {slot.id: slot for slot in slots}
     latest_by_slot: dict[uuid.UUID, MealFeedback] = {}
     for fb in feedback_rows:
-        if fb.meal_plan_slot_id is not None and fb.meal_plan_slot_id not in latest_by_slot:
-            latest_by_slot[fb.meal_plan_slot_id] = fb
+        slot = slots_by_id.get(fb.meal_plan_slot_id) if fb.meal_plan_slot_id is not None else None
+        if slot is not None and slot.meal_id == fb.meal_id and slot.id not in latest_by_slot:
+            latest_by_slot[slot.id] = fb
 
     slot_outs: list[MealPlanSlotOut] = []
     pre_prep_reminders: list[PrePrepReminderOut] = []
