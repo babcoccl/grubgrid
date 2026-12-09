@@ -1117,7 +1117,8 @@ PLANNER_SYSTEM_PROMPT = (
     "strongly prefer a real recipe from WEB-DISCOVERED RECIPE CANDIDATES and preserve "
     "its exact source_url. Set new_meal.source_url only to an exact candidate URL, "
     "otherwise null. Keep reasoning_badge crisp under 80 characters. Use matched_deal_ids "
-    "only from the supplied weekly deals. " + PRE_PREP_PROMPT_RULE
+    "only from the supplied weekly deals. " + PRE_PREP_PROMPT_RULE + " In this planner JSON "
+    "schema, custom_pre_prep_notes is the field that stores pre_prep_notes."
 )
 
 

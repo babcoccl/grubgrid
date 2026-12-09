@@ -81,6 +81,17 @@ class _ProposalBase(BaseModel):
     reasoning_badge: str = Field(max_length=160)
     matched_deal_ids: list[uuid.UUID] = Field(default_factory=list)
 
+    @model_validator(mode="before")
+    @classmethod
+    def _normalize_pre_prep_alias(cls, value: object) -> object:
+        if not isinstance(value, dict) or "pre_prep_notes" not in value:
+            return value
+        data = dict(value)
+        stray_pre_prep = data.pop("pre_prep_notes")
+        if data.get("custom_pre_prep_notes") is None:
+            data["custom_pre_prep_notes"] = stray_pre_prep
+        return data
+
     @model_validator(mode="after")
     def _at_least_one_meal_choice(self) -> "_ProposalBase":
         if self.existing_meal_id is None and self.new_meal is None:

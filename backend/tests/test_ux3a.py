@@ -120,6 +120,27 @@ async def test_find_reference_recipes_deduplicates_domains_excludes_source_and_d
     assert await find_reference_recipes(FailingSearch(), title="Anything") == []  # type: ignore[arg-type]
 
 
+def test_planner_schema_accepts_pre_prep_notes_alias() -> None:
+    from app.planner.schemas import SlimPlannedSlotDraft
+
+    proposal = SlimPlannedSlotDraft.model_validate(
+        {
+            "day_of_week": 1,
+            "existing_meal_id": str(uuid.uuid4()),
+            "new_meal": None,
+            "reasoning_badge": "Favorite",
+            "pre_prep_notes": "Thaw chicken in the fridge overnight.",
+        }
+    )
+
+    assert proposal.custom_pre_prep_notes == "Thaw chicken in the fridge overnight."
+
+
+def test_planner_prompt_maps_pre_prep_rule_to_schema_field() -> None:
+    assert PRE_PREP_PROMPT_RULE in PLANNER_SYSTEM_PROMPT
+    assert "custom_pre_prep_notes is the field that stores pre_prep_notes" in PLANNER_SYSTEM_PROMPT
+
+
 async def test_reference_citation_updates_do_not_invalidate_inflight_enrichment() -> None:
     household = Household(id=uuid.uuid4(), name="Citation Race House", settings_json={})
     meal = Meal(
