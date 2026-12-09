@@ -1,25 +1,34 @@
 import uuid
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Response, UploadFile, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.adapters.llm.base import LLMProvider
 from app.adapters.recipes.base import RecipeFetcher
 from app.adapters.search.base import SearchProvider
+from app.core.config import get_settings
 from app.core.deps import (
     CurrentContext,
     DbSession,
+    ImageProviderDep,
     LLMProviderDep,
     RecipeFetcherDep,
     SearchProviderDep,
     SessionFactoryDep,
+    StorageProviderDep,
 )
 from app.households.models import Household, HouseholdPerson, User
 from app.meals import service
 from app.meals.clipper import format_clipped_recipe
 from app.meals.enrichment import enrich_meal_task
+from app.meals.images import (
+    MAX_UPLOAD_BYTES,
+    cache_provider_image,
+    cache_uploaded_image,
+    delete_meal_image,
+)
 from app.meals.models import Meal, MealFeedback
 from app.meals.references import find_reference_recipes
 from app.meals.safety import apply_safety_metadata
@@ -315,8 +324,93 @@ async def retry_failed_meals(
 
 
 @meals_router.delete("/{meal_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_meal(meal_id: uuid.UUID, ctx: CurrentContext, db: DbSession) -> None:
-    await service.delete_meal(db, ctx, meal_id)
+async def delete_meal(
+    meal_id: uuid.UUID, ctx: CurrentContext, db: DbSession, storage: StorageProviderDep
+) -> None:
+    await service.delete_meal(db, ctx, meal_id, storage)
+
+
+@meals_router.get("/{meal_id}/image")
+async def get_meal_image(
+    meal_id: uuid.UUID, ctx: CurrentContext, db: DbSession, storage: StorageProviderDep
+) -> Response:
+    meal = await service.get_meal(db, ctx, meal_id)
+    if not meal.image_storage_key:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Meal has no cached image")
+    try:
+        data = await storage.get_bytes(meal.image_storage_key)
+    except KeyError:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Meal image not found") from None
+    return Response(
+        content=data,
+        media_type=meal.image_content_type or "image/jpeg",
+        headers={"Cache-Control": "private, max-age=86400"},
+    )
+
+
+@meals_router.post("/{meal_id}/refresh-image")
+async def refresh_meal_image(
+    meal_id: uuid.UUID,
+    ctx: CurrentContext,
+    db: DbSession,
+    image_provider: ImageProviderDep,
+    storage: StorageProviderDep,
+) -> MealDetailOut:
+    if not get_settings().pixabay_configured:
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "Image provider is not configured (PIXABAY_API_KEY unset)",
+        )
+    meal = await service.get_meal(db, ctx, meal_id)
+    exclude = {meal.image_source_id} if meal.image_source_id else set()
+    try:
+        cached = await cache_provider_image(
+            image_provider, storage, meal, exclude_source_ids=exclude
+        )
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(exc)[:200]) from None
+    if not cached:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No matching food photo found")
+    await db.commit()
+    await db.refresh(meal)
+    return await service.detail_out(db, meal)
+
+
+@meals_router.post("/{meal_id}/upload-image")
+async def upload_meal_image(
+    meal_id: uuid.UUID,
+    ctx: CurrentContext,
+    db: DbSession,
+    storage: StorageProviderDep,
+    file: UploadFile,
+) -> MealDetailOut:
+    meal = await service.get_meal(db, ctx, meal_id)
+    content_type = (file.content_type or "").split(";")[0].strip()
+    if content_type not in {"image/jpeg", "image/png", "image/webp"}:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY, "Only JPEG, PNG, or WebP images are allowed"
+        )
+    data = await file.read(MAX_UPLOAD_BYTES + 1)
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "Image exceeds 3 MB")
+    try:
+        await cache_uploaded_image(storage, meal, data)
+    except Exception as exc:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, "Uploaded file is not a valid image"
+        ) from exc
+    await db.commit()
+    await db.refresh(meal)
+    return await service.detail_out(db, meal)
+
+
+@meals_router.delete("/{meal_id}/image", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_meal_image_endpoint(
+    meal_id: uuid.UUID, ctx: CurrentContext, db: DbSession, storage: StorageProviderDep
+) -> None:
+    meal = await service.get_meal(db, ctx, meal_id)
+    await delete_meal_image(storage, meal)
+    await db.commit()
 
 
 RATING_SCORES = {"loved": 5.0, "ok": 3.0, "skip_for_now": 2.0, "never_again": 1.0}

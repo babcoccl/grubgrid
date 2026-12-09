@@ -1,3 +1,4 @@
+import logging
 import re
 import uuid
 from collections.abc import Sequence
@@ -7,6 +8,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.adapters.storage.base import StorageProvider
 from app.core.deps import AuthContext
 from app.meals.clipper import parse_clipped_metadata
 from app.meals.models import Meal, MealComponent, MealIngredient
@@ -36,6 +38,8 @@ from app.meals.schemas import (
 from app.safety.allergens import AllergenAssessment
 from app.staples.schemas import canonicalize
 from app.staples.service import verify_store_in_household
+
+logger = logging.getLogger(__name__)
 
 
 def derive_title(raw_input: str | None, source_url: str | None, title: str | None = None) -> str:
@@ -371,6 +375,12 @@ def summary_out(
         last_planned_at=meal.last_planned_at,
         times_planned=meal.times_planned,
         avg_rating=meal.avg_rating,
+        image_url=(
+            f"/api/v1/meals/{meal.id}/image?v={meal.image_source_id or '1'}"
+            if meal.image_storage_key
+            else None
+        ),
+        image_source=meal.image_source,
         created_at=meal.created_at,
         updated_at=meal.updated_at,
     )
@@ -721,7 +731,17 @@ async def mark_pending_enrichment(
     return meal
 
 
-async def delete_meal(db: AsyncSession, ctx: AuthContext, meal_id: uuid.UUID) -> None:
+async def delete_meal(
+    db: AsyncSession,
+    ctx: AuthContext,
+    meal_id: uuid.UUID,
+    storage: "StorageProvider | None" = None,
+) -> None:
+    image_key = await db.scalar(
+        select(Meal.image_storage_key).where(
+            Meal.id == meal_id, Meal.household_id == ctx.household_id
+        )
+    )
     deleted = await db.scalar(
         delete(Meal)
         .where(Meal.id == meal_id, Meal.household_id == ctx.household_id)
@@ -729,4 +749,9 @@ async def delete_meal(db: AsyncSession, ctx: AuthContext, meal_id: uuid.UUID) ->
     )
     if deleted is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Meal not found")
+    if image_key and storage is not None:
+        try:
+            await storage.delete(image_key)
+        except Exception:
+            logger.warning("Failed to delete meal image %s", image_key)
     await db.commit()

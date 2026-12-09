@@ -386,6 +386,12 @@ async def hydrate_plan(db: AsyncSession, ctx: AuthContext, plan: MealPlan) -> Me
                 ingredient_count=child_counts.get(meal.id, (0, 0))[0],
                 enrichment_status=meal.enrichment_status,
                 avg_rating=meal.avg_rating,
+                image_url=(
+                    f"/api/v1/meals/{meal.id}/image?v={meal.image_source_id or '1'}"
+                    if meal.image_storage_key
+                    else None
+                ),
+                image_source=meal.image_source,
             )
         matched = [
             deal_badges[deal_id]

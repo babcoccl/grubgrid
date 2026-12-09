@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Clock, ExternalLink, Heart, Pencil, Trash2 } from 'lucide-react'
+import { ArrowLeft, Clock, ExternalLink, Heart, ImagePlus, Pencil, RefreshCw, Trash2, X } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 
@@ -8,6 +8,7 @@ import { useAuth } from '../auth/AuthContext'
 import { FeedbackBar } from '../components/FeedbackBar'
 import { MealEditor, prepStyleLabel, roleLabel } from '../components/MealEditor'
 import { MealEnrichmentFallbacks } from '../components/MealEnrichmentFallbacks'
+import { MealPhoto } from '../components/MealPhoto'
 import { SafetyBadge } from '../components/SafetyBadge'
 import { mealTagValues, mealVisual, titleCase } from '../lib/mealVisuals'
 
@@ -221,6 +222,45 @@ export function MealDetailPage() {
     },
   })
 
+  const refreshImage = useMutation({
+    mutationFn: async () => {
+      const { error } = await api.POST('/api/v1/meals/{meal_id}/refresh-image', {
+        params: { path: { meal_id: mealId } },
+      })
+      if (error) throw new Error(errorMessage(error, 'No photo is available for this meal yet.'))
+    },
+    onSuccess: invalidate,
+  })
+
+  const uploadImage = useMutation({
+    mutationFn: async (file: File) => {
+      const form = new FormData()
+      form.append('file', file)
+      const baseUrl =
+        import.meta.env.VITE_API_BASE_URL ?? (import.meta.env.DEV ? 'http://localhost:8000' : '')
+      const response = await fetch(`${baseUrl}/api/v1/meals/${mealId}/upload-image`, {
+        method: 'POST',
+        body: form,
+        credentials: 'include',
+      })
+      if (!response.ok) {
+        const body = (await response.json().catch(() => null)) as { detail?: string } | null
+        throw new Error(body?.detail ?? 'Photo upload failed. Try a JPEG, PNG, or WebP under 3 MB.')
+      }
+    },
+    onSuccess: invalidate,
+  })
+
+  const removeImage = useMutation({
+    mutationFn: async () => {
+      const { error } = await api.DELETE('/api/v1/meals/{meal_id}/image', {
+        params: { path: { meal_id: mealId } },
+      })
+      if (error) throw new Error(errorMessage(error))
+    },
+    onSuccess: invalidate,
+  })
+
   const meal = mealQuery.data
   if (mealQuery.isLoading) {
     return <p className="muted">Loading meal…</p>
@@ -247,11 +287,91 @@ export function MealDetailPage() {
       </Link>
 
       <section className="card" aria-label="Recipe overview">
+        {!isEditing && (
+          <div className="mb-4">
+            {meal.image_url ? (
+              <div className="relative">
+                <MealPhoto
+                  imageUrl={meal.image_url}
+                  alt={meal.title}
+                  className="h-48 w-full rounded-2xl object-cover sm:h-56"
+                />
+                <div className="absolute right-2 top-2 flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-1 rounded-full bg-black/50 px-2.5 py-1 text-xs font-medium text-white backdrop-blur-sm hover:bg-black/70 disabled:opacity-60"
+                    onClick={() => refreshImage.mutate()}
+                    disabled={refreshImage.isPending}
+                  >
+                    <RefreshCw className="size-3" aria-hidden="true" />
+                    {refreshImage.isPending ? 'Trying…' : 'Try another photo'}
+                  </button>
+                  <label className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-black/50 px-2.5 py-1 text-xs font-medium text-white backdrop-blur-sm hover:bg-black/70">
+                    <ImagePlus className="size-3" aria-hidden="true" />
+                    Upload photo
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      className="hidden"
+                      aria-label="Upload photo"
+                      onChange={(event) => {
+                        const file = event.target.files?.[0]
+                        if (file) uploadImage.mutate(file)
+                        event.target.value = ''
+                      }}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    aria-label="Remove photo"
+                    className="inline-flex items-center rounded-full bg-black/50 p-1.5 text-white backdrop-blur-sm hover:bg-black/70 disabled:opacity-60"
+                    onClick={() => removeImage.mutate()}
+                    disabled={removeImage.isPending}
+                  >
+                    <X className="size-3" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  className="btn btn-secondary text-xs"
+                  onClick={() => refreshImage.mutate()}
+                  disabled={refreshImage.isPending}
+                >
+                  <RefreshCw className="size-3.5" aria-hidden="true" />
+                  {refreshImage.isPending ? 'Finding photo…' : 'Find a photo'}
+                </button>
+                <label className="btn btn-secondary cursor-pointer text-xs">
+                  <ImagePlus className="size-3.5" aria-hidden="true" />
+                  Upload photo
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="hidden"
+                    aria-label="Upload photo"
+                    onChange={(event) => {
+                      const file = event.target.files?.[0]
+                      if (file) uploadImage.mutate(file)
+                      event.target.value = ''
+                    }}
+                  />
+                </label>
+              </div>
+            )}
+            {refreshImage.error && <p role="alert" className="error-banner mt-2">{refreshImage.error.message}</p>}
+            {uploadImage.error && <p role="alert" className="error-banner mt-2">{uploadImage.error.message}</p>}
+            {removeImage.error && <p role="alert" className="error-banner mt-2">{removeImage.error.message}</p>}
+          </div>
+        )}
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex min-w-0 items-start gap-3">
-            <span className={`inline-flex size-11 shrink-0 items-center justify-center rounded-full ${visual.badgeClass}`}>
-              <visual.Icon className="size-5" aria-hidden="true" />
-            </span>
+            {!meal.image_url && (
+              <span className={`inline-flex size-11 shrink-0 items-center justify-center rounded-full ${visual.badgeClass}`}>
+                <visual.Icon className="size-5" aria-hidden="true" />
+              </span>
+            )}
             <div className="min-w-0">
               <h1 className="text-2xl font-semibold">{isEditing ? `Editing: ${meal.title}` : meal.title}</h1>
               <div className="mt-2 flex flex-wrap items-center gap-1.5">

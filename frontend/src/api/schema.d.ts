@@ -732,6 +732,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/meals/{meal_id}/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Meal Image */
+        get: operations["get_meal_image_api_v1_meals__meal_id__image_get"];
+        put?: never;
+        post?: never;
+        /** Delete Meal Image Endpoint */
+        delete: operations["delete_meal_image_endpoint_api_v1_meals__meal_id__image_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/meals/{meal_id}/refresh-image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refresh Meal Image */
+        post: operations["refresh_meal_image_api_v1_meals__meal_id__refresh_image_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/meals/{meal_id}/retry-enrichment": {
         parameters: {
             query?: never;
@@ -743,6 +778,23 @@ export interface paths {
         put?: never;
         /** Retry Meal Enrichment */
         post: operations["retry_meal_enrichment_api_v1_meals__meal_id__retry_enrichment_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/meals/{meal_id}/upload-image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload Meal Image */
+        post: operations["upload_meal_image_api_v1_meals__meal_id__upload_image_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1131,6 +1183,14 @@ export interface components {
              */
             role: "owner" | "member";
             user: components["schemas"]["UserOut"];
+        };
+        /** Body_upload_meal_image_api_v1_meals__meal_id__upload_image_post */
+        Body_upload_meal_image_api_v1_meals__meal_id__upload_image_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
         };
         /** CompanionTokenCreateRequest */
         CompanionTokenCreateRequest: {
@@ -1923,6 +1983,10 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Image Source */
+            image_source?: string | null;
+            /** Image Url */
+            image_url?: string | null;
             /** Ingredient Count */
             ingredient_count: number;
             /** Ingredients */
@@ -2225,6 +2289,10 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Image Source */
+            image_source?: string | null;
+            /** Image Url */
+            image_url?: string | null;
             /** Ingredient Count */
             ingredient_count: number;
             /** Kid Variation Notes */
@@ -2403,6 +2471,10 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Image Source */
+            image_source?: string | null;
+            /** Image Url */
+            image_url?: string | null;
             /** Ingredient Count */
             ingredient_count: number;
             /** Kid Variation Notes */
@@ -5053,6 +5125,97 @@ export interface operations {
             };
         };
     };
+    get_meal_image_api_v1_meals__meal_id__image_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_meal_image_endpoint_api_v1_meals__meal_id__image_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    refresh_meal_image_api_v1_meals__meal_id__refresh_image_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MealDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     retry_meal_enrichment_api_v1_meals__meal_id__retry_enrichment_post: {
         parameters: {
             query?: never;
@@ -5066,6 +5229,41 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MealDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_meal_image_api_v1_meals__meal_id__upload_image_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_meal_image_api_v1_meals__meal_id__upload_image_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

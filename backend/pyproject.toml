@@ -22,6 +22,8 @@ dependencies = [
     "openai>=1.40",
     "recipe-scrapers>=15.0",
     "beautifulsoup4>=4.12",
+    "Pillow>=10.4",
+    "python-multipart>=0.0.12",
 ]
 
 [project.optional-dependencies]

@@ -235,6 +235,8 @@ class MealSummaryOut(BaseModel):
     last_planned_at: datetime | None
     times_planned: int
     avg_rating: float | None
+    image_url: str | None = None
+    image_source: str | None = None
     created_at: datetime
     updated_at: datetime
 

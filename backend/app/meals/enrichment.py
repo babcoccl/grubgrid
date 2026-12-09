@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import uuid
 from collections.abc import Callable
@@ -421,6 +422,10 @@ async def _enrich_meal_task(
             meal.enrichment_error = None
             await refresh_meal_safety(session, meal)
             await session.commit()
+            if meal.image_storage_key is None:
+                await _maybe_cache_meal_image(meal)
+                if meal.image_storage_key is not None:
+                    await session.commit()
         except Exception as exc:
             await session.rollback()
             meal = await _get_meal(session, meal_id, household_id)
@@ -428,6 +433,30 @@ async def _enrich_meal_task(
                 meal.enrichment_status = "failed"
                 meal.enrichment_error = _sanitized_error(exc)
                 await session.commit()
+
+
+async def _maybe_cache_meal_image(meal: Meal) -> None:
+    """Best-effort Pixabay photo fetch at the end of enrichment.
+
+    Never raises: image failures must NEVER fail meal enrichment.
+    """
+    try:
+        from app.core.config import get_settings
+        from app.core.deps import get_image_provider, get_storage_provider
+
+        settings = get_settings()
+        if not settings.pixabay_configured:
+            return
+        image_provider = get_image_provider()
+        storage = get_storage_provider()
+        from app.meals.images import cache_provider_image
+
+        await asyncio.wait_for(
+            cache_provider_image(image_provider, storage, meal),
+            timeout=settings.image_download_timeout_seconds,
+        )
+    except Exception:
+        logger.info("Meal image fetch skipped/failed for meal %s", meal.id)
 
 
 async def enrich_meal_task(
