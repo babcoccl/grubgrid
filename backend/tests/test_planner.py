@@ -906,7 +906,17 @@ async def test_generate_and_manual_assignment_track_distinct_planned_meals(
         assert meal.times_planned == 1
         assert meal.last_planned_at is not None
 
-    await _generate(client)
+    kept = next(slot for slot in plan["slots"] if slot["day_of_week"] == 2)
+    feedback = await client.post(
+        f"/api/v1/meals/{kept['meal_id']}/feedback",
+        json={"rating": "loved", "meal_plan_slot_id": kept["id"]},
+    )
+    assert feedback.status_code == 201, feedback.text
+
+    regenerated = await _generate(client)
+    kept_after = next(slot for slot in regenerated["slots"] if slot["day_of_week"] == 2)
+    assert kept_after["id"] == kept["id"]
+    assert kept_after["latest_feedback"]["rating"] == "loved"
     async with TestSession() as session:
         for favorite in favorites[1:3]:
             meal = await session.get(Meal, uuid.UUID(favorite["id"]))
