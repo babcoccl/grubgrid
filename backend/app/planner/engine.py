@@ -170,7 +170,7 @@ def _sort_favorites(meals: list[Meal]) -> list[Meal]:
     )
 
 
-def _taste_profile(meals: list[Meal]) -> str:
+def _taste_profile(meals: list[Meal], *, enable_kid_forks: bool = True) -> str:
     proteins: Counter[str] = Counter()
     cuisines: Counter[str] = Counter()
     times: list[int] = []
@@ -187,11 +187,14 @@ def _taste_profile(meals: list[Meal]) -> str:
     protein_text = ", ".join(name for name, _ in proteins.most_common(5)) or "not enough data"
     cuisine_text = ", ".join(name for name, _ in cuisines.most_common(5)) or "not enough data"
     average_time = round(sum(times) / len(times)) if times else 0
-    fork_text = "frequently" if kid_forks >= max(2, len(meals) // 3) else "sometimes"
-    return (
+    profile = (
         f"Top proteins: {protein_text}. Top cuisines: {cuisine_text}. "
-        f"Average total cook time: {average_time} minutes. Household {fork_text} uses kid forks."
+        f"Average total cook time: {average_time} minutes."
     )
+    if enable_kid_forks:
+        fork_text = "frequently" if kid_forks >= max(2, len(meals) // 3) else "sometimes"
+        profile += f" Household {fork_text} uses kid forks."
+    return profile
 
 
 async def load_planner_context(
@@ -627,9 +630,16 @@ async def discover_recipes(
     return DiscoveryContext(results=prompt_results, scraped=scraped, allowed_urls=set(seen))
 
 
-def _meal_prompt_lines(context: PlannerContext, excluded_ids: set[uuid.UUID] | None = None) -> str:
+def _meal_prompt_lines(
+    context: PlannerContext,
+    excluded_ids: set[uuid.UUID] | None = None,
+    *,
+    enable_kid_forks: bool | None = None,
+) -> str:
     lines = []
     excluded_ids = excluded_ids or set()
+    if enable_kid_forks is None:
+        enable_kid_forks = context.household.enable_kid_forks
     for meal in context.eligible_favorites:
         if meal.id in excluded_ids:
             continue
@@ -641,8 +651,8 @@ def _meal_prompt_lines(context: PlannerContext, excluded_ids: set[uuid.UUID] | N
             f"- id={meal.id} title={meal.title!r} protein={proteins or 'unknown'} "
             f"methods={methods or 'untagged'} total_minutes={total_minutes or 'unknown'} "
             f"has_pre_prep={'yes' if meal.pre_prep_notes else 'no'} "
-            f"prep={meal.prep_minutes} cook={meal.cook_minutes} rating={meal.avg_rating} "
-            f"kid_fork={meal.kid_variation_notes or ''}"
+            f"prep={meal.prep_minutes} cook={meal.cook_minutes} rating={meal.avg_rating}"
+            + (f" kid_fork={meal.kid_variation_notes or ''}" if enable_kid_forks else "")
         )
     return "\n".join(lines) or "- none available"
 
@@ -760,11 +770,19 @@ def _weekly_prompt(
         + _discovery_prompt_lines(discovery)
         + "\n[TARGET DAYS & MIX]\n"
         + f"Plan exactly these days: {target_days}. Use about {desired_new} new meals. "
-        + f"Taste profile: {_taste_profile(context.eligible_favorites)}"
+        + "Taste profile: "
+        + _taste_profile(
+            context.eligible_favorites, enable_kid_forks=context.household.enable_kid_forks
+        )
         + "\n[WEEK NOTES]\n"
         + (notes or "none")
     )
 
+
+KID_FORK_SYSTEM_INSTRUCTION = (
+    "Include practical shared-ingredient kid_variation_notes and realistic "
+    "morning/night-before pre_prep_notes. "
+)
 
 PLANNER_SYSTEM_PROMPT = (
     "You are SupperGrid's weekly dinner planner. Return only schema-valid JSON. "
@@ -783,6 +801,15 @@ PLANNER_SYSTEM_PROMPT = (
 )
 
 
+def _planner_system_prompt(context: PlannerContext) -> str:
+    if context.household.enable_kid_forks:
+        return PLANNER_SYSTEM_PROMPT
+    return PLANNER_SYSTEM_PROMPT.replace(
+        KID_FORK_SYSTEM_INSTRUCTION,
+        "Include realistic morning/night-before pre_prep_notes. ",
+    )
+
+
 async def _complete_weekly_draft(
     llm: LLMProvider,
     context: PlannerContext,
@@ -794,7 +821,7 @@ async def _complete_weekly_draft(
 ) -> PlannedWeekDraft:
     try:
         return await llm.complete_json(
-            system_prompt=PLANNER_SYSTEM_PROMPT,
+            system_prompt=_planner_system_prompt(context),
             user_prompt=_weekly_prompt(
                 context,
                 discovery,
@@ -950,7 +977,9 @@ def _resolve_weekly_choices(
         reasoning_badge: str | None = None
         matched_ids: list[str] = []
         if proposal is not None:
-            custom_kid_notes = proposal.custom_kid_notes
+            custom_kid_notes = (
+                proposal.custom_kid_notes if context.household.enable_kid_forks else None
+            )
             custom_pre_prep_notes = proposal.custom_pre_prep_notes
             reasoning_badge = proposal.reasoning_badge[:160]
             matched_ids = _valid_deal_ids(proposal.matched_deal_ids, context, day_of_week=day)
@@ -1273,7 +1302,10 @@ def _reroll_prompt(
         + "Do not repeat meals already planned this week: "
         + (", ".join(excluded_titles) or "none")
         + ". Avoid repeating adjacent days' main proteins. "
-        + f"Taste profile: {_taste_profile(context.eligible_favorites)}"
+        + "Taste profile: "
+        + _taste_profile(
+            context.eligible_favorites, enable_kid_forks=context.household.enable_kid_forks
+        )
         + "\n[WEEK NOTES]\n"
         + (notes or "none")
     )
@@ -1320,7 +1352,7 @@ async def reroll_slot(
     )
     try:
         proposal = await llm.complete_json(
-            system_prompt=PLANNER_SYSTEM_PROMPT,
+            system_prompt=_planner_system_prompt(context),
             user_prompt=_reroll_prompt(
                 context,
                 discovery,
@@ -1405,7 +1437,9 @@ async def reroll_slot(
         slot.matched_deal_ids = _valid_deal_ids(
             proposal.matched_deal_ids, context, day_of_week=slot.day_of_week
         )
-        slot.custom_kid_notes = proposal.custom_kid_notes
+        slot.custom_kid_notes = (
+            proposal.custom_kid_notes if context.household.enable_kid_forks else None
+        )
         slot.custom_pre_prep_notes = proposal.custom_pre_prep_notes
         slot.reasoning_badge = proposal.reasoning_badge[:160]
     else:

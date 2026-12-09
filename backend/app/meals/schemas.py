@@ -216,6 +216,7 @@ class MealIngredientOut(BaseModel):
 class MealSummaryOut(BaseModel):
     id: uuid.UUID
     title: str
+    recipe_summary: str | None = None
     source_type: str
     source_url: str | None
     prep_minutes: int | None

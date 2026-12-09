@@ -25,6 +25,7 @@ const session: Schemas['AuthSessionResponse'] = {
     allergies: [],
     dislikes: [],
     dietary_notes: null,
+    enable_kid_forks: true,
   },
   members: [{ user_id: 'u1', email: 'alex@example.com', display_name: 'Alex', role: 'owner' }],
 }
@@ -134,7 +135,7 @@ describe('settings household people', () => {
 
     // Edit: enable hard-block
     await user.click(screen.getByRole('button', { name: 'Edit' }))
-    await user.click(screen.getByRole('checkbox'))
+    await user.click(screen.getByRole('checkbox', { name: /Hard-block meals/ }))
     await user.click(screen.getByRole('button', { name: 'Save Person' }))
     await waitFor(() =>
       expect(calls.some((call) => call.route === 'PATCH /api/v1/households/people/p1')).toBe(true),

@@ -153,16 +153,68 @@ async def count_children(
     }
 
 
+RECIPE_SUMMARY_LIMIT = 140
+
+
+def _truncate_summary(text: str) -> str:
+    if len(text) <= RECIPE_SUMMARY_LIMIT:
+        return text
+    return text[: RECIPE_SUMMARY_LIMIT - 1].rstrip() + "…"
+
+
+def derive_recipe_summary(meal: Meal, components: Sequence[MealComponent]) -> str | None:
+    ordered = sorted(components, key=lambda component: component.sort_order)
+    main = next(
+        (component for component in ordered if component.role == "main"),
+        ordered[0] if ordered else None,
+    )
+    if main is not None and main.instructions and main.instructions.strip():
+        text = " ".join(main.instructions.split())
+        first_sentence = re.split(r"(?<=[.!?])\s", text, maxsplit=1)[0]
+        if first_sentence.strip():
+            return _truncate_summary(first_sentence.strip())
+    if ordered:
+        names = ", ".join(component.name.strip() for component in ordered if component.name.strip())
+        if names:
+            return _truncate_summary(names)
+    if meal.raw_input and meal.raw_input.strip():
+        return _truncate_summary(" ".join(meal.raw_input.split()))
+    return None
+
+
+async def load_meal_components(
+    db: AsyncSession, meals: Sequence[Meal]
+) -> dict[uuid.UUID, list[MealComponent]]:
+    if not meals:
+        return {}
+    rows = (
+        await db.scalars(
+            select(MealComponent)
+            .where(
+                MealComponent.household_id == meals[0].household_id,
+                MealComponent.meal_id.in_([meal.id for meal in meals]),
+            )
+            .order_by(MealComponent.sort_order)
+        )
+    ).all()
+    grouped: dict[uuid.UUID, list[MealComponent]] = {}
+    for row in rows:
+        grouped.setdefault(row.meal_id, []).append(row)
+    return grouped
+
+
 def summary_out(
     meal: Meal,
     ingredient_count: int = 0,
     component_count: int = 0,
     *,
     safety: AllergenAssessment,
+    recipe_summary: str | None = None,
 ) -> MealSummaryOut:
     return MealSummaryOut(
         id=meal.id,
         title=meal.title,
+        recipe_summary=recipe_summary,
         source_type=meal.source_type,
         source_url=meal.source_url,
         prep_minutes=meal.prep_minutes,
@@ -217,7 +269,13 @@ async def detail_out(db: AsyncSession, meal: Meal) -> MealDetailOut:
     allergies = await load_household_allergies(db, meal.household_id)
     people = await load_household_people_profiles(db, meal.household_id)
     safety = assess_loaded_meal(meal, ingredient_texts, component_texts, allergies, people)
-    base = summary_out(meal, len(ingredients), len(components), safety=safety).model_dump()
+    base = summary_out(
+        meal,
+        len(ingredients),
+        len(components),
+        safety=safety,
+        recipe_summary=derive_recipe_summary(meal, components),
+    ).model_dump()
     return MealDetailOut(
         **base,
         raw_input=meal.raw_input,
@@ -281,6 +339,7 @@ async def list_meals(
     if tag:
         meals = [meal for meal in meals if tag_matches(meal, tag)]
     counts = await count_children(db, meals)
+    components_by_meal = await load_meal_components(db, meals)
     ingredient_texts, component_texts = await load_meal_safety_texts(db, meals)
     allergies = await load_household_allergies(db, ctx.household_id)
     people = await load_household_people_profiles(db, ctx.household_id)
@@ -295,6 +354,7 @@ async def list_meals(
                 allergies,
                 people,
             ),
+            recipe_summary=derive_recipe_summary(meal, components_by_meal.get(meal.id, [])),
         )
         for meal in meals
     ]
@@ -304,6 +364,7 @@ async def summaries_out(
     db: AsyncSession, ctx: AuthContext, meals: Sequence[Meal]
 ) -> list[MealSummaryOut]:
     counts = await count_children(db, meals)
+    components_by_meal = await load_meal_components(db, meals)
     ingredient_texts, component_texts = await load_meal_safety_texts(db, meals)
     allergies = await load_household_allergies(db, ctx.household_id)
     people = await load_household_people_profiles(db, ctx.household_id)
@@ -318,6 +379,7 @@ async def summaries_out(
                 allergies,
                 people,
             ),
+            recipe_summary=derive_recipe_summary(meal, components_by_meal.get(meal.id, [])),
         )
         for meal in meals
     ]

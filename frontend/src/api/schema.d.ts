@@ -1360,6 +1360,11 @@ export interface components {
             /** Dislikes */
             dislikes: string[];
             /**
+             * Enable Kid Forks
+             * @default true
+             */
+            enable_kid_forks: boolean;
+            /**
              * Id
              * Format: uuid
              */
@@ -1491,6 +1496,8 @@ export interface components {
             dietary_notes?: string | null;
             /** Dislikes */
             dislikes?: string[] | null;
+            /** Enable Kid Forks */
+            enable_kid_forks?: boolean | null;
             /** Name */
             name?: string | null;
             /** Preferred Recipe Sites */
@@ -1726,6 +1733,8 @@ export interface components {
             prep_minutes: number | null;
             /** Raw Input */
             raw_input: string | null;
+            /** Recipe Summary */
+            recipe_summary?: string | null;
             safety: components["schemas"]["AllergenAssessment"];
             /** Source Type */
             source_type: string;
@@ -2012,6 +2021,8 @@ export interface components {
             pre_prep_notes: string | null;
             /** Prep Minutes */
             prep_minutes: number | null;
+            /** Recipe Summary */
+            recipe_summary?: string | null;
             safety: components["schemas"]["AllergenAssessment"];
             /** Source Type */
             source_type: string;
