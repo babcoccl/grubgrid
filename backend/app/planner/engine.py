@@ -883,20 +883,13 @@ SCRAPED_FOOD_SAFETY_STEP = (
 )
 
 
-def _scraped_instructions(raw_instructions: str) -> str:
+def _scraped_instructions(raw_instructions: str) -> str | None:
     text = " ".join(raw_instructions.split())
+    if not text:
+        return None
     suffix = f"\n\n{SCRAPED_FOOD_SAFETY_STEP}"
-    limit = 4000 - len(suffix)
-    if len(text) > limit:
-        truncated = text[:limit]
-        sentence_end = max(
-            truncated.rfind(". "),
-            truncated.rfind("! "),
-            truncated.rfind("? "),
-        )
-        if sentence_end >= limit // 2:
-            truncated = truncated[: sentence_end + 1]
-        text = truncated.rstrip()
+    if len(text) > 4000 - len(suffix):
+        return None
     return text + suffix
 
 
@@ -916,10 +909,9 @@ def _scraped_new_meal(
         title = (scraped.title or "").strip()
         if not title or canonicalize(title) in used_titles:
             continue
-        instructions = " ".join((scraped.instructions or "").split())
-        if not instructions:
+        instructions = _scraped_instructions(scraped.instructions or "")
+        if instructions is None:
             continue
-        instructions = _scraped_instructions(instructions)
         ingredients = [
             {"display_name": item.strip()[:200], "category": "other"}
             for item in scraped.raw_ingredients[:40]

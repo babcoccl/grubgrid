@@ -15,6 +15,7 @@ from app.planner.engine import (
     DiscoveryContext,
     PlannerContext,
     _discovery_prompt_lines,
+    _scraped_instructions,
     _search_queries,
     discover_recipes,
 )
@@ -875,6 +876,17 @@ def test_discovery_prompt_includes_scraped_instructions_and_food_safety_guidance
     assert "145°F" in PLANNER_SYSTEM_PROMPT
     assert "numbered" in PLANNER_SYSTEM_PROMPT
     assert "cook durations" in PLANNER_SYSTEM_PROMPT
+
+
+def test_scraped_instructions_rejects_overlong_recipes_instead_of_dropping_steps() -> None:
+    overlong = "Cook the chicken carefully. " * 200
+    assert _scraped_instructions(overlong) is None
+
+    short = _scraped_instructions("  Bake until golden.  ")
+    assert short is not None
+    assert short.startswith("Bake until golden.")
+    assert "USDA safe internal temperature" in short
+    assert len(short) <= 4000
 
 
 async def test_feedback_does_not_follow_replaced_slot_meal(
