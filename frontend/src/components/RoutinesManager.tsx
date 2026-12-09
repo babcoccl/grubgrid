@@ -17,6 +17,7 @@ type ItemDraft = {
   category: string
   default_store_id: string
   per_occurrence: boolean
+  item_role: 'main' | 'snack'
 }
 type FormState = {
   title: string
@@ -44,6 +45,7 @@ const blankItem = (): ItemDraft => ({
   category: 'other',
   default_store_id: '',
   per_occurrence: false,
+  item_role: 'main',
 })
 
 const blankForm = (): FormState => ({
@@ -70,6 +72,7 @@ function formFromRoutine(routine: Routine): FormState {
           category: item.category,
           default_store_id: item.default_store_id ?? '',
           per_occurrence: item.per_occurrence,
+          item_role: item.item_role,
         }))
       : [blankItem()],
   }
@@ -100,6 +103,7 @@ function RoutineForm({
           category: item.category,
           default_store_id: item.default_store_id || null,
           per_occurrence: item.per_occurrence,
+          item_role: item.item_role,
         }))
       const baseBody = {
         period: form.period,
@@ -215,11 +219,22 @@ function RoutineForm({
               <option value="">Any store</option>
               {stores.map((store) => <option key={store.id} value={store.id}>{store.name}</option>)}
             </select>
-            <div className="flex items-center gap-2 sm:col-span-6">
+            <div className="flex flex-wrap items-center gap-2 sm:col-span-6">
               <label className="flex items-center gap-1.5 text-sm">
                 <input type="checkbox" checked={item.per_occurrence} onChange={(e) => setItem(index, { per_occurrence: e.target.checked })} />
                 Per active day
               </label>
+              {form.period === 'school_lunch' && (
+                <select
+                  className="input w-auto py-1 text-xs"
+                  aria-label={`Item ${index + 1} lunch role`}
+                  value={item.item_role}
+                  onChange={(e) => setItem(index, { item_role: e.target.value as 'main' | 'snack' })}
+                >
+                  <option value="main">Main (Pack only)</option>
+                  <option value="snack">Snack (Pack & School)</option>
+                </select>
+              )}
               <span className="muted text-xs">{item.per_occurrence ? 'multiplied by active days' : 'once per week'}</span>
               {form.items.length > 1 && (
                 <button type="button" className="btn btn-secondary ml-auto px-2 py-1 text-xs" aria-label={`Remove item ${index + 1}`} onClick={() => setForm({ ...form, items: form.items.filter((_, i) => i !== index) })}>
@@ -381,7 +396,7 @@ export function RoutinesManager() {
                         <li key={item.id} className="rounded-lg bg-stone-50 px-2.5 py-1.5 dark:bg-stone-950/60">
                           <span className="font-medium">{item.display_name}</span>
                           <span className="muted ml-2 text-xs">
-                            {item.quantity ?? ''}{item.unit ? ` ${item.unit}` : ''} · {item.per_occurrence ? 'per day' : 'per week'}
+                            {item.quantity ?? ''}{item.unit ? ` ${item.unit}` : ''} · {item.per_occurrence ? 'per day' : 'per week'}{item.item_role === 'snack' ? ' · snack' : ''}
                             {item.store_name ? ` · ${item.store_name}` : ''}
                           </span>
                         </li>

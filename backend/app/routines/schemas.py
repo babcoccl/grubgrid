@@ -26,6 +26,7 @@ class RoutineItemIn(BaseModel):
     category: str = "other"
     default_store_id: uuid.UUID | None = None
     per_occurrence: bool = False
+    item_role: Literal["main", "snack"] = "main"
 
     @field_validator("display_name")
     @classmethod
@@ -99,6 +100,7 @@ class RoutineItemOut(BaseModel):
     store_name: str | None = None
     store_slug: str | None = None
     per_occurrence: bool
+    item_role: Literal["main", "snack"] = "main"
     sort_order: int
 
 
@@ -125,6 +127,7 @@ class RoutinePresetItemOut(BaseModel):
     unit: str | None
     category: str
     per_occurrence: bool = False
+    item_role: Literal["main", "snack"] = "main"
 
 
 class RoutinePresetOut(BaseModel):

@@ -23,6 +23,8 @@ from app.planner.engine import generate_plan, get_existing_plan, reroll_slot
 from app.planner.models import MealPlan, MealPlanSlot
 from app.planner.schemas import (
     CurrentMealPlanResponse,
+    DayBreakfastUpdateRequest,
+    DayLunchUpdateRequest,
     MealPlanGenerateRequest,
     MealPlanOut,
     MealPlanSlotOut,
@@ -167,3 +169,37 @@ async def unlock(plan_id: uuid.UUID, ctx: CurrentContext, db: DbSession) -> Meal
     plan = await service.get_plan_or_404(db, ctx, plan_id, for_update=True)
     unlocked = await service.unlock_plan(db, ctx, plan)
     return await service.hydrate_plan(db, ctx, unlocked)
+
+
+@planner_router.put("/{plan_id}/days/{day_of_week}/breakfast")
+async def update_day_breakfast(
+    plan_id: uuid.UUID,
+    day_of_week: int,
+    data: DayBreakfastUpdateRequest,
+    ctx: CurrentContext,
+    db: DbSession,
+) -> MealPlanSlotOut:
+    plan = await service.get_plan_or_404(db, ctx, plan_id, for_update=True)
+    await service.update_day_breakfast(db, ctx, plan, day_of_week, data)
+    hydrated = await service.hydrate_plan(db, ctx, plan)
+    slot = next((item for item in hydrated.slots if item.day_of_week == day_of_week), None)
+    if slot is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Meal plan slot not found")
+    return slot
+
+
+@planner_router.put("/{plan_id}/days/{day_of_week}/lunch")
+async def update_day_lunch(
+    plan_id: uuid.UUID,
+    day_of_week: int,
+    data: DayLunchUpdateRequest,
+    ctx: CurrentContext,
+    db: DbSession,
+) -> MealPlanSlotOut:
+    plan = await service.get_plan_or_404(db, ctx, plan_id, for_update=True)
+    await service.update_day_lunch(db, ctx, plan, day_of_week, data)
+    hydrated = await service.hydrate_plan(db, ctx, plan)
+    slot = next((item for item in hydrated.slots if item.day_of_week == day_of_week), None)
+    if slot is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Meal plan slot not found")
+    return slot

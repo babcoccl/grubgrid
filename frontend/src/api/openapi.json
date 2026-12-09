@@ -288,6 +288,202 @@
         "title": "CurrentShoppingListResponse",
         "type": "object"
       },
+      "DayBreakfastOut": {
+        "properties": {
+          "is_override": {
+            "default": false,
+            "title": "Is Override",
+            "type": "boolean"
+          },
+          "meal_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meal Id"
+          },
+          "meal_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meal Title"
+          },
+          "mode": {
+            "enum": [
+              "options",
+              "prepared_meal",
+              "skip"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "options_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Options Text"
+          }
+        },
+        "required": [
+          "mode"
+        ],
+        "title": "DayBreakfastOut",
+        "type": "object"
+      },
+      "DayBreakfastUpdateRequest": {
+        "properties": {
+          "meal_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meal Id"
+          },
+          "mode": {
+            "default": "options",
+            "enum": [
+              "options",
+              "prepared_meal",
+              "skip"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "options_text": {
+            "anyOf": [
+              {
+                "maxLength": 240,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Options Text"
+          },
+          "reset_to_default": {
+            "default": false,
+            "title": "Reset To Default",
+            "type": "boolean"
+          }
+        },
+        "title": "DayBreakfastUpdateRequest",
+        "type": "object"
+      },
+      "DayLunchUpdateRequest": {
+        "properties": {
+          "mode": {
+            "enum": [
+              "pack",
+              "school_plus_snacks",
+              "off"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "person_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person Id"
+          }
+        },
+        "required": [
+          "mode"
+        ],
+        "title": "DayLunchUpdateRequest",
+        "type": "object"
+      },
+      "DayPersonLunchOut": {
+        "properties": {
+          "is_override": {
+            "default": false,
+            "title": "Is Override",
+            "type": "boolean"
+          },
+          "mode": {
+            "enum": [
+              "pack",
+              "school_plus_snacks",
+              "off"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "person_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person Id"
+          },
+          "person_name": {
+            "title": "Person Name",
+            "type": "string"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          }
+        },
+        "required": [
+          "person_id",
+          "person_name",
+          "mode"
+        ],
+        "title": "DayPersonLunchOut",
+        "type": "object"
+      },
       "DayScheduleOut": {
         "properties": {
           "allow_pre_prep": {
@@ -1112,6 +1308,11 @@
             "title": "Preferred Recipe Sites",
             "type": "array"
           },
+          "show_breakfast_lunch_on_week": {
+            "default": true,
+            "title": "Show Breakfast Lunch On Week",
+            "type": "boolean"
+          },
           "timezone": {
             "title": "Timezone",
             "type": "string"
@@ -1606,6 +1807,17 @@
               }
             ],
             "title": "Preferred Recipe Sites"
+          },
+          "show_breakfast_lunch_on_week": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Show Breakfast Lunch On Week"
           },
           "timezone": {
             "anyOf": [
@@ -2932,6 +3144,16 @@
       },
       "MealPlanSlotOut": {
         "properties": {
+          "breakfast": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DayBreakfastOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "custom_kid_notes": {
             "anyOf": [
               {
@@ -2972,6 +3194,13 @@
                 "type": "null"
               }
             ]
+          },
+          "lunches": {
+            "items": {
+              "$ref": "#/components/schemas/DayPersonLunchOut"
+            },
+            "title": "Lunches",
+            "type": "array"
           },
           "matched_deals": {
             "items": {
@@ -4235,6 +4464,15 @@
             "title": "Display Name",
             "type": "string"
           },
+          "item_role": {
+            "default": "main",
+            "enum": [
+              "main",
+              "snack"
+            ],
+            "title": "Item Role",
+            "type": "string"
+          },
           "per_occurrence": {
             "default": false,
             "title": "Per Occurrence",
@@ -4300,6 +4538,15 @@
           "id": {
             "format": "uuid",
             "title": "Id",
+            "type": "string"
+          },
+          "item_role": {
+            "default": "main",
+            "enum": [
+              "main",
+              "snack"
+            ],
+            "title": "Item Role",
             "type": "string"
           },
           "per_occurrence": {
@@ -4377,6 +4624,15 @@
           },
           "display_name": {
             "title": "Display Name",
+            "type": "string"
+          },
+          "item_role": {
+            "default": "main",
+            "enum": [
+              "main",
+              "snack"
+            ],
+            "title": "Item Role",
             "type": "string"
           },
           "per_occurrence": {
@@ -8102,6 +8358,130 @@
           }
         },
         "summary": "Generate",
+        "tags": [
+          "planner"
+        ]
+      }
+    },
+    "/api/v1/meal-plans/{plan_id}/days/{day_of_week}/breakfast": {
+      "put": {
+        "operationId": "update_day_breakfast_api_v1_meal_plans__plan_id__days__day_of_week__breakfast_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Plan Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "day_of_week",
+            "required": true,
+            "schema": {
+              "title": "Day Of Week",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DayBreakfastUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MealPlanSlotOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Day Breakfast",
+        "tags": [
+          "planner"
+        ]
+      }
+    },
+    "/api/v1/meal-plans/{plan_id}/days/{day_of_week}/lunch": {
+      "put": {
+        "operationId": "update_day_lunch_api_v1_meal_plans__plan_id__days__day_of_week__lunch_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Plan Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "day_of_week",
+            "required": true,
+            "schema": {
+              "title": "Day Of Week",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DayLunchUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MealPlanSlotOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Day Lunch",
         "tags": [
           "planner"
         ]

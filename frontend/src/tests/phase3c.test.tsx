@@ -45,6 +45,7 @@ function session(): Schemas['AuthSessionResponse'] {
       dislikes: [],
       dietary_notes: null,
       enable_kid_forks: true,
+      show_breakfast_lunch_on_week: true,
     },
     members: [{ user_id: 'u1', email: 'alex@example.com', display_name: 'Alex', role: 'owner' }],
   }
@@ -82,6 +83,7 @@ function routineItem(overrides: Partial<Schemas['RoutineItemOut']>): Schemas['Ro
     store_name: null,
     store_slug: null,
     per_occurrence: false,
+    item_role: 'main',
     sort_order: 0,
     ...overrides,
   }

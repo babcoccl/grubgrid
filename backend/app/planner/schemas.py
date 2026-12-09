@@ -169,6 +169,35 @@ class PrePrepReminderOut(BaseModel):
     schedule_label: str | None = None
 
 
+class DayBreakfastOut(BaseModel):
+    mode: Literal["options", "prepared_meal", "skip"]
+    options_text: str | None = None
+    meal_id: uuid.UUID | None = None
+    meal_title: str | None = None
+    is_override: bool = False
+
+
+class DayPersonLunchOut(BaseModel):
+    person_id: uuid.UUID | None
+    person_name: str
+    mode: Literal["pack", "school_plus_snacks", "off"]
+    summary: str | None = None
+    is_override: bool = False
+
+
+class DayBreakfastUpdateRequest(BaseModel):
+    mode: Literal["options", "prepared_meal", "skip"] = "options"
+    options_text: str | None = Field(default=None, max_length=240)
+    meal_id: uuid.UUID | None = None
+    reset_to_default: bool = False
+
+
+class DayLunchUpdateRequest(BaseModel):
+    person_id: uuid.UUID | None = None
+    mode: Literal["pack", "school_plus_snacks", "off"]
+    notes: str | None = Field(default=None, max_length=200)
+
+
 class MealPlanSlotOut(BaseModel):
     id: uuid.UUID
     day_of_week: int
@@ -185,6 +214,8 @@ class MealPlanSlotOut(BaseModel):
     max_active_minutes: int | None = None
     schedule_label: str | None = None
     latest_feedback: "SlotFeedbackSummaryOut | None" = None
+    breakfast: DayBreakfastOut | None = None
+    lunches: list[DayPersonLunchOut] = Field(default_factory=list)
 
 
 class MealPlanOut(BaseModel):

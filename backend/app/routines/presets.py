@@ -50,6 +50,7 @@ ROUTINE_PRESETS = [
                 unit="count",
                 category="produce",
                 per_occurrence=True,
+                item_role="snack",
             ),
             RoutinePresetItemOut(
                 display_name="Pretzel snack packs",
@@ -57,9 +58,14 @@ ROUTINE_PRESETS = [
                 unit="pack",
                 category="pantry",
                 per_occurrence=True,
+                item_role="snack",
             ),
             RoutinePresetItemOut(
-                display_name="Yogurt tubes", quantity=1, unit="box", category="dairy"
+                display_name="Yogurt tubes",
+                quantity=1,
+                unit="box",
+                category="dairy",
+                item_role="snack",
             ),
         ],
     ),

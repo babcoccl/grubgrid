@@ -98,6 +98,7 @@ class HouseholdOut(BaseModel):
     dietary_notes: str | None
     preferred_recipe_sites: list[str] = Field(default_factory=list, max_length=20)
     enable_kid_forks: bool = True
+    show_breakfast_lunch_on_week: bool = True
 
 
 class HouseholdUpdateRequest(BaseModel):
@@ -113,6 +114,7 @@ class HouseholdUpdateRequest(BaseModel):
     dietary_notes: str | None = Field(default=None, max_length=1000)
     preferred_recipe_sites: list[str] | None = None
     enable_kid_forks: bool | None = None
+    show_breakfast_lunch_on_week: bool | None = None
 
     @field_validator("preferred_recipe_sites")
     @classmethod

@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import AuthContext
 from app.deals.models import StoreDeal
-from app.households.models import HouseholdDaySchedule, HouseholdStore
+from app.households.models import Household, HouseholdDaySchedule, HouseholdPerson, HouseholdStore
 from app.meals.models import Meal, MealFeedback
 from app.meals.pre_prep import sanitize_pre_prep_notes
 from app.meals.safety import (
@@ -23,8 +23,12 @@ from app.meals.service import (
     load_meal_components,
     load_meal_ingredients,
 )
-from app.planner.models import MealPlan, MealPlanSlot
+from app.planner.models import MealPlan, MealPlanDayBreakfast, MealPlanDayLunch, MealPlanSlot
 from app.planner.schemas import (
+    DayBreakfastOut,
+    DayBreakfastUpdateRequest,
+    DayLunchUpdateRequest,
+    DayPersonLunchOut,
     GenerationSummary,
     MealPlanOut,
     MealPlanSlotOut,
@@ -34,6 +38,7 @@ from app.planner.schemas import (
     SlotDealBadgeOut,
     SlotUpdateRequest,
 )
+from app.routines.models import RoutineMealTemplate
 from app.shopping.schemas import SlotFeedbackSummaryOut
 
 
@@ -75,6 +80,189 @@ def _uuid_strings(values: list[object]) -> list[uuid.UUID]:
         except (ValueError, TypeError):
             continue
     return parsed
+
+
+def _routine_item_summary(template: RoutineMealTemplate, max_items: int = 4) -> str | None:
+    names = [
+        item.display_name
+        for item in sorted(template.items, key=lambda i: (i.sort_order, i.display_name.lower()))
+    ]
+    if not names:
+        return None
+    shown = names[:max_items]
+    text = ", ".join(shown)
+    if len(names) > max_items:
+        text += f" +{len(names) - max_items} more"
+    return text[:240]
+
+
+async def _load_day_footer_data(
+    db: AsyncSession, ctx: AuthContext, plan: MealPlan
+) -> dict[int, tuple[DayBreakfastOut | None, list[DayPersonLunchOut]]]:
+    household = await db.scalar(select(Household).where(Household.id == ctx.household_id))
+    show_on_week = household.show_breakfast_lunch_on_week if household is not None else True
+
+    templates = list(
+        (
+            await db.scalars(
+                select(RoutineMealTemplate).where(
+                    RoutineMealTemplate.household_id == ctx.household_id,
+                    RoutineMealTemplate.is_active.is_(True),
+                )
+            )
+        ).all()
+    )
+    breakfast_templates = [t for t in templates if t.period == "breakfast"]
+    lunch_templates = [t for t in templates if t.period == "school_lunch"]
+
+    kids = list(
+        (
+            await db.scalars(
+                select(HouseholdPerson).where(
+                    HouseholdPerson.household_id == ctx.household_id,
+                    HouseholdPerson.is_active.is_(True),
+                    HouseholdPerson.role == "kid",
+                )
+            )
+        ).all()
+    )
+
+    breakfast_rows = list(
+        (
+            await db.scalars(
+                select(MealPlanDayBreakfast).where(
+                    MealPlanDayBreakfast.household_id == ctx.household_id,
+                    MealPlanDayBreakfast.meal_plan_id == plan.id,
+                )
+            )
+        ).all()
+    )
+    breakfast_by_day = {row.day_of_week: row for row in breakfast_rows}
+
+    lunch_rows = list(
+        (
+            await db.scalars(
+                select(MealPlanDayLunch).where(
+                    MealPlanDayLunch.household_id == ctx.household_id,
+                    MealPlanDayLunch.meal_plan_id == plan.id,
+                )
+            )
+        ).all()
+    )
+    lunch_by_day_person: dict[tuple[int, uuid.UUID | None], MealPlanDayLunch] = {
+        (row.day_of_week, row.person_id): row for row in lunch_rows
+    }
+
+    breakfast_meal_ids = {row.meal_id for row in breakfast_rows if row.meal_id is not None}
+    breakfast_meals = (
+        {
+            meal.id: meal
+            for meal in (
+                await db.scalars(
+                    select(Meal).where(
+                        Meal.household_id == ctx.household_id,
+                        Meal.id.in_(breakfast_meal_ids),
+                    )
+                )
+            ).all()
+        }
+        if breakfast_meal_ids
+        else {}
+    )
+
+    result: dict[int, tuple[DayBreakfastOut | None, list[DayPersonLunchOut]]] = {}
+    for day in range(7):
+        breakfast_out: DayBreakfastOut | None = None
+        override = breakfast_by_day.get(day)
+        if override is not None:
+            meal = breakfast_meals.get(override.meal_id) if override.meal_id else None
+            breakfast_out = DayBreakfastOut(
+                mode=override.mode,
+                options_text=override.options_text,
+                meal_id=override.meal_id if meal is not None else None,
+                meal_title=meal.title if meal is not None else None,
+                is_override=True,
+            )
+        else:
+            covering = [
+                t for t in breakfast_templates if day in [int(d) for d in t.active_days or []]
+            ]
+            if covering:
+                parts: list[str] = []
+                seen: set[str] = set()
+                for template in covering:
+                    for item in sorted(
+                        template.items, key=lambda i: (i.sort_order, i.display_name.lower())
+                    ):
+                        key = item.display_name.lower()
+                        if key not in seen:
+                            seen.add(key)
+                            parts.append(item.display_name)
+                if not parts:
+                    parts = [t.title for t in covering]
+                breakfast_out = DayBreakfastOut(
+                    mode="options",
+                    options_text=" \u00b7 ".join(parts)[:240],
+                    is_override=False,
+                )
+
+        lunches: list[DayPersonLunchOut] = []
+        lunch_override_rows = [row for (d, _), row in lunch_by_day_person.items() if d == day]
+        lunch_routine_covering = [
+            t for t in lunch_templates if day in [int(d) for d in t.active_days or []]
+        ]
+        is_school_weekday = 1 <= day <= 5
+        day_has_lunch = (
+            bool(lunch_routine_covering)
+            or bool(lunch_override_rows)
+            or (is_school_weekday and bool(kids))
+        )
+        if day_has_lunch:
+
+            def _lunch_for(
+                person: HouseholdPerson | None,
+                day: int = day,
+                lunch_routine_covering: list[RoutineMealTemplate] = lunch_routine_covering,
+                is_school_weekday: bool = is_school_weekday,
+            ) -> DayPersonLunchOut:
+                pid = person.id if person is not None else None
+                row = lunch_by_day_person.get((day, pid))
+                if row is None and pid is not None:
+                    row = lunch_by_day_person.get((day, None))
+                covering = [
+                    t
+                    for t in lunch_routine_covering
+                    if t.person_id is None or (pid is not None and t.person_id == pid)
+                ]
+                if row is not None:
+                    mode = row.mode
+                    is_override = True
+                elif covering or (is_school_weekday and person is not None and show_on_week):
+                    mode = "pack"
+                    is_override = False
+                elif is_school_weekday and person is not None:
+                    mode = "pack"
+                    is_override = False
+                else:
+                    mode = "pack"
+                    is_override = False
+                summary = None
+                if covering:
+                    summary = _routine_item_summary(covering[0])
+                return DayPersonLunchOut(
+                    person_id=pid,
+                    person_name=person.name if person is not None else "Lunch",
+                    mode=mode,
+                    summary=summary,
+                    is_override=is_override,
+                )
+
+            if kids:
+                lunches = [_lunch_for(kid) for kid in kids]
+            elif lunch_routine_covering or lunch_override_rows:
+                lunches = [_lunch_for(None)]
+        result[day] = (breakfast_out, lunches)
+    return result
 
 
 async def hydrate_plan(db: AsyncSession, ctx: AuthContext, plan: MealPlan) -> MealPlanOut:
@@ -171,6 +359,8 @@ async def hydrate_plan(db: AsyncSession, ctx: AuthContext, plan: MealPlan) -> Me
         if slot is not None and slot.meal_id == fb.meal_id and slot.id not in latest_by_slot:
             latest_by_slot[slot.id] = fb
 
+    day_footer = await _load_day_footer_data(db, ctx, plan)
+
     slot_outs: list[MealPlanSlotOut] = []
     pre_prep_reminders: list[PrePrepReminderOut] = []
     for slot in slots:
@@ -254,6 +444,8 @@ async def hydrate_plan(db: AsyncSession, ctx: AuthContext, plan: MealPlan) -> Me
                     if slot.id in latest_by_slot and latest_by_slot[slot.id].meal_id == slot.meal_id
                     else None
                 ),
+                breakfast=day_footer.get(slot.day_of_week, (None, []))[0],
+                lunches=day_footer.get(slot.day_of_week, (None, []))[1],
             )
         )
     return MealPlanOut(
@@ -453,3 +645,104 @@ async def unlock_plan(db: AsyncSession, ctx: AuthContext, plan: MealPlan) -> Mea
         await db.commit()
         await db.refresh(plan)
     return plan
+
+
+async def update_day_breakfast(
+    db: AsyncSession,
+    ctx: AuthContext,
+    plan: MealPlan,
+    day_of_week: int,
+    data: DayBreakfastUpdateRequest,
+) -> None:
+    if not 0 <= day_of_week <= 6:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "day_of_week must be between 0 and 6")
+    existing = await db.scalar(
+        select(MealPlanDayBreakfast).where(
+            MealPlanDayBreakfast.household_id == ctx.household_id,
+            MealPlanDayBreakfast.meal_plan_id == plan.id,
+            MealPlanDayBreakfast.day_of_week == day_of_week,
+        )
+    )
+    if data.reset_to_default:
+        if existing is not None:
+            await db.delete(existing)
+            await db.commit()
+        return
+    meal_id: uuid.UUID | None = None
+    if data.mode == "prepared_meal":
+        if data.meal_id is None:
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST, "meal_id is required for prepared_meal mode"
+            )
+        meal_exists = await db.scalar(
+            select(Meal.id).where(
+                Meal.id == data.meal_id,
+                Meal.household_id == ctx.household_id,
+            )
+        )
+        if meal_exists is None:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Meal must belong to this household.")
+        meal_id = data.meal_id
+    options_text = data.options_text if data.mode == "options" else None
+    if existing is None:
+        existing = MealPlanDayBreakfast(
+            household_id=ctx.household_id,
+            meal_plan_id=plan.id,
+            day_of_week=day_of_week,
+            mode=data.mode,
+            options_text=options_text,
+            meal_id=meal_id,
+        )
+        db.add(existing)
+    else:
+        existing.mode = data.mode
+        existing.options_text = options_text
+        existing.meal_id = meal_id
+    await db.commit()
+
+
+async def update_day_lunch(
+    db: AsyncSession,
+    ctx: AuthContext,
+    plan: MealPlan,
+    day_of_week: int,
+    data: DayLunchUpdateRequest,
+) -> None:
+    if not 0 <= day_of_week <= 6:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "day_of_week must be between 0 and 6")
+    if data.person_id is not None:
+        person_exists = await db.scalar(
+            select(HouseholdPerson.id).where(
+                HouseholdPerson.id == data.person_id,
+                HouseholdPerson.household_id == ctx.household_id,
+            )
+        )
+        if person_exists is None:
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST, "Person must belong to this household."
+            )
+    conditions = [
+        MealPlanDayLunch.household_id == ctx.household_id,
+        MealPlanDayLunch.meal_plan_id == plan.id,
+        MealPlanDayLunch.day_of_week == day_of_week,
+    ]
+    if data.person_id is None:
+        conditions.append(MealPlanDayLunch.person_id.is_(None))
+    else:
+        conditions.append(MealPlanDayLunch.person_id == data.person_id)
+    existing = await db.scalar(select(MealPlanDayLunch).where(*conditions))
+    if existing is None:
+        existing = MealPlanDayLunch(
+            household_id=ctx.household_id,
+            meal_plan_id=plan.id,
+            day_of_week=day_of_week,
+            person_id=data.person_id,
+            mode=data.mode,
+            notes=data.notes,
+        )
+        db.add(existing)
+    else:
+        existing.mode = data.mode
+        if data.notes is not None:
+            existing.notes = data.notes
+    await db.commit()
