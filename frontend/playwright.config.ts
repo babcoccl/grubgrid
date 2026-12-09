@@ -48,7 +48,8 @@ export default defineConfig({
         'python -m alembic upgrade head && python -m uvicorn app.main:app --host 127.0.0.1 --port 8000',
       cwd: '../backend',
       url: `${API_URL}/api/v1/health/ready`,
-      reuseExistingServer: !process.env.CI,
+      // Never reuse: a dev server already on this port would receive the test households.
+      reuseExistingServer: false,
       timeout: 120_000,
       env: {
         APP_ENV: 'test',
@@ -69,7 +70,7 @@ export default defineConfig({
     {
       command: 'npm run build && npm run preview -- --host 127.0.0.1 --port 4173 --strictPort',
       url: WEB_URL,
-      reuseExistingServer: !process.env.CI,
+      reuseExistingServer: false,
       timeout: 180_000,
       env: { VITE_API_BASE_URL: API_URL },
     },
