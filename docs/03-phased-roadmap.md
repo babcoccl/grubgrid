@@ -69,12 +69,12 @@ flowchart LR
 - **Increment 3C (`PHASE-3C`) — Lightweight Rotating Breakfast & School-Lunch Planner:** Low-friction weekly breakfast & per-person school-lunch templates (e.g., *"Breakfast cereal — Frosted Flakes"*, kid lunchboxes) built primarily to populate the weekly shopping list with per-person indicators—without cluttering dinner cards.
 - **Increment 3D (`PHASE-3D`) — Selective Digital Cart Integration (Instacart IDP) & Vendor Transparency:** Feature-flagged `InstacartIDPAdapter` (`POST /idp/v1/products/products_link` with `line_item_measurements`, optional `retailer_key`, and URL caching) enabled selectively for supported retailers (**Aldi, Costco, Target, Walmart, Shaw's**), paired with clear UI badges showing which stores support **Digital Cart Integration** vs. **Manual List + Saved Links** (**Hannaford To Go, Trader Joe's, Market Basket**).
 
-### Phase 4: Receipt Scanning, School Lunch Calendars & Open Smart Planning Boards
-*Goal: Passively populate household product memory from receipts/order confirmations, integrate external school lunch calendars, and put the weekly plan on the kitchen wall.*
+### Phase 4: Receipt Scanning, Food Photography, School Lunch Calendars & Open Smart Planning Boards
+*Goal: Passively populate household product memory from receipts/order confirmations, elevate meal cards with copyright-safe food photography, integrate external school lunch calendars, and put the weekly plan on the kitchen wall.*
 - Vision-LLM receipt & order-confirmation scanning (photo/PDF/text upload → extract purchased items, store, price, brand/product name) feeding directly into `household_product_links` and optional barcode scanning.
+- **Free Copyright-Safe Meal Photography (`ImageProvider`):** Adapter interface (`backend/app/adapters/images/`) backed by **Pexels** or **Pixabay** (commercial/SaaS-friendly free tiers with zero forced per-card watermark clutter), fetching once per meal during enrichment and caching locally via `StorageProvider` (`local` → S3 in Phase 6) to replace generic icons on dinner and recipe cards.
 - **School Lunch Calendar Integration (Stretch Goal):** Scrape/parse digital school lunch calendars & newsletters (day-by-day cafeteria menus via URL/HTML/PDF/Vision-LLM) so families can see school menus alongside This Week and mark *"Buy Hot Lunch"* days to automatically reduce packed-lunch shopping items.
 - Open smart-board interfaces: tokenized `.ics` iCal calendar feed, read-only JSON endpoint, and clean kiosk embed view compatible with **Home Assistant**, **MagicMirror²**, **Home Screens**, and **DAKboard**.
-- *Schema Hygiene Note (Migration `0016`):* Add partial unique index `uq_shopping_lists_household_week_standalone` on `shopping_lists (household_id, week_start_date) WHERE meal_plan_id IS NULL` as belt-and-suspenders DB enforcement alongside `lock_shopping_list_week()`'s advisory lock.
 
 ### Phase 5: Clinical Picky-Eater Progressive Reintroduction (Dedicated R&D Phase)
 *Goal: Evidence-based support for gradually expanding children's accepted foods.*

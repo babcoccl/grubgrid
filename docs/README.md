@@ -1,6 +1,6 @@
 # SupperGrid — Project Documentation Index
 
-> **Current Project Stage:** Phase 3 + UX2 + `PERF-1` Merged (`e2df2ba`) — Ready for DS920+ Redeploy & Live Latency Verification  
+> **Current Project Stage:** `PERF-1` & `CHORE-CD` Merged (`ee66fd1`); `UX3-A` Ready for Devin.ai  
 > **Repository:** `babcoccl/grubgrid`  
 > **Last Updated:** 2026-12-09
 
@@ -73,4 +73,5 @@ This directory is the durable system of record for SupperGrid's product requirem
 | [ux2-b-meals-standardization-and-kid-fork-toggle.md](./specs/ux2-b-meals-standardization-and-kid-fork-toggle.md) | `UX2-B`: App-wide `Enable Kid Fork` toggle, standardized Meal cards (`recipe_summary`, no `"text casual"` pills), direct in-place Edit & unburied Delete, compact plain-text ingredients | Completed & Merged (`4b51ff6`) |
 | [ux2-c-deals-shopping-and-staples-cleanup.md](./specs/ux2-c-deals-shopping-and-staples-cleanup.md) | `UX2-C`: Deals 1-click `+ Add to List` & category/store search, Shopping List calm & live filter, Staples simplification (no cadence/group/slider; `+ Add to List`) | Completed & Merged (`cb18045`) |
 | [perf-1-fast-two-phase-meal-planner.md](./specs/perf-1-fast-two-phase-meal-planner.md) | `PERF-1`: Fast two-phase weekly planner (`SlimPlannedWeekDraft` + async `_enrich_meal_task`), parallel 8s-capped Stage 2 discovery + in-week cache, `json_schema` LLM hardening, and GPU Outpost benchmark CLI | Completed & Merged (`e2df2ba`) |
-| [chore-cd-synology-auto-deploy.md](./specs/chore-cd-synology-auto-deploy.md) | `CHORE-CD`: Automated backend Docker image publishing to GHCR (`.github/workflows/publish-backend.yml`), pre-built image + healthcheck in `docker-compose.synology.yml`, and safe Synology DSM Task Scheduler updater (`infra/synology-update.sh`) | Ready for Devin.ai |
+| [chore-cd-synology-auto-deploy.md](./specs/chore-cd-synology-auto-deploy.md) | `CHORE-CD`: Automated backend Docker image publishing to GHCR (`.github/workflows/publish-backend.yml`), pre-built image + healthcheck in `docker-compose.synology.yml`, and safe Synology DSM Task Scheduler updater (`infra/synology-update.sh`) | Completed & Merged (`ee66fd1`) |
+| [ux3-a-this-week-variety-cards-and-citations.md](./specs/ux3-a-this-week-variety-cards-and-citations.md) | `UX3-A`: Strict ahead-of-time Pre-Prep, This Week shimmer/description-first cards + Kid Fork/Pre-Prep icon popovers, `Edit Night` folded into `Reroll ▾`, SearXNG Similar Recipes & Citations (`0016`), weighted variety on Regenerate Week & parallel 8s-capped Stage 2 scraping | Ready for Devin.ai |
