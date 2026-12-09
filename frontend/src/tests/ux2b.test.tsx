@@ -184,7 +184,7 @@ describe('UX2-B standardized meal cards', () => {
     expect(screen.getByText('Build your family rotation')).toBeInTheDocument()
 
     // Cancel collapses back to the card
-    await user.click(screen.getAllByRole('button', { name: 'Cancel' })[0])
+    await user.click(screen.getAllByRole('button', { name: 'Cancel' })[0]!)
     await waitFor(() => expect(screen.queryByTestId('in-place-meal-editor')).not.toBeInTheDocument())
     expect(screen.getByRole('button', { name: /^Edit$/ })).toBeInTheDocument()
   })
@@ -230,8 +230,7 @@ describe('UX2-B meal detail page', () => {
 
     expect(await screen.findByText('1.5 lb Ground beef')).toBeInTheDocument()
     expect(screen.getByText('1 head Broccoli (optional, kid fork)')).toBeInTheDocument()
-    const ingredientsSection = screen.getByRole('region', { name: 'Ingredients' }) ??
-      document.querySelector('section[aria-label="Ingredients"]')!
+    const ingredientsSection = document.querySelector('section[aria-label="Ingredients"]')!
     expect(ingredientsSection.querySelectorAll('input[type="checkbox"]')).toHaveLength(0)
     expect(ingredientsSection.textContent).not.toMatch(/\bMeat\b/)
     expect(ingredientsSection.textContent).not.toMatch(/\bProduce\b/)
