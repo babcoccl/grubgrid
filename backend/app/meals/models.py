@@ -60,6 +60,10 @@ class Meal(TenantMixin, TimestampMixin, Base):
     last_planned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     times_planned: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     avg_rating: Mapped[float | None] = mapped_column(Float)
+    image_storage_key: Mapped[str | None] = mapped_column(String(255))
+    image_content_type: Mapped[str | None] = mapped_column(String(64))
+    image_source: Mapped[str | None] = mapped_column(String(32))
+    image_source_id: Mapped[str | None] = mapped_column(String(64))
 
 
 class MealComponent(TenantMixin, Base):

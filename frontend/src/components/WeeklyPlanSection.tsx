@@ -16,6 +16,7 @@ import { Link } from 'react-router'
 import { api, errorMessage, type Schemas } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import { mealVisual } from '../lib/mealVisuals'
+import { MealPhoto } from './MealPhoto'
 import { FeedbackBar } from './FeedbackBar'
 import { SafetyBadge } from './SafetyBadge'
 
@@ -656,10 +657,18 @@ function DinnerSlotCard({
         )}
       </div>
 
+      {planned && meal?.image_url && (
+        <MealPhoto
+          imageUrl={meal.image_url}
+          alt={meal.title}
+          className="mt-3 h-24 w-full rounded-xl object-cover"
+        />
+      )}
+
       {planned && meal ? (
         <div className="mt-3 space-y-3">
           <div className="flex items-start gap-2.5">
-            {visual && (
+            {visual && !meal.image_url && (
               <span className={`mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-full ${visual.badgeClass}`}>
                 <visual.Icon className="size-4" aria-hidden="true" />
               </span>

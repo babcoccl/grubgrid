@@ -19,19 +19,23 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.pool import NullPool
 
 from app.adapters.flyers.stub import StubFlyerProvider
+from app.adapters.images.stub import StubImageProvider
 from app.adapters.llm.stub import StubLLMProvider
 from app.adapters.recipes.stub import StubRecipeFetcher
 from app.adapters.search.stub import StubSearchProvider
+from app.adapters.storage.stub import StubStorageProvider
 from app.core.config import Settings, get_settings
 from app.core.database import Base, get_db
 from app.core.deps import (
     default_planned_week_fixture,
     default_single_slot_fixture,
     get_flyer_provider,
+    get_image_provider,
     get_llm_provider,
     get_recipe_fetcher,
     get_search_provider,
     get_session_factory,
+    get_storage_provider,
 )
 from app.main import app
 
@@ -173,6 +177,16 @@ def flyer_provider() -> StubFlyerProvider:
 
 
 @pytest.fixture
+def image_provider() -> StubImageProvider:
+    return StubImageProvider(configured=True)
+
+
+@pytest.fixture
+def storage_provider() -> StubStorageProvider:
+    return StubStorageProvider()
+
+
+@pytest.fixture
 def recipe_fetcher() -> StubRecipeFetcher:
     return StubRecipeFetcher()
 
@@ -183,6 +197,8 @@ async def _clean_state(
     recipe_fetcher: StubRecipeFetcher,
     flyer_provider: StubFlyerProvider,
     search_provider: StubSearchProvider,
+    image_provider: StubImageProvider,
+    storage_provider: StubStorageProvider,
 ) -> AsyncIterator[None]:
     app.dependency_overrides[get_db] = _override_get_db
     app.dependency_overrides[get_session_factory] = lambda: TestSession
@@ -190,6 +206,8 @@ async def _clean_state(
     app.dependency_overrides[get_recipe_fetcher] = lambda: recipe_fetcher
     app.dependency_overrides[get_flyer_provider] = lambda: flyer_provider
     app.dependency_overrides[get_search_provider] = lambda: search_provider
+    app.dependency_overrides[get_image_provider] = lambda: image_provider
+    app.dependency_overrides[get_storage_provider] = lambda: storage_provider
     yield
     app.dependency_overrides.clear()
     tables = ", ".join(table.name for table in Base.metadata.sorted_tables)

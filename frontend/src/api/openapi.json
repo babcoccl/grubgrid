@@ -130,6 +130,21 @@
         "title": "AuthSessionResponse",
         "type": "object"
       },
+      "Body_upload_meal_image_api_v1_meals__meal_id__upload_image_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "format": "binary",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_meal_image_api_v1_meals__meal_id__upload_image_post",
+        "type": "object"
+      },
       "CompanionTokenCreateRequest": {
         "properties": {
           "label": {
@@ -2478,6 +2493,28 @@
             "title": "Id",
             "type": "string"
           },
+          "image_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Source"
+          },
+          "image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Url"
+          },
           "ingredient_count": {
             "title": "Ingredient Count",
             "type": "integer"
@@ -3413,6 +3450,28 @@
             "title": "Id",
             "type": "string"
           },
+          "image_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Source"
+          },
+          "image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Url"
+          },
           "ingredient_count": {
             "title": "Ingredient Count",
             "type": "integer"
@@ -4015,6 +4074,28 @@
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "image_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Source"
+          },
+          "image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Url"
           },
           "ingredient_count": {
             "title": "Ingredient Count",
@@ -9296,6 +9377,124 @@
         ]
       }
     },
+    "/api/v1/meals/{meal_id}/image": {
+      "delete": {
+        "operationId": "delete_meal_image_endpoint_api_v1_meals__meal_id__image_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "meal_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Meal Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Meal Image Endpoint",
+        "tags": [
+          "meals"
+        ]
+      },
+      "get": {
+        "operationId": "get_meal_image_api_v1_meals__meal_id__image_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "meal_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Meal Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Meal Image",
+        "tags": [
+          "meals"
+        ]
+      }
+    },
+    "/api/v1/meals/{meal_id}/refresh-image": {
+      "post": {
+        "operationId": "refresh_meal_image_api_v1_meals__meal_id__refresh_image_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "meal_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Meal Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MealDetailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Refresh Meal Image",
+        "tags": [
+          "meals"
+        ]
+      }
+    },
     "/api/v1/meals/{meal_id}/retry-enrichment": {
       "post": {
         "operationId": "retry_meal_enrichment_api_v1_meals__meal_id__retry_enrichment_post",
@@ -9334,6 +9533,59 @@
           }
         },
         "summary": "Retry Meal Enrichment",
+        "tags": [
+          "meals"
+        ]
+      }
+    },
+    "/api/v1/meals/{meal_id}/upload-image": {
+      "post": {
+        "operationId": "upload_meal_image_api_v1_meals__meal_id__upload_image_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "meal_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Meal Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_meal_image_api_v1_meals__meal_id__upload_image_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MealDetailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Upload Meal Image",
         "tags": [
           "meals"
         ]

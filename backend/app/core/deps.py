@@ -15,6 +15,9 @@ from app.adapters.exports.stub import StubDigitalCartProvider
 from app.adapters.flyers.base import FlyerProvider
 from app.adapters.flyers.flipp_adapter import FlippFlyerAdapter
 from app.adapters.flyers.stub import StubFlyerProvider
+from app.adapters.images.base import ImageProvider
+from app.adapters.images.pixabay import PixabayImageAdapter
+from app.adapters.images.stub import StubImageProvider
 from app.adapters.llm.base import LLMProvider
 from app.adapters.llm.openai_adapter import OpenAILLMAdapter
 from app.adapters.llm.stub import StubLLMProvider
@@ -24,6 +27,9 @@ from app.adapters.recipes.stub import StubRecipeFetcher
 from app.adapters.search.base import SearchProvider
 from app.adapters.search.searxng_adapter import SearXNGSearchAdapter
 from app.adapters.search.stub import StubSearchProvider
+from app.adapters.storage.base import StorageProvider
+from app.adapters.storage.local import LocalStorageAdapter
+from app.adapters.storage.stub import StubStorageProvider
 from app.core.config import get_settings
 from app.core.database import SessionLocal, get_db
 from app.core.security import COMPANION_TOKEN_PREFIX, decode_session_token, hash_companion_token
@@ -149,6 +155,26 @@ def get_search_provider() -> SearchProvider:
     return StubSearchProvider()
 
 
+def get_image_provider() -> ImageProvider:
+    settings = get_settings()
+    if (
+        settings.app_env == "test"
+        or settings.image_provider == "stub"
+        or not settings.pixabay_api_key
+    ):
+        return StubImageProvider(configured=settings.pixabay_configured)
+    return PixabayImageAdapter(
+        api_key=settings.pixabay_api_key, timeout=settings.image_download_timeout_seconds
+    )
+
+
+def get_storage_provider() -> StorageProvider:
+    settings = get_settings()
+    if settings.app_env == "test":
+        return StubStorageProvider()
+    return LocalStorageAdapter(settings.storage_local_path)
+
+
 def get_session_factory() -> async_sessionmaker[AsyncSession]:
     return SessionLocal
 
@@ -176,6 +202,8 @@ SearchProviderDep = Annotated[SearchProvider, Depends(get_search_provider)]
 SessionFactoryDep = Annotated[async_sessionmaker[AsyncSession], Depends(get_session_factory)]
 CartExportAdapterDep = Annotated[CartExportAdapter, Depends(get_cart_export_adapter)]
 DigitalCartProviderDep = Annotated[DigitalCartProvider, Depends(get_digital_cart_provider)]
+ImageProviderDep = Annotated[ImageProvider, Depends(get_image_provider)]
+StorageProviderDep = Annotated[StorageProvider, Depends(get_storage_provider)]
 
 
 class AuthContext(BaseModel):

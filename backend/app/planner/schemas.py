@@ -151,6 +151,8 @@ class PlanSlotMealOut(BaseModel):
     ingredient_count: int
     enrichment_status: str
     avg_rating: float | None = None
+    image_url: str | None = None
+    image_source: str | None = None
 
 
 class SlotDealBadgeOut(BaseModel):
