@@ -672,10 +672,17 @@ async def update_meal(
         meal.tags = data.tags.model_dump() if data.tags is not None else empty_tags()
     if "allergen_flags" in fields:
         meal.allergen_flags = data.allergen_flags or []
+    recipe_details_replaced = False
     if "components" in fields and data.components is not None:
         await replace_components(db, meal, data.components, ctx.household_id)
+        recipe_details_replaced = True
     if "ingredients" in fields and data.ingredients is not None:
         await replace_ingredients(db, meal, data.ingredients, ctx.household_id)
+        recipe_details_replaced = True
+    if recipe_details_replaced and "tags" not in fields:
+        tags = dict(meal.tags or {})
+        if tags.pop("summary", None) is not None:
+            meal.tags = tags
     if meal.enrichment_status == "failed" and data.ingredients:
         meal.enrichment_status = "ready"
         meal.enrichment_error = None

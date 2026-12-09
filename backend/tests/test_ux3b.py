@@ -240,6 +240,30 @@ async def test_meal_write_sanitizes_pre_prep_notes(client: AsyncClient) -> None:
     assert patch.json()["pre_prep_notes"] == "Thaw chicken overnight."
 
 
+async def test_recipe_detail_edits_invalidate_stale_tag_summary(client: AsyncClient) -> None:
+    await register(client, "ux3b-stale-summary@example.com")
+    response = await client.post(
+        "/api/v1/meals",
+        json={
+            "title": "Chicken rice",
+            "auto_enrich": False,
+            "tags": {"summary": "Chicken rice with garlic and scallions."},
+            "components": [{"role": "main", "name": "Chicken rice"}],
+            "ingredients": [{"display_name": "chicken", "category": "meat"}],
+        },
+    )
+    assert response.status_code == 201, response.text
+
+    patch = await client.patch(
+        f"/api/v1/meals/{response.json()['id']}",
+        json={"ingredients": [{"display_name": "beef", "category": "meat"}]},
+    )
+
+    assert patch.status_code == 200, patch.text
+    assert patch.json()["tags"].get("summary") is None
+    assert patch.json()["recipe_summary"] == "Made with beef"
+
+
 async def test_hydrate_plan_omits_sanitized_legacy_pre_prep_notes(
     client: AsyncClient, llm_provider: StubLLMProvider
 ) -> None:
