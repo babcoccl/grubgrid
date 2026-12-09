@@ -115,6 +115,7 @@ async def test_instacart_idp_posts_measurements_and_resolves_retailer() -> None:
         items=[
             ExportItem(display_name="Ground beef", quantity=1.5, unit="lb"),
             ExportItem(display_name="Eggs", quantity=1, unit="dozen"),
+            ExportItem(display_name="Rice noodles", quantity=500, unit="g"),
         ],
         store_name="Aldi",
         store_slug="aldi",
@@ -133,6 +134,8 @@ async def test_instacart_idp_posts_measurements_and_resolves_retailer() -> None:
     )
     first = payload["line_items"][0]
     assert first["line_item_measurements"] == [{"quantity": 1.5, "unit": "pound"}]
+    assert payload["line_items"][1]["line_item_measurements"] == [{"quantity": 12, "unit": "each"}]
+    assert payload["line_items"][2]["line_item_measurements"] == [{"quantity": 500, "unit": "gram"}]
     assert "quantity" not in first
     assert "unit" not in first
     lookup = next(req for req in requests if req.method == "GET")

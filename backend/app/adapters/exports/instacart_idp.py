@@ -9,22 +9,39 @@ from app.adapters.exports.base import DigitalCartLinkResult, ExportItem
 UNIT_MAP = {
     "lb": "pound",
     "oz": "ounce",
+    "g": "gram",
+    "gram": "gram",
+    "kg": "kilogram",
+    "ml": "milliliter",
+    "l": "liter",
+    "liter": "liter",
+    "litre": "liter",
     "cup": "cup",
     "tbsp": "tablespoon",
     "tsp": "teaspoon",
     "gallon": "gallon",
+    "pint": "pint",
+    "quart": "quart",
+    "fl oz": "fl oz",
     "count": "each",
-    "pack": "pack",
-    "bag": "bag",
-    "box": "box",
+    "pack": "package",
+    "package": "package",
+    "bag": "each",
+    "box": "each",
     "can": "can",
-    "jar": "jar",
-    "loaf": "loaf",
-    "dozen": "dozen",
+    "jar": "each",
+    "loaf": "each",
     "bunch": "bunch",
     "head": "head",
-    "bottle": "bottle",
+    "bottle": "each",
 }
+
+
+def _map_measurement(quantity: float, unit: str | None) -> dict[str, float | str]:
+    normalized = (unit or "").strip().lower()
+    if normalized == "dozen":
+        return {"quantity": quantity * 12, "unit": "each"}
+    return {"quantity": quantity, "unit": UNIT_MAP.get(normalized, "each")}
 
 
 class InstacartIDPError(RuntimeError):
@@ -54,8 +71,7 @@ def map_line_item(item: ExportItem) -> dict[str, Any]:
         "display_text": _display_text(item),
     }
     if item.quantity is not None and item.quantity > 0:
-        unit = UNIT_MAP.get((item.unit or "").strip().lower(), "each")
-        line_item["line_item_measurements"] = [{"quantity": item.quantity, "unit": unit}]
+        line_item["line_item_measurements"] = [_map_measurement(item.quantity, item.unit)]
     return line_item
 
 
