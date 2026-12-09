@@ -1,8 +1,8 @@
 # SupperGrid — Project Documentation Index
 
-> **Current Project Stage:** Phase 3 Complete (`71d1682`); Post-Phase-3 UX Sprint (`UX2-A`–`UX2-C`) Specs Ready  
+> **Current Project Stage:** Phase 3 + UX2 + `PERF-1` Merged (`e2df2ba`) — Ready for DS920+ Redeploy & Live Latency Verification  
 > **Repository:** `babcoccl/grubgrid`  
-> **Last Updated:** 2026-12-08
+> **Last Updated:** 2026-12-09
 
 This directory is the durable system of record for SupperGrid's product requirements, system architecture, phased roadmap, Devin.ai execution workflow, Architecture Decision Records (ADRs), and implementation specifications.
 
@@ -18,7 +18,7 @@ This directory is the durable system of record for SupperGrid's product requirem
 | [03-phased-roadmap.md](./03-phased-roadmap.md) | Phases 0–6 delivery plan, MVP vertical increments (1A–1E), and Devin.ai Max Lite/Pro execution strategy | Approved Baseline v1 |
 | [04-devin-execution-playbook.md](./04-devin-execution-playbook.md) | Standardized Devin.ai prompt template (`babcoccl/grubgrid`), skill & model matrix, self-review checklist, and human PR approval gate | Approved Baseline v1 |
 | [05-ux-refinement-design-brief.md](./05-ux-refinement-design-brief.md) | "Plan First, Configure Later" UX Refinement Sprint brief & consolidated live-testing feedback (#1–#12) | Completed (`UX-1` to `UX-3` Merged) |
-| [06-ux-v2-feedback-log.md](./06-ux-v2-feedback-log.md) | Post-Phase-2C/3 live UX review feedback log (#1–#31) & verified bug root causes feeding `UX2-A`–`UX2-C` | Ready for UX2 Sprint |
+| [06-ux-v2-feedback-log.md](./06-ux-v2-feedback-log.md) | Post-Phase-2C/3 live UX review feedback log (#1–#31) & verified bug root causes feeding `UX2-A`–`UX2-C` | Completed (`UX2-A` to `UX2-C` Merged) |
 
 ---
 
@@ -39,6 +39,7 @@ This directory is the durable system of record for SupperGrid's product requirem
 | [ADR-0011](./adr/0011-companion-extension-and-safety-engine.md) | Chromium MV3 Companion Extension (`sgc_` revocable API tokens, Hannaford helper, JSON-LD recipe clipper) & Deterministic Allergen Safety Engine | Accepted |
 | [ADR-0012](./adr/0012-selective-retailer-integrations-and-product-memory.md) | Selective low-friction retailer cart integrations (Instacart IDP), first-class web-app Household Product Memory (`household_product_links`), and backend-first recipe discovery resilience | Accepted |
 | [ADR-0013](./adr/0013-phase-3-personalization-and-digital-cart-transparency.md) | Phase 3 Personalization: non-blocking bold per-person allergy alerts (`household_people`), lightweight breakfast/school-lunch routines (Phase 4 school lunch calendar hook), and vendor digital-cart transparency | Accepted |
+| [ADR-0014](./adr/0014-fast-two-phase-meal-planning.md) | Fast Two-Phase Meal Planning (`SlimPlannedWeekDraft` + async background recipe enrichment), parallel time-boxed discovery with in-week caching, and `json_schema` LLM hardening | Accepted |
 
 ---
 
@@ -67,7 +68,8 @@ This directory is the durable system of record for SupperGrid's product requirem
 | [phase-3b-appliances-and-weekly-schedule.md](./specs/phase-3b-appliances-and-weekly-schedule.md) | `PHASE-3B`: Kitchen appliance inventory (`households.appliances`), day-of-week time budgets & rhythm (`household_day_schedules`), schedule-aware planner & This Week Pre-Prep Reminders strip | Completed & Merged (`c18e85e`) |
 | [phase-3c-rotating-breakfast-and-school-lunches.md](./specs/phase-3c-rotating-breakfast-and-school-lunches.md) | `PHASE-3C`: Lightweight rotating breakfast & per-person school-lunch templates (`routine_meal_templates`/`items`), automatic shopping list expansion & compact summary strip | Completed & Merged (`4921df7`) |
 | [phase-3d-selective-instacart-idp-and-cart-badges.md](./specs/phase-3d-selective-instacart-idp-and-cart-badges.md) | `PHASE-3D`: Official `InstacartIDPAdapter` (`POST /idp/v1/products/products_link`, `line_item_measurements`, URL caching) selectively enabled for Aldi/Costco/Target/Walmart/Shaw's + explicit Digital Cart vs. Manual vendor badges | Completed & Merged (`71d1682`) |
-| [ux2-devin-prompts.md](./specs/ux2-devin-prompts.md) | Mobile-friendly sequential Devin kickoff prompt launcher for Post-Phase-3 UX Sprint (`UX2-A`, `UX2-B`, `UX2-C`) | Ready for Devin.ai |
-| [ux2-a-this-week-reroll-fix-and-recipe-grounding.md](./specs/ux2-a-this-week-reroll-fix-and-recipe-grounding.md) | `UX2-A`: Fix Tuesday Reroll slot-wiping bug, novice-safe recipe steps + online grounding, remove Lock/Draft ceremony, This Week accordion & Deals checkbox, context-aware Back nav & sidebar ordering | Ready for Devin.ai |
-| [ux2-b-meals-standardization-and-kid-fork-toggle.md](./specs/ux2-b-meals-standardization-and-kid-fork-toggle.md) | `UX2-B`: App-wide `Enable Kid Fork` toggle, standardized Meal cards (`recipe_summary`, no `"text casual"` pills), direct in-place Edit & unburied Delete, compact plain-text ingredients | Ready for Devin.ai |
-| [ux2-c-deals-shopping-and-staples-cleanup.md](./specs/ux2-c-deals-shopping-and-staples-cleanup.md) | `UX2-C`: Deals 1-click `+ Add to List` & category/store search, Shopping List calm & live filter, Staples simplification (no cadence/group/slider; `+ Add to List`) | Ready for Devin.ai |
+| [ux2-devin-prompts.md](./specs/ux2-devin-prompts.md) | Mobile-friendly sequential Devin kickoff prompt launcher for Post-Phase-3 UX Sprint (`UX2-A`, `UX2-B`, `UX2-C`) | Completed (`UX2-A`–`UX2-C` Merged) |
+| [ux2-a-this-week-reroll-fix-and-recipe-grounding.md](./specs/ux2-a-this-week-reroll-fix-and-recipe-grounding.md) | `UX2-A`: Fix Tuesday Reroll slot-wiping bug, novice-safe recipe steps + online grounding, remove Lock/Draft ceremony, This Week accordion & Deals checkbox, context-aware Back nav & sidebar ordering | Completed & Merged (`5f00790`, `e60738f`) |
+| [ux2-b-meals-standardization-and-kid-fork-toggle.md](./specs/ux2-b-meals-standardization-and-kid-fork-toggle.md) | `UX2-B`: App-wide `Enable Kid Fork` toggle, standardized Meal cards (`recipe_summary`, no `"text casual"` pills), direct in-place Edit & unburied Delete, compact plain-text ingredients | Completed & Merged (`4b51ff6`) |
+| [ux2-c-deals-shopping-and-staples-cleanup.md](./specs/ux2-c-deals-shopping-and-staples-cleanup.md) | `UX2-C`: Deals 1-click `+ Add to List` & category/store search, Shopping List calm & live filter, Staples simplification (no cadence/group/slider; `+ Add to List`) | Completed & Merged (`cb18045`) |
+| [perf-1-fast-two-phase-meal-planner.md](./specs/perf-1-fast-two-phase-meal-planner.md) | `PERF-1`: Fast two-phase weekly planner (`SlimPlannedWeekDraft` + async `_enrich_meal_task`), parallel 8s-capped Stage 2 discovery + in-week cache, `json_schema` LLM hardening, and GPU Outpost benchmark CLI | Completed & Merged (`e2df2ba`) |

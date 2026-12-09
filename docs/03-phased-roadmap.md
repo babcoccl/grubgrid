@@ -74,6 +74,7 @@ flowchart LR
 - Vision-LLM receipt & order-confirmation scanning (photo/PDF/text upload → extract purchased items, store, price, brand/product name) feeding directly into `household_product_links` and optional barcode scanning.
 - **School Lunch Calendar Integration (Stretch Goal):** Scrape/parse digital school lunch calendars & newsletters (day-by-day cafeteria menus via URL/HTML/PDF/Vision-LLM) so families can see school menus alongside This Week and mark *"Buy Hot Lunch"* days to automatically reduce packed-lunch shopping items.
 - Open smart-board interfaces: tokenized `.ics` iCal calendar feed, read-only JSON endpoint, and clean kiosk embed view compatible with **Home Assistant**, **MagicMirror²**, **Home Screens**, and **DAKboard**.
+- *Schema Hygiene Note (Migration `0016`):* Add partial unique index `uq_shopping_lists_household_week_standalone` on `shopping_lists (household_id, week_start_date) WHERE meal_plan_id IS NULL` as belt-and-suspenders DB enforcement alongside `lock_shopping_list_week()`'s advisory lock.
 
 ### Phase 5: Clinical Picky-Eater Progressive Reintroduction (Dedicated R&D Phase)
 *Goal: Evidence-based support for gradually expanding children's accepted foods.*
