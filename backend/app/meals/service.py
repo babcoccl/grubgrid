@@ -168,7 +168,7 @@ def derive_recipe_summary(meal: Meal, components: Sequence[MealComponent]) -> st
     if main is not None and main.instructions and main.instructions.strip():
         text = " ".join(main.instructions.split())
         # Strip a leading step number so "1. Preheat the oven." previews as the step.
-        text = re.sub(r"^(?:step\s+\d+|\d+[.)])\s+", "", text, flags=re.IGNORECASE)
+        text = re.sub(r"^(?:step\s+\d+[.)]?|\d+[.)])\s+", "", text, flags=re.IGNORECASE)
         first_sentence = re.split(r"(?<=[.!?])\s", text, maxsplit=1)[0]
         if first_sentence.strip(" ."):
             return _truncate_summary(first_sentence.strip())

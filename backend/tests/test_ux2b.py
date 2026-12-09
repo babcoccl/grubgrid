@@ -141,7 +141,7 @@ async def test_recipe_summary_strips_leading_step_numbers(client: AsyncClient) -
                 {
                     "role": "main",
                     "name": "Baked chicken",
-                    "instructions": "1. Preheat the oven to 425F. 2. Bake for 25 minutes.",
+                    "instructions": "Step 1. Preheat the oven to 425F. Step 2. Bake for 25 minutes.",
                 }
             ],
             "ingredients": [{"display_name": "Chicken", "category": "meat"}],
