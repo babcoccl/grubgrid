@@ -233,7 +233,7 @@ async def _enrich_meal_task(
     skip_url_fetch: bool = False,
 ) -> None:
     async with session_factory() as session:
-        meal = await _get_meal(session, meal_id, household_id)
+        meal = await _get_meal(session, meal_id, household_id, for_update=True)
         if meal is None or meal.enrichment_status != "pending":
             return
         title = meal.title
