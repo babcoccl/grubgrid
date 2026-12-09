@@ -23,7 +23,7 @@ from app.deals.models import StoreDeal
 from app.deals.service import current_week_start
 from app.households.models import Household, HouseholdStore
 from app.meals.models import Meal, MealIngredient
-from app.planner.models import MealPlan, MealPlanSlot
+from app.planner.models import MealPlan, MealPlanDayBreakfast, MealPlanDayLunch, MealPlanSlot
 from app.routines.models import RoutineMealTemplate
 from app.shopping.aggregator import (
     AggregatedItem,
@@ -581,6 +581,93 @@ async def generate(
             )
             for staple in staples
         )
+    # Prepared breakfast meals (Phase 4A): merge their ingredients once per week.
+    breakfast_rows: list[MealPlanDayBreakfast] = []
+    lunch_overrides: dict[tuple[int, uuid.UUID | None], str] = {}
+    if plan is not None:
+        breakfast_rows = list(
+            (
+                await db.scalars(
+                    select(MealPlanDayBreakfast).where(
+                        MealPlanDayBreakfast.household_id == ctx.household_id,
+                        MealPlanDayBreakfast.meal_plan_id == plan.id,
+                    )
+                )
+            ).all()
+        )
+        lunch_rows = list(
+            (
+                await db.scalars(
+                    select(MealPlanDayLunch).where(
+                        MealPlanDayLunch.household_id == ctx.household_id,
+                        MealPlanDayLunch.meal_plan_id == plan.id,
+                    )
+                )
+            ).all()
+        )
+        lunch_overrides = {(row.day_of_week, row.person_id): row.mode for row in lunch_rows}
+    prepared_breakfast_meal_ids = [
+        row.meal_id
+        for row in breakfast_rows
+        if row.mode == "prepared_meal" and row.meal_id is not None
+    ]
+    for breakfast_meal_id in prepared_breakfast_meal_ids:
+        breakfast_meal = await db.scalar(
+            select(Meal).where(
+                Meal.household_id == ctx.household_id,
+                Meal.id == breakfast_meal_id,
+            )
+        )
+        if breakfast_meal is None:
+            continue
+        ingredients = (
+            await db.scalars(
+                select(MealIngredient).where(
+                    MealIngredient.household_id == ctx.household_id,
+                    MealIngredient.meal_id == breakfast_meal.id,
+                )
+            )
+        ).all()
+        inputs.extend(
+            IngredientInput(
+                canonical_name=ingredient.canonical_name,
+                display_name=ingredient.display_name,
+                quantity=float(ingredient.quantity) if ingredient.quantity is not None else None,
+                unit=ingredient.unit,
+                category=ingredient.category,
+                source_type="meal",
+                meal_id=breakfast_meal.id,
+                default_store_id=ingredient.default_store_id,
+            )
+            for ingredient in ingredients
+            if data.include_optional_ingredients or not ingredient.is_optional
+        )
+    breakfast_skip_days = {
+        row.day_of_week for row in breakfast_rows if row.mode in ("prepared_meal", "skip")
+    }
+
+    def _lunch_mode(day: int, person_id: uuid.UUID | None) -> str:
+        if person_id is not None:
+            if (day, person_id) in lunch_overrides:
+                return lunch_overrides[(day, person_id)]
+            if (day, None) in lunch_overrides:
+                return lunch_overrides[(day, None)]
+            return "pack"
+        kid_modes = [
+            mode
+            for (override_day, override_person), mode in lunch_overrides.items()
+            if override_day == day and override_person is not None
+        ]
+        if kid_modes:
+            if "pack" in kid_modes:
+                return "pack"
+            if "school_plus_snacks" in kid_modes:
+                return "school_plus_snacks"
+            return "off"
+        if (day, None) in lunch_overrides:
+            return lunch_overrides[(day, None)]
+        return "pack"
+
     if data.include_routines:
         routine_templates = list(
             (
@@ -593,10 +680,53 @@ async def generate(
             ).all()
         )
         for template in routine_templates:
-            active_day_count = max(1, len(template.active_days or []))
+            active_days = [int(day) for day in template.active_days or []]
+            if template.period == "school_lunch":
+                pack_days = 0
+                snack_days = 0
+                for day in active_days:
+                    mode = _lunch_mode(day, template.person_id)
+                    if mode == "pack":
+                        pack_days += 1
+                        snack_days += 1
+                    elif mode == "school_plus_snacks":
+                        snack_days += 1
+                for routine_item in template.items:
+                    effective_days = snack_days if routine_item.item_role == "snack" else pack_days
+                    if effective_days == 0:
+                        continue
+                    quantity = (
+                        float(Decimal(str(routine_item.quantity)) * effective_days)
+                        if routine_item.per_occurrence and routine_item.quantity is not None
+                        else float(routine_item.quantity)
+                        if routine_item.quantity is not None
+                        else None
+                    )
+                    inputs.append(
+                        IngredientInput(
+                            canonical_name=routine_item.canonical_name,
+                            display_name=routine_item.display_name,
+                            quantity=quantity,
+                            unit=routine_item.unit,
+                            category=routine_item.category,
+                            source_type="routine",
+                            default_store_id=routine_item.default_store_id,
+                            routine_title=template.title,
+                        )
+                    )
+                continue
+            if template.period == "breakfast" and breakfast_skip_days:
+                effective_active_days = [
+                    day for day in active_days if day not in breakfast_skip_days
+                ]
+            else:
+                effective_active_days = active_days
+            active_day_count = len(effective_active_days)
             for routine_item in template.items:
+                if routine_item.per_occurrence and active_day_count == 0:
+                    continue
                 quantity = (
-                    float(Decimal(str(routine_item.quantity)) * active_day_count)
+                    float(Decimal(str(routine_item.quantity)) * max(1, active_day_count))
                     if routine_item.per_occurrence and routine_item.quantity is not None
                     else float(routine_item.quantity)
                     if routine_item.quantity is not None

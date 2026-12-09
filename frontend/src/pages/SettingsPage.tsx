@@ -49,6 +49,7 @@ function HouseholdCard() {
     default_dinners_per_week: household?.default_dinners_per_week ?? 5,
     default_new_meal_ratio: household?.default_new_meal_ratio ?? 0.35,
     enable_kid_forks: household?.enable_kid_forks ?? true,
+    show_breakfast_lunch_on_week: household?.show_breakfast_lunch_on_week ?? true,
   })
   const [saved, setSaved] = useState(false)
 
@@ -62,6 +63,7 @@ function HouseholdCard() {
           default_dinners_per_week: form.default_dinners_per_week,
           default_new_meal_ratio: form.default_new_meal_ratio,
           enable_kid_forks: form.enable_kid_forks,
+          show_breakfast_lunch_on_week: form.show_breakfast_lunch_on_week,
         },
       })
       if (error) throw new Error(errorMessage(error))
@@ -149,6 +151,22 @@ function HouseholdCard() {
               Enable Kid Fork notes
               <span className="muted mt-0.5 block text-xs font-normal">
                 Show parallel kid-friendly meal variations on recipes and weekly plans. Turn off if your household doesn't use kid forks.
+              </span>
+            </span>
+          </label>
+        </div>
+        <div className="sm:col-span-2">
+          <label className="flex items-start gap-2.5 text-sm font-medium">
+            <input
+              type="checkbox"
+              className="mt-0.5 size-4 accent-emerald-600"
+              checked={form.show_breakfast_lunch_on_week}
+              onChange={(e) => setForm({ ...form, show_breakfast_lunch_on_week: e.target.checked })}
+            />
+            <span>
+              Show Breakfast & School Lunch on This Week
+              <span className="muted mt-0.5 block text-xs font-normal">
+                Display the quiet breakfast and kids' school-lunch footer at the bottom of each day's dinner card. Turn off for dinner-only planning.
               </span>
             </span>
           </label>

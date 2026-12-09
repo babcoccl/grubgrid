@@ -3,9 +3,11 @@ from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import (
+    CheckConstraint,
     Date,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
@@ -83,3 +85,63 @@ class RecipeDomainCooldown(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
+
+
+class MealPlanDayBreakfast(TenantMixin, TimestampMixin, Base):
+    __tablename__ = "meal_plan_day_breakfasts"
+    __table_args__ = (
+        UniqueConstraint("meal_plan_id", "day_of_week", name="uq_plan_day_breakfasts_plan_day"),
+        CheckConstraint(
+            "day_of_week >= 0 AND day_of_week <= 6", name="ck_plan_day_breakfasts_day_range"
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    meal_plan_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("meal_plans.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    day_of_week: Mapped[int] = mapped_column(Integer, nullable=False)
+    mode: Mapped[str] = mapped_column(
+        String(24), default="options", server_default="options", nullable=False
+    )
+    options_text: Mapped[str | None] = mapped_column(String(240))
+    meal_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("meals.id", ondelete="SET NULL"), index=True
+    )
+
+
+class MealPlanDayLunch(TenantMixin, TimestampMixin, Base):
+    __tablename__ = "meal_plan_day_lunches"
+    __table_args__ = (
+        Index(
+            "uq_plan_day_lunches_plan_day_person",
+            "meal_plan_id",
+            "day_of_week",
+            "person_id",
+            unique=True,
+            postgresql_where=text("person_id IS NOT NULL"),
+        ),
+        Index(
+            "uq_plan_day_lunches_plan_day_default",
+            "meal_plan_id",
+            "day_of_week",
+            unique=True,
+            postgresql_where=text("person_id IS NULL"),
+        ),
+        CheckConstraint(
+            "day_of_week >= 0 AND day_of_week <= 6", name="ck_plan_day_lunches_day_range"
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    meal_plan_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("meal_plans.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    day_of_week: Mapped[int] = mapped_column(Integer, nullable=False)
+    person_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("household_people.id", ondelete="CASCADE"), index=True
+    )
+    mode: Mapped[str] = mapped_column(
+        String(24), default="pack", server_default="pack", nullable=False
+    )
+    notes: Mapped[str | None] = mapped_column(String(200))

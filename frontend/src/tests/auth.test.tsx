@@ -26,6 +26,7 @@ const session = (role: 'owner' | 'member' = 'owner'): Schemas['AuthSessionRespon
     dislikes: [],
     dietary_notes: null,
     enable_kid_forks: true,
+      show_breakfast_lunch_on_week: true,
   },
   members: [
     { user_id: 'u1', email: 'alex@example.com', display_name: 'Alex', role },

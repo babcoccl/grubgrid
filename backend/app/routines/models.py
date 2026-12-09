@@ -57,6 +57,9 @@ class RoutineMealItem(TenantMixin, Base):
     per_occurrence: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=text("false"), nullable=False
     )
+    item_role: Mapped[str] = mapped_column(
+        String(16), default="main", server_default="main", nullable=False
+    )
     sort_order: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
 
     template: Mapped[RoutineMealTemplate] = relationship(back_populates="items")

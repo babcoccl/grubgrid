@@ -490,6 +490,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/meal-plans/{plan_id}/days/{day_of_week}/breakfast": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Day Breakfast */
+        put: operations["update_day_breakfast_api_v1_meal_plans__plan_id__days__day_of_week__breakfast_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/meal-plans/{plan_id}/days/{day_of_week}/lunch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Day Lunch */
+        put: operations["update_day_lunch_api_v1_meal_plans__plan_id__days__day_of_week__lunch_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/meal-plans/{plan_id}/lock": {
         parameters: {
             query?: never;
@@ -1171,6 +1205,74 @@ export interface components {
              */
             week_start_date: string;
         };
+        /** DayBreakfastOut */
+        DayBreakfastOut: {
+            /**
+             * Is Override
+             * @default false
+             */
+            is_override: boolean;
+            /** Meal Id */
+            meal_id?: string | null;
+            /** Meal Title */
+            meal_title?: string | null;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "options" | "prepared_meal" | "skip";
+            /** Options Text */
+            options_text?: string | null;
+        };
+        /** DayBreakfastUpdateRequest */
+        DayBreakfastUpdateRequest: {
+            /** Meal Id */
+            meal_id?: string | null;
+            /**
+             * Mode
+             * @default options
+             * @enum {string}
+             */
+            mode: "options" | "prepared_meal" | "skip";
+            /** Options Text */
+            options_text?: string | null;
+            /**
+             * Reset To Default
+             * @default false
+             */
+            reset_to_default: boolean;
+        };
+        /** DayLunchUpdateRequest */
+        DayLunchUpdateRequest: {
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "pack" | "school_plus_snacks" | "off";
+            /** Notes */
+            notes?: string | null;
+            /** Person Id */
+            person_id?: string | null;
+        };
+        /** DayPersonLunchOut */
+        DayPersonLunchOut: {
+            /**
+             * Is Override
+             * @default false
+             */
+            is_override: boolean;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "pack" | "school_plus_snacks" | "off";
+            /** Person Id */
+            person_id: string | null;
+            /** Person Name */
+            person_name: string;
+            /** Summary */
+            summary?: string | null;
+        };
         /** DayScheduleOut */
         DayScheduleOut: {
             /** Allow Pre Prep */
@@ -1468,6 +1570,11 @@ export interface components {
             name: string;
             /** Preferred Recipe Sites */
             preferred_recipe_sites?: string[];
+            /**
+             * Show Breakfast Lunch On Week
+             * @default true
+             */
+            show_breakfast_lunch_on_week: boolean;
             /** Timezone */
             timezone: string;
             /** Zip Code */
@@ -1597,6 +1704,8 @@ export interface components {
             name?: string | null;
             /** Preferred Recipe Sites */
             preferred_recipe_sites?: string[] | null;
+            /** Show Breakfast Lunch On Week */
+            show_breakfast_lunch_on_week?: boolean | null;
             /** Timezone */
             timezone?: string | null;
             /** Zip Code */
@@ -2031,6 +2140,7 @@ export interface components {
         };
         /** MealPlanSlotOut */
         MealPlanSlotOut: {
+            breakfast?: components["schemas"]["DayBreakfastOut"] | null;
             /** Custom Kid Notes */
             custom_kid_notes: string | null;
             /** Custom Pre Prep Notes */
@@ -2043,6 +2153,8 @@ export interface components {
              */
             id: string;
             latest_feedback?: components["schemas"]["SlotFeedbackSummaryOut"] | null;
+            /** Lunches */
+            lunches?: components["schemas"]["DayPersonLunchOut"][];
             /** Matched Deals */
             matched_deals: components["schemas"]["SlotDealBadgeOut"][];
             /** Max Active Minutes */
@@ -2443,6 +2555,12 @@ export interface components {
             /** Display Name */
             display_name: string;
             /**
+             * Item Role
+             * @default main
+             * @enum {string}
+             */
+            item_role: "main" | "snack";
+            /**
              * Per Occurrence
              * @default false
              */
@@ -2467,6 +2585,12 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /**
+             * Item Role
+             * @default main
+             * @enum {string}
+             */
+            item_role: "main" | "snack";
             /** Per Occurrence */
             per_occurrence: boolean;
             /** Quantity */
@@ -2486,6 +2610,12 @@ export interface components {
             category: string;
             /** Display Name */
             display_name: string;
+            /**
+             * Item Role
+             * @default main
+             * @enum {string}
+             */
+            item_role: "main" | "snack";
             /**
              * Per Occurrence
              * @default false
@@ -4323,6 +4453,78 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MealPlanOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_day_breakfast_api_v1_meal_plans__plan_id__days__day_of_week__breakfast_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: string;
+                day_of_week: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DayBreakfastUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MealPlanSlotOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_day_lunch_api_v1_meal_plans__plan_id__days__day_of_week__lunch_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: string;
+                day_of_week: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DayLunchUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MealPlanSlotOut"];
                 };
             };
             /** @description Validation Error */

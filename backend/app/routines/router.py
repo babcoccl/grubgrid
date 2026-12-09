@@ -90,6 +90,7 @@ def _template_out(
                     else None
                 ),
                 per_occurrence=item.per_occurrence,
+                item_role=item.item_role,
                 sort_order=item.sort_order,
             )
             for item in items
@@ -143,6 +144,7 @@ def _make_items(
             category=item.category,
             default_store_id=item.default_store_id,
             per_occurrence=item.per_occurrence,
+            item_role=item.item_role,
             sort_order=index,
         )
         for index, item in enumerate(items)
