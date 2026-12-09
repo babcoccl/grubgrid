@@ -165,7 +165,7 @@ def _truncate_summary(text: str) -> str:
 
 _SUMMARY_INSTRUCTION_LEAD = re.compile(
     r"^(?:step\s+\d+[.)]?:?|\d+[.)])?\s*"
-    r"(?:preheat|heat|bring|pat|line|grease|cook|bake|roast|season|stir|mix|combine|add)\b",
+    r"(?:preheat|heat|bring|pat|line|grease|cook|bake|season|stir|mix|combine|add)\b",
     re.IGNORECASE,
 )
 

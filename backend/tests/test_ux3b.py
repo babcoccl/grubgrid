@@ -123,6 +123,10 @@ def test_derive_recipe_summary_prefers_tags_then_ingredients_and_never_instructi
     assert derive_recipe_summary(meal, components, ingredients) == (
         "Made with chicken thighs, baby potatoes, zucchini, and garlic"
     )
+    meal.tags = {"summary": "Roast beef with carrots, potatoes, and pan gravy."}
+    assert (
+        derive_recipe_summary(meal, [], []) == "Roast beef with carrots, potatoes, and pan gravy."
+    )
 
 
 def test_derive_recipe_summary_component_and_raw_input_fallbacks_are_safe() -> None:
