@@ -65,7 +65,7 @@ async def test_enable_kid_forks_defaults_true_and_persists_false(client: AsyncCl
     assert resp.json()["enable_kid_forks"] is True
 
 
-async def test_recipe_summary_from_instructions_components_and_raw_input(
+async def test_recipe_summary_uses_ingredients_components_and_safe_raw_input(
     client: AsyncClient,
 ) -> None:
     await _register(client, "summary@example.com")
@@ -91,12 +91,12 @@ async def test_recipe_summary_from_instructions_components_and_raw_input(
     resp = await client.get("/api/v1/meals")
     assert resp.status_code == 200
     summaries = {meal["id"]: meal for meal in resp.json()}
-    assert summaries[meal_id]["recipe_summary"] == "Roast everything at 425F until crisp."
+    assert summaries[meal_id]["recipe_summary"] == "Made with Chicken thighs"
 
     resp = await client.get(f"/api/v1/meals/{meal_id}")
-    assert resp.json()["recipe_summary"] == "Roast everything at 425F until crisp."
+    assert resp.json()["recipe_summary"] == "Made with Chicken thighs"
 
-    # No instructions anywhere: falls back to comma-joined component names.
+    # Without ingredients, distinct components provide the fallback summary.
     resp = await client.post(
         "/api/v1/meals",
         json={
@@ -106,31 +106,27 @@ async def test_recipe_summary_from_instructions_components_and_raw_input(
                 {"role": "main", "name": "Baked ziti"},
                 {"role": "side", "name": "Garlic bread"},
             ],
-            "ingredients": [{"display_name": "Pasta", "category": "pantry"}],
         },
     )
     assert resp.status_code == 201, resp.text
     names_id = resp.json()["id"]
 
-    # No components at all: falls back to truncated raw_input.
-    long_input = "Taco night with all the fixings. " * 10
+    # No components or ingredients: only a brief non-instruction raw_input is used.
+    brief_input = "Taco night with all the fixings."
     resp = await client.post(
         "/api/v1/meals",
-        json={"title": "Raw Input Meal", "raw_input": long_input, "auto_enrich": False},
+        json={"title": "Raw Input Meal", "raw_input": brief_input, "auto_enrich": False},
     )
     assert resp.status_code == 201, resp.text
     raw_id = resp.json()["id"]
 
     resp = await client.get("/api/v1/meals", params={"status": "all"})
     summaries = {meal["id"]: meal for meal in resp.json()}
-    assert summaries[names_id]["recipe_summary"] == "Baked ziti, Garlic bread"
-    raw_summary = summaries[raw_id]["recipe_summary"]
-    assert raw_summary is not None
-    assert len(raw_summary) <= 140
-    assert raw_summary.endswith("…")
+    assert summaries[names_id]["recipe_summary"] == "Baked ziti with Garlic bread"
+    assert summaries[raw_id]["recipe_summary"] == brief_input
 
 
-async def test_recipe_summary_strips_leading_step_numbers(client: AsyncClient) -> None:
+async def test_recipe_summary_never_uses_numbered_instruction_steps(client: AsyncClient) -> None:
     await _register(client, "numbered@example.com")
     resp = await client.post(
         "/api/v1/meals",
@@ -152,10 +148,12 @@ async def test_recipe_summary_strips_leading_step_numbers(client: AsyncClient) -
     assert resp.status_code == 201, resp.text
     meal_id = resp.json()["id"]
     resp = await client.get(f"/api/v1/meals/{meal_id}")
-    assert resp.json()["recipe_summary"] == "Preheat the oven to 425F."
+    assert resp.json()["recipe_summary"] == "Made with Chicken"
 
 
-async def test_recipe_summary_preserves_leading_quantity(client: AsyncClient) -> None:
+async def test_recipe_summary_does_not_use_instruction_like_quantity_text(
+    client: AsyncClient,
+) -> None:
     await _register(client, "quantity@example.com")
     resp = await client.post(
         "/api/v1/meals",
@@ -175,7 +173,7 @@ async def test_recipe_summary_preserves_leading_quantity(client: AsyncClient) ->
     assert resp.status_code == 201, resp.text
     meal_id = resp.json()["id"]
     resp = await client.get(f"/api/v1/meals/{meal_id}")
-    assert resp.json()["recipe_summary"] == "1 hour before serving, marinate the chicken."
+    assert resp.json()["recipe_summary"] == "Made with Chicken"
 
 
 async def test_recipe_summary_uses_names_when_no_main_component(client: AsyncClient) -> None:
@@ -189,13 +187,12 @@ async def test_recipe_summary_uses_names_when_no_main_component(client: AsyncCli
                 {"role": "side", "name": "Garlic bread", "instructions": "Bake until golden."},
                 {"role": "side", "name": "Caesar salad"},
             ],
-            "ingredients": [{"display_name": "Bread", "category": "bakery"}],
         },
     )
     assert resp.status_code == 201, resp.text
     meal_id = resp.json()["id"]
     resp = await client.get(f"/api/v1/meals/{meal_id}")
-    assert resp.json()["recipe_summary"] == "Garlic bread, Caesar salad"
+    assert resp.json()["recipe_summary"] == "Garlic bread with Caesar salad"
 
 
 def _kid_fork_context(enable: bool) -> PlannerContext:

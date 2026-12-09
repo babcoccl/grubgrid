@@ -537,7 +537,7 @@ async def test_single_night_reroll_changes_only_target_and_locked_plan_allows_ed
             "existing_meal_id": None,
             "new_meal": _new_meal("Rerolled Salmon", url="https://recipes.example.com/1"),
             "custom_kid_notes": "Plain salmon portion.",
-            "custom_pre_prep_notes": "Thaw salmon in the morning.",
+            "custom_pre_prep_notes": "Thaw salmon in the morning. Preheat oven to 400°F.",
             "reasoning_badge": "Fresh reroll",
             "matched_deal_ids": [],
         },
@@ -551,6 +551,7 @@ async def test_single_night_reroll_changes_only_target_and_locked_plan_allows_ed
     assert rerolled["id"] == target["id"]
     assert rerolled["meal"]["title"] == "Rerolled Salmon"
     assert rerolled["custom_kid_notes"] == "Plain salmon portion."
+    assert rerolled["custom_pre_prep_notes"] == "Thaw salmon in the morning."
 
     after = (await client.get("/api/v1/meal-plans/current")).json()["plan"]
     for slot in after["slots"]:
@@ -631,7 +632,7 @@ async def test_manual_slot_edit_assigns_clears_and_switches_type(client: AsyncCl
         json={
             "meal_id": extra["id"],
             "custom_kid_notes": "No sauce for kids.",
-            "custom_pre_prep_notes": "Marinate tonight.",
+            "custom_pre_prep_notes": "Marinate tonight. Pat chicken dry.",
         },
     )
     assert resp.status_code == 200, resp.text

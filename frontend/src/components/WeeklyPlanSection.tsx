@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Heart,
   RefreshCw,
   Tag,
 } from 'lucide-react'
@@ -308,6 +309,7 @@ function DinnerSlotCard({
   const kidForksEnabled = session?.household.enable_kid_forks ?? true
   const [openNote, setOpenNote] = useState<'kid' | 'prep' | null>(null)
   const [mealPickerOpen, setMealPickerOpen] = useState(false)
+  const [dealsOpen, setDealsOpen] = useState(false)
   const { dayName } = slotDateParts(slot)
   const total = totalMinutes(slot)
   const meal = slot.meal
@@ -326,6 +328,21 @@ function DinnerSlotCard({
       if (error) throw new Error(errorMessage(error))
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['meal-plan'] }),
+  })
+
+  const saveFavorite = useMutation({
+    mutationFn: async () => {
+      if (!meal) throw new Error('No meal assigned to this night.')
+      const { error } = await api.PATCH('/api/v1/meals/{meal_id}', {
+        params: { path: { meal_id: meal.id } },
+        body: { status: 'active' },
+      })
+      if (error) throw new Error(errorMessage(error))
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['meal-plan'] })
+      await queryClient.invalidateQueries({ queryKey: ['meals'] })
+    },
   })
 
   const handleNightAction = (action: NightAction) => {
@@ -429,18 +446,46 @@ function DinnerSlotCard({
               {meal.recipe_summary && <p className="muted line-clamp-2 text-sm">{meal.recipe_summary}</p>}
 
               {(slot.reasoning_badge || slot.matched_deals.length > 0) && (
-                <div className="flex flex-wrap gap-1.5">
-                  {slot.reasoning_badge && (
-                    <span className="rounded-full bg-stone-100 px-2 py-1 text-xs font-medium text-stone-700 dark:bg-stone-800 dark:text-stone-300">
-                      {slot.reasoning_badge}
-                    </span>
+                <div className="relative">
+                  <div className="flex min-w-0 flex-nowrap items-center gap-1.5">
+                    {slot.reasoning_badge && (
+                      <span className="max-w-full shrink truncate rounded-full bg-stone-100 px-2 py-1 text-xs font-medium text-stone-700 dark:bg-stone-800 dark:text-stone-300">
+                        {slot.reasoning_badge}
+                      </span>
+                    )}
+                    {slot.matched_deals[0] && (
+                      <span className="badge-deal min-w-0 max-w-44 shrink truncate">
+                        <Tag className="size-3 shrink-0" aria-hidden="true" />
+                        <span className="truncate">
+                          {slot.matched_deals[0].item_name} {slot.matched_deals[0].sale_price_text}
+                        </span>
+                      </span>
+                    )}
+                    {slot.matched_deals.length > 1 && (
+                      <button
+                        type="button"
+                        className="shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-800 hover:bg-emerald-200 dark:bg-emerald-950/80 dark:text-emerald-300 dark:hover:bg-emerald-900"
+                        title={slot.matched_deals.map((deal) => `${deal.item_name} ${deal.sale_price_text}`).join('\n')}
+                        aria-expanded={dealsOpen}
+                        onClick={() => setDealsOpen((open) => !open)}
+                      >
+                        +{slot.matched_deals.length - 1}
+                      </button>
+                    )}
+                  </div>
+                  {dealsOpen && slot.matched_deals.length > 1 && (
+                    <div className="absolute left-0 top-full z-20 mt-1 w-64 rounded-xl border border-stone-200 bg-white p-2 shadow-lg dark:border-stone-700 dark:bg-stone-900">
+                      <ul className="space-y-1.5">
+                        {slot.matched_deals.map((deal) => (
+                          <li key={deal.id} className="flex items-center gap-1.5 text-xs font-semibold text-emerald-800 dark:text-emerald-300">
+                            <Tag className="size-3 shrink-0" aria-hidden="true" />
+                            <span className="min-w-0 flex-1 truncate">{deal.item_name} {deal.sale_price_text}</span>
+                            <span className="muted shrink-0 font-normal">{deal.store_name}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
                   )}
-                  {slot.matched_deals.map((deal) => (
-                    <span key={deal.id} className="badge-deal">
-                      <Tag className="size-3" aria-hidden="true" />
-                      {deal.item_name} {deal.sale_price_text}
-                    </span>
-                  ))}
                 </div>
               )}
 
@@ -505,18 +550,34 @@ function DinnerSlotCard({
         </div>
       )}
 
-      {isEditable && (
+      {(isEditable || (planned && meal?.status === 'candidate')) && (
         <div className="mt-auto pt-4">
           {planned ? (
             <>
-              <RerollSplitButton
-                dayName={dayName}
-                disabled={disabled}
-                rerolling={rerolling}
-                onReroll={(mode) => onReroll(slot, mode)}
-                onNightAction={handleNightAction}
-              />
-              {mealPickerOpen && mealPicker}
+              <div className="flex flex-wrap items-center gap-2">
+                {meal?.status === 'candidate' && (
+                  <button
+                    type="button"
+                    className="btn border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-emerald-800 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300 dark:hover:bg-emerald-950"
+                    disabled={disabled || saveFavorite.isPending}
+                    onClick={() => saveFavorite.mutate()}
+                  >
+                    <Heart className="size-4" aria-hidden="true" />
+                    {saveFavorite.isPending ? 'Saving…' : 'Save Favorite'}
+                  </button>
+                )}
+                {isEditable && (
+                  <RerollSplitButton
+                    dayName={dayName}
+                    disabled={disabled}
+                    rerolling={rerolling}
+                    onReroll={(mode) => onReroll(slot, mode)}
+                    onNightAction={handleNightAction}
+                  />
+                )}
+              </div>
+              {saveFavorite.error && <p role="alert" className="error-banner mt-2">{saveFavorite.error.message}</p>}
+              {isEditable && mealPickerOpen && mealPicker}
             </>
           ) : (
             <div className="space-y-2">

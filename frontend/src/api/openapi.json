@@ -3350,6 +3350,18 @@
             "maxItems": 20,
             "title": "Proteins",
             "type": "array"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "maxLength": 240,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
           }
         },
         "title": "MealTags",
