@@ -18,6 +18,7 @@ import uuid
 from datetime import date
 from itertools import combinations
 from typing import Any
+from urllib.parse import urlparse
 
 from pydantic import BaseModel
 
@@ -73,7 +74,8 @@ DAIRY = re.compile(
     r"cheese|cheddar|mozzarella|parmesan|alfredo|cream|milk|butter|yogurt|queso|quesadilla", re.I
 )
 MILK_SWAP = re.compile(r"emma|dairy[- ]free|without (?:the )?(?:cheese|dairy|milk)|omit|swap", re.I)
-URL = re.compile(r"https?://\S+")
+URL = re.compile(r"https?://[^\s\"'<>]+")
+REDACT: list[str] = []  # endpoint host and API key, scrubbed from provider error text
 
 
 def _favorite(
@@ -259,6 +261,8 @@ def _context(
 
 
 def _sanitize(text: str) -> str:
+    for secret in REDACT:
+        text = text.replace(secret, "<redacted>")
     return URL.sub("<url>", " ".join(text.split()))[:400]
 
 
@@ -649,6 +653,8 @@ def _summary(scenarios: dict[str, dict[str, Any]]) -> dict[str, Any]:
 async def run_stress_test(
     base_url: str, model: str, api_key: str, timeout_seconds: float, names: list[str]
 ) -> dict[str, Any]:
+    parsed = urlparse(base_url)
+    REDACT[:] = [value for value in (api_key, parsed.netloc, parsed.hostname) if value]
     adapter = OpenAILLMAdapter(
         base_url=base_url, api_key=api_key, model=model, timeout=timeout_seconds
     )
@@ -669,6 +675,8 @@ def _self_check() -> None:
         bool(UNOWNED_APPLIANCE.search("Air-fryer pork")),
         not UNOWNED_APPLIANCE.search("Skillet chicken"),
         _sanitize("failed at https://example.com/v1 now") == "failed at <url> now",
+        json.loads(URL.sub("<url>", '{"u":"https://example.com/a","n":1}'))
+        == {"u": "<url>", "n": 1},
     ]
     if not all(checks):
         raise SystemExit(f"stress harness self-check failed: {checks}")
