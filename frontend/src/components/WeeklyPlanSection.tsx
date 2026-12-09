@@ -370,6 +370,7 @@ function DinnerSlotCard({
       {planned && meal && (
         <div className="mt-4 border-t border-stone-200 pt-3 dark:border-stone-800">
           <FeedbackBar
+            key={`${slot.id}:${meal.id}`}
             mealId={meal.id}
             slotId={slot.id}
             latestRating={slot.latest_feedback?.rating ?? null}
