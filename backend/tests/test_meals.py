@@ -136,6 +136,25 @@ async def test_enrichment_rejects_hard_blocked_allergen_introduced_by_llm(
     assert detail["ingredient_count"] == 0
 
 
+async def test_enrichment_rejects_allergen_substitution_not_present_in_source(
+    client: AsyncClient, llm_provider: StubLLMProvider
+) -> None:
+    await _register(client, "enrich-allergen-substitution@example.com")
+    patch = await client.patch("/api/v1/households/current", json={"allergies": ["milk"]})
+    assert patch.status_code == 200, patch.text
+    fixture = meal_enrichment_fixture()
+    fixture["ingredients"][0]["display_name"] = "Whole milk"
+    llm_provider.set_json_fixture("MealEnrichmentResult", fixture)
+
+    resp = await client.post("/api/v1/meals", json={"raw_input": "Oat milk pasta"})
+
+    assert resp.status_code == 201, resp.text
+    detail = (await client.get(f"/api/v1/meals/{resp.json()['id']}")).json()
+    assert detail["enrichment_status"] == "failed"
+    assert "hard-blocked allergen" in detail["enrichment_error"]
+    assert detail["ingredient_count"] == 0
+
+
 async def test_clipped_recipe_with_household_allergen_saves_with_warning(
     client: AsyncClient, llm_provider: StubLLMProvider
 ) -> None:

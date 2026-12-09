@@ -115,10 +115,14 @@ def _allergen_in_source_evidence(
                 scraped.fallback_text or "",
             ]
         )
-    haystack = " ".join(" ".join(evidence).lower().split())
-    ingredient = " ".join(hit.ingredient.lower().split())
-    allergen = " ".join(hit.allergen.lower().split())
-    return bool((ingredient and ingredient in haystack) or (allergen and allergen in haystack))
+    assessment = assess_meal_safety(
+        title="",
+        ingredients=[value for value in evidence if value],
+        components=[],
+        llm_allergen_flags=[],
+        household_allergies=[hit.allergen],
+    )
+    return assessment.status == "blocked_allergen"
 
 
 async def _replace_children(
