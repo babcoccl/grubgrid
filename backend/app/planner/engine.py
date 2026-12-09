@@ -874,6 +874,30 @@ def _unused_favorite(
     )
 
 
+SCRAPED_FOOD_SAFETY_STEP = (
+    "Food safety: if the recipe includes meat, poultry, seafood, or fish, cook it to the "
+    "USDA safe internal temperature (165°F for poultry, 160°F for ground meats, and 145°F "
+    "for pork, fish, and steaks) and verify with a food thermometer in the thickest part."
+)
+
+
+def _scraped_instructions(raw_instructions: str) -> str:
+    text = " ".join(raw_instructions.split())
+    suffix = f"\n\n{SCRAPED_FOOD_SAFETY_STEP}"
+    limit = 4000 - len(suffix)
+    if len(text) > limit:
+        truncated = text[:limit]
+        sentence_end = max(
+            truncated.rfind(". "),
+            truncated.rfind("! "),
+            truncated.rfind("? "),
+        )
+        if sentence_end >= limit // 2:
+            truncated = truncated[: sentence_end + 1]
+        text = truncated.rstrip()
+    return text + suffix
+
+
 def _scraped_new_meal(
     context: PlannerContext,
     discovery: DiscoveryContext,
@@ -890,9 +914,10 @@ def _scraped_new_meal(
         title = (scraped.title or "").strip()
         if not title or canonicalize(title) in used_titles:
             continue
-        instructions = " ".join((scraped.instructions or "").split())[:3900]
+        instructions = " ".join((scraped.instructions or "").split())
         if not instructions:
             continue
+        instructions = _scraped_instructions(instructions)
         ingredients = [
             {"display_name": item.strip()[:200], "category": "other"}
             for item in scraped.raw_ingredients[:40]

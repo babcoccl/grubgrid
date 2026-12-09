@@ -519,6 +519,11 @@ async def test_reroll_modes_reject_wrong_proposal_type(
     assert resp.status_code == 200, resp.text
     assert resp.json()["slot_type"] == "planned_meal"
     assert resp.json()["meal"]["title"] == "Stub Recipe"
+    detail = await client.get(f"/api/v1/meals/{resp.json()['meal_id']}")
+    assert detail.status_code == 200, detail.text
+    instructions = detail.json()["components"][0]["instructions"]
+    assert "USDA safe internal temperature" in instructions
+    assert "food thermometer" in instructions
 
     llm_provider.set_json_fixture(
         "SingleSlotProposal",
