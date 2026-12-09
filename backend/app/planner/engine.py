@@ -283,7 +283,6 @@ async def load_planner_context(
                         ),
                     )
                     .order_by(StoreDeal.is_featured.desc(), StoreDeal.category.asc())
-                    .limit(25)
                 )
             ).all()
         )

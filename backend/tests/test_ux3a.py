@@ -2,7 +2,7 @@ import asyncio
 import random
 import time
 import uuid
-from datetime import date
+from datetime import UTC, date, datetime
 from types import SimpleNamespace
 
 from httpx import AsyncClient
@@ -11,7 +11,9 @@ from pydantic import BaseModel
 import app.planner.engine as planner_engine
 from app.adapters.recipes import ScrapedRecipe
 from app.adapters.search import SearchResult, StubSearchProvider
-from app.households.models import Household
+from app.core.deps import AuthContext
+from app.deals.models import StoreDeal
+from app.households.models import Household, HouseholdStore
 from app.meals.enrichment import PRE_PREP_PROMPT_RULE, _enrichment_user_prompt, _recipe_state
 from app.meals.models import Meal
 from app.meals.references import find_reference_recipes
@@ -26,6 +28,7 @@ from app.planner.engine import (
     _weekly_prompt,
     clear_discovery_cache,
     discover_recipes,
+    load_planner_context,
 )
 from app.shopping.models import ShoppingList
 
@@ -269,6 +272,66 @@ def test_deal_ingredient_sampling_varies_across_available_deals() -> None:
     }
     assert len(samples) > 1
     assert all(1 <= len(sample) <= 3 for sample in samples)
+
+
+async def test_planner_context_samples_from_all_weekly_deals(monkeypatch) -> None:
+    household = Household(
+        id=uuid.uuid4(),
+        name="Many Deals House",
+        settings_json={},
+        allergies_confirmed_at=datetime.now(UTC),
+    )
+    store = HouseholdStore(
+        id=uuid.uuid4(), household_id=household.id, name="Hannaford", chain_slug="hannaford"
+    )
+    week = date(2026, 12, 6)
+    deals = [
+        StoreDeal(
+            id=uuid.uuid4(),
+            household_id=household.id,
+            store_id=store.id,
+            week_start_date=week,
+            item_name=f"Deal {index}",
+            normalized_ingredient=f"deal {index}",
+            sale_price_text="$1.99/lb",
+            category="meat",
+            source_adapter="test",
+            is_featured=False,
+        )
+        for index in range(30)
+    ]
+    from tests.conftest import TestSession
+
+    async with TestSession() as session:
+        session.add(household)
+        session.add(store)
+        await session.flush()
+        session.add_all(deals)
+        await session.commit()
+
+        captured_sizes: list[int] = []
+        original_sampler = planner_engine._sample_weekly_deals
+
+        def spy_sampler(sample_deals, **kwargs):
+            captured_sizes.append(len(sample_deals))
+            return original_sampler(sample_deals, **kwargs)
+
+        monkeypatch.setattr(planner_engine, "_sample_weekly_deals", spy_sampler)
+        context = await load_planner_context(
+            session,
+            AuthContext(
+                user_id=uuid.uuid4(),
+                household_id=household.id,
+                role="owner",
+                email="many-deals@example.com",
+                display_name="Many Deals",
+            ),
+            week_start_date=week,
+            use_deals=True,
+        )
+
+    assert captured_sizes == [30]
+    assert len(context.deals) == 15
 
 
 def test_weekly_deal_slice_varies_and_stays_capped_at_fifteen() -> None:
