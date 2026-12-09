@@ -227,3 +227,60 @@ async def delete_staple(db: AsyncSession, ctx: AuthContext, staple_id: uuid.UUID
     if deleted is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Staple not found")
     await db.commit()
+
+
+async def add_staple_to_list(
+    db: AsyncSession, ctx: AuthContext, staple_id: uuid.UUID
+) -> tuple[PantryStaple, object | None]:
+    """Mark a staple active and add it to the current week's shopping list if one exists.
+
+    Returns (staple, item_row_or_none).
+    """
+    from app.deals.service import current_week_start
+    from app.shopping.current_list import (
+        get_or_create_current_list,
+        household_timezone,
+        upsert_list_item,
+    )
+    from app.shopping.models import ShoppingList
+
+    staple = await db.scalar(
+        select(PantryStaple).where(
+            PantryStaple.id == staple_id,
+            PantryStaple.household_id == ctx.household_id,
+        )
+    )
+    if staple is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Staple not found")
+    staple.is_active = True
+    tz = await household_timezone(db, ctx)
+    week = current_week_start(tz)
+    shopping = await db.scalar(
+        select(ShoppingList)
+        .where(
+            ShoppingList.household_id == ctx.household_id,
+            ShoppingList.week_start_date == week,
+        )
+        .order_by(
+            ShoppingList.meal_plan_id.is_not(None).desc(),
+            ShoppingList.created_at.desc(),
+        )
+    )
+    if shopping is None:
+        shopping = await get_or_create_current_list(db, ctx)
+    row, _created = await upsert_list_item(
+        db,
+        ctx,
+        shopping,
+        canonical_name=staple.canonical_name,
+        display_name=staple.display_name,
+        category=staple.category,
+        store_id=staple.default_store_id,
+        deal_badge=None,
+        source_type="staple",
+        quantity=float(staple.default_quantity) if staple.default_quantity is not None else None,
+        unit=staple.default_unit,
+    )
+    await db.commit()
+    await db.refresh(staple)
+    return staple, row

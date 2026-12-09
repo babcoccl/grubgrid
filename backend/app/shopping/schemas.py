@@ -64,7 +64,7 @@ class ShoppingListGenerateRequest(BaseModel):
     include_staples: bool = True
     include_routines: bool = True
     staple_cadences: list[Cadence] = Field(
-        default_factory=lambda: list[Cadence](["weekly", "biweekly"])
+        default_factory=lambda: list[Cadence](["weekly", "biweekly", "as_needed"])
     )
     include_optional_ingredients: bool = True
     allow_staples_only: bool = False

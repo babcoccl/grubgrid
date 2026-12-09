@@ -7001,6 +7001,49 @@
         ]
       }
     },
+    "/api/v1/deals/{deal_id}/add-to-list": {
+      "post": {
+        "operationId": "add_deal_to_list_api_v1_deals__deal_id__add_to_list_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "deal_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Deal Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShoppingListItemOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Deal To List",
+        "tags": [
+          "deals"
+        ]
+      }
+    },
     "/api/v1/health": {
       "get": {
         "operationId": "health_api_v1_health_get",
@@ -9917,6 +9960,49 @@
           }
         },
         "summary": "Update Staple",
+        "tags": [
+          "staples"
+        ]
+      }
+    },
+    "/api/v1/staples/{staple_id}/add-to-list": {
+      "post": {
+        "operationId": "add_staple_to_list_api_v1_staples__staple_id__add_to_list_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "staple_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Staple Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StapleOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Staple To List",
         "tags": [
           "staples"
         ]

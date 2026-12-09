@@ -5,8 +5,10 @@ import {
   ChevronRight,
   ClipboardCopy,
   ExternalLink,
+  Link as LinkIcon,
   ShoppingCart,
   Trash2,
+  X,
 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
@@ -134,7 +136,14 @@ function ItemRow({
     },
   })
   const checked = item.status === 'in_cart' || item.status === 'purchased'
-  const haveAtHome = item.status === 'have_at_home'
+  const dismissLabel =
+    item.source_type === 'manual'
+      ? `Remove ${item.display_name} from list`
+      : `Dismiss ${item.display_name} (already at home)`
+  const dismiss = () => {
+    if (item.source_type === 'manual') remove.mutate()
+    else patch.mutate({ status: 'have_at_home' })
+  }
 
   return (
     <li className="py-2.5" data-testid={`item-${item.canonical_name}`}>
@@ -155,9 +164,7 @@ function ItemRow({
         </button>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span
-              className={`font-medium ${checked || haveAtHome ? 'text-stone-400 line-through dark:text-stone-500' : ''}`}
-            >
+            <span className={`font-medium ${checked ? 'text-stone-400 line-through dark:text-stone-500' : ''}`}>
               {item.display_name}
             </span>
             {item.quantity_display && (
@@ -167,9 +174,10 @@ function ItemRow({
             )}
             {item.deal_badge && <span className="badge-deal">{item.deal_badge}</span>}
           </div>
+          <p className="muted mt-0.5 truncate text-xs">{provenance(item)}</p>
         </div>
-        {item.preferred_product_url ? (
-          <span className="ml-auto inline-flex shrink-0 flex-col items-end gap-0.5">
+        <div className="ml-auto flex shrink-0 items-center gap-1.5">
+          {item.preferred_product_url && (
             <a
               href={item.preferred_product_url}
               target="_blank"
@@ -178,72 +186,52 @@ function ItemRow({
               className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100 dark:border-amber-900/70 dark:bg-amber-950/45 dark:text-amber-300 dark:hover:bg-amber-950/75"
             >
               <ExternalLink className="size-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">★ Open Saved Product</span>
+              <span className="hidden sm:inline">★ {item.preferred_product_label ?? 'Saved product'}</span>
               <span className="sm:hidden">★ Saved</span>
             </a>
-            {item.preferred_product_label && (
-              <span className="muted max-w-48 truncate text-xs">★ {item.preferred_product_label}</span>
+          )}
+          <button
+            type="button"
+            aria-expanded={linkFormOpen}
+            aria-label={`Link saved product for ${item.display_name}`}
+            title={item.preferred_product_url ? 'Edit saved product link' : 'Link a saved product'}
+            className="btn px-1.5 text-stone-400 hover:text-emerald-700 dark:hover:text-emerald-300"
+            onClick={() => {
+              setLinkUrl(item.preferred_product_url ?? '')
+              setLinkLabel(item.preferred_product_label ?? '')
+              setLinkFormOpen((open) => !open)
+            }}
+          >
+            <LinkIcon className="size-4" aria-hidden="true" />
+          </button>
+          <select
+            className="input w-auto max-w-28 px-1.5 py-1 text-xs"
+            aria-label={`Store for ${item.display_name}`}
+            value={item.store_id ?? ''}
+            onChange={(event) => patch.mutate({ store_id: event.target.value || null })}
+          >
+            <option value="">Unassigned</option>
+            {stores.map((store) => (
+              <option key={store.id} value={store.id}>
+                {store.name}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            aria-label={dismissLabel}
+            title={dismissLabel}
+            disabled={remove.isPending}
+            className="btn px-1.5 text-stone-400 hover:text-red-600 dark:hover:text-red-400"
+            onClick={dismiss}
+          >
+            {item.source_type === 'manual' ? (
+              <Trash2 className="size-4" aria-hidden="true" />
+            ) : (
+              <X className="size-4" aria-hidden="true" />
             )}
-          </span>
-        ) : (
-          item.store_search_url && (
-            <a
-              href={item.store_search_url}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label={`Search ${item.display_name} on ${item.store_name ?? 'store'}`}
-              className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 dark:border-emerald-900/70 dark:bg-emerald-950/45 dark:text-emerald-300 dark:hover:bg-emerald-950/75"
-            >
-              <ExternalLink className="size-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">Search {item.display_name} on {item.store_name ?? 'store'}</span>
-              <span className="sm:hidden">Search</span>
-            </a>
-          )
-        )}
-      </div>
-      <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1.5 pl-8 md:flex-nowrap">
-        <p className="muted min-w-16 flex-1 truncate text-xs md:flex-none">{provenance(item)}</p>
-        <button
-          type="button"
-          aria-pressed={haveAtHome}
-          className={`btn px-2 py-1 text-xs ${haveAtHome ? 'btn-primary opacity-70' : 'btn-secondary'}`}
-          onClick={() => patch.mutate({ status: haveAtHome ? 'needed' : 'have_at_home' })}
-        >
-          {haveAtHome ? 'Have it ✓' : 'Have it'}
-        </button>
-        <select
-          className="input w-auto max-w-32 px-1.5 py-1 text-xs"
-          aria-label={`Store for ${item.display_name}`}
-          value={item.store_id ?? ''}
-          onChange={(event) => patch.mutate({ store_id: event.target.value || null })}
-        >
-          <option value="">Unassigned</option>
-          {stores.map((store) => (
-            <option key={store.id} value={store.id}>
-              {store.name}
-            </option>
-          ))}
-        </select>
-        <button
-          type="button"
-          aria-expanded={linkFormOpen}
-          className="btn btn-secondary px-2 py-1 text-xs"
-          onClick={() => {
-            setLinkUrl(item.preferred_product_url ?? '')
-            setLinkLabel(item.preferred_product_label ?? '')
-            setLinkFormOpen((open) => !open)
-          }}
-        >
-          {item.preferred_product_url ? 'Edit link' : 'Link product'}
-        </button>
-        <button
-          type="button"
-          aria-label={`Delete ${item.display_name}`}
-          className="btn btn-secondary ml-auto px-2 py-1 text-xs text-red-600 md:ml-0 dark:text-red-400"
-          onClick={() => remove.mutate()}
-        >
-          <Trash2 className="size-3.5" aria-hidden="true" />
-        </button>
+          </button>
+        </div>
       </div>
       {linkFormOpen && (
         <form
@@ -292,6 +280,64 @@ function ItemRow({
         </form>
       )}
     </li>
+  )
+}
+
+function DismissedDrawer({
+  items,
+  listId,
+  invalidate,
+}: {
+  items: Item[]
+  listId: string
+  invalidate: () => void
+}) {
+  const [open, setOpen] = useState(false)
+  const restore = useMutation({
+    mutationFn: async (item: Item) => {
+      const { data, error } = await api.PATCH('/api/v1/shopping-lists/{list_id}/items/{item_id}', {
+        params: { path: { list_id: listId, item_id: item.id } },
+        body: { status: 'needed' },
+      })
+      if (!data) throw new Error(errorMessage(error))
+      return data
+    },
+    onSuccess: invalidate,
+  })
+  if (!items.length) return null
+  return (
+    <section className="card mb-4" aria-label="Already at home">
+      <button
+        type="button"
+        aria-expanded={open}
+        className="flex w-full items-center gap-2 text-left"
+        onClick={() => setOpen((value) => !value)}
+      >
+        <h2 className="text-sm font-semibold">Already at home ({items.length})</h2>
+        <ChevronRight
+          className={`muted ml-auto size-4 transition-transform ${open ? 'rotate-90' : ''}`}
+          aria-hidden="true"
+        />
+      </button>
+      {open && (
+        <ul className="mt-2 divide-y divide-stone-100 dark:divide-stone-800">
+          {items.map((item) => (
+            <li key={item.id} className="flex items-center gap-2 py-2" data-testid={`dismissed-${item.canonical_name}`}>
+              <span className="muted flex-1 text-sm line-through">{item.display_name}</span>
+              <button
+                type="button"
+                className="btn btn-secondary px-2 py-1 text-xs"
+                aria-label={`Restore ${item.display_name}`}
+                disabled={restore.isPending}
+                onClick={() => restore.mutate(item)}
+              >
+                Restore
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   )
 }
 
@@ -371,10 +417,7 @@ export function ShoppingPage() {
   const queryClient = useQueryClient()
   const [searchParams, setSearchParams] = useSearchParams()
   const weekStart = searchParams.get('week_start')
-  const [includeStaples, setIncludeStaples] = useState(true)
-  const [includeRoutines, setIncludeRoutines] = useState(true)
-  const [includeAsNeeded, setIncludeAsNeeded] = useState(false)
-  const [hideHaveAtHome, setHideHaveAtHome] = useState(false)
+  const [filterText, setFilterText] = useState('')
   const [hideDone, setHideDone] = useState(false)
   const [copied, setCopied] = useState(false)
   const [newName, setNewName] = useState('')
@@ -419,15 +462,12 @@ export function ShoppingPage() {
 
   const generate = useMutation({
     mutationFn: async (staplesOnly: boolean) => {
-      const cadences: Schemas['ShoppingListGenerateRequest']['staple_cadences'] = includeAsNeeded
-        ? ['weekly', 'biweekly', 'as_needed']
-        : ['weekly', 'biweekly']
       const body: Schemas['ShoppingListGenerateRequest'] = {
         week_start_date: displayedWeek,
-        include_staples: includeStaples || includeAsNeeded,
-        include_routines: includeRoutines,
+        include_staples: true,
+        include_routines: true,
         include_optional_ingredients: true,
-        staple_cadences: cadences,
+        staple_cadences: ['weekly', 'biweekly', 'as_needed'],
         allow_staples_only: staplesOnly,
       }
       const { data, error } = await api.POST('/api/v1/shopping-lists/generate', { body })
@@ -480,14 +520,29 @@ export function ShoppingPage() {
     setTimeout(() => setCopied(false), 2000)
   }
 
+  const dismissedItems = useMemo(
+    () => (shoppingList?.items ?? []).filter((item) => item.status === 'have_at_home'),
+    [shoppingList],
+  )
+
   const visibleItems = useMemo(() => {
-    const items = shoppingList?.items ?? []
+    const items = (shoppingList?.items ?? []).filter((item) => item.status !== 'have_at_home')
+    const needle = filterText.trim().toLowerCase()
     return items.filter((item) => {
-      if (hideHaveAtHome && item.status === 'have_at_home') return false
       if (hideDone && (item.status === 'in_cart' || item.status === 'purchased')) return false
-      return true
+      if (!needle) return true
+      const haystack = [
+        item.display_name,
+        categoryLabel(item.category),
+        item.store_name ?? '',
+        ...item.source_meal_titles,
+        ...(item.source_routine_titles ?? []),
+      ]
+        .join(' ')
+        .toLowerCase()
+      return haystack.includes(needle)
     })
-  }, [shoppingList, hideHaveAtHome, hideDone])
+  }, [shoppingList, hideDone, filterText])
 
   const storeGroups = useMemo(() => {
     const groups = new Map<string, { name: string; slug: string | null; isPrimary: boolean; items: Item[] }>()
@@ -556,45 +611,18 @@ export function ShoppingPage() {
 
       <section className="card mb-4" aria-label="List controls">
         <div className="flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => generate.mutate(!hasMealPlan)}
-            disabled={generate.isPending || mealPlanQuery.isPending}
-          >
-            <ShoppingCart className="size-4" aria-hidden="true" />
-            {generate.isPending ? 'Building…' : shoppingList ? 'Sync List' : 'Build List'}
-          </button>
-          <label className="flex items-center gap-1.5 text-sm">
-            <input
-              type="checkbox"
-              checked={includeStaples}
-              onChange={(event) => setIncludeStaples(event.target.checked)}
-            />
-            Include weekly & biweekly staples
-          </label>
-          <label className="flex items-center gap-1.5 text-sm">
-            <input
-              type="checkbox"
-              checked={includeRoutines}
-              onChange={(event) => setIncludeRoutines(event.target.checked)}
-            />
-            Include Breakfasts & Lunches
-          </label>
-          <label className="flex items-center gap-1.5 text-sm">
-            <input
-              type="checkbox"
-              checked={includeAsNeeded}
-              onChange={(event) => setIncludeAsNeeded(event.target.checked)}
-            />
-            Include as-needed staples
-          </label>
-          {shoppingList && (
-            <button type="button" className="btn btn-secondary" onClick={() => copyList()}>
-              <ClipboardCopy className="size-4" aria-hidden="true" />
-              {copied ? 'Copied!' : 'Copy List'}
+          <span className="flex flex-col gap-0.5">
+            <button
+              type="button"
+              className="btn btn-primary self-start"
+              onClick={() => generate.mutate(!hasMealPlan)}
+              disabled={generate.isPending || mealPlanQuery.isPending}
+            >
+              <ShoppingCart className="size-4" aria-hidden="true" />
+              {generate.isPending ? 'Building…' : shoppingList ? 'Refresh from This Week' : 'Build List'}
             </button>
-          )}
+            <span className="muted text-xs">Pulls ingredients from this week&apos;s dinners, routines &amp; needed staples</span>
+          </span>
         </div>
       </section>
 
@@ -652,14 +680,14 @@ export function ShoppingPage() {
               <span>
                 <strong>{counts.in_cart + counts.purchased}</strong> in cart / done
               </span>
-              <label className="flex items-center gap-1.5">
-                <input
-                  type="checkbox"
-                  checked={hideHaveAtHome}
-                  onChange={(event) => setHideHaveAtHome(event.target.checked)}
-                />
-                Hide &apos;Have at Home&apos;
-              </label>
+              <input
+                type="search"
+                className="input ml-auto w-56 px-2 py-1"
+                placeholder="Filter items, aisle, or recipe…"
+                aria-label="Filter items, aisle, or recipe"
+                value={filterText}
+                onChange={(event) => setFilterText(event.target.value)}
+              />
               <label className="flex items-center gap-1.5">
                 <input
                   type="checkbox"
@@ -817,6 +845,7 @@ export function ShoppingPage() {
               </section>
             )
           })}
+          <DismissedDrawer items={dismissedItems} listId={shoppingList.id} invalidate={() => void invalidate()} />
         </>
       )}
     </>

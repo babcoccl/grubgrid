@@ -117,6 +117,10 @@ function dealsRoutes(getDeals: () => Deal[], extra: Record<string, Handler> = {}
   return {
     'GET /api/v1/auth/me': () => ({ status: 200, body: session() }),
     'GET /api/v1/households/stores': () => ({ status: 200, body: [hannaford, aldi] }),
+    'GET /api/v1/shopping-lists/current': () => ({
+      status: 200,
+      body: { week_start_date: '2030-01-05', shopping_list: null },
+    }),
     'GET /api/v1/deals': () => ({
       status: 200,
       body: {
@@ -219,28 +223,79 @@ describe('weekly deals page', () => {
     expect(filter).not.toHaveTextContent('meat')
   })
 
-  it('imports flyer text through the modal and renders extracted deals', async () => {
+  it('UX2-C: declutters header and tiles, and adds deals to the list in one click', async () => {
     const user = userEvent.setup()
-    let deals: Deal[] = []
-    mockApi(
+    let onList = false
+    const deals = [dealOut({})]
+    const calls = mockApi(
       dealsRoutes(() => deals, {
-        'POST /api/v1/deals/import-text': () => {
-          deals = [
-            dealOut({ id: 'd3', item_name: 'Salmon fillet', source_adapter: 'manual_llm', sale_price_text: '$7.99/lb' }),
-          ]
-          return { status: 201, body: { week_start_date: '2030-01-05', created: deals, skipped_count: 0 } }
+        'GET /api/v1/shopping-lists/current': () => ({
+          status: 200,
+          body: {
+            week_start_date: '2030-01-05',
+            shopping_list: onList
+              ? {
+                  id: 'list-1',
+                  meal_plan_id: null,
+                  title: 'Weekly Shopping List',
+                  week_start_date: '2030-01-05',
+                  status: 'draft',
+                  created_at: '2030-01-05T00:00:00Z',
+                  updated_at: '2030-01-05T00:00:00Z',
+                  items: [
+                    {
+                      id: 'item-1',
+                      store_id: 's1',
+                      store_name: 'Hannaford',
+                      store_slug: 'hannaford',
+                      is_primary_curbside: true,
+                      store_search_url: null,
+                      canonical_name: 'chicken thighs',
+                      display_name: 'Chicken thighs',
+                      quantity: null,
+                      unit: null,
+                      quantity_display: null,
+                      category: 'meat',
+                      source_type: 'manual',
+                      source_meal_ids: [],
+                      source_meal_titles: [],
+                      source_routine_titles: [],
+                      deal_badge: 'Hannaford $1.99/lb',
+                      status: 'needed',
+                      preferred_product_url: null,
+                      preferred_product_label: null,
+                      sort_order: 0,
+                    },
+                  ],
+                  counts: { needed: 1, have_at_home: 0, in_cart: 0, purchased: 0, total: 1 },
+                }
+              : null,
+          },
+        }),
+        'POST /api/v1/deals/d1/add-to-list': () => {
+          onList = true
+          return { status: 201, body: {} }
         },
       }),
     )
     renderApp('/deals')
-    await screen.findByText('No deals yet this week')
+    expect(await screen.findByText('Chicken thighs')).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: /Import Flyer Text/ }))
-    await user.type(screen.getByLabelText('Flyer text'), 'Salmon fillet $7.99/lb')
-    await user.click(screen.getByRole('button', { name: 'Extract Deals' }))
+    // header has no Import Flyer Text; tile has no Flipp pill and no delete icon for synced deals
+    expect(screen.queryByRole('button', { name: /Import Flyer Text/ })).not.toBeInTheDocument()
+    expect(screen.queryByText('Flipp')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Delete Chicken thighs' })).not.toBeInTheDocument()
 
-    expect(await screen.findByText('Salmon fillet')).toBeInTheDocument()
-    expect(screen.getByText('AI Import')).toBeInTheDocument()
+    // search placeholder widened
+    expect(screen.getByLabelText('Search deals')).toHaveAttribute(
+      'placeholder',
+      'Search item, category, or store…',
+    )
+
+    // 1-click add to list flips to On List
+    await user.click(screen.getByRole('button', { name: 'Add Chicken thighs to shopping list' }))
+    expect(calls.some((c) => c.route === 'POST /api/v1/deals/d1/add-to-list')).toBe(true)
+    expect(await screen.findByLabelText('Chicken thighs is on the shopping list')).toBeInTheDocument()
   })
 
   it('adds, stars, filters, and deletes a manual deal', async () => {
@@ -266,6 +321,10 @@ describe('weekly deals page', () => {
       const handler = {
         'GET /api/v1/auth/me': () => ({ status: 200, body: session() }),
         'GET /api/v1/households/stores': () => ({ status: 200, body: [hannaford, aldi] }),
+        'GET /api/v1/shopping-lists/current': () => ({
+          status: 200,
+          body: { week_start_date: '2030-01-05', shopping_list: null },
+        }),
         'GET /api/v1/deals': (_b: unknown, u: URL) => {
           let result = deals
           const storeId = u.searchParams.get('store_id')
@@ -333,6 +392,10 @@ describe('weekly deals page', () => {
     mockApi({
       'GET /api/v1/auth/me': () => ({ status: 200, body: session() }),
       'GET /api/v1/households/stores': () => ({ status: 200, body: [] }),
+      'GET /api/v1/shopping-lists/current': () => ({
+        status: 200,
+        body: { week_start_date: '2030-01-05', shopping_list: null },
+      }),
       'GET /api/v1/deals': () => ({
         status: 200,
         body: { week_start_date: '2030-01-05', deals: [], last_refreshed_at: null },
@@ -351,6 +414,7 @@ describe('weekly deals page', () => {
       const bodies: Record<string, unknown> = {
         'GET /api/v1/auth/me': session(null),
         'GET /api/v1/households/stores': [hannaford],
+        'GET /api/v1/shopping-lists/current': { week_start_date: '2030-01-05', shopping_list: null },
         'GET /api/v1/deals': { week_start_date: '2030-01-05', deals: [], last_refreshed_at: null },
       }
       if (!(route in bodies)) throw new Error(`Unmocked API call: ${route}`)

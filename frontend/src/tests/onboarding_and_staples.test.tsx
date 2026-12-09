@@ -336,6 +336,10 @@ describe('staples page', () => {
         )
         return { status: 200, body: staples.find((s) => s.id === 'st1') }
       },
+      'POST /api/v1/staples/st1/add-to-list': () => {
+        staples = staples.map((s) => (s.id === 'st1' ? { ...s, is_active: true } : s))
+        return { status: 200, body: staples.find((s) => s.id === 'st1') }
+      },
     })
     renderApp('/staples')
 
@@ -345,16 +349,23 @@ describe('staples page', () => {
     await waitFor(() => expect(calls.some((c) => c.route === 'POST /api/v1/staples')).toBe(true))
     expect(await screen.findAllByText('Eggs')).not.toEqual([])
 
-    // filter tabs render and filtering works
-    await user.click(screen.getByRole('tab', { name: 'Pantry Core' }))
-    await waitFor(() => expect(screen.queryByText('Milk')).not.toBeInTheDocument())
-    await user.click(screen.getByRole('tab', { name: 'All' }))
-    expect(await screen.findByText('Milk')).toBeInTheDocument()
+    // UX2-C: no group/cadence filter tabs or toggle slider
+    expect(screen.queryByRole('tab', { name: 'Pantry Core' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Cadence')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Group')).not.toBeInTheDocument()
 
-    // toggle active
-    await user.click(screen.getByRole('switch', { name: 'Milk active' }))
+    // active staple shows "On Next List"; clicking deactivates it
+    await user.click(screen.getByRole('button', { name: 'Milk is on the next list; click to remove' }))
     await waitFor(() =>
       expect(calls.some((c) => c.route === 'PATCH /api/v1/staples/st1')).toBe(true),
+    )
+
+    // inactive staple offers "+ Add to List" which hits the add-to-list endpoint
+    expect(await screen.findByRole('button', { name: 'Add Milk to shopping list' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Add Milk to shopping list' }))
+    await waitFor(() =>
+      expect(calls.some((c) => c.route === 'POST /api/v1/staples/st1/add-to-list')).toBe(true),
     )
 
     // starter pack drawer shows Added indicator for existing items
@@ -417,10 +428,9 @@ describe('staples page', () => {
       ).toBe(true),
     )
 
-    // Purpose -> Category -> Store grouping renders canonical titles and collapses sections.
-    expect(screen.getByRole('heading', { name: 'Breakfast' })).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Category' }))
-    expect(await screen.findByRole('heading', { name: 'Dairy & Eggs' })).toBeInTheDocument()
+    // UX2-C: grouping is Category (default) or Store — no Purpose mode.
+    expect(screen.getByRole('heading', { name: 'Dairy & Eggs' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Purpose' })).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Store' }))
     expect(await screen.findByRole('heading', { name: 'Hannaford' })).toBeInTheDocument()
     const storeSection = screen.getByRole('button', { name: /Hannaford/ })
@@ -476,9 +486,9 @@ describe('staples page', () => {
 
     await user.clear(within(milkRow).getByLabelText('Name'))
     await user.type(within(milkRow).getByLabelText('Name'), 'Milk draft')
-    await user.click(screen.getByRole('heading', { name: 'Breakfast' }))
+    await user.click(screen.getByRole('heading', { name: 'Dairy & Eggs' }))
     await waitFor(() => expect(screen.queryByLabelText('Name')).not.toBeInTheDocument())
-    await user.click(screen.getByRole('heading', { name: 'Breakfast' }))
+    await user.click(screen.getByRole('heading', { name: 'Dairy & Eggs' }))
     expect(await screen.findByLabelText('Name')).toHaveValue('Milk draft')
 
     await user.click(screen.getByRole('button', { name: 'Save changes' }))
