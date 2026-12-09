@@ -225,3 +225,71 @@ async def test_generate_includes_all_cadence_staples_by_default(client: AsyncCli
     assert "staple weekly" in names
     assert "staple biweekly" in names
     assert "staple as_needed" in names
+
+
+async def test_generate_does_not_duplicate_manual_deal_items(client: AsyncClient) -> None:
+    await _register(client, "ux2c-dedupe@example.com")
+    store = await _add_store(client, "Hannaford", "hannaford")
+    deal = await _add_deal(client, store["id"], "Ground beef", category="meat")
+    resp = await client.post(f"/api/v1/deals/{deal['id']}/add-to-list")
+    assert resp.status_code == 201
+
+    # staple with the same canonical name would regenerate the grocery
+    resp = await client.post(
+        "/api/v1/staples", json={"display_name": "Ground beef", "is_active": True}
+    )
+    assert resp.status_code == 201, resp.text
+    resp = await client.post("/api/v1/shopping-lists/generate", json={"allow_staples_only": True})
+    assert resp.status_code == 201, resp.text
+    matches = [row for row in resp.json()["items"] if row["canonical_name"] == "ground beef"]
+    assert len(matches) == 1
+    assert matches[0]["source_type"] == "manual"
+
+
+async def test_unassigned_staple_matches_store_assigned_row(client: AsyncClient) -> None:
+    await _register(client, "ux2c-unassigned@example.com")
+    store = await _add_store(client, "Hannaford", "hannaford")
+    deal = await _add_deal(client, store["id"], "Paper towels", category="household")
+    resp = await client.post(f"/api/v1/deals/{deal['id']}/add-to-list")
+    assert resp.status_code == 201
+
+    resp = await client.post(
+        "/api/v1/staples", json={"display_name": "Paper towels", "is_active": False}
+    )
+    assert resp.status_code == 201
+    staple = resp.json()
+    resp = await client.post(f"/api/v1/staples/{staple['id']}/add-to-list")
+    assert resp.status_code == 200, resp.text
+
+    current = await client.get("/api/v1/shopping-lists/current")
+    matches = [
+        row
+        for row in current.json()["shopping_list"]["items"]
+        if row["canonical_name"] == "paper towels"
+    ]
+    assert len(matches) == 1
+
+
+async def test_staple_add_to_list_formats_quantity(client: AsyncClient) -> None:
+    await _register(client, "ux2c-qty@example.com")
+    resp = await client.post(
+        "/api/v1/staples",
+        json={
+            "display_name": "Milk",
+            "default_quantity": 1,
+            "default_unit": "gallons",
+            "is_active": False,
+        },
+    )
+    assert resp.status_code == 201
+    staple = resp.json()
+    resp = await client.post(f"/api/v1/staples/{staple['id']}/add-to-list")
+    assert resp.status_code == 200
+    current = await client.get("/api/v1/shopping-lists/current")
+    row = next(
+        entry
+        for entry in current.json()["shopping_list"]["items"]
+        if entry["canonical_name"] == "milk"
+    )
+    assert row["unit"] == "gallon"
+    assert row["quantity_display"] == "1 gallon"

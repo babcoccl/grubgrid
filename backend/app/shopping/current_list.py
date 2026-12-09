@@ -70,10 +70,11 @@ async def upsert_list_item(
         ShoppingListItem.canonical_name == canonical_name,
         ShoppingListItem.status != "purchased",
     )
-    if store_id is None:
-        stmt = stmt.where(ShoppingListItem.store_id.is_(None))
-    else:
+    if store_id is not None:
         stmt = stmt.where(ShoppingListItem.store_id == store_id)
+    # When the incoming item is unassigned, match any same-canonical row regardless
+    # of store — the list generator aggregates by canonical name alone, so a
+    # store-assigned row already covers this grocery.
     row = await db.scalar(stmt)
     if row is not None:
         row.status = "needed"
@@ -84,6 +85,14 @@ async def upsert_list_item(
 
     links_by_key = await load_product_links_map(db, ctx)
     link_url, link_label = resolve_household_product_link(links_by_key, canonical_name, store_id)
+    from app.shopping.aggregator import format_number, normalize_unit
+
+    normalized_unit = normalize_unit(unit)
+    quantity_display = (
+        f"{format_number(quantity)}{f' {normalized_unit}' if normalized_unit else ''}"
+        if quantity is not None
+        else None
+    )
     row = ShoppingListItem(
         household_id=ctx.household_id,
         shopping_list_id=shopping.id,
@@ -91,7 +100,8 @@ async def upsert_list_item(
         canonical_name=canonical_name,
         display_name=display_name,
         quantity=quantity,
-        unit=unit,
+        unit=normalized_unit,
+        quantity_display=quantity_display,
         category=category,
         source_type=source_type,
         source_meal_ids=[],

@@ -337,6 +337,7 @@ async def generate(
         for row in old
         if row.source_type != "manual"
     }
+    manual_canonicals = {row.canonical_name for row in old if row.source_type == "manual"}
     await db.execute(
         delete(ShoppingListItem).where(
             ShoppingListItem.shopping_list_id == existing.id,
@@ -494,6 +495,10 @@ async def generate(
     )
     links_by_key = await load_product_links_map(db, ctx)
     for item in aggregated:
+        if item.canonical_name in manual_canonicals:
+            # Manually stocked-up items (e.g. deal add-to-list) survive refresh as-is;
+            # regenerating a second row for the same grocery would duplicate them.
+            continue
         deal = next(
             (d for d in deals if d.normalized_ingredient == item.canonical_name),
             None,
