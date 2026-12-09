@@ -336,7 +336,7 @@ export function MealEditor({
             <div key={index} className="grid gap-2 rounded-lg border border-stone-200 p-3 dark:border-stone-800 md:grid-cols-[1fr_10rem_11rem_auto]">
               <input className="input" aria-label={`Component ${index + 1} name`} placeholder="Component name" value={component.name} onChange={(e) => updateComponent(index, { name: e.target.value })} />
               <select className="input" aria-label={`Component ${index + 1} role`} value={component.role} onChange={(e) => updateComponent(index, { role: e.target.value as ComponentRole })}>
-                {ROLES.map((role) => <option key={role} value={role}>{roleLabel(role)}</option>)}
+                {ROLES.filter((role) => kidForksEnabled || role !== 'kid_fork' || component.role === 'kid_fork').map((role) => <option key={role} value={role}>{roleLabel(role)}</option>)}
               </select>
               <select className="input" aria-label={`Component ${index + 1} prep style`} value={component.prep_style} onChange={(e) => updateComponent(index, { prep_style: e.target.value as PrepStyle })}>
                 {PREP_STYLES.map((style) => <option key={style} value={style}>{prepStyleLabel(style)}</option>)}
@@ -385,9 +385,14 @@ export function MealEditor({
       {(validationError || save.error) && (
         <p role="alert" className="error-banner mt-4">{validationError ?? save.error?.message}</p>
       )}
+      {meal.enrichment_status === 'pending' && (
+        <p className="muted mt-4 text-sm">AI enrichment is still running — save will be enabled once it finishes so you don't overwrite fresh ingredients.</p>
+      )}
       <div className="mt-4 flex justify-end gap-2">
         <button type="button" className="btn btn-secondary" onClick={onCancel}>Cancel</button>
-        <button type="submit" className="btn btn-primary" disabled={save.isPending}>Save Changes</button>
+        <button type="submit" className="btn btn-primary" disabled={save.isPending || meal.enrichment_status === 'pending'}>
+          Save Changes
+        </button>
       </div>
 
       {showDelete && onDeleted && (

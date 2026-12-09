@@ -125,6 +125,8 @@ function InPlaceMealEditor({
       if (error) throw new Error(errorMessage(error, 'Meal not found'))
       return data
     },
+    refetchInterval: (query) =>
+      query.state.data?.enrichment_status === 'pending' ? 2000 : false,
   })
 
   if (detailQuery.isLoading) {
@@ -145,6 +147,7 @@ function InPlaceMealEditor({
   return (
     <div className="col-span-full" data-testid="in-place-meal-editor">
       <MealEditor
+        key={detailQuery.data.updated_at}
         meal={detailQuery.data}
         kidForksEnabled={kidForksEnabled}
         showDelete={false}

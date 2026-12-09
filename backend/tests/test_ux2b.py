@@ -130,6 +130,49 @@ async def test_recipe_summary_from_instructions_components_and_raw_input(
     assert raw_summary.endswith("…")
 
 
+async def test_recipe_summary_strips_leading_step_numbers(client: AsyncClient) -> None:
+    await _register(client, "numbered@example.com")
+    resp = await client.post(
+        "/api/v1/meals",
+        json={
+            "title": "Numbered Steps Meal",
+            "auto_enrich": False,
+            "components": [
+                {
+                    "role": "main",
+                    "name": "Baked chicken",
+                    "instructions": "1. Preheat the oven to 425F. 2. Bake for 25 minutes.",
+                }
+            ],
+            "ingredients": [{"display_name": "Chicken", "category": "meat"}],
+        },
+    )
+    assert resp.status_code == 201, resp.text
+    meal_id = resp.json()["id"]
+    resp = await client.get(f"/api/v1/meals/{meal_id}")
+    assert resp.json()["recipe_summary"] == "Preheat the oven to 425F."
+
+
+async def test_recipe_summary_uses_names_when_no_main_component(client: AsyncClient) -> None:
+    await _register(client, "sides@example.com")
+    resp = await client.post(
+        "/api/v1/meals",
+        json={
+            "title": "Sides Only Meal",
+            "auto_enrich": False,
+            "components": [
+                {"role": "side", "name": "Garlic bread", "instructions": "Bake until golden."},
+                {"role": "side", "name": "Caesar salad"},
+            ],
+            "ingredients": [{"display_name": "Bread", "category": "bakery"}],
+        },
+    )
+    assert resp.status_code == 201, resp.text
+    meal_id = resp.json()["id"]
+    resp = await client.get(f"/api/v1/meals/{meal_id}")
+    assert resp.json()["recipe_summary"] == "Garlic bread, Caesar salad"
+
+
 def _kid_fork_context(enable: bool) -> PlannerContext:
     household = Household(name="House", settings_json={"enable_kid_forks": enable})
     meal = Meal(

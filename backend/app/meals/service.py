@@ -164,14 +164,13 @@ def _truncate_summary(text: str) -> str:
 
 def derive_recipe_summary(meal: Meal, components: Sequence[MealComponent]) -> str | None:
     ordered = sorted(components, key=lambda component: component.sort_order)
-    main = next(
-        (component for component in ordered if component.role == "main"),
-        ordered[0] if ordered else None,
-    )
+    main = next((component for component in ordered if component.role == "main"), None)
     if main is not None and main.instructions and main.instructions.strip():
         text = " ".join(main.instructions.split())
+        # Strip a leading step number so "1. Preheat the oven." previews as the step.
+        text = re.sub(r"^(?:step\s*)?\d+[.)]?\s+", "", text, flags=re.IGNORECASE)
         first_sentence = re.split(r"(?<=[.!?])\s", text, maxsplit=1)[0]
-        if first_sentence.strip():
+        if first_sentence.strip(" ."):
             return _truncate_summary(first_sentence.strip())
     if ordered:
         names = ", ".join(component.name.strip() for component in ordered if component.name.strip())

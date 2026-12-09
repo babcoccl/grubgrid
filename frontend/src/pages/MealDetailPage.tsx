@@ -82,7 +82,7 @@ function IngredientsList({ meal, kidForksEnabled }: { meal: Meal; kidForksEnable
   )
 }
 
-function AssemblySteps({ meal }: { meal: Meal }) {
+function AssemblySteps({ meal, kidForksEnabled }: { meal: Meal; kidForksEnabled: boolean }) {
   const components = [...meal.components].sort((a, b) => a.sort_order - b.sort_order)
   return (
     <section className="card p-4" aria-label="Assembly and steps">
@@ -96,9 +96,11 @@ function AssemblySteps({ meal }: { meal: Meal }) {
                   {index + 1}
                 </span>
                 <h3 className="font-semibold">{component.name}</h3>
-                <span className="rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-700 dark:bg-stone-800 dark:text-stone-300">
-                  {roleLabel(component.role)}
-                </span>
+                {(kidForksEnabled || component.role !== 'kid_fork') && (
+                  <span className="rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-700 dark:bg-stone-800 dark:text-stone-300">
+                    {roleLabel(component.role)}
+                  </span>
+                )}
                 <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${prepStyleClass(component.prep_style)}`}>
                   {prepStyleLabel(component.prep_style)}
                 </span>
@@ -372,7 +374,7 @@ export function MealDetailPage() {
 
           <div className="mt-4 grid gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
             <IngredientsList meal={meal} kidForksEnabled={kidForksEnabled} />
-            <AssemblySteps meal={meal} />
+            <AssemblySteps meal={meal} kidForksEnabled={kidForksEnabled} />
           </div>
 
           <section className="card mt-4" aria-label="Family feedback">
