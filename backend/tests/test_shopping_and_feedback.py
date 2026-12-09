@@ -707,7 +707,7 @@ async def test_generate_blocks_when_planned_meal_enrichment_failed(
     client: AsyncClient,
 ) -> None:
     await _register(client, "failed-enrichment@example.com")
-    meal = await _add_meal(client, "Tacos", [{"display_name": "Ground beef", "category": "meat"}])
+    meal = await _add_meal(client, "Tacos", [])
     plan = await _generate_plan(client, [meal["id"]])
     assert plan["id"]
     async with TestSession() as session:
@@ -724,6 +724,18 @@ async def test_generate_blocks_when_planned_meal_enrichment_failed(
     generate = await client.post("/api/v1/shopping-lists/generate", json={})
     assert generate.status_code == 409, generate.text
     assert "failed planned meal recipe preparation" in generate.json()["detail"]
+
+    repair = await client.patch(
+        f"/api/v1/meals/{meal['id']}",
+        json={"ingredients": [{"display_name": "Ground beef", "category": "meat"}]},
+    )
+    assert repair.status_code == 200, repair.text
+    assert repair.json()["enrichment_status"] == "ready"
+    assert repair.json()["enrichment_error"] is None
+
+    repaired = await client.post("/api/v1/shopping-lists/generate", json={})
+    assert repaired.status_code == 201, repaired.text
+    assert any(item["display_name"] == "Ground beef" for item in repaired.json()["items"])
 
 
 async def test_current_shopping_response_counts_pending_planned_meal_enrichment(

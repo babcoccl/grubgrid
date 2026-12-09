@@ -518,6 +518,9 @@ async def update_meal(
         await replace_components(db, meal, data.components, ctx.household_id)
     if "ingredients" in fields and data.ingredients is not None:
         await replace_ingredients(db, meal, data.ingredients, ctx.household_id)
+    if meal.enrichment_status == "failed" and data.ingredients:
+        meal.enrichment_status = "ready"
+        meal.enrichment_error = None
     await refresh_meal_safety(db, meal)
     await db.commit()
     await db.refresh(meal)
