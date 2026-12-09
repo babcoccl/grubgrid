@@ -25,7 +25,13 @@ from app.households.models import Household, HouseholdStore
 from app.meals.models import Meal, MealIngredient
 from app.planner.models import MealPlan, MealPlanSlot
 from app.routines.models import RoutineMealTemplate
-from app.shopping.aggregator import IngredientInput, aggregate_items, normalize_unit
+from app.shopping.aggregator import (
+    AggregatedItem,
+    IngredientInput,
+    aggregate_items,
+    grocery_merge_key,
+    normalize_unit,
+)
 from app.shopping.current_list import lock_shopping_list_week
 from app.shopping.models import HouseholdProductLink, ShoppingList, ShoppingListItem
 from app.shopping.product_links import (
@@ -36,6 +42,7 @@ from app.shopping.schemas import (
     CurrentShoppingListResponse,
     DigitalCartLinkRequest,
     DigitalCartLinkResponse,
+    MoveStoreItemsRequest,
     SaveProductLinkRequest,
     ShoppingItemCreateRequest,
     ShoppingItemUpdateRequest,
@@ -75,6 +82,85 @@ def _completed_quantity_covers(
     return new_quantity <= old_quantity
 
 
+# Generic pack/cut adjectives ignored in deal token-subset matching.
+_DEAL_GENERIC_TOKENS = {
+    "assorted",
+    "family",
+    "value",
+    "pack",
+    "bone",
+    "in",
+    "center",
+    "cut",
+    "style",
+    "select",
+    "choice",
+}
+
+
+def _deal_tokens(name: str) -> set[str]:
+    return {
+        token
+        for token in grocery_merge_key(name).split()
+        if token and token not in _DEAL_GENERIC_TOKENS
+    }
+
+
+def _token_subset_match(deal_name: str, item_name: str) -> bool:
+    deal_tokens = _deal_tokens(deal_name)
+    item_tokens = _deal_tokens(item_name)
+    if not deal_tokens or not item_tokens:
+        return False
+    shared = deal_tokens & item_tokens
+    if not shared:
+        return False
+    if len(deal_tokens) <= len(item_tokens):
+        shorter, longer = deal_tokens, item_tokens
+    else:
+        shorter, longer = item_tokens, deal_tokens
+    if len(shorter) < 2 and len(longer) > 1:
+        # Never match a single generic token ("sauce", "oil") against unrelated items.
+        return False
+    return shorter <= longer
+
+
+def _match_deal_for_item(
+    item: AggregatedItem,
+    deals: list[StoreDeal],
+    slot_deal_ids_by_meal: dict[uuid.UUID, set[str]],
+    plan_matched_deal_ids: set[str],
+) -> StoreDeal | None:
+    """Three-tier deterministic deal match: meal-linked plan deals first (exact,
+    then merge-key, then safe token-subset), then merge-key across all deals."""
+    canonical = item.canonical_name
+    merge_key = grocery_merge_key(canonical)
+    meal_linked_ids: set[str] = set()
+    for meal_id in item.source_meal_ids:
+        meal_linked_ids.update(slot_deal_ids_by_meal.get(uuid.UUID(str(meal_id)), set()))
+
+    def exact_or_key(candidates: list[StoreDeal]) -> StoreDeal | None:
+        for deal in candidates:
+            if deal.normalized_ingredient == canonical:
+                return deal
+        for deal in candidates:
+            if grocery_merge_key(deal.normalized_ingredient) == merge_key:
+                return deal
+        return None
+
+    meal_linked = [deal for deal in deals if str(deal.id) in meal_linked_ids]
+    hit = exact_or_key(meal_linked)
+    if hit is not None:
+        return hit
+    for deal in meal_linked:
+        if _token_subset_match(deal.normalized_ingredient, canonical):
+            return deal
+    plan_matched = [deal for deal in deals if str(deal.id) in plan_matched_deal_ids]
+    hit = exact_or_key(plan_matched)
+    if hit is not None:
+        return hit
+    return exact_or_key(deals)
+
+
 async def _week(db: AsyncSession, ctx: AuthContext, requested: date | None) -> date:
     tz = (
         await db.scalar(select(Household.timezone).where(Household.id == ctx.household_id))
@@ -106,13 +192,18 @@ def resolve_household_product_link(
     canonical_name: str,
     store_id: uuid.UUID | None,
 ) -> tuple[str | None, str | None]:
+    merge_key = grocery_merge_key(canonical_name)
+    keys_by_store: list[str] = []
     if store_id is not None:
-        hit = links_by_key.get((canonical_name, store_id))
+        keys_by_store = [canonical_name, merge_key]
+    for candidate in keys_by_store:
+        hit = links_by_key.get((candidate, store_id))
         if hit is not None:
             return hit
-    hit = links_by_key.get((canonical_name, None))
-    if hit is not None:
-        return hit
+    for candidate in (canonical_name, merge_key):
+        hit = links_by_key.get((candidate, None))
+        if hit is not None:
+            return hit
     return (None, None)
 
 
@@ -128,9 +219,16 @@ async def load_product_links_map(
             )
         ).all()
     )
-    return {
+    exact = {
         (row.canonical_name, row.store_id): (row.product_url, row.product_label) for row in rows
     }
+    merged = dict(exact)
+    for row in rows:
+        merged.setdefault(
+            (grocery_merge_key(row.canonical_name), row.store_id),
+            (row.product_url, row.product_label),
+        )
+    return merged
 
 
 async def _hydrate(db: AsyncSession, ctx: AuthContext, shopping: ShoppingList) -> ShoppingListOut:
@@ -369,7 +467,7 @@ async def generate(
         ).all()
     )
     preserved = {
-        row.canonical_name: (
+        grocery_merge_key(row.canonical_name): (
             row.status,
             row.store_id,
             float(row.quantity) if row.quantity is not None else None,
@@ -377,11 +475,14 @@ async def generate(
             row.quantity_display,
             row.preferred_product_url,
             row.preferred_product_label,
+            row.deal_badge,
         )
         for row in old
         if row.source_type != "manual"
     }
-    manual_canonicals = {row.canonical_name for row in old if row.source_type == "manual"}
+    manual_canonicals = {
+        grocery_merge_key(row.canonical_name) for row in old if row.source_type == "manual"
+    }
     await db.execute(
         delete(ShoppingListItem).where(
             ShoppingListItem.shopping_list_id == existing.id,
@@ -407,9 +508,13 @@ async def generate(
     )
     slot_counts: dict[uuid.UUID, int] = {}
     plan_matched_deal_ids: set[str] = set()
+    slot_deal_ids_by_meal: dict[uuid.UUID, set[str]] = {}
     for slot in slots:
         if slot.meal_id is not None:
             slot_counts[slot.meal_id] = slot_counts.get(slot.meal_id, 0) + 1
+            slot_deal_ids_by_meal.setdefault(slot.meal_id, set()).update(
+                str(deal_id) for deal_id in slot.matched_deal_ids or []
+            )
         plan_matched_deal_ids.update(str(deal_id) for deal_id in slot.matched_deal_ids or [])
     meals = (
         list(
@@ -539,18 +644,23 @@ async def generate(
     )
     links_by_key = await load_product_links_map(db, ctx)
     for item in aggregated:
-        if item.canonical_name in manual_canonicals:
+        item_merge_key = grocery_merge_key(item.canonical_name)
+        if item_merge_key in manual_canonicals:
             # Manually stocked-up items (e.g. deal add-to-list) survive refresh as-is;
             # regenerating a second row for the same grocery would duplicate them.
             continue
-        deal = next(
-            (d for d in deals if d.normalized_ingredient == item.canonical_name),
-            None,
-        )
-        auto_store_id = item.default_store_id or (deal.store_id if deal else primary)
+        deal = _match_deal_for_item(item, deals, slot_deal_ids_by_meal, plan_matched_deal_ids)
+        deal_is_plan_matched = deal is not None and str(deal.id) in plan_matched_deal_ids
+        auto_store_id: uuid.UUID | None
+        if deal_is_plan_matched and deal is not None:
+            # Plan-matched deals route their items to the deal's vendor store
+            # (e.g. Shaw's) so deal-driven groceries segment under that vendor.
+            auto_store_id = deal.store_id
+        else:
+            auto_store_id = item.default_store_id or (deal.store_id if deal else primary)
         old_preferred_product_url = None
         old_preferred_product_label = None
-        if item.canonical_name in preserved:
+        if item_merge_key in preserved:
             # Surviving items keep their exact prior store assignment,
             # including an explicit Unassigned (None) selection.
             (
@@ -561,7 +671,36 @@ async def generate(
                 old_quantity_display,
                 old_preferred_product_url,
                 old_preferred_product_label,
-            ) = preserved[item.canonical_name]
+                old_deal_badge,
+            ) = preserved[item_merge_key]
+            preserved_store_id = store_id
+            if deal_is_plan_matched and deal is not None and deal.store_id != store_id:
+                deal_store_name = store_names.get(deal.store_id, "")
+
+                # A badge naming the deal's own store is the same deal lineage even
+                # when a flyer refresh changed the price text — the shopper may have
+                # moved that item deliberately, so the assignment is preserved. Only
+                # badges auto-assigned from a *different* store's deal are stale.
+                def _badge_store_name(badge: str) -> str | None:
+                    # Longest match wins so "Walmart Supercenter ..." is not
+                    # mistaken for a "Walmart" badge.
+                    matches = [
+                        name
+                        for name in store_names.values()
+                        if name and badge.startswith(f"{name} ")
+                    ]
+                    return max(matches, key=len) if matches else None
+
+                same_lineage_badge = (
+                    old_deal_badge is not None
+                    and _badge_store_name(old_deal_badge) == deal_store_name
+                )
+                stale_auto_badge = old_deal_badge is not None and not same_lineage_badge
+                if (old_deal_badge is None and store_id == primary) or stale_auto_badge:
+                    # Previously auto-defaulted (no sale, or a deal that no longer
+                    # matches); a new plan-matched deal now routes it to the deal's
+                    # vendor.
+                    store_id = deal.store_id
             if old_status in {"have_at_home", "purchased"} and not _completed_quantity_covers(
                 old_quantity,
                 old_unit,
@@ -573,6 +712,12 @@ async def generate(
                 old_status = "needed"
         else:
             old_status, store_id = "needed", auto_store_id
+            preserved_store_id = store_id
+        if store_id != preserved_store_id:
+            # Re-routed to a different vendor: the previous row's saved product
+            # link points at the former retailer and must not carry over.
+            old_preferred_product_url = None
+            old_preferred_product_label = None
         badge = None
         if deal is not None:
             badge = f"{store_names.get(deal.store_id, '')} {deal.sale_price_text}"[:160]
@@ -623,6 +768,46 @@ async def _item_out(
 ) -> ShoppingListItemOut:
     out = await _hydrate(db, ctx, shopping)
     return next(item for item in out.items if item.id == item_id)
+
+
+@shopping_router.post("/{list_id}/move-store-items")
+async def move_store_items(
+    list_id: uuid.UUID, data: MoveStoreItemsRequest, ctx: CurrentContext, db: DbSession
+) -> ShoppingListOut:
+    shopping = await _get_list(db, ctx, list_id)
+    if data.from_store_id == data.to_store_id:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Source and target stores must differ")
+    for store_id in (data.from_store_id, data.to_store_id):
+        store = await db.scalar(
+            select(HouseholdStore).where(
+                HouseholdStore.id == store_id,
+                HouseholdStore.household_id == ctx.household_id,
+            )
+        )
+        if store is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Store not found")
+    rows = list(
+        (
+            await db.scalars(
+                select(ShoppingListItem).where(
+                    ShoppingListItem.shopping_list_id == shopping.id,
+                    ShoppingListItem.household_id == ctx.household_id,
+                    ShoppingListItem.store_id == data.from_store_id,
+                    ShoppingListItem.status.in_(data.statuses),
+                )
+            )
+        ).all()
+    )
+    links_by_key = await load_product_links_map(db, ctx)
+    for row in rows:
+        row.store_id = data.to_store_id
+        link_url, link_label = resolve_household_product_link(
+            links_by_key, row.canonical_name, data.to_store_id
+        )
+        row.preferred_product_url = link_url
+        row.preferred_product_label = link_label if link_url else None
+    await db.commit()
+    return await _hydrate(db, ctx, shopping)
 
 
 @shopping_router.post("/{list_id}/items", status_code=status.HTTP_201_CREATED)
@@ -765,18 +950,35 @@ async def clear_product_link(
     if remove_from_household:
         stmt = select(HouseholdProductLink).where(
             HouseholdProductLink.household_id == ctx.household_id,
-            HouseholdProductLink.canonical_name == row.canonical_name,
         )
         if row.store_id is None:
             stmt = stmt.where(HouseholdProductLink.store_id.is_(None))
         else:
             stmt = stmt.where(HouseholdProductLink.store_id == row.store_id)
-        link = await db.scalar(stmt)
+        merge_key = grocery_merge_key(row.canonical_name)
+        candidates = list((await db.scalars(stmt)).all())
+        link = next(
+            (
+                candidate
+                for candidate in candidates
+                if candidate.canonical_name == row.canonical_name
+            ),
+            None,
+        )
+        if link is None:
+            link = next(
+                (
+                    candidate
+                    for candidate in candidates
+                    if grocery_merge_key(candidate.canonical_name) == merge_key
+                ),
+                None,
+            )
         if link is not None:
             await clear_product_link_dependents(
                 db,
                 ctx,
-                canonical=row.canonical_name,
+                canonical=link.canonical_name,
                 store_id=row.store_id,
                 product_url=link.product_url,
             )

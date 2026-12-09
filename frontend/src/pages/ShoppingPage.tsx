@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
+  ArrowRight,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -61,11 +62,13 @@ function ItemRow({
   item,
   listId,
   stores,
+  primaryStore,
   invalidate,
 }: {
   item: Item
   listId: string
   stores: Schemas['StoreOut'][]
+  primaryStore: Schemas['StoreOut'] | null
   invalidate: () => void
 }) {
   const patch = useMutation({
@@ -204,6 +207,18 @@ function ItemRow({
           >
             <LinkIcon className="size-4" aria-hidden="true" />
           </button>
+          {primaryStore && item.store_id && item.store_id !== primaryStore.id && (
+            <button
+              type="button"
+              aria-label={`Move ${item.display_name} to ${primaryStore.name}`}
+              title={`Move to ${primaryStore.name}`}
+              className="btn px-1.5 text-xs text-stone-400 hover:text-emerald-700 dark:hover:text-emerald-300"
+              onClick={() => patch.mutate({ store_id: primaryStore.id })}
+            >
+              <ArrowRight className="size-3.5" aria-hidden="true" />
+              {primaryStore.name}
+            </button>
+          )}
           <select
             className="input w-auto max-w-28 px-1.5 py-1 text-xs"
             aria-label={`Store for ${item.display_name}`}
@@ -454,7 +469,7 @@ export function ShoppingPage() {
     },
     enabled: Boolean(displayedWeek),
   })
-  const stores = storesQuery.data ?? []
+  const stores = useMemo(() => storesQuery.data ?? [], [storesQuery.data])
   const shoppingList = listQuery.data?.shopping_list ?? null
   const pendingEnrichmentCount = listQuery.data?.pending_enrichment_count ?? 0
   const failedEnrichmentCount = listQuery.data?.failed_enrichment_count ?? 0
@@ -524,6 +539,31 @@ export function ShoppingPage() {
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
   }
+
+  const primaryStore = useMemo(
+    () => stores.find((store) => store.is_primary_curbside) ?? null,
+    [stores],
+  )
+
+  const moveAllToPrimary = useMutation({
+    mutationFn: async (fromStoreId: string) => {
+      if (!shoppingList || !primaryStore) throw new Error('No primary store configured.')
+      const { data, error } = await api.POST(
+        '/api/v1/shopping-lists/{list_id}/move-store-items',
+        {
+          params: { path: { list_id: shoppingList.id } },
+          body: {
+            from_store_id: fromStoreId,
+            to_store_id: primaryStore.id,
+            statuses: ['needed', 'in_cart'],
+          },
+        },
+      )
+      if (!data) throw new Error(errorMessage(error))
+      return data
+    },
+    onSuccess: invalidate,
+  })
 
   const dismissedItems = useMemo(
     () => (shoppingList?.items ?? []).filter((item) => item.status === 'have_at_home'),
@@ -836,6 +876,20 @@ export function ShoppingPage() {
                         neededCount={neededCount}
                       />
                     )}
+                    {primaryStore &&
+                      group.key !== 'unassigned' &&
+                      group.key !== primaryStore.id && (
+                        <button
+                          type="button"
+                          className="btn btn-secondary px-2.5 py-1.5 text-sm"
+                          aria-label={`Move all to ${primaryStore.name}`}
+                          disabled={moveAllToPrimary.isPending}
+                          onClick={() => moveAllToPrimary.mutate(group.key)}
+                        >
+                          <ArrowRight className="size-4" aria-hidden="true" />
+                          Move all to {primaryStore.name}
+                        </button>
+                      )}
                     {group.key !== 'unassigned' && (
                       <button
                         type="button"
@@ -861,6 +915,7 @@ export function ShoppingPage() {
                           item={item}
                           listId={shoppingList.id}
                           stores={stores}
+                          primaryStore={primaryStore}
                           invalidate={() => void invalidate()}
                         />
                       ))}

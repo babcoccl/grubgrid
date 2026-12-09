@@ -3582,6 +3582,39 @@
         "title": "MemberOut",
         "type": "object"
       },
+      "MoveStoreItemsRequest": {
+        "properties": {
+          "from_store_id": {
+            "format": "uuid",
+            "title": "From Store Id",
+            "type": "string"
+          },
+          "statuses": {
+            "items": {
+              "enum": [
+                "needed",
+                "have_at_home",
+                "in_cart",
+                "purchased"
+              ],
+              "type": "string"
+            },
+            "title": "Statuses",
+            "type": "array"
+          },
+          "to_store_id": {
+            "format": "uuid",
+            "title": "To Store Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from_store_id",
+          "to_store_id"
+        ],
+        "title": "MoveStoreItemsRequest",
+        "type": "object"
+      },
       "OverdueFavoriteOut": {
         "properties": {
           "avg_rating": {
@@ -9835,6 +9868,59 @@
           }
         },
         "summary": "Save Product Link",
+        "tags": [
+          "shopping"
+        ]
+      }
+    },
+    "/api/v1/shopping-lists/{list_id}/move-store-items": {
+      "post": {
+        "operationId": "move_store_items_api_v1_shopping_lists__list_id__move_store_items_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "list_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "List Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveStoreItemsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShoppingListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Move Store Items",
         "tags": [
           "shopping"
         ]
