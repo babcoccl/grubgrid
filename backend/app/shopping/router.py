@@ -673,14 +673,21 @@ async def generate(
                 old_preferred_product_label,
                 old_deal_badge,
             ) = preserved[item_merge_key]
+            preserved_store_id = store_id
             if deal_is_plan_matched and deal is not None and deal.store_id != store_id:
-                new_badge = f"{store_names.get(deal.store_id, '')} {deal.sale_price_text}"[:160]
-                stale_auto_badge = old_deal_badge is not None and old_deal_badge != new_badge
+                deal_store_name = store_names.get(deal.store_id, "")
+                # A badge naming the deal's own store is the same deal lineage even
+                # when a flyer refresh changed the price text — the shopper may have
+                # moved that item deliberately, so the assignment is preserved. Only
+                # badges auto-assigned from a *different* store's deal are stale.
+                same_lineage_badge = old_deal_badge is not None and old_deal_badge.startswith(
+                    f"{deal_store_name} "
+                )
+                stale_auto_badge = old_deal_badge is not None and not same_lineage_badge
                 if (old_deal_badge is None and store_id == primary) or stale_auto_badge:
                     # Previously auto-defaulted (no sale, or a deal that no longer
                     # matches); a new plan-matched deal now routes it to the deal's
-                    # vendor. An unchanged badge means the shopper may have moved it
-                    # deliberately, so that assignment is preserved.
+                    # vendor.
                     store_id = deal.store_id
             if old_status in {"have_at_home", "purchased"} and not _completed_quantity_covers(
                 old_quantity,
@@ -693,6 +700,12 @@ async def generate(
                 old_status = "needed"
         else:
             old_status, store_id = "needed", auto_store_id
+            preserved_store_id = store_id
+        if store_id != preserved_store_id:
+            # Re-routed to a different vendor: the previous row's saved product
+            # link points at the former retailer and must not carry over.
+            old_preferred_product_url = None
+            old_preferred_product_label = None
         badge = None
         if deal is not None:
             badge = f"{store_names.get(deal.store_id, '')} {deal.sale_price_text}"[:160]
