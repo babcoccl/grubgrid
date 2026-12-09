@@ -120,6 +120,8 @@ Address all post-`PERF-1` live-testing feedback on **This Week**, meal citations
      - Include a compact **`Find similar recipes`** (or `Refresh`) button calling `POST /api/v1/meals/{mealId}/find-references` so older meals without references can populate them in 1 click!
 4. **Deals Empty-State Copy Fix (`frontend/src/pages/DealsPage.tsx`):**
    - Remove the stale `"Import Flyer Text"` reference from the zero-deals empty-state paragraph (point to `Refresh Weekly Ads` or `+ Quick Add` instead).
+5. **Viewport-Sticky Desktop Sidebar (`frontend/src/components/AppShell.tsx`):**
+   - Pin the desktop `<aside>` sidebar to the viewport (`sticky top-0 h-dvh overflow-y-auto`) so `mt-auto` anchors `Insights`, `Settings`, `ThemeToggle`, and `Sign out` at the bottom of the **visible viewport** rather than stretching to the bottom of long scrolling pages like Weekly Deals.
 
 ---
 

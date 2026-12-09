@@ -1,6 +1,6 @@
 # SupperGrid — Project Documentation Index
 
-> **Current Project Stage:** `PERF-1` & `CHORE-CD` Merged (`ee66fd1`); `UX3-A` Ready for Devin.ai  
+> **Current Project Stage:** `UX3-A` & Sticky Sidebar Merged (`b06158b`); `UX3-B` Polish Spec Ready for Devin.ai  
 > **Repository:** `babcoccl/grubgrid`  
 > **Last Updated:** 2026-12-09
 
@@ -74,4 +74,5 @@ This directory is the durable system of record for SupperGrid's product requirem
 | [ux2-c-deals-shopping-and-staples-cleanup.md](./specs/ux2-c-deals-shopping-and-staples-cleanup.md) | `UX2-C`: Deals 1-click `+ Add to List` & category/store search, Shopping List calm & live filter, Staples simplification (no cadence/group/slider; `+ Add to List`) | Completed & Merged (`cb18045`) |
 | [perf-1-fast-two-phase-meal-planner.md](./specs/perf-1-fast-two-phase-meal-planner.md) | `PERF-1`: Fast two-phase weekly planner (`SlimPlannedWeekDraft` + async `_enrich_meal_task`), parallel 8s-capped Stage 2 discovery + in-week cache, `json_schema` LLM hardening, and GPU Outpost benchmark CLI | Completed & Merged (`e2df2ba`) |
 | [chore-cd-synology-auto-deploy.md](./specs/chore-cd-synology-auto-deploy.md) | `CHORE-CD`: Automated backend Docker image publishing to GHCR (`.github/workflows/publish-backend.yml`), pre-built image + healthcheck in `docker-compose.synology.yml`, and safe Synology DSM Task Scheduler updater (`infra/synology-update.sh`) | Completed & Merged (`ee66fd1`) |
-| [ux3-a-this-week-variety-cards-and-citations.md](./specs/ux3-a-this-week-variety-cards-and-citations.md) | `UX3-A`: Strict ahead-of-time Pre-Prep, This Week shimmer/description-first cards + Kid Fork/Pre-Prep icon popovers, `Edit Night` folded into `Reroll ▾`, SearXNG Similar Recipes & Citations (`0016`), weighted variety on Regenerate Week & parallel 8s-capped Stage 2 scraping | Ready for Devin.ai |
+| [ux3-a-this-week-variety-cards-and-citations.md](./specs/ux3-a-this-week-variety-cards-and-citations.md) | `UX3-A`: Strict ahead-of-time Pre-Prep, This Week shimmer/description-first cards + Kid Fork/Pre-Prep icon popovers, `Edit Night` folded into `Reroll ▾`, SearXNG Similar Recipes & Citations (`0016`), weighted variety on Regenerate Week & parallel 8s-capped Stage 2 scraping | Completed & Merged (`56b95ff`, `b06158b`) |
+| [ux3-b-card-summaries-deal-overflow-and-save-favorite.md](./specs/ux3-b-card-summaries-deal-overflow-and-save-favorite.md) | `UX3-B`: True 1-sentence meal descriptions (never `"Preheat oven"`), deterministic Pre-Prep sanitizer, single-row Deal pill + `+N` overflow popover, and 1-click `Save to Favorites` for generated meals | Ready for Devin.ai |
