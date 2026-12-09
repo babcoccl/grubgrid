@@ -447,6 +447,30 @@ describe('meal detail recipe card', () => {
     expect(screen.queryByLabelText('Kid Variation Notes')).not.toBeInTheDocument()
   })
 
+  it('preserves the saved description when editing only tag metadata', async () => {
+    const user = userEvent.setup()
+    const detail = mealDetail({
+      tags: {
+        ...mealSummary().tags,
+        summary: 'Seasoned beef tacos with crisp toppings.',
+      },
+    })
+    const calls = mockApi(routes([mealSummary()], {
+      'GET /api/v1/meals/m1': () => ({ status: 200, body: detail }),
+      'PATCH /api/v1/meals/m1': () => ({ status: 200, body: detail }),
+    }))
+    renderApp('/meals/m1')
+
+    await user.click(await screen.findByRole('button', { name: 'Edit Meal' }))
+    await user.selectOptions(await screen.findByLabelText('Effort Level'), 'medium')
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }))
+
+    await waitFor(() => expect(calls.some((call) => call.route === 'PATCH /api/v1/meals/m1')).toBe(true))
+    const patch = calls.find((call) => call.route === 'PATCH /api/v1/meals/m1')?.body as Schemas['MealUpdateRequest']
+    expect(patch.tags?.summary).toBe('Seasoned beef tacos with crisp toppings.')
+    expect(patch.tags?.effort_level).toBe('medium')
+  })
+
   it('saving only note edits does not replace enriched ingredients or steps', async () => {
     const user = userEvent.setup()
     const detail = mealDetail()
@@ -497,6 +521,44 @@ describe('meal detail recipe card', () => {
 
     const backLink = await screen.findByRole('link', { name: 'Back to This Week' })
     expect(backLink).toHaveAttribute('href', '/')
+  })
+
+  it('saves a candidate meal to favorites from the detail header', async () => {
+    const user = userEvent.setup()
+    let detail = mealDetail({ status: 'candidate' })
+    const calls = mockApi(routes([mealSummary()], {
+      'GET /api/v1/meals/m1': () => ({ status: 200, body: detail }),
+      'PATCH /api/v1/meals/m1': () => {
+        detail = { ...detail, status: 'active' }
+        return { status: 200, body: detail }
+      },
+    }))
+    renderApp('/meals/m1')
+
+    await user.click(await screen.findByRole('button', { name: 'Save to Favorites' }))
+
+    await waitFor(() =>
+      expect(calls).toContainEqual(
+        expect.objectContaining({
+          route: 'PATCH /api/v1/meals/m1',
+          body: { status: 'active' },
+        }),
+      ),
+    )
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Save to Favorites' })).not.toBeInTheDocument(),
+    )
+  })
+
+  it('hides Save to Favorites for an already active favorite', async () => {
+    const detail = mealDetail({ status: 'active' })
+    mockApi(routes([mealSummary()], {
+      'GET /api/v1/meals/m1': () => ({ status: 200, body: detail }),
+    }))
+    renderApp('/meals/m1')
+
+    expect(await screen.findByRole('heading', { name: 'Tacos' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Save to Favorites' })).not.toBeInTheDocument()
   })
 
   it('shows a not-found error instead of loading forever', async () => {

@@ -25,12 +25,14 @@ from app.deals.service import current_week_start
 from app.households.models import Household, HouseholdDaySchedule
 from app.meals.enrichment import PRE_PREP_PROMPT_RULE
 from app.meals.models import Meal
+from app.meals.pre_prep import sanitize_pre_prep_notes
 from app.meals.safety import (
     apply_safety_metadata,
     load_household_people_profiles,
     load_meal_safety_texts,
 )
 from app.meals.schemas import normalize_cooking_method
+from app.meals.service import valid_recipe_summary_text
 from app.planner.models import MealPlan, MealPlanSlot, RecipeDomainCooldown
 from app.planner.schemas import (
     MealPlanGenerateRequest,
@@ -1287,7 +1289,7 @@ def _resolve_weekly_choices(
             custom_kid_notes = (
                 proposal.custom_kid_notes if context.household.enable_kid_forks else None
             )
-            custom_pre_prep_notes = proposal.custom_pre_prep_notes
+            custom_pre_prep_notes = sanitize_pre_prep_notes(proposal.custom_pre_prep_notes)
             reasoning_badge = proposal.reasoning_badge[:160]
             matched_ids = _valid_deal_ids(proposal.matched_deal_ids, context, day_of_week=day)
             if proposal.existing_meal_id is not None:
@@ -1406,7 +1408,11 @@ async def _persist_candidate_meal(
         cook_minutes=proposed.cook_minutes,
         pre_prep_notes=None,
         kid_variation_notes=None,
-        tags={},
+        tags=(
+            {"summary": summary}
+            if (summary := valid_recipe_summary_text(proposed.brief_description))
+            else {}
+        ),
         allergen_flags=[],
         status="candidate",
         enrichment_status="pending",
@@ -1957,7 +1963,7 @@ async def reroll_slot(
         slot.custom_kid_notes = (
             proposal.custom_kid_notes if context.household.enable_kid_forks else None
         )
-        slot.custom_pre_prep_notes = proposal.custom_pre_prep_notes
+        slot.custom_pre_prep_notes = sanitize_pre_prep_notes(proposal.custom_pre_prep_notes)
         slot.reasoning_badge = proposal.reasoning_badge[:160]
     else:
         slot.matched_deal_ids = []

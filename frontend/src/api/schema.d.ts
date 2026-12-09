@@ -2136,6 +2136,8 @@ export interface components {
             effort_level?: ("quick" | "medium" | "project") | null;
             /** Proteins */
             proteins?: string[];
+            /** Summary */
+            summary?: string | null;
         };
         /** MealUpdateRequest */
         MealUpdateRequest: {

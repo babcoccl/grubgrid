@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Clock, ExternalLink, Pencil, Trash2 } from 'lucide-react'
+import { ArrowLeft, Clock, ExternalLink, Heart, Pencil, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 
@@ -173,6 +173,7 @@ export function MealDetailPage() {
   const invalidate = async () => {
     await queryClient.invalidateQueries({ queryKey: ['meal', mealId] })
     await queryClient.invalidateQueries({ queryKey: ['meals'] })
+    await queryClient.invalidateQueries({ queryKey: ['meal-plan'] })
   }
 
   const enrich = useMutation({
@@ -192,6 +193,17 @@ export function MealDetailPage() {
       })
       if (error) throw new Error(errorMessage(error))
       return data
+    },
+    onSuccess: invalidate,
+  })
+
+  const saveFavorite = useMutation({
+    mutationFn: async () => {
+      const { error } = await api.PATCH('/api/v1/meals/{meal_id}', {
+        params: { path: { meal_id: mealId } },
+        body: { status: 'active' },
+      })
+      if (error) throw new Error(errorMessage(error))
     },
     onSuccess: invalidate,
   })
@@ -264,6 +276,17 @@ export function MealDetailPage() {
               <button type="button" className="btn btn-secondary" onClick={() => setIsEditing(false)}>Cancel</button>
             ) : (
               <>
+                {meal.status === 'candidate' && (
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={saveFavorite.isPending}
+                    onClick={() => saveFavorite.mutate()}
+                  >
+                    <Heart className="size-4" aria-hidden="true" />
+                    {saveFavorite.isPending ? 'Saving…' : 'Save to Favorites'}
+                  </button>
+                )}
                 <button type="button" className="btn btn-secondary" onClick={() => { setNotice(null); setConfirmDelete(false); setIsEditing(true) }}>
                   <Pencil className="size-4" aria-hidden="true" />
                   Edit Meal
@@ -294,6 +317,7 @@ export function MealDetailPage() {
           </div>
         </div>
         {remove.error && <p role="alert" className="error-banner mt-3">{remove.error.message}</p>}
+        {saveFavorite.error && <p role="alert" className="error-banner mt-3">{saveFavorite.error.message}</p>}
 
         {meal.safety.status !== 'safe' && (
           <section

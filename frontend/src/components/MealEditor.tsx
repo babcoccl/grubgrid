@@ -44,6 +44,7 @@ export type MealForm = {
   cuisines: string
   cooking_methods: string
   effort_level: '' | 'quick' | 'medium' | 'project'
+  summary: string
   components: EditableComponent[]
   ingredients: EditableIngredient[]
 }
@@ -113,6 +114,7 @@ export function formFromMeal(meal: Meal): MealForm {
     cuisines: csv(meal.tags.cuisines),
     cooking_methods: csv(meal.tags.cooking_methods),
     effort_level: (typeof meal.tags.effort_level === 'string' ? meal.tags.effort_level : '') as MealForm['effort_level'],
+    summary: meal.tags.summary ?? '',
     components: meal.components.map((component) => ({
       role: component.role as ComponentRole,
       name: component.name,
@@ -148,6 +150,7 @@ function updatePayloadFromForm(form: MealForm) {
       cuisines: tagsFromCsv(form.cuisines),
       cooking_methods: tagsFromCsv(form.cooking_methods),
       effort_level: form.effort_level || null,
+      summary: form.summary || null,
     },
     components: form.components.filter((component) => component.name.trim()).map((component) => ({
       role: component.role,

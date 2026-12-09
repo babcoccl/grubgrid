@@ -9,6 +9,7 @@ from app.core.deps import AuthContext
 from app.deals.models import StoreDeal
 from app.households.models import HouseholdDaySchedule, HouseholdStore
 from app.meals.models import Meal, MealFeedback
+from app.meals.pre_prep import sanitize_pre_prep_notes
 from app.meals.safety import (
     assess_loaded_meal,
     load_household_allergies,
@@ -16,7 +17,12 @@ from app.meals.safety import (
     load_meal_safety_texts,
 )
 from app.meals.schemas import MealTags, empty_tags
-from app.meals.service import count_children, derive_recipe_summary, load_meal_components
+from app.meals.service import (
+    count_children,
+    derive_recipe_summary,
+    load_meal_components,
+    load_meal_ingredients,
+)
 from app.planner.models import MealPlan, MealPlanSlot
 from app.planner.schemas import (
     GenerationSummary,
@@ -102,6 +108,7 @@ async def hydrate_plan(db: AsyncSession, ctx: AuthContext, plan: MealPlan) -> Me
     meals_by_id = {meal.id: meal for meal in meals}
     child_counts = await count_children(db, meals)
     components_by_meal = await load_meal_components(db, meals)
+    ingredients_by_meal = await load_meal_ingredients(db, meals)
     ingredient_texts, component_texts = await load_meal_safety_texts(db, meals)
     household_allergies = await load_household_allergies(db, ctx.household_id)
     people = await load_household_people_profiles(db, ctx.household_id)
@@ -173,14 +180,18 @@ async def hydrate_plan(db: AsyncSession, ctx: AuthContext, plan: MealPlan) -> Me
             meal_out = PlanSlotMealOut(
                 id=meal.id,
                 title=meal.title,
-                recipe_summary=derive_recipe_summary(meal, components_by_meal.get(meal.id, [])),
+                recipe_summary=derive_recipe_summary(
+                    meal,
+                    components_by_meal.get(meal.id, []),
+                    ingredients_by_meal.get(meal.id, []),
+                ),
                 source_type=meal.source_type,
                 source_url=meal.source_url,
                 status=meal.status,
                 prep_minutes=meal.prep_minutes,
                 cook_minutes=meal.cook_minutes,
                 kid_variation_notes=meal.kid_variation_notes,
-                pre_prep_notes=meal.pre_prep_notes,
+                pre_prep_notes=sanitize_pre_prep_notes(meal.pre_prep_notes),
                 tags=MealTags.model_validate(meal.tags or empty_tags()),
                 ingredient_count=child_counts.get(meal.id, (0, 0))[0],
                 enrichment_status=meal.enrichment_status,
@@ -193,9 +204,9 @@ async def hydrate_plan(db: AsyncSession, ctx: AuthContext, plan: MealPlan) -> Me
         ]
         schedule = schedules_by_day.get(slot.day_of_week)
         slot_date = plan.week_start_date + timedelta(days=slot.day_of_week)
-        custom_pre_prep = (slot.custom_pre_prep_notes or "").strip()
-        meal_pre_prep = (meal.pre_prep_notes or "").strip() if meal is not None else ""
-        pre_prep_note = custom_pre_prep or meal_pre_prep
+        custom_pre_prep = sanitize_pre_prep_notes(slot.custom_pre_prep_notes)
+        meal_pre_prep = sanitize_pre_prep_notes(meal.pre_prep_notes) if meal is not None else None
+        pre_prep_note = custom_pre_prep or meal_pre_prep or ""
         if slot.slot_type == "planned_meal" and meal is not None and pre_prep_note:
             pre_prep_reminders.append(
                 PrePrepReminderOut(
@@ -228,7 +239,7 @@ async def hydrate_plan(db: AsyncSession, ctx: AuthContext, plan: MealPlan) -> Me
                     else None
                 ),
                 custom_kid_notes=slot.custom_kid_notes,
-                custom_pre_prep_notes=slot.custom_pre_prep_notes,
+                custom_pre_prep_notes=sanitize_pre_prep_notes(slot.custom_pre_prep_notes),
                 reasoning_badge=slot.reasoning_badge,
                 matched_deals=matched,
                 max_active_minutes=schedule.max_active_minutes if schedule is not None else None,
@@ -375,7 +386,10 @@ async def update_slot(
         slot.matched_deal_ids = []
     for field in ("custom_kid_notes", "custom_pre_prep_notes", "reasoning_badge"):
         if field in fields:
-            setattr(slot, field, getattr(data, field))
+            value = getattr(data, field)
+            if field == "custom_pre_prep_notes":
+                value = sanitize_pre_prep_notes(value)
+            setattr(slot, field, value)
     if (
         slot.slot_type == "planned_meal"
         and slot.meal_id is not None

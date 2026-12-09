@@ -576,6 +576,60 @@ describe('weekly meal planner', () => {
     expect((screen.getByLabelText('Sunday plan type') as HTMLSelectElement).value).toBe('skip')
   })
 
+  it('keeps matched deals to one row and expands the +N overflow popover', async () => {
+    const user = userEvent.setup()
+    const plan = makePlan()
+    plan.slots[1]!.matched_deals = [
+      { id: 'deal-1', store_name: 'Hannaford', item_name: 'Chicken thighs', sale_price_text: '$1.99/lb' },
+      { id: 'deal-2', store_name: 'Hannaford', item_name: 'Broccoli crowns', sale_price_text: '2/$4.00' },
+      { id: 'deal-3', store_name: 'Aldi', item_name: 'Baby potatoes', sale_price_text: '$2.49' },
+    ]
+    mockApi(baseRoutes(plan))
+    renderApp()
+
+    const monday = await screen.findByRole('article', { name: 'Monday dinner' })
+    expect(within(monday).getByText(/Chicken thighs \$1\.99\/lb/)).toBeInTheDocument()
+    expect(within(monday).queryByText(/Broccoli crowns/)).not.toBeInTheDocument()
+    expect(within(monday).queryByText(/Baby potatoes/)).not.toBeInTheDocument()
+    const overflow = within(monday).getByRole('button', { name: '+2' })
+    expect(overflow).toHaveAttribute('aria-expanded', 'false')
+
+    await user.click(overflow)
+    expect(overflow).toHaveAttribute('aria-expanded', 'true')
+    expect(within(monday).getByText(/Broccoli crowns/)).toBeInTheDocument()
+    expect(within(monday).getByText(/Baby potatoes/)).toBeInTheDocument()
+    expect(within(monday).getAllByText(/Chicken thighs \$1\.99\/lb/).length).toBeGreaterThan(0)
+  })
+
+  it('saves a candidate meal as a favorite from the dinner card', async () => {
+    const user = userEvent.setup()
+    const currentPlan = makePlan()
+    const calls = mockApi({
+      ...baseRoutes(currentPlan),
+      'PATCH /api/v1/meals/meal-sheet-pan': () => {
+        currentPlan.slots[2]!.meal!.status = 'active'
+        return { status: 200, body: {} }
+      },
+    })
+    renderApp()
+
+    const monday = await screen.findByRole('article', { name: 'Monday dinner' })
+    expect(within(monday).queryByRole('button', { name: 'Save Favorite' })).not.toBeInTheDocument()
+    const tuesday = screen.getByRole('article', { name: 'Tuesday dinner' })
+    await user.click(within(tuesday).getByRole('button', { name: 'Save Favorite' }))
+
+    await waitFor(() =>
+      expect(calls).toContainEqual(
+        expect.objectContaining({
+          route: 'PATCH /api/v1/meals/meal-sheet-pan',
+          body: { status: 'active' },
+        }),
+      ),
+    )
+    expect(await within(tuesday).findByText('Favorite')).toBeInTheDocument()
+    expect(within(tuesday).queryByRole('button', { name: 'Save Favorite' })).not.toBeInTheDocument()
+  })
+
   it('disables planning with an onboarding link when allergies are unconfirmed', async () => {
     mockApi(baseRoutes(null, session(false)))
     renderApp()
