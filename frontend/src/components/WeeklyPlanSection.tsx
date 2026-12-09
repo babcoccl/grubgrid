@@ -321,10 +321,26 @@ function DayBreakfastLunchFooter({
   const [mode, setMode] = useState<BreakfastMode>(slot.breakfast?.mode ?? 'options')
   const [optionsText, setOptionsText] = useState(slot.breakfast?.options_text ?? '')
   const [mealId, setMealId] = useState(slot.breakfast?.meal_id ?? '')
+  const [routineEditor, setRoutineEditor] = useState<'breakfast' | string>('breakfast')
+  const [newItem, setNewItem] = useState('')
+  const [newItemRole, setNewItemRole] = useState<'main' | 'snack'>('main')
 
   const showFooter = session?.household.show_breakfast_lunch_on_week ?? true
   const breakfast = slot.breakfast ?? null
   const lunches = slot.lunches ?? []
+  const routinesQuery = useQuery({
+    queryKey: ['routines', 'card-editor'],
+    enabled: editorOpen,
+    queryFn: async () => {
+      const { data, error } = await api.GET('/api/v1/routines')
+      if (error) throw new Error(errorMessage(error))
+      return data ?? []
+    },
+  })
+  const selectedRoutine = (routinesQuery.data ?? []).find(
+    (routine) => routine.period === (routineEditor === 'breakfast' ? 'breakfast' : 'school_lunch') &&
+      (routineEditor === 'breakfast' || routine.person_id === routineEditor),
+  )
 
   const invalidate = async () => {
     await queryClient.invalidateQueries({ queryKey: ['meal-plan'] })
@@ -342,6 +358,29 @@ function DayBreakfastLunchFooter({
       setEditorOpen(false)
       await invalidate()
     },
+  })
+
+  const updateRoutine = useMutation({
+    mutationFn: async ({ routine, items, period, personId, title }: {
+      routine: Schemas['RoutineTemplateOut'] | undefined
+      items: Schemas['RoutineItemIn'][]
+      period: 'breakfast' | 'school_lunch'
+      personId: string | null
+      title: string
+    }) => {
+      if (routine) {
+        const { error } = await api.PATCH('/api/v1/routines/{template_id}', {
+          params: { path: { template_id: routine.id } }, body: { items },
+        })
+        if (error) throw new Error(errorMessage(error))
+      } else {
+        const { error } = await api.POST('/api/v1/routines', {
+          body: { period, title, person_id: personId, active_days: [1, 2, 3, 4, 5], is_active: true, items },
+        })
+        if (error) throw new Error(errorMessage(error))
+      }
+    },
+    onSuccess: () => { setNewItem(''); void queryClient.invalidateQueries({ queryKey: ['routines', 'card-editor'] }) },
   })
 
   const cycleLunch = useMutation({
@@ -419,6 +458,7 @@ function DayBreakfastLunchFooter({
               setMode(breakfast?.mode ?? 'options')
               setOptionsText(breakfast?.options_text ?? '')
               setMealId(breakfast?.meal_id ?? '')
+              setRoutineEditor('breakfast')
               setEditorOpen((open) => !open)
             }}
           >
@@ -426,8 +466,9 @@ function DayBreakfastLunchFooter({
           </button>
         </div>
       )}
-      {editorOpen && (
+      {editorOpen && routineEditor === 'breakfast' && (
         <div className="mt-2 space-y-2 rounded-lg border border-stone-200 bg-stone-50 p-2 dark:border-stone-700 dark:bg-stone-900/60">
+          {routinesQuery.error && <p role="alert" className="error-banner">{routinesQuery.error.message}</p>}
           <div className="flex gap-1" role="tablist" aria-label="Breakfast mode">
             {(
               [
@@ -453,13 +494,15 @@ function DayBreakfastLunchFooter({
             ))}
           </div>
           {mode === 'options' && (
-            <input
-              className="input py-1 text-xs"
-              aria-label="Breakfast options"
-              placeholder="Cereal, Oatmeal, Yogurt & Granola"
-              value={optionsText}
-              onChange={(event) => setOptionsText(event.target.value)}
-            />
+            <div className="space-y-1.5">
+              <input className="input py-1 text-xs" aria-label="Breakfast options" placeholder="Cereal, Oatmeal, Yogurt & Granola" value={optionsText} onChange={(event) => setOptionsText(event.target.value)} />
+              <div className="flex flex-wrap gap-1">
+                {(selectedRoutine?.items ?? []).map((item) => (
+                  <button key={item.id} type="button" className="rounded-full bg-white px-2 py-0.5 text-xs dark:bg-stone-800" onClick={() => selectedRoutine && updateRoutine.mutate({ routine: selectedRoutine, period: 'breakfast', personId: null, title: 'Weekday Breakfast', items: selectedRoutine.items.filter((current) => current.id !== item.id).map((current) => ({ display_name: current.display_name, quantity: current.quantity, unit: current.unit, category: current.category, item_role: current.item_role, per_occurrence: current.per_occurrence })) })}>{item.display_name} ×</button>
+                ))}
+              </div>
+              <div className="flex gap-1"><input className="input py-1 text-xs" aria-label="Add breakfast shopping item" placeholder="Add shopping item" value={newItem} onChange={(event) => setNewItem(event.target.value)} /><button type="button" className="btn btn-secondary px-2 py-0.5 text-xs" disabled={!newItem.trim() || updateRoutine.isPending} onClick={() => updateRoutine.mutate({ routine: selectedRoutine, period: 'breakfast', personId: null, title: 'Weekday Breakfast', items: [...(selectedRoutine?.items ?? []).map((item) => ({ display_name: item.display_name, quantity: item.quantity, unit: item.unit, category: item.category, item_role: item.item_role, per_occurrence: item.per_occurrence })), { display_name: newItem.trim(), category: 'pantry', item_role: 'main', per_occurrence: false }] })}>Add</button></div>
+            </div>
           )}
           {mode === 'prepared_meal' && (
             <select
@@ -541,8 +584,54 @@ function DayBreakfastLunchFooter({
               </button>
             )
           })}
+          <button type="button" className="ml-auto rounded p-0.5 text-stone-400 hover:text-emerald-700" aria-label={`Edit lunches for ${DAY_NAMES[slot.day_of_week]}`} aria-expanded={editorOpen && routineEditor !== 'breakfast'} disabled={disabled} onClick={() => { setRoutineEditor(lunches[0]?.person_id ?? 'breakfast'); setEditorOpen((open) => !open) }}>✎</button>
         </div>
       )}
+      {editorOpen && routineEditor !== 'breakfast' && (() => {
+        const activeLunch = lunches.find((lunch) => lunch.person_id === routineEditor) ?? lunches[0]
+        const personId = activeLunch?.person_id ?? null
+        const personName = activeLunch?.person_name ?? 'Household'
+        const routineTitle = personId ? `${personName}'s School Lunch` : 'Household School Lunch'
+        const toPayload = (items: NonNullable<Schemas['RoutineTemplateOut']['items']>) =>
+          items.map((item) => ({
+            display_name: item.display_name,
+            quantity: item.quantity,
+            unit: item.unit,
+            category: item.category,
+            item_role: item.item_role,
+            per_occurrence: item.per_occurrence,
+          }))
+        return (
+        <div className="mt-2 space-y-2 rounded-lg border border-stone-200 bg-stone-50 p-2 dark:border-stone-700 dark:bg-stone-900/60">
+          <div className="flex flex-wrap gap-1" role="tablist" aria-label="Choose child">
+            {lunches.map((lunch) => (
+              <button key={lunch.person_id ?? 'household'} type="button" role="tab" aria-selected={routineEditor === lunch.person_id} className={`rounded-full px-2 py-0.5 text-xs font-semibold ${routineEditor === lunch.person_id ? 'bg-emerald-600 text-white' : 'bg-stone-200 dark:bg-stone-800'}`} onClick={() => setRoutineEditor(lunch.person_id ?? 'breakfast')}>{lunch.person_name}</button>
+            ))}
+          </div>
+          <div className="flex flex-wrap gap-1" aria-label={`${personName} lunch mode`}>
+            {(['pack', 'school_plus_snacks', 'off'] as const).map((value) => (
+              <button key={value} type="button" className={`rounded-full px-2 py-0.5 text-xs font-semibold ${activeLunch?.mode === value ? 'bg-sky-600 text-white' : 'bg-stone-200 dark:bg-stone-800'}`} disabled={disabled || cycleLunch.isPending} onClick={() => cycleLunch.mutate({ personId, next: value })}>{LUNCH_LABELS[value]}</button>
+            ))}
+          </div>
+          <p className="muted text-xs">Items added here automatically populate your weekly Shopping List based on each kid&apos;s Pack vs. School + snacks days.</p>
+          <div className="flex flex-wrap gap-1">
+            {(selectedRoutine?.items ?? []).map((item) => (
+              <button key={item.id} type="button" className="rounded-full bg-white px-2 py-0.5 text-xs dark:bg-stone-800" onClick={() => selectedRoutine && updateRoutine.mutate({ routine: selectedRoutine, period: 'school_lunch', personId, title: routineTitle, items: toPayload(selectedRoutine.items.filter((current) => current.id !== item.id)) })}>{item.display_name} · {item.item_role === 'main' ? 'Main' : 'Snack'} ×</button>
+            ))}
+          </div>
+          <div className="flex gap-1">
+            <input className="input py-1 text-xs" aria-label="Lunch shopping item" placeholder="Peanut butter, Sandwich bread, Apples" value={newItem} onChange={(event) => setNewItem(event.target.value)} />
+            <select className="input w-auto py-1 text-xs" aria-label="Lunch item role" value={newItemRole} onChange={(event) => setNewItemRole(event.target.value as 'main' | 'snack')}>
+              <option value="main">Main (Pack)</option>
+              <option value="snack">Snack (Pack & School)</option>
+            </select>
+            <button type="button" className="btn btn-secondary px-2 py-0.5 text-xs" disabled={!newItem.trim() || updateRoutine.isPending} onClick={() => updateRoutine.mutate({ routine: selectedRoutine, period: 'school_lunch', personId, title: routineTitle, items: [...toPayload(selectedRoutine?.items ?? []), { display_name: newItem.trim(), category: 'pantry', item_role: newItemRole, per_occurrence: false }] })}>Add</button>
+          </div>
+          {updateRoutine.error && <p role="alert" className="error-banner">{updateRoutine.error.message}</p>}
+          <Link className="inline-block text-xs font-semibold text-emerald-700 hover:underline dark:text-emerald-400" to="/staples?tab=routines">Manage all routines →</Link>
+        </div>
+        )
+      })()}
     </div>
   )
 }
@@ -649,12 +738,19 @@ function DinnerSlotCard({
     <article className={cardClass} aria-label={`${dayName} dinner`}>
       <div className="flex items-start justify-between gap-3">
         <DayBadge slot={slot} />
-        {total != null && (
+        <div className="flex items-center gap-1.5">
+          {total != null && (
           <span className="inline-flex items-center gap-1 rounded-full bg-stone-100 px-2 py-1 text-xs font-medium text-stone-700 dark:bg-stone-800 dark:text-stone-300">
             <Clock className="size-3" aria-hidden="true" />
             {total} min
           </span>
-        )}
+          )}
+          {planned && meal?.status === 'candidate' && (
+            <button type="button" className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-xs text-emerald-800 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300" disabled={disabled || saveFavorite.isPending} onClick={() => saveFavorite.mutate()}>
+              <Heart className="size-3" aria-hidden="true" /> + Favorite
+            </button>
+          )}
+        </div>
       </div>
 
       {planned && meal?.image_url && (
@@ -810,34 +906,11 @@ function DinnerSlotCard({
         <p className="muted mt-3 text-sm">{slot.slot_type === 'skip' ? 'Unplanned / Skip' : SLOT_LABELS[slot.slot_type as SlotType]}</p>
       )}
 
-      {planned && meal && (
-        <div className="mt-4 border-t border-stone-200 pt-3 dark:border-stone-800">
-          <FeedbackBar
-            key={`${slot.id}:${meal.id}`}
-            mealId={meal.id}
-            slotId={slot.id}
-            latestRating={slot.latest_feedback?.rating ?? null}
-            onSaved={onFeedbackSaved}
-          />
-        </div>
-      )}
-
       {(isEditable || (planned && meal?.status === 'candidate')) && (
-        <div className="mt-auto pt-4">
+        <div className="pt-4">
           {planned ? (
             <>
               <div className="flex flex-wrap items-center gap-2">
-                {meal?.status === 'candidate' && (
-                  <button
-                    type="button"
-                    className="btn border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-emerald-800 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300 dark:hover:bg-emerald-950"
-                    disabled={disabled || saveFavorite.isPending}
-                    onClick={() => saveFavorite.mutate()}
-                  >
-                    <Heart className="size-4" aria-hidden="true" />
-                    {saveFavorite.isPending ? 'Saving…' : 'Save Favorite'}
-                  </button>
-                )}
                 {isEditable && (
                   <RerollSplitButton
                     dayName={dayName}
@@ -877,6 +950,18 @@ function DinnerSlotCard({
       )}
 
       <DayBreakfastLunchFooter plan={plan} slot={slot} meals={meals} disabled={disabled} />
+
+      {planned && meal && (
+        <div className="mt-auto border-t border-stone-200 pt-2.5 dark:border-stone-800">
+          <FeedbackBar
+            key={`${slot.id}:${meal.id}`}
+            mealId={meal.id}
+            slotId={slot.id}
+            latestRating={slot.latest_feedback?.rating ?? null}
+            onSaved={onFeedbackSaved}
+          />
+        </div>
+      )}
     </article>
   )
 }
@@ -954,7 +1039,9 @@ export function WeeklyPlanSection() {
       if (error) throw new Error(errorMessage(error))
       return data
     },
+    retry: 1,
     refetchInterval: (query) => {
+      if (query.state.errorUpdateCount >= 3) return false
       const currentPlan = query.state.data?.plan
       return currentPlan?.slots.some((slot) => slot.meal?.enrichment_status === 'pending')
         ? 2000
@@ -1201,6 +1288,29 @@ export function WeeklyPlanSection() {
         </div>
       )}
 
+      {(planQuery.error || generate.error) &&
+        [planQuery.error, generate.error].some(
+          (err) => err && /failed to fetch|load failed|networkerror|fetch failed/i.test(err.message),
+        ) && (
+          <div
+            role="alert"
+            className="mt-4 flex flex-wrap items-center gap-3 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900 dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-200"
+          >
+            <span>
+              Could not reach SupperGrid right now (the server may be restarting). Try again in a few seconds.
+            </span>
+            <button
+              type="button"
+              className="rounded-full bg-sky-600 px-3 py-1 text-xs font-semibold text-white hover:bg-sky-700"
+              onClick={() => {
+                generate.reset()
+                void planQuery.refetch()
+              }}
+            >
+              Retry
+            </button>
+          </div>
+        )}
       {plan && (plan.generation_summary.warnings?.length ?? 0) > 0 && (
         <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
           {(plan.generation_summary.warnings ?? []).map((warning, index) => (

@@ -3,8 +3,10 @@ from typing import Literal
 
 from fastapi import APIRouter, FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy import text
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app import __version__
 from app.core.config import get_settings
@@ -51,10 +53,34 @@ async def ready(db: DbSession) -> ReadyResponse:
     return ReadyResponse()
 
 
+class UnhandledExceptionMiddleware:
+    """Catch unhandled exceptions INSIDE CORSMiddleware so 500 responses keep
+    Access-Control-Allow-Origin instead of surfacing as a CORS block in browsers.
+
+    Registered before CORSMiddleware: add_middleware inserts at position 0, so the
+    first registration ends up innermost in the final middleware stack.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        try:
+            await self.app(scope, receive, send)
+        except Exception:
+            logger.exception("Unhandled exception on %s %s", scope.get("method"), scope.get("path"))
+            response = JSONResponse(status_code=500, content={"detail": "Internal server error"})
+            await response(scope, receive, send)
+
+
 def create_app() -> FastAPI:
     settings = get_settings()
     configure_logging(settings.app_env)
     app = FastAPI(title=settings.app_name, version=__version__)
+    app.add_middleware(UnhandledExceptionMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,

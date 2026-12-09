@@ -615,9 +615,9 @@ describe('weekly meal planner', () => {
     renderApp()
 
     const monday = await screen.findByRole('article', { name: 'Monday dinner' })
-    expect(within(monday).queryByRole('button', { name: 'Save Favorite' })).not.toBeInTheDocument()
+    expect(within(monday).queryByRole('button', { name: '+ Favorite' })).not.toBeInTheDocument()
     const tuesday = screen.getByRole('article', { name: 'Tuesday dinner' })
-    await user.click(within(tuesday).getByRole('button', { name: 'Save Favorite' }))
+    await user.click(within(tuesday).getByRole('button', { name: '+ Favorite' }))
 
     await waitFor(() =>
       expect(calls).toContainEqual(
@@ -628,7 +628,7 @@ describe('weekly meal planner', () => {
       ),
     )
     expect(await within(tuesday).findByText('Favorite')).toBeInTheDocument()
-    expect(within(tuesday).queryByRole('button', { name: 'Save Favorite' })).not.toBeInTheDocument()
+    expect(within(tuesday).queryByRole('button', { name: '+ Favorite' })).not.toBeInTheDocument()
   })
 
   it('disables planning with an onboarding link when allergies are unconfirmed', async () => {
