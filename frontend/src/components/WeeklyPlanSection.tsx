@@ -253,6 +253,8 @@ function DinnerSlotCard({
   onReroll: (slot: Slot, mode: RerollMode) => void
   onFeedbackSaved: () => void
 }) {
+  const { session } = useAuth()
+  const kidForksEnabled = session?.household.enable_kid_forks ?? true
   const [editOpen, setEditOpen] = useState(false)
   const [kidNotes, setKidNotes] = useState(slot.custom_kid_notes ?? '')
   const [prePrepNotes, setPrePrepNotes] = useState(slot.custom_pre_prep_notes ?? '')
@@ -279,7 +281,7 @@ function DinnerSlotCard({
 
   const saveNotes = () => {
     const body: Schemas['SlotUpdateRequest'] = {}
-    if (kidNotes !== noteBaselineRef.current.kid) body.custom_kid_notes = kidNotes || null
+    if (kidForksEnabled && kidNotes !== noteBaselineRef.current.kid) body.custom_kid_notes = kidNotes || null
     if (prePrepNotes !== noteBaselineRef.current.prePrep) body.custom_pre_prep_notes = prePrepNotes || null
     if (Object.keys(body).length > 0) onPatch(slot, body)
     setEditOpen(false)
@@ -350,7 +352,7 @@ function DinnerSlotCard({
             </div>
           )}
 
-          {kidNote && (
+          {kidForksEnabled && kidNote && (
             <p className="callout-kid">
               <span className="font-semibold">Kid Fork:</span> {kidNote}
             </p>
@@ -434,18 +436,20 @@ function DinnerSlotCard({
                   ))}
                 </select>
               </div>
-              <div>
-                <label className="label" htmlFor={`kid-notes-${slot.id}`}>
-                  Kid Fork note
-                </label>
-                <textarea
-                  id={`kid-notes-${slot.id}`}
-                  className="input min-h-16"
-                  value={kidNotes}
-                  onChange={(event) => setKidNotes(event.target.value)}
-                  disabled={disabled}
-                />
-              </div>
+              {kidForksEnabled && (
+                <div>
+                  <label className="label" htmlFor={`kid-notes-${slot.id}`}>
+                    Kid Fork note
+                  </label>
+                  <textarea
+                    id={`kid-notes-${slot.id}`}
+                    className="input min-h-16"
+                    value={kidNotes}
+                    onChange={(event) => setKidNotes(event.target.value)}
+                    disabled={disabled}
+                  />
+                </div>
+              )}
               <div>
                 <label className="label" htmlFor={`prep-notes-${slot.id}`}>
                   Pre-Prep note

@@ -67,6 +67,11 @@ class Household(TimestampMixin, Base):
         value = (self.settings_json or {}).get("preferred_recipe_sites", [])
         return [str(item) for item in value] if isinstance(value, list) else []
 
+    @property
+    def enable_kid_forks(self) -> bool:
+        value = (self.settings_json or {}).get("enable_kid_forks", True)
+        return bool(value) if isinstance(value, bool) else True
+
 
 class HouseholdMember(TenantMixin, Base):
     __tablename__ = "household_members"

@@ -27,6 +27,7 @@ const session: Schemas['AuthSessionResponse'] = {
     allergies: [],
     dislikes: [],
     dietary_notes: null,
+    enable_kid_forks: true,
   },
   members: [{ user_id: 'u1', email: 'alex@example.com', display_name: 'Alex', role: 'owner' }],
 }
@@ -320,7 +321,7 @@ describe('meal detail recipe card', () => {
     expect(screen.getByText('Plain beef for kids.')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Pre-Prep Ahead' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Ingredients' })).toBeInTheDocument()
-    expect(screen.getByText('Ground beef')).toBeInTheDocument()
+    expect(screen.getByText(/Ground beef/)).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Assembly & Steps' })).toBeInTheDocument()
     expect(screen.getByText('Frozen Spanish rice')).toBeInTheDocument()
     expect(screen.getByText('Store-Bought Shortcut')).toBeInTheDocument()

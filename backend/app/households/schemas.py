@@ -97,6 +97,7 @@ class HouseholdOut(BaseModel):
     dislikes: list[str]
     dietary_notes: str | None
     preferred_recipe_sites: list[str] = Field(default_factory=list, max_length=20)
+    enable_kid_forks: bool = True
 
 
 class HouseholdUpdateRequest(BaseModel):
@@ -111,6 +112,7 @@ class HouseholdUpdateRequest(BaseModel):
     dislikes: list[str] | None = Field(default=None, max_length=50)
     dietary_notes: str | None = Field(default=None, max_length=1000)
     preferred_recipe_sites: list[str] | None = None
+    enable_kid_forks: bool | None = None
 
     @field_validator("preferred_recipe_sites")
     @classmethod

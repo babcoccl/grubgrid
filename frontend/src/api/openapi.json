@@ -1080,6 +1080,11 @@
             "title": "Dislikes",
             "type": "array"
           },
+          "enable_kid_forks": {
+            "default": true,
+            "title": "Enable Kid Forks",
+            "type": "boolean"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -1553,6 +1558,17 @@
               }
             ],
             "title": "Dislikes"
+          },
+          "enable_kid_forks": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enable Kid Forks"
           },
           "name": {
             "anyOf": [
@@ -2306,6 +2322,17 @@
               }
             ],
             "title": "Raw Input"
+          },
+          "recipe_summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipe Summary"
           },
           "safety": {
             "$ref": "#/components/schemas/AllergenAssessment"
@@ -3183,6 +3210,17 @@
               }
             ],
             "title": "Prep Minutes"
+          },
+          "recipe_summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipe Summary"
           },
           "safety": {
             "$ref": "#/components/schemas/AllergenAssessment"

@@ -48,6 +48,7 @@ function HouseholdCard() {
     timezone: household?.timezone ?? 'America/New_York',
     default_dinners_per_week: household?.default_dinners_per_week ?? 5,
     default_new_meal_ratio: household?.default_new_meal_ratio ?? 0.35,
+    enable_kid_forks: household?.enable_kid_forks ?? true,
   })
   const [saved, setSaved] = useState(false)
 
@@ -60,6 +61,7 @@ function HouseholdCard() {
           timezone: form.timezone,
           default_dinners_per_week: form.default_dinners_per_week,
           default_new_meal_ratio: form.default_new_meal_ratio,
+          enable_kid_forks: form.enable_kid_forks,
         },
       })
       if (error) throw new Error(errorMessage(error))
@@ -134,6 +136,22 @@ function HouseholdCard() {
               </button>
             ))}
           </div>
+        </div>
+        <div className="sm:col-span-2">
+          <label className="flex items-start gap-2.5 text-sm font-medium">
+            <input
+              type="checkbox"
+              className="mt-0.5 size-4 accent-emerald-600"
+              checked={form.enable_kid_forks}
+              onChange={(e) => setForm({ ...form, enable_kid_forks: e.target.checked })}
+            />
+            <span>
+              Enable Kid Fork notes
+              <span className="muted mt-0.5 block text-xs font-normal">
+                Show parallel kid-friendly meal variations on recipes and weekly plans. Turn off if your household doesn't use kid forks.
+              </span>
+            </span>
+          </label>
         </div>
         {save.error && (
           <p role="alert" className="error-banner sm:col-span-2">

@@ -29,6 +29,7 @@ function session(): Schemas['AuthSessionResponse'] {
       allergies: [],
       dislikes: [],
       dietary_notes: null,
+      enable_kid_forks: true,
     },
     members: [{ user_id: 'u1', email: 'alex@example.com', display_name: 'Alex', role: 'owner' }],
   }

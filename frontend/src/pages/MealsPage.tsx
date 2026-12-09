@@ -1,9 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Clock, Plus, Sparkles, X } from 'lucide-react'
+import { Clock, Pencil, Plus, Sparkles, Trash2, X } from 'lucide-react'
 import { useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 
 import { api, errorMessage, type Schemas } from '../api/client'
+import { useAuth } from '../auth/AuthContext'
+import { MealEditor } from '../components/MealEditor'
 import { MealEnrichmentFallbacks } from '../components/MealEnrichmentFallbacks'
 import { SafetyBadge } from '../components/SafetyBadge'
 import { mealTagValues, mealVisual, titleCase } from '../lib/mealVisuals'
@@ -49,10 +51,6 @@ function isUrl(value: string) {
 
 function effortLabel(meal: Meal) {
   return typeof meal.tags.effort_level === 'string' ? meal.tags.effort_level : null
-}
-
-function sourceLabel(sourceType: string) {
-  return titleCase(sourceType)
 }
 
 function BulkSeedModal({ onClose }: { onClose: () => void }) {
@@ -108,8 +106,209 @@ function BulkSeedModal({ onClose }: { onClose: () => void }) {
   )
 }
 
+function InPlaceMealEditor({
+  mealId,
+  kidForksEnabled,
+  onClose,
+}: {
+  mealId: string
+  kidForksEnabled: boolean
+  onClose: () => void
+}) {
+  const queryClient = useQueryClient()
+  const detailQuery = useQuery({
+    queryKey: ['meal', mealId],
+    queryFn: async () => {
+      const { data, error } = await api.GET('/api/v1/meals/{meal_id}', {
+        params: { path: { meal_id: mealId } },
+      })
+      if (error) throw new Error(errorMessage(error, 'Meal not found'))
+      return data
+    },
+    refetchInterval: (query) =>
+      query.state.data?.enrichment_status === 'pending' ? 2000 : false,
+  })
+
+  if (detailQuery.isLoading) {
+    return (
+      <div className="card col-span-full p-4" aria-label="Loading meal editor">
+        <p className="muted text-sm">Loading meal editor…</p>
+      </div>
+    )
+  }
+  if (!detailQuery.data) {
+    return (
+      <div className="card col-span-full p-4">
+        <p role="alert" className="error-banner">Could not load this meal for editing.</p>
+        <button type="button" className="btn btn-secondary mt-2" onClick={onClose}>Close</button>
+      </div>
+    )
+  }
+  return (
+    <div className="col-span-full" data-testid="in-place-meal-editor">
+      <MealEditor
+        key={detailQuery.data.updated_at}
+        meal={detailQuery.data}
+        kidForksEnabled={kidForksEnabled}
+        showDelete={false}
+        onSaved={async () => {
+          await queryClient.invalidateQueries({ queryKey: ['meals'] })
+          await queryClient.invalidateQueries({ queryKey: ['meal', mealId] })
+          onClose()
+        }}
+        onCancel={onClose}
+      />
+    </div>
+  )
+}
+
+function MealCard({
+  meal,
+  kidForksEnabled,
+  editing,
+  onEdit,
+  onCloseEditor,
+}: {
+  meal: Meal
+  kidForksEnabled: boolean
+  editing: boolean
+  onEdit: () => void
+  onCloseEditor: () => void
+}) {
+  const queryClient = useQueryClient()
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const remove = useMutation({
+    mutationFn: async () => {
+      const { error } = await api.DELETE('/api/v1/meals/{meal_id}', {
+        params: { path: { meal_id: meal.id } },
+      })
+      if (error) throw new Error(errorMessage(error))
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['meals'] })
+    },
+  })
+
+  const retry = useMutation({
+    mutationFn: async () => {
+      const { error } = await api.POST('/api/v1/meals/{meal_id}/enrich', {
+        params: { path: { meal_id: meal.id } },
+      })
+      if (error) throw new Error(errorMessage(error))
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['meals'] }),
+  })
+
+  const totalMinutes = (meal.prep_minutes ?? 0) + (meal.cook_minutes ?? 0)
+  const tags = [...mealTagValues(meal.tags), ...(effortLabel(meal) ? [effortLabel(meal)!] : [])]
+  const visual = mealVisual(meal.tags)
+
+  if (editing) {
+    return <InPlaceMealEditor mealId={meal.id} kidForksEnabled={kidForksEnabled} onClose={onCloseEditor} />
+  }
+
+  return (
+    <article className="card flex flex-col p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 items-start gap-3">
+          <span className={`inline-flex size-10 shrink-0 items-center justify-center rounded-full ${visual.badgeClass}`}>
+            <visual.Icon className="size-5" aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <Link to={`/meals/${meal.id}`} className="text-base font-semibold text-stone-900 hover:text-emerald-700 dark:text-stone-100 dark:hover:text-emerald-400">
+              {meal.title}
+            </Link>
+            <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
+              {totalMinutes > 0 && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+                  <Clock className="size-3" aria-hidden="true" />
+                  {totalMinutes} min
+                </span>
+              )}
+              <span className="rounded-full bg-stone-100 px-2 py-0.5 text-stone-600 dark:bg-stone-800 dark:text-stone-300">
+                {meal.ingredient_count} ingredients
+              </span>
+              <SafetyBadge safety={meal.safety} />
+            </div>
+          </div>
+        </div>
+        {meal.enrichment_status === 'pending' && (
+          <span className="rounded-full bg-amber-100 px-2 py-1 text-xs font-medium text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+            Enriching with AI…
+          </span>
+        )}
+        {meal.enrichment_status === 'failed' && (
+          <span className="rounded-full bg-red-100 px-2 py-1 text-xs font-medium text-red-700 dark:bg-red-950/60 dark:text-red-300">
+            AI enrich failed
+          </span>
+        )}
+      </div>
+      {meal.recipe_summary && (
+        <p className="mt-3 line-clamp-2 text-sm text-stone-700 dark:text-stone-300">{meal.recipe_summary}</p>
+      )}
+      {kidForksEnabled && meal.kid_variation_notes && (
+        <p className="muted mt-2 truncate text-xs">
+          <span className="font-medium">Kid Fork:</span> {meal.kid_variation_notes}
+        </p>
+      )}
+      {tags.length > 0 && (
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          {tags.slice(0, 8).map((tag) => (
+            <span key={tag} className="rounded-full border border-stone-200 px-2 py-0.5 text-xs text-stone-600 dark:border-stone-700 dark:text-stone-400">
+              {titleCase(tag)}
+            </span>
+          ))}
+        </div>
+      )}
+      {meal.enrichment_status === 'failed' && (
+        <div className="mt-3 rounded-xl border border-red-200 bg-red-50/60 p-3 dark:border-red-900/70 dark:bg-red-950/20">
+          {meal.enrichment_error && (
+            <p role="alert" className="error-banner mb-2 text-xs">
+              {meal.enrichment_error.slice(0, 180)}
+            </p>
+          )}
+          <button
+            type="button"
+            className="btn btn-secondary"
+            disabled={retry.isPending}
+            onClick={() => retry.mutate()}
+          >
+            Retry
+          </button>
+          <MealEnrichmentFallbacks mealId={meal.id} />
+        </div>
+      )}
+      {remove.error && <p role="alert" className="error-banner mt-3">{remove.error.message}</p>}
+      <div className="mt-4 flex items-center gap-2 border-t border-stone-200 pt-3 dark:border-stone-800">
+        <button type="button" className="btn btn-secondary px-2.5 py-1.5" onClick={onEdit}>
+          <Pencil className="size-4" aria-hidden="true" />
+          Edit
+        </button>
+        {confirmDelete ? (
+          <span className="flex items-center gap-2">
+            <span className="text-sm font-medium text-red-700 dark:text-red-300">Delete?</span>
+            <button type="button" className="btn bg-red-600 px-2.5 py-1.5 text-white hover:bg-red-700" disabled={remove.isPending} onClick={() => remove.mutate()}>
+              Confirm
+            </button>
+            <button type="button" className="btn btn-secondary px-2.5 py-1.5" onClick={() => setConfirmDelete(false)}>
+              Cancel
+            </button>
+          </span>
+        ) : (
+          <button type="button" className="btn btn-secondary px-2.5 py-1.5" onClick={() => setConfirmDelete(true)}>
+            <Trash2 className="size-4" aria-hidden="true" />
+            Delete
+          </button>
+        )}
+      </div>
+    </article>
+  )
+}
+
 export function MealsPage() {
   const queryClient = useQueryClient()
+  const { session } = useAuth()
+  const kidForksEnabled = session?.household.enable_kid_forks ?? true
   const [quickInput, setQuickInput] = useState('')
   const [quickError, setQuickError] = useState<string | null>(null)
   const [showBulk, setShowBulk] = useState(false)
@@ -117,6 +316,7 @@ export function MealsPage() {
   const [statusFilter, setStatusFilter] = useState<(typeof STATUS_TABS)[number]['value']>('active')
   const [sourceFilter, setSourceFilter] = useState<'' | SourceType>('')
   const [kidForkOnly, setKidForkOnly] = useState(false)
+  const [editingMealId, setEditingMealId] = useState<string | null>(null)
 
   const mealsQuery = useQuery({
     queryKey: ['meals', search, statusFilter, sourceFilter, kidForkOnly],
@@ -153,16 +353,6 @@ export function MealsPage() {
       await queryClient.invalidateQueries({ queryKey: ['meals'] })
     },
     onError: (error) => setQuickError(error.message),
-  })
-
-  const retry = useMutation({
-    mutationFn: async (mealId: string) => {
-      const { error } = await api.POST('/api/v1/meals/{meal_id}/enrich', {
-        params: { path: { meal_id: mealId } },
-      })
-      if (error) throw new Error(errorMessage(error))
-    },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['meals'] }),
   })
 
   const retryAll = useMutation({
@@ -276,15 +466,17 @@ export function MealsPage() {
             <option key={option.value || 'all'} value={option.value}>{option.label}</option>
           ))}
         </select>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={kidForkOnly}
-          className={`btn ${kidForkOnly ? 'btn-primary' : 'btn-secondary'}`}
-          onClick={() => setKidForkOnly((value) => !value)}
-        >
-          Kid Fork Only
-        </button>
+        {kidForksEnabled && (
+          <button
+            type="button"
+            role="switch"
+            aria-checked={kidForkOnly}
+            className={`btn ${kidForkOnly ? 'btn-primary' : 'btn-secondary'}`}
+            onClick={() => setKidForkOnly((value) => !value)}
+          >
+            Kid Fork Only
+          </button>
+        )}
       </div>
 
       {mealsQuery.isLoading && <p className="muted mt-6">Loading meals…</p>}
@@ -303,84 +495,16 @@ export function MealsPage() {
       )}
 
       <div className="mt-4 grid gap-4 md:grid-cols-2">
-        {meals.map((meal) => {
-          const totalMinutes = (meal.prep_minutes ?? 0) + (meal.cook_minutes ?? 0)
-          const tags = [...mealTagValues(meal.tags), ...(effortLabel(meal) ? [effortLabel(meal)!] : [])]
-          const visual = mealVisual(meal.tags)
-          return (
-            <article key={meal.id} className="card p-4">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex min-w-0 items-start gap-3">
-                  <span className={`inline-flex size-10 shrink-0 items-center justify-center rounded-full ${visual.badgeClass}`}>
-                    <visual.Icon className="size-5" aria-hidden="true" />
-                  </span>
-                  <div className="min-w-0">
-                    <Link to={`/meals/${meal.id}`} className="text-base font-semibold text-stone-900 hover:text-emerald-700 dark:text-stone-100 dark:hover:text-emerald-400">
-                      {meal.title}
-                    </Link>
-                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
-                      <span className="rounded-full bg-stone-100 px-2 py-0.5 text-stone-600 dark:bg-stone-800 dark:text-stone-300">
-                        {sourceLabel(meal.source_type)}
-                      </span>
-                      {totalMinutes > 0 && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
-                          <Clock className="size-3" aria-hidden="true" />
-                          {totalMinutes} min
-                        </span>
-                      )}
-                      <span className="rounded-full bg-stone-100 px-2 py-0.5 text-stone-600 dark:bg-stone-800 dark:text-stone-300">
-                        {meal.ingredient_count} ingredients
-                      </span>
-                      <SafetyBadge safety={meal.safety} />
-                    </div>
-                  </div>
-                </div>
-                {meal.enrichment_status === 'pending' && (
-                  <span className="rounded-full bg-amber-100 px-2 py-1 text-xs font-medium text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
-                    Enriching with AI…
-                  </span>
-                )}
-                {meal.enrichment_status === 'failed' && (
-                  <span className="rounded-full bg-red-100 px-2 py-1 text-xs font-medium text-red-700 dark:bg-red-950/60 dark:text-red-300">
-                    AI enrich failed
-                  </span>
-                )}
-              </div>
-              {meal.kid_variation_notes && (
-                <p className="callout-kid mt-3">
-                  <strong>Kid Fork:</strong> {meal.kid_variation_notes}
-                </p>
-              )}
-              {tags.length > 0 && (
-                <div className="mt-3 flex flex-wrap gap-1.5">
-                  {tags.slice(0, 8).map((tag) => (
-                    <span key={tag} className="rounded-full border border-stone-200 px-2 py-0.5 text-xs text-stone-600 dark:border-stone-700 dark:text-stone-400">
-                      {titleCase(tag)}
-                    </span>
-                  ))}
-                </div>
-              )}
-              {meal.enrichment_status === 'failed' && (
-                <div className="mt-3 rounded-xl border border-red-200 bg-red-50/60 p-3 dark:border-red-900/70 dark:bg-red-950/20">
-                  {meal.enrichment_error && (
-                    <p role="alert" className="error-banner mb-2 text-xs">
-                      {meal.enrichment_error.slice(0, 180)}
-                    </p>
-                  )}
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    disabled={retry.isPending}
-                    onClick={() => retry.mutate(meal.id)}
-                  >
-                    Retry
-                  </button>
-                  <MealEnrichmentFallbacks mealId={meal.id} />
-                </div>
-              )}
-            </article>
-          )
-        })}
+        {meals.map((meal) => (
+          <MealCard
+            key={meal.id}
+            meal={meal}
+            kidForksEnabled={kidForksEnabled}
+            editing={editingMealId === meal.id}
+            onEdit={() => setEditingMealId(meal.id)}
+            onCloseEditor={() => setEditingMealId(null)}
+          />
+        ))}
       </div>
 
       {showBulk && <BulkSeedModal onClose={() => setShowBulk(false)} />}
