@@ -703,6 +703,29 @@ def test_format_number_large_whole_quantities() -> None:
     assert format_number(0.25) == "0.25"
 
 
+async def test_generate_blocks_when_planned_meal_enrichment_failed(
+    client: AsyncClient,
+) -> None:
+    await _register(client, "failed-enrichment@example.com")
+    meal = await _add_meal(client, "Tacos", [{"display_name": "Ground beef", "category": "meat"}])
+    plan = await _generate_plan(client, [meal["id"]])
+    assert plan["id"]
+    async with TestSession() as session:
+        row = await session.get(Meal, uuid.UUID(meal["id"]))
+        assert row is not None
+        row.enrichment_status = "failed"
+        await session.commit()
+
+    resp = await client.get("/api/v1/shopping-lists/current")
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["pending_enrichment_count"] == 0
+    assert resp.json()["failed_enrichment_count"] == 1
+
+    generate = await client.post("/api/v1/shopping-lists/generate", json={})
+    assert generate.status_code == 409, generate.text
+    assert "failed planned meal recipe preparation" in generate.json()["detail"]
+
+
 async def test_current_shopping_response_counts_pending_planned_meal_enrichment(
     client: AsyncClient,
 ) -> None:

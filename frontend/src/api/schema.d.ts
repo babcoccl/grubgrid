@@ -1104,6 +1104,11 @@ export interface components {
         /** CurrentShoppingListResponse */
         CurrentShoppingListResponse: {
             /**
+             * Failed Enrichment Count
+             * @default 0
+             */
+            failed_enrichment_count: number;
+            /**
              * Pending Enrichment Count
              * @default 0
              */

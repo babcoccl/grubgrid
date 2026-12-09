@@ -57,6 +57,7 @@ class CurrentShoppingListResponse(BaseModel):
     week_start_date: date
     shopping_list: ShoppingListOut | None
     pending_enrichment_count: int = 0
+    failed_enrichment_count: int = 0
 
 
 class ShoppingListGenerateRequest(BaseModel):

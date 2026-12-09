@@ -457,6 +457,8 @@ export function ShoppingPage() {
   const stores = storesQuery.data ?? []
   const shoppingList = listQuery.data?.shopping_list ?? null
   const pendingEnrichmentCount = listQuery.data?.pending_enrichment_count ?? 0
+  const failedEnrichmentCount = listQuery.data?.failed_enrichment_count ?? 0
+  const recipePreparationIncomplete = pendingEnrichmentCount + failedEnrichmentCount > 0
   const hasMealPlan = Boolean(mealPlanQuery.data?.plan)
 
   const invalidate = async () => {
@@ -622,6 +624,16 @@ export function ShoppingPage() {
         </div>
       )}
 
+      {failedEnrichmentCount > 0 && (
+        <div
+          role="alert"
+          className="mb-4 rounded-2xl border border-red-200 bg-red-50/80 p-3 text-sm text-red-900 dark:border-red-900 dark:bg-red-950/30 dark:text-red-200"
+        >
+          {failedEnrichmentCount} planned {failedEnrichmentCount === 1 ? 'meal' : 'meals'} could not finish
+          recipe preparation. Resolve or replace {failedEnrichmentCount === 1 ? 'it' : 'them'} before refreshing the list.
+        </div>
+      )}
+
       <section className="card mb-4" aria-label="List controls">
         <div className="flex flex-wrap items-center gap-3">
           <span className="flex flex-col gap-0.5">
@@ -629,7 +641,7 @@ export function ShoppingPage() {
               type="button"
               className="btn btn-primary self-start"
               onClick={() => generate.mutate(!hasMealPlan)}
-              disabled={generate.isPending || mealPlanQuery.isPending || pendingEnrichmentCount > 0}
+              disabled={generate.isPending || mealPlanQuery.isPending || recipePreparationIncomplete}
             >
               <ShoppingCart className="size-4" aria-hidden="true" />
               {generate.isPending ? 'Building…' : shoppingList ? 'Refresh from This Week' : 'Build List'}
@@ -650,7 +662,7 @@ export function ShoppingPage() {
               <button
                 type="button"
                 className="btn btn-primary"
-                disabled={generate.isPending || pendingEnrichmentCount > 0}
+                disabled={generate.isPending || recipePreparationIncomplete}
                 onClick={() => generate.mutate(false)}
               >
                 Build List

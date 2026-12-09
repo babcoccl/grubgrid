@@ -255,6 +255,11 @@
       },
       "CurrentShoppingListResponse": {
         "properties": {
+          "failed_enrichment_count": {
+            "default": 0,
+            "title": "Failed Enrichment Count",
+            "type": "integer"
+          },
           "pending_enrichment_count": {
             "default": 0,
             "title": "Pending Enrichment Count",
