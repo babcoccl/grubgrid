@@ -338,8 +338,12 @@ function DayBreakfastLunchFooter({
     },
   })
   const selectedRoutine = (routinesQuery.data ?? []).find(
-    (routine) => routine.period === (routineEditor === 'breakfast' ? 'breakfast' : 'school_lunch') &&
-      (routineEditor === 'breakfast' || routine.person_id === routineEditor),
+    (routine) =>
+      routine.is_active &&
+      routine.period === (routineEditor === 'breakfast' ? 'breakfast' : 'school_lunch') &&
+      (routineEditor === 'breakfast'
+        ? routine.person_id == null
+        : routine.person_id === (routineEditor === 'household' ? null : routineEditor)),
   )
 
   const invalidate = async () => {
@@ -498,10 +502,10 @@ function DayBreakfastLunchFooter({
               <input className="input py-1 text-xs" aria-label="Breakfast options" placeholder="Cereal, Oatmeal, Yogurt & Granola" value={optionsText} onChange={(event) => setOptionsText(event.target.value)} />
               <div className="flex flex-wrap gap-1">
                 {(selectedRoutine?.items ?? []).map((item) => (
-                  <button key={item.id} type="button" className="rounded-full bg-white px-2 py-0.5 text-xs dark:bg-stone-800" onClick={() => selectedRoutine && updateRoutine.mutate({ routine: selectedRoutine, period: 'breakfast', personId: null, title: 'Weekday Breakfast', items: selectedRoutine.items.filter((current) => current.id !== item.id).map((current) => ({ display_name: current.display_name, quantity: current.quantity, unit: current.unit, category: current.category, item_role: current.item_role, per_occurrence: current.per_occurrence })) })}>{item.display_name} ×</button>
+                  <button key={item.id} type="button" className="rounded-full bg-white px-2 py-0.5 text-xs dark:bg-stone-800" onClick={() => selectedRoutine && updateRoutine.mutate({ routine: selectedRoutine, period: 'breakfast', personId: null, title: 'Weekday Breakfast', items: selectedRoutine.items.filter((current) => current.id !== item.id).map((current) => ({ display_name: current.display_name, quantity: current.quantity, unit: current.unit, category: current.category, default_store_id: current.default_store_id, item_role: current.item_role, per_occurrence: current.per_occurrence })) })}>{item.display_name} ×</button>
                 ))}
               </div>
-              <div className="flex gap-1"><input className="input py-1 text-xs" aria-label="Add breakfast shopping item" placeholder="Add shopping item" value={newItem} onChange={(event) => setNewItem(event.target.value)} /><button type="button" className="btn btn-secondary px-2 py-0.5 text-xs" disabled={!newItem.trim() || updateRoutine.isPending} onClick={() => updateRoutine.mutate({ routine: selectedRoutine, period: 'breakfast', personId: null, title: 'Weekday Breakfast', items: [...(selectedRoutine?.items ?? []).map((item) => ({ display_name: item.display_name, quantity: item.quantity, unit: item.unit, category: item.category, item_role: item.item_role, per_occurrence: item.per_occurrence })), { display_name: newItem.trim(), category: 'pantry', item_role: 'main', per_occurrence: false }] })}>Add</button></div>
+              <div className="flex gap-1"><input className="input py-1 text-xs" aria-label="Add breakfast shopping item" placeholder="Add shopping item" value={newItem} onChange={(event) => setNewItem(event.target.value)} /><button type="button" className="btn btn-secondary px-2 py-0.5 text-xs" disabled={!newItem.trim() || updateRoutine.isPending || routinesQuery.isPending} onClick={() => updateRoutine.mutate({ routine: selectedRoutine, period: 'breakfast', personId: null, title: 'Weekday Breakfast', items: [...(selectedRoutine?.items ?? []).map((item) => ({ display_name: item.display_name, quantity: item.quantity, unit: item.unit, category: item.category, default_store_id: item.default_store_id, item_role: item.item_role, per_occurrence: item.per_occurrence })), { display_name: newItem.trim(), category: 'pantry', item_role: 'main', per_occurrence: false }] })}>Add</button></div>
             </div>
           )}
           {mode === 'prepared_meal' && (
@@ -584,11 +588,11 @@ function DayBreakfastLunchFooter({
               </button>
             )
           })}
-          <button type="button" className="ml-auto rounded p-0.5 text-stone-400 hover:text-emerald-700" aria-label={`Edit lunches for ${DAY_NAMES[slot.day_of_week]}`} aria-expanded={editorOpen && routineEditor !== 'breakfast'} disabled={disabled} onClick={() => { setRoutineEditor(lunches[0]?.person_id ?? 'breakfast'); setEditorOpen((open) => !open) }}>✎</button>
+          <button type="button" className="ml-auto rounded p-0.5 text-stone-400 hover:text-emerald-700" aria-label={`Edit lunches for ${DAY_NAMES[slot.day_of_week]}`} aria-expanded={editorOpen && routineEditor !== 'breakfast'} disabled={disabled} onClick={() => { setRoutineEditor(lunches[0]?.person_id ?? 'household'); setEditorOpen((open) => !open) }}>✎</button>
         </div>
       )}
       {editorOpen && routineEditor !== 'breakfast' && (() => {
-        const activeLunch = lunches.find((lunch) => lunch.person_id === routineEditor) ?? lunches[0]
+        const activeLunch = lunches.find((lunch) => (lunch.person_id ?? 'household') === routineEditor) ?? lunches[0]
         const personId = activeLunch?.person_id ?? null
         const personName = activeLunch?.person_name ?? 'Household'
         const routineTitle = personId ? `${personName}'s School Lunch` : 'Household School Lunch'
@@ -598,6 +602,7 @@ function DayBreakfastLunchFooter({
             quantity: item.quantity,
             unit: item.unit,
             category: item.category,
+            default_store_id: item.default_store_id,
             item_role: item.item_role,
             per_occurrence: item.per_occurrence,
           }))
@@ -605,7 +610,7 @@ function DayBreakfastLunchFooter({
         <div className="mt-2 space-y-2 rounded-lg border border-stone-200 bg-stone-50 p-2 dark:border-stone-700 dark:bg-stone-900/60">
           <div className="flex flex-wrap gap-1" role="tablist" aria-label="Choose child">
             {lunches.map((lunch) => (
-              <button key={lunch.person_id ?? 'household'} type="button" role="tab" aria-selected={routineEditor === lunch.person_id} className={`rounded-full px-2 py-0.5 text-xs font-semibold ${routineEditor === lunch.person_id ? 'bg-emerald-600 text-white' : 'bg-stone-200 dark:bg-stone-800'}`} onClick={() => setRoutineEditor(lunch.person_id ?? 'breakfast')}>{lunch.person_name}</button>
+              <button key={lunch.person_id ?? 'household'} type="button" role="tab" aria-selected={routineEditor === (lunch.person_id ?? 'household')} className={`rounded-full px-2 py-0.5 text-xs font-semibold ${routineEditor === (lunch.person_id ?? 'household') ? 'bg-emerald-600 text-white' : 'bg-stone-200 dark:bg-stone-800'}`} onClick={() => setRoutineEditor(lunch.person_id ?? 'household')}>{lunch.person_name}</button>
             ))}
           </div>
           <div className="flex flex-wrap gap-1" aria-label={`${personName} lunch mode`}>
@@ -625,7 +630,7 @@ function DayBreakfastLunchFooter({
               <option value="main">Main (Pack)</option>
               <option value="snack">Snack (Pack & School)</option>
             </select>
-            <button type="button" className="btn btn-secondary px-2 py-0.5 text-xs" disabled={!newItem.trim() || updateRoutine.isPending} onClick={() => updateRoutine.mutate({ routine: selectedRoutine, period: 'school_lunch', personId, title: routineTitle, items: [...toPayload(selectedRoutine?.items ?? []), { display_name: newItem.trim(), category: 'pantry', item_role: newItemRole, per_occurrence: false }] })}>Add</button>
+            <button type="button" className="btn btn-secondary px-2 py-0.5 text-xs" disabled={!newItem.trim() || updateRoutine.isPending || routinesQuery.isPending} onClick={() => updateRoutine.mutate({ routine: selectedRoutine, period: 'school_lunch', personId, title: routineTitle, items: [...toPayload(selectedRoutine?.items ?? []), { display_name: newItem.trim(), category: 'pantry', item_role: newItemRole, per_occurrence: false }] })}>Add</button>
           </div>
           {updateRoutine.error && <p role="alert" className="error-banner">{updateRoutine.error.message}</p>}
           <Link className="inline-block text-xs font-semibold text-emerald-700 hover:underline dark:text-emerald-400" to="/staples?tab=routines">Manage all routines →</Link>
