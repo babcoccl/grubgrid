@@ -1,6 +1,6 @@
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import AuthContext
@@ -14,10 +14,25 @@ async def household_timezone(db: AsyncSession, ctx: AuthContext) -> str:
     return tz or "America/New_York"
 
 
+async def lock_shopping_list_week(db: AsyncSession, ctx: AuthContext, week: object) -> None:
+    """Serialize first-time creation of a week's list across concurrent sessions.
+
+    Transaction-scoped advisory lock: a row lock cannot protect a row that does
+    not exist yet. A `uq_shopping_lists_household_week_standalone` partial unique
+    index is planned for the next migration (Phase 4 / 0016) as belt-and-suspenders
+    DB enforcement.
+    """
+    lock_key = f"shopping-list:{ctx.household_id}:{week}"
+    await db.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:lock_key, 0))"), {"lock_key": lock_key}
+    )
+
+
 async def get_or_create_current_list(db: AsyncSession, ctx: AuthContext) -> ShoppingList:
     """Find the current week's shopping list (plan-linked preferred), or create one."""
     tz = await household_timezone(db, ctx)
     week = current_week_start(tz)
+    await lock_shopping_list_week(db, ctx, week)
     shopping = await db.scalar(
         select(ShoppingList)
         .where(

@@ -26,6 +26,7 @@ from app.meals.models import Meal, MealIngredient
 from app.planner.models import MealPlan, MealPlanSlot
 from app.routines.models import RoutineMealTemplate
 from app.shopping.aggregator import IngredientInput, aggregate_items, normalize_unit
+from app.shopping.current_list import lock_shopping_list_week
 from app.shopping.models import HouseholdProductLink, ShoppingList, ShoppingListItem
 from app.shopping.product_links import (
     clear_product_link_dependents,
@@ -259,6 +260,10 @@ async def generate(
     data: ShoppingListGenerateRequest, ctx: CurrentContext, db: DbSession
 ) -> ShoppingListOut:
     week = await _week(db, ctx, data.week_start_date)
+    # Serialize first-time creation of this week's list across concurrent sessions
+    # (see current_list.lock_shopping_list_week; dedicated partial unique index
+    # planned in Phase 4 / migration 0016 as belt-and-suspenders enforcement).
+    await lock_shopping_list_week(db, ctx, week)
     stmt = select(MealPlan).where(MealPlan.household_id == ctx.household_id)
     if data.meal_plan_id is not None:
         stmt = stmt.where(MealPlan.id == data.meal_plan_id)
