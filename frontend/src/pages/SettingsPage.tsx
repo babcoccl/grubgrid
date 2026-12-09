@@ -5,6 +5,7 @@ import { Link } from 'react-router'
 
 import { api, errorMessage, type Schemas } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
+import { StoreCapabilityBadge } from '../components/StoreCapabilityBadge'
 import { StoreEmblem } from '../components/StoreEmblem'
 
 type Store = Schemas['StoreOut']
@@ -918,6 +919,7 @@ function StoresCard() {
               >
                 <StoreEmblem slug={preset.chain_slug} name={preset.name} size="xs" />
                 {preset.name}
+                <StoreCapabilityBadge integrationType={preset.cart_integration_type} />
               </button>
             ))}
           </div>
@@ -975,6 +977,7 @@ function StoreRow({
             Primary curbside
           </span>
         )}
+        <StoreCapabilityBadge integrationType={store.cart_integration_type} />
         <div className="ml-auto flex flex-wrap items-center gap-2">
           {!store.is_primary_curbside && (
             <button
@@ -993,6 +996,17 @@ function StoreRow({
             />
             Weekly flyer
           </label>
+          {store.cart_integration_type === 'instacart_idp' && (
+            <label className="flex items-center gap-1.5 text-xs font-medium">
+              <input
+                type="checkbox"
+                aria-label={`Digital Cart for ${store.name}`}
+                checked={store.cart_integration_enabled}
+                onChange={(e) => onPatch({ cart_integration_enabled: e.target.checked })}
+              />
+              Digital Cart
+            </label>
+          )}
           <button
             type="button"
             className="btn btn-secondary px-2.5 py-1 text-xs"
@@ -1010,6 +1024,9 @@ function StoreRow({
           </button>
         </div>
       </div>
+      {store.cart_integration_type === 'instacart_idp' && !store.digital_cart_server_configured && (
+        <p className="muted mt-1 text-xs">Requires INSTACART_API_KEY on server to send lists.</p>
+      )}
       {editingUrl && (
         <form
           className="mt-2 flex gap-2"

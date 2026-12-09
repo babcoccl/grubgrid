@@ -35,6 +35,11 @@ const hannaford: Schemas['StoreOut'] = {
   id: 's1',
   name: 'Hannaford',
   chain_slug: 'hannaford',
+  cart_integration_type: 'none',
+  cart_integration_enabled: false,
+  cart_integration_label: 'Manual List + Saved Product Links (Hannaford To Go API not open)',
+  digital_cart_server_configured: false,
+  external_retailer_key: null,
   is_primary_curbside: true,
   supports_flyers: true,
   search_url_template: null,
@@ -42,7 +47,16 @@ const hannaford: Schemas['StoreOut'] = {
   created_at: '2030-01-01T00:00:00Z',
   updated_at: '2030-01-01T00:00:00Z',
 }
-const aldi: Schemas['StoreOut'] = { ...hannaford, id: 's2', name: 'Aldi', chain_slug: 'aldi' }
+const aldi: Schemas['StoreOut'] = {
+  ...hannaford,
+  id: 's2',
+  name: 'Aldi',
+  chain_slug: 'aldi',
+  cart_integration_type: 'instacart_idp',
+  cart_integration_enabled: true,
+  cart_integration_label: 'Digital Cart via Instacart (Curbside & Delivery)',
+  digital_cart_server_configured: true,
+}
 
 function dealOut(overrides: Partial<Deal>): Deal {
   return {

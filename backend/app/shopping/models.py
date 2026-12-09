@@ -23,6 +23,9 @@ class ShoppingList(TenantMixin, TimestampMixin, Base):
     title: Mapped[str] = mapped_column(String(160), nullable=False)
     week_start_date: Mapped[date] = mapped_column(Date, nullable=False)
     status: Mapped[str] = mapped_column(String(24), default="draft", server_default="draft")
+    cart_export_cache: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, default=dict, server_default=text("'{}'::jsonb"), nullable=False
+    )
 
 
 class ShoppingListItem(TenantMixin, TimestampMixin, Base):

@@ -4,7 +4,18 @@ from datetime import datetime
 from typing import Annotated, Literal
 from urllib.parse import urlparse
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    computed_field,
+    field_validator,
+    model_validator,
+)
+
+from app.core.config import get_settings
 
 Email = Annotated[EmailStr, AfterValidator(str.lower)]
 Role = Literal["owner", "member"]
@@ -240,9 +251,44 @@ def validate_url_template(value: str | None) -> str | None:
 
 
 UrlField = Annotated[str | None, AfterValidator(validate_url_template)]
+CartIntegrationType = Literal["none", "instacart_idp"]
+INSTACART_STORE_SLUGS = {"aldi", "costco", "target", "walmart", "shaws"}
 
 
-class StorePresetOut(BaseModel):
+def _server_configured() -> bool:
+    return get_settings().instacart_configured
+
+
+def cart_integration_label(chain_slug: str, integration_type: str) -> str:
+    if integration_type == "instacart_idp":
+        if chain_slug == "aldi":
+            return "Digital Cart via Instacart (Curbside & Delivery)"
+        return "Digital Cart via Instacart"
+    if chain_slug == "hannaford":
+        return "Manual List + Saved Product Links (Hannaford To Go API not open)"
+    return "In-Store Check-Off (No Digital Cart API)"
+
+
+class CartCapabilityFields(BaseModel):
+    cart_integration_type: CartIntegrationType = "none"
+    cart_integration_enabled: bool = False
+    cart_integration_label: str = "In-Store Check-Off (No Digital Cart API)"
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def digital_cart_server_configured(self) -> bool:
+        return _server_configured()
+
+    @model_validator(mode="after")
+    def _fill_cart_label(self) -> "CartCapabilityFields":
+        if self.cart_integration_label == "In-Store Check-Off (No Digital Cart API)":
+            self.cart_integration_label = cart_integration_label(
+                str(getattr(self, "chain_slug", "")), self.cart_integration_type
+            )
+        return self
+
+
+class StorePresetOut(CartCapabilityFields):
     chain_slug: str
     name: str
     is_primary_curbside: bool
@@ -281,6 +327,9 @@ class StoreUpdateRequest(BaseModel):
     supports_flyers: bool | None = None
     search_url_template: UrlField = None
     clear_search_url_template: bool = False
+    cart_integration_enabled: bool | None = None
+    external_retailer_key: str | None = Field(default=None, max_length=120)
+    clear_external_retailer_key: bool = False
     sort_order: int | None = None
 
     @field_validator("chain_slug")
@@ -289,7 +338,7 @@ class StoreUpdateRequest(BaseModel):
         return StoreCreateRequest._validate_slug(value)
 
 
-class StoreOut(BaseModel):
+class StoreOut(CartCapabilityFields):
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
@@ -298,6 +347,7 @@ class StoreOut(BaseModel):
     is_primary_curbside: bool
     supports_flyers: bool
     search_url_template: str | None
+    external_retailer_key: str | None = None
     sort_order: int
     created_at: datetime
     updated_at: datetime
