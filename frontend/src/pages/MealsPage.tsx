@@ -8,6 +8,7 @@ import { useAuth } from '../auth/AuthContext'
 import { MealEditor } from '../components/MealEditor'
 import { MealEnrichmentFallbacks } from '../components/MealEnrichmentFallbacks'
 import { SafetyBadge } from '../components/SafetyBadge'
+import { MealPhoto } from '../components/MealPhoto'
 import { mealTagValues, mealVisual, titleCase } from '../lib/mealVisuals'
 
 type Meal = Schemas['MealSummaryOut']
@@ -209,11 +210,20 @@ function MealCard({
 
   return (
     <article className="card flex flex-col p-4">
+      {meal.image_url && (
+        <MealPhoto
+          imageUrl={meal.image_url}
+          alt={meal.title}
+          className="-mx-4 -mt-4 mb-3 h-28 w-[calc(100%+2rem)] max-w-none rounded-t-2xl object-cover"
+        />
+      )}
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-start gap-3">
-          <span className={`inline-flex size-10 shrink-0 items-center justify-center rounded-full ${visual.badgeClass}`}>
-            <visual.Icon className="size-5" aria-hidden="true" />
-          </span>
+          {!meal.image_url && (
+            <span className={`inline-flex size-10 shrink-0 items-center justify-center rounded-full ${visual.badgeClass}`}>
+              <visual.Icon className="size-5" aria-hidden="true" />
+            </span>
+          )}
           <div className="min-w-0">
             <Link to={`/meals/${meal.id}`} className="text-base font-semibold text-stone-900 hover:text-emerald-700 dark:text-stone-100 dark:hover:text-emerald-400">
               {meal.title}

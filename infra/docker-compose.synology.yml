@@ -59,6 +59,7 @@ services:
       INSTACART_PARTNER_LINKBACK_URL: ${INSTACART_PARTNER_LINKBACK_URL-https://suppergrid.com/shopping}
       INSTACART_TIMEOUT_SECONDS: ${INSTACART_TIMEOUT_SECONDS:-15}
       STORAGE_LOCAL_PATH: /app/data/storage
+      PIXABAY_API_KEY: ${PIXABAY_API_KEY:-}
     volumes:
       - suppergrid_storage:/app/data
     networks: [suppergrid]
