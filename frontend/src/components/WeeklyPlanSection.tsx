@@ -337,7 +337,7 @@ function DayBreakfastLunchFooter({
       return data ?? []
     },
   })
-  const selectedRoutine = (routinesQuery.data ?? []).find(
+  const matchingRoutines = (routinesQuery.data ?? []).filter(
     (routine) =>
       routine.is_active &&
       routine.period === (routineEditor === 'breakfast' ? 'breakfast' : 'school_lunch') &&
@@ -345,6 +345,11 @@ function DayBreakfastLunchFooter({
         ? routine.person_id == null
         : routine.person_id === (routineEditor === 'household' ? null : routineEditor)),
   )
+  // Prefer the routine covering this card's day; fall back to any match so
+  // off-day edits still update the existing routine instead of duplicating it.
+  const selectedRoutine =
+    matchingRoutines.find((routine) => routine.active_days.includes(slot.day_of_week)) ??
+    matchingRoutines[0]
 
   const invalidate = async () => {
     await queryClient.invalidateQueries({ queryKey: ['meal-plan'] })
