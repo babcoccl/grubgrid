@@ -2,7 +2,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import AuthContext
@@ -319,20 +319,15 @@ async def record_meals_planned(
 ) -> None:
     if not meal_ids:
         return
-    meals = list(
-        (
-            await db.scalars(
-                select(Meal).where(
-                    Meal.household_id == ctx.household_id,
-                    Meal.id.in_(meal_ids),
-                )
-            )
-        ).all()
+    await db.execute(
+        update(Meal)
+        .where(
+            Meal.household_id == ctx.household_id,
+            Meal.id.in_(meal_ids),
+        )
+        .values(last_planned_at=datetime.now(UTC), times_planned=Meal.times_planned + 1)
+        .execution_options(synchronize_session=False)
     )
-    now = datetime.now(UTC)
-    for meal in meals:
-        meal.last_planned_at = now
-        meal.times_planned += 1
 
 
 async def update_slot(
