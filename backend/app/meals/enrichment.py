@@ -241,7 +241,6 @@ async def _recipe_state(session: AsyncSession, meal: Meal) -> tuple[object, ...]
         meal.kid_variation_notes,
         meal.tags or {},
         list(meal.allergen_flags or []),
-        list(meal.reference_recipes or []),
         tuple(
             (
                 component.role,

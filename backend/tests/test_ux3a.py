@@ -12,7 +12,7 @@ import app.planner.engine as planner_engine
 from app.adapters.recipes import ScrapedRecipe
 from app.adapters.search import SearchResult, StubSearchProvider
 from app.households.models import Household
-from app.meals.enrichment import PRE_PREP_PROMPT_RULE, _enrichment_user_prompt
+from app.meals.enrichment import PRE_PREP_PROMPT_RULE, _enrichment_user_prompt, _recipe_state
 from app.meals.models import Meal
 from app.meals.references import find_reference_recipes
 from app.planner.engine import (
@@ -118,6 +118,34 @@ async def test_find_reference_recipes_deduplicates_domains_excludes_source_and_d
             raise TimeoutError("slow search")
 
     assert await find_reference_recipes(FailingSearch(), title="Anything") == []  # type: ignore[arg-type]
+
+
+async def test_reference_citation_updates_do_not_invalidate_inflight_enrichment() -> None:
+    household = Household(id=uuid.uuid4(), name="Citation Race House", settings_json={})
+    meal = Meal(
+        id=uuid.uuid4(),
+        household_id=household.id,
+        title="Citation Race Meal",
+        reference_recipes=[],
+    )
+    from tests.conftest import TestSession
+
+    async with TestSession() as session:
+        session.add(household)
+        session.add(meal)
+        await session.commit()
+        before = await _recipe_state(session, meal)
+        meal.reference_recipes = [
+            {
+                "title": "Similar",
+                "url": "https://example.com/recipe",
+                "domain": "example.com",
+                "snippet": None,
+            }
+        ]
+        after = await _recipe_state(session, meal)
+
+    assert after == before
 
 
 async def test_find_references_endpoint_persists_and_enforces_tenant_scope(
