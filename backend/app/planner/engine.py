@@ -876,8 +876,10 @@ def _unused_favorite(
 
 SCRAPED_FOOD_SAFETY_STEP = (
     "Food safety: if the recipe includes meat, poultry, seafood, or fish, cook it to the "
-    "USDA safe internal temperature (165°F for poultry, 160°F for ground meats, and 145°F "
-    "for pork, fish, and steaks) and verify with a food thermometer in the thickest part."
+    "USDA safe internal temperature and verify with a food thermometer in the thickest part: "
+    "165°F for poultry and ground poultry, 160°F for ground beef, pork, veal, or lamb, "
+    "145°F for fish, and 145°F plus a 3-minute rest for whole cuts of beef, pork, veal, "
+    "or lamb."
 )
 
 

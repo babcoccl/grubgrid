@@ -523,6 +523,8 @@ async def test_reroll_modes_reject_wrong_proposal_type(
     assert detail.status_code == 200, detail.text
     instructions = detail.json()["components"][0]["instructions"]
     assert "USDA safe internal temperature" in instructions
+    assert "ground poultry" in instructions
+    assert "3-minute rest" in instructions
     assert "food thermometer" in instructions
 
     llm_provider.set_json_fixture(
