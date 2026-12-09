@@ -2775,7 +2775,7 @@
             "title": "Notes"
           },
           "replace_locked": {
-            "default": false,
+            "default": true,
             "title": "Replace Locked",
             "type": "boolean"
           },

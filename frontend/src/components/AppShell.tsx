@@ -4,13 +4,30 @@ import { NavLink, Outlet } from 'react-router'
 import { useAuth } from '../auth/AuthContext'
 import { ThemeToggle } from '../theme/ThemeToggle'
 
-const NAV_ITEMS = [
+const WORKFLOW_NAV_ITEMS = [
+  { to: '/', label: 'This Week', Icon: CalendarDays },
+  { to: '/shopping', label: 'Shopping List', Icon: ShoppingCart },
+  { to: '/meals', label: 'Meals', Icon: CookingPot },
+  { to: '/staples', label: 'Staples', Icon: Sprout },
+  { to: '/deals', label: 'Deals', Icon: Tag },
+]
+const SECONDARY_NAV_ITEMS = [
+  { to: '/insights', label: 'Insights', Icon: BarChart3 },
+  { to: '/settings', label: 'Settings', Icon: Settings },
+]
+const MOBILE_NAV_ITEMS = [
   { to: '/', label: 'This Week', Icon: CalendarDays },
   { to: '/meals', label: 'Meals', Icon: CookingPot },
   { to: '/shopping', label: 'Shopping', Icon: ShoppingCart },
   { to: '/staples', label: 'Staples', Icon: Sprout },
   { to: '/settings', label: 'Settings', Icon: Settings },
 ]
+
+function navClass(isActive: boolean) {
+  return `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium ${
+    isActive ? `bg-emerald-50 dark:bg-emerald-950/40 ${active}` : inactive
+  }`
+}
 
 const active = 'text-emerald-700 dark:text-emerald-400'
 const inactive = 'text-stone-600 hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-100'
@@ -32,29 +49,20 @@ export function AppShell() {
           )}
         </div>
         <nav aria-label="Main" className="flex flex-1 flex-col gap-1">
-          {NAV_ITEMS.flatMap(({ to, label, Icon }) =>
-            to === '/meals'
-              ? [
-                  { to, label, Icon },
-                  { to: '/deals', label: 'Deals', Icon: Tag },
-                  { to: '/insights', label: 'Insights', Icon: BarChart3 },
-                ]
-              : [{ to, label, Icon }],
-          ).map(({ to, label, Icon }) => (
-            <NavLink
-              key={to}
-              to={to}
-              end={to === '/'}
-              className={({ isActive }) =>
-                `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium ${
-                  isActive ? `bg-emerald-50 dark:bg-emerald-950/40 ${active}` : inactive
-                }`
-              }
-            >
+          {WORKFLOW_NAV_ITEMS.map(({ to, label, Icon }) => (
+            <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => navClass(isActive)}>
               <Icon className="size-4" aria-hidden="true" />
               {label}
             </NavLink>
           ))}
+          <div className="mt-auto flex flex-col gap-1 pt-4">
+            {SECONDARY_NAV_ITEMS.map(({ to, label, Icon }) => (
+              <NavLink key={to} to={to} className={({ isActive }) => navClass(isActive)}>
+                <Icon className="size-4" aria-hidden="true" />
+                {label}
+              </NavLink>
+            ))}
+          </div>
         </nav>
         <div className="flex items-center justify-between">
           <ThemeToggle />
@@ -111,7 +119,7 @@ export function AppShell() {
         aria-label="Main mobile"
         className="fixed inset-x-0 bottom-0 z-10 flex border-t border-stone-200 bg-white pb-[env(safe-area-inset-bottom)] md:hidden dark:border-stone-800 dark:bg-stone-900"
       >
-        {NAV_ITEMS.map(({ to, label, Icon }) => (
+        {MOBILE_NAV_ITEMS.map(({ to, label, Icon }) => (
           <NavLink
             key={to}
             to={to}

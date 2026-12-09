@@ -112,8 +112,8 @@ async def reroll(
     recipe_fetcher: RecipeFetcherDep,
 ) -> MealPlanSlotOut:
     plan, slot = await _plan_and_slot(db, ctx, plan_id, slot_id)
-    if plan.status != "draft":
-        raise HTTPException(status.HTTP_409_CONFLICT, "Only draft plans can be rerolled")
+    if plan.status == "completed":
+        raise HTTPException(status.HTTP_409_CONFLICT, "Completed plans cannot be rerolled")
     await reroll_slot(db, ctx, llm, search_provider, recipe_fetcher, plan, slot, data)
     return await _hydrated_slot(db, ctx, plan_id, slot_id)
 

@@ -1871,7 +1871,7 @@ export interface components {
             notes?: string | null;
             /**
              * Replace Locked
-             * @default false
+             * @default true
              */
             replace_locked: boolean;
             /** Slot Overrides */

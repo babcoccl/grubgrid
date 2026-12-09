@@ -110,13 +110,13 @@ function mockApi(routes: Record<string, Handler>) {
   return calls
 }
 
-function renderApp(path: string) {
+function renderApp(path: string, state?: Record<string, string>) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
         <AuthProvider>
-          <MemoryRouter initialEntries={[path]}>
+          <MemoryRouter initialEntries={[{ pathname: path, state }]}>
             <App />
           </MemoryRouter>
         </AuthProvider>
@@ -455,6 +455,17 @@ describe('meal detail recipe card', () => {
 
     expect(await screen.findAllByText('Quantity must have at most two decimal places')).not.toHaveLength(0)
     expect(calls.some((call) => call.route === 'PATCH /api/v1/meals/m1')).toBe(false)
+  })
+
+  it('uses context-aware back navigation from location state', async () => {
+    const detail = mealDetail()
+    mockApi(routes([], {
+      'GET /api/v1/meals/m1': () => ({ status: 200, body: detail }),
+    }))
+    renderApp('/meals/m1', { backTo: '/', backLabel: 'Back to This Week' })
+
+    const backLink = await screen.findByRole('link', { name: 'Back to This Week' })
+    expect(backLink).toHaveAttribute('href', '/')
   })
 
   it('shows a not-found error instead of loading forever', async () => {

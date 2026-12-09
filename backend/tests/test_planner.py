@@ -5,12 +5,19 @@ from types import SimpleNamespace
 from httpx import AsyncClient
 
 from app.adapters.llm import LLMOutputError, StubLLMProvider
-from app.adapters.recipes import StubRecipeFetcher
-from app.adapters.search import StubSearchProvider
+from app.adapters.recipes import ScrapedRecipe, StubRecipeFetcher
+from app.adapters.search import SearchResult, StubSearchProvider
 from app.deals.service import current_week_start
 from app.households.models import Household
 from app.meals.models import Meal
-from app.planner.engine import PlannerContext, _search_queries, discover_recipes
+from app.planner.engine import (
+    PLANNER_SYSTEM_PROMPT,
+    DiscoveryContext,
+    PlannerContext,
+    _discovery_prompt_lines,
+    _search_queries,
+    discover_recipes,
+)
 from tests.conftest import TestSession
 
 
@@ -437,7 +444,7 @@ async def test_llm_failure_preserves_existing_plan_and_empty_search_still_plans(
     assert sum(slot["meal_id"] is not None for slot in current["slots"]) == 5
 
 
-async def test_single_night_reroll_changes_only_target_and_locked_plan_rejects(
+async def test_single_night_reroll_changes_only_target_and_locked_plan_allows_edit(
     client: AsyncClient, llm_provider: StubLLMProvider
 ) -> None:
     await _register(client, "reroll@example.com")
@@ -480,7 +487,7 @@ async def test_single_night_reroll_changes_only_target_and_locked_plan_rejects(
     locked_reroll = await client.post(
         f"/api/v1/meal-plans/{plan['id']}/slots/{target['id']}/reroll", json={}
     )
-    assert locked_reroll.status_code == 409
+    assert locked_reroll.status_code == 200, locked_reroll.text
 
 
 async def test_reroll_modes_reject_wrong_proposal_type(
@@ -510,8 +517,8 @@ async def test_reroll_modes_reject_wrong_proposal_type(
         json={"mode": "new"},
     )
     assert resp.status_code == 200, resp.text
-    assert resp.json()["slot_type"] == "skip"
-    assert resp.json()["meal_id"] is None
+    assert resp.json()["slot_type"] == "planned_meal"
+    assert resp.json()["meal"]["title"] == "Stub Recipe"
 
     llm_provider.set_json_fixture(
         "SingleSlotProposal",
@@ -601,7 +608,7 @@ async def test_manual_slot_edit_assigns_clears_and_switches_type(client: AsyncCl
     assert resp.json()["meal_id"] == favorite["id"]
 
 
-async def test_lock_unlock_is_idempotent_and_regenerate_requires_replace(
+async def test_lock_unlock_is_idempotent_and_regeneration_is_always_editable(
     client: AsyncClient, llm_provider: StubLLMProvider
 ) -> None:
     await _register(client, "lock@example.com")
@@ -633,10 +640,16 @@ async def test_lock_unlock_is_idempotent_and_regenerate_requires_replace(
             assert meal.times_planned == 1
             assert meal.last_planned_at is not None
 
-    blocked = await client.post("/api/v1/meal-plans/generate", json={})
+    blocked = await client.post("/api/v1/meal-plans/generate", json={"replace_locked": False})
     assert blocked.status_code == 409
-    replaced = await client.post("/api/v1/meal-plans/generate", json={"replace_locked": True})
-    assert replaced.status_code == 201
+    replaced = await client.post("/api/v1/meal-plans/generate", json={})
+    assert replaced.status_code == 201, replaced.text
+
+    async with TestSession() as session:
+        for favorite in favorites[:3]:
+            meal = await session.get(Meal, uuid.UUID(favorite["id"]))
+            assert meal is not None
+            assert meal.times_planned == 1
 
     # Lock the replacement, then unlock to re-enable editing/rerolling.
     replacement_id = replaced.json()["id"]
@@ -757,3 +770,140 @@ async def test_hidden_allergens_hard_block_stage_one_corpus_and_stage_four_ai(
         "Pasta night" in warning and "household allergies" in warning
         for warning in plan["generation_summary"]["warnings"]
     )
+
+
+async def test_reroll_conflict_preserves_existing_dinner_slot(
+    client: AsyncClient, llm_provider: StubLLMProvider
+) -> None:
+    await _register(client, "reroll-preserve@example.com", dinners=1)
+    favorite = await _add_meal(client, "Only Favorite")
+    llm_provider.set_json_fixture(
+        "PlannedWeekDraft", {"slots": [_slot(1, existing_meal_id=favorite["id"])]}
+    )
+    plan = await _generate(client, {"dinners_count": 1})
+    target = next(slot for slot in plan["slots"] if slot["day_of_week"] == 1)
+    assert target["meal_id"] == favorite["id"]
+
+    llm_provider.set_json_fixture(
+        "SingleSlotProposal",
+        {
+            "existing_meal_id": favorite["id"],
+            "new_meal": None,
+            "custom_kid_notes": None,
+            "custom_pre_prep_notes": None,
+            "reasoning_badge": "Duplicate choice",
+            "matched_deal_ids": [],
+        },
+    )
+    resp = await client.post(
+        f"/api/v1/meal-plans/{plan['id']}/slots/{target['id']}/reroll",
+        json={"mode": "favorite"},
+    )
+
+    assert resp.status_code == 409, resp.text
+    assert "Could not find a distinct replacement dinner" in resp.json()["detail"]
+    current = (await client.get("/api/v1/meal-plans/current")).json()["plan"]
+    unchanged = next(slot for slot in current["slots"] if slot["id"] == target["id"])
+    assert unchanged["slot_type"] == "planned_meal"
+    assert unchanged["meal_id"] == favorite["id"]
+
+
+async def test_reroll_accepts_new_meal_when_existing_id_is_invalid(
+    client: AsyncClient, llm_provider: StubLLMProvider
+) -> None:
+    await _register(client, "reroll-independent@example.com", dinners=1)
+    favorite = await _add_meal(client, "Current Dinner")
+    llm_provider.set_json_fixture(
+        "PlannedWeekDraft", {"slots": [_slot(1, existing_meal_id=favorite["id"])]}
+    )
+    plan = await _generate(client, {"dinners_count": 1})
+    target = next(slot for slot in plan["slots"] if slot["day_of_week"] == 1)
+
+    llm_provider.set_json_fixture(
+        "SingleSlotProposal",
+        {
+            "existing_meal_id": favorite["id"],
+            "new_meal": _new_meal("Independent New Recipe", url="https://recipes.example.com/1"),
+            "custom_kid_notes": "Plain portion.",
+            "custom_pre_prep_notes": None,
+            "reasoning_badge": "Fresh scraped recipe",
+            "matched_deal_ids": [],
+        },
+    )
+    resp = await client.post(
+        f"/api/v1/meal-plans/{plan['id']}/slots/{target['id']}/reroll",
+        json={"mode": "any"},
+    )
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["meal"]["title"] == "Independent New Recipe"
+    assert resp.json()["slot_type"] == "planned_meal"
+
+
+def test_discovery_prompt_includes_scraped_instructions_and_food_safety_guidance() -> None:
+    instructions = "  Preheat oven to 425°F.\n\nBake chicken for 25 minutes.  " + "x" * 650
+    url = "https://recipes.example.com/safe-chicken"
+    discovery = DiscoveryContext(
+        results=[SearchResult(title="Safe Chicken", url=url, snippet="A safe recipe")],
+        scraped={
+            url: ScrapedRecipe(
+                url=url,
+                title="Safe Chicken",
+                raw_ingredients=["1 lb chicken"],
+                instructions=instructions,
+                prep_minutes=10,
+                cook_minutes=25,
+            )
+        },
+        allowed_urls={url},
+    )
+
+    prompt = _discovery_prompt_lines(discovery)
+
+    assert "instructions=Preheat oven to 425°F. Bake chicken for 25 minutes." in prompt
+    assert "\n" not in prompt
+    assert len(prompt) < 900
+    assert "165°F" in PLANNER_SYSTEM_PROMPT
+    assert "160°F" in PLANNER_SYSTEM_PROMPT
+    assert "145°F" in PLANNER_SYSTEM_PROMPT
+    assert "numbered" in PLANNER_SYSTEM_PROMPT
+    assert "cook durations" in PLANNER_SYSTEM_PROMPT
+
+
+async def test_generate_and_manual_assignment_track_distinct_planned_meals(
+    client: AsyncClient, llm_provider: StubLLMProvider
+) -> None:
+    await _register(client, "tracking@example.com")
+    favorites = await _seed_favorites(client)
+    llm_provider.set_json_fixture(
+        "PlannedWeekDraft", _week_fixture([meal["id"] for meal in favorites])
+    )
+
+    plan = await _generate(client)
+    planned_ids = [uuid.UUID(slot["meal_id"]) for slot in plan["slots"] if slot["meal_id"]]
+    assert planned_ids
+    async with TestSession() as session:
+        for meal_id in planned_ids:
+            meal = await session.get(Meal, meal_id)
+            assert meal is not None
+            assert meal.times_planned == 1
+            assert meal.last_planned_at is not None
+
+    target = next(slot for slot in plan["slots"] if slot["day_of_week"] == 1)
+    resp = await client.patch(
+        f"/api/v1/meal-plans/{plan['id']}/slots/{target['id']}",
+        json={"meal_id": favorites[3]["id"]},
+    )
+    assert resp.status_code == 200, resp.text
+    async with TestSession() as session:
+        meal = await session.get(Meal, uuid.UUID(favorites[3]["id"]))
+        assert meal is not None
+        assert meal.times_planned == 1
+        assert meal.last_planned_at is not None
+
+    await _generate(client)
+    async with TestSession() as session:
+        for favorite in favorites[1:3]:
+            meal = await session.get(Meal, uuid.UUID(favorite["id"]))
+            assert meal is not None
+            assert meal.times_planned == 1

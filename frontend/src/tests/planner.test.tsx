@@ -253,7 +253,7 @@ describe('weekly meal planner', () => {
     expect(within(monday).queryByLabelText('Dinner type for Monday')).not.toBeInTheDocument()
     expect(within(monday).queryByLabelText('Kid Fork note')).not.toBeInTheDocument()
     expect(within(monday).queryByLabelText('Pre-Prep note')).not.toBeInTheDocument()
-    expect(within(monday).queryByLabelText('Meal feedback')).not.toBeInTheDocument()
+    expect(within(monday).getByLabelText('Meal feedback')).toBeInTheDocument()
   })
 
   it('uses instant any-mode reroll from the split button primary action', async () => {
@@ -495,19 +495,52 @@ describe('weekly meal planner', () => {
     expect(within(sunday).getByRole('button', { name: 'Edit Night' })).toBeInTheDocument()
   })
 
-  it('locks the plan, hides drafting controls, and reveals feedback', async () => {
+  it('keeps every non-completed plan directly editable without lock or draft ceremony', async () => {
     mockApi(baseRoutes(makePlan('locked')))
     renderApp()
 
     const monday = await screen.findByRole('article', { name: 'Monday dinner' })
-    expect(within(monday).queryByRole('button', { name: 'Reroll' })).not.toBeInTheDocument()
-    expect(within(monday).queryByRole('button', { name: 'Edit Night' })).not.toBeInTheDocument()
+    expect(within(monday).getByRole('button', { name: 'Reroll' })).toBeInTheDocument()
+    expect(within(monday).getByRole('button', { name: 'Edit Night' })).toBeInTheDocument()
     expect(within(monday).getByLabelText('Meal feedback')).toBeInTheDocument()
-    const buildLinks = screen.getAllByRole('link', { name: 'Build Shopping List' })
-    expect(buildLinks.length).toBeGreaterThan(0)
-    expect(buildLinks[0]).toHaveClass('btn-primary')
-    expect(screen.getByText("This week's plan is locked")).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Unlock to Edit' })).toBeInTheDocument()
+    const shoppingLink = screen.getByRole('link', { name: 'View Shopping List' })
+    expect(shoppingLink).toHaveClass('btn-primary')
+    expect(screen.getByRole('button', { name: 'Regenerate Week' })).toHaveClass('btn-secondary')
+    expect(screen.queryByRole('button', { name: 'Lock Plan' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Unlock to Edit' })).not.toBeInTheDocument()
+    expect(screen.queryByText('Draft')).not.toBeInTheDocument()
+    expect(screen.queryByText('Locked')).not.toBeInTheDocument()
+    expect(screen.queryByText("This week's plan is locked")).not.toBeInTheDocument()
+  })
+
+  it('expands customization in place with a simple deals checkbox', async () => {
+    const user = userEvent.setup()
+    mockApi(baseRoutes(null))
+    renderApp()
+
+    const toggle = await screen.findByRole('button', { name: 'Customize this week' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByLabelText('Week notes')).not.toBeInTheDocument()
+    expect(screen.getByText(/5 dinners · Deals on/)).toBeInTheDocument()
+
+    await user.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    const dealsCheckbox = screen.getByRole('checkbox', { name: 'Use weekly store deals' })
+    expect(dealsCheckbox).toBeChecked()
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Week notes')).toBeInTheDocument()
+
+    await user.click(toggle)
+    expect(screen.queryByLabelText('Week notes')).not.toBeInTheDocument()
+  })
+
+  it('places Insights immediately above Settings at the bottom of the desktop sidebar', async () => {
+    mockApi(baseRoutes(null))
+    renderApp()
+
+    const nav = await screen.findByRole('navigation', { name: 'Main' })
+    const labels = within(nav).getAllByRole('link').map((link) => link.textContent)
+    expect(labels).toEqual(['This Week', 'Shopping List', 'Meals', 'Staples', 'Deals', 'Insights', 'Settings'])
   })
 
   it('resets week customization when navigating to another week', async () => {

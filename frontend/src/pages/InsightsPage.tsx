@@ -333,6 +333,7 @@ export function InsightsPage() {
                     </span>
                     <Link
                       to={`/meals/${favorite.meal_id}`}
+                      state={{ backTo: '/insights', backLabel: 'Back to Insights' }}
                       className="font-medium text-emerald-700 hover:underline dark:text-emerald-400"
                     >
                       {favorite.title}
@@ -375,6 +376,7 @@ export function InsightsPage() {
                       </span>
                       <Link
                         to={`/meals/${favorite.meal_id}`}
+                        state={{ backTo: '/insights', backLabel: 'Back to Insights' }}
                         className="truncate font-medium text-emerald-700 hover:underline dark:text-emerald-400"
                       >
                         {favorite.title}

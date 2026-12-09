@@ -5,7 +5,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
-  Lock,
   RefreshCw,
   Tag,
 } from 'lucide-react'
@@ -261,7 +260,7 @@ function DinnerSlotCard({
   const { dayName } = slotDateParts(slot)
   const total = totalMinutes(slot)
   const meal = slot.meal
-  const isDraft = plan.status === 'draft'
+  const isEditable = plan.status !== 'completed'
   const planned = slot.slot_type === 'planned_meal'
   const visual = meal ? mealVisual(meal.tags) : null
   const kidNote = meal ? (slot.custom_kid_notes ?? meal.kid_variation_notes) : slot.custom_kid_notes
@@ -315,6 +314,7 @@ function DinnerSlotCard({
             <div className="min-w-0">
               <Link
                 to={`/meals/${meal.id}`}
+                state={{ backTo: '/', backLabel: 'Back to This Week' }}
                 className="text-base font-semibold text-stone-900 hover:text-emerald-700 dark:text-stone-100 dark:hover:text-emerald-400"
               >
                 {meal.title}
@@ -367,7 +367,7 @@ function DinnerSlotCard({
         <p className="muted mt-3 text-sm">{slot.slot_type === 'skip' ? 'Unplanned / Skip' : SLOT_LABELS[slot.slot_type as SlotType]}</p>
       )}
 
-      {(plan.status === 'locked' || plan.status === 'completed') && meal && (
+      {planned && meal && (
         <div className="mt-4 border-t border-stone-200 pt-3 dark:border-stone-800">
           <FeedbackBar
             mealId={meal.id}
@@ -378,7 +378,7 @@ function DinnerSlotCard({
         </div>
       )}
 
-      {isDraft && (
+      {isEditable && (
         <div className="mt-auto pt-4">
           <div className="flex flex-wrap items-center gap-2">
             {planned && (
@@ -608,7 +608,7 @@ export function WeeklyPlanSection() {
 
   const mealsQuery = useQuery({
     queryKey: ['meals', 'planner-active'],
-    enabled: plan?.status === 'draft',
+    enabled: !plan || plan.status !== 'completed',
     queryFn: async () => {
       const { data, error } = await api.GET('/api/v1/meals', { params: { query: { status: 'active' } } })
       if (error) throw new Error(errorMessage(error))
@@ -636,7 +636,7 @@ export function WeeklyPlanSection() {
         ...(daysCustomized ? { days: plannedDays, slot_overrides: overrides } : {}),
         use_deals: useDeals,
         notes: notes.trim() || null,
-        replace_locked: false,
+        replace_locked: true,
       }
       const { data, error } = await api.POST('/api/v1/meal-plans/generate', { body })
       if (!data) throw new Error(errorMessage(error))
@@ -645,26 +645,6 @@ export function WeeklyPlanSection() {
     onSuccess: invalidatePlan,
   })
 
-  const lock = useMutation({
-    mutationFn: async (planId: string) => {
-      const { data, error } = await api.POST('/api/v1/meal-plans/{plan_id}/lock', {
-        params: { path: { plan_id: planId } },
-      })
-      if (!data) throw new Error(errorMessage(error))
-      return data
-    },
-    onSuccess: invalidatePlan,
-  })
-  const unlock = useMutation({
-    mutationFn: async (planId: string) => {
-      const { data, error } = await api.POST('/api/v1/meal-plans/{plan_id}/unlock', {
-        params: { path: { plan_id: planId } },
-      })
-      if (!data) throw new Error(errorMessage(error))
-      return data
-    },
-    onSuccess: invalidatePlan,
-  })
   const patchSlot = useMutation({
     mutationFn: async ({ slot, body }: { slot: Slot; body: Schemas['SlotUpdateRequest'] }) => {
       if (!plan) throw new Error('No meal plan loaded.')
@@ -691,11 +671,10 @@ export function WeeklyPlanSection() {
   })
 
   const allergiesConfirmed = Boolean(session?.household.allergies_confirmed_at)
-  const busy = generate.isPending || lock.isPending || unlock.isPending || patchSlot.isPending || reroll.isPending
+  const busy = generate.isPending || patchSlot.isPending || reroll.isPending
   const plannedDays = DAY_PRIORITY.filter((day) => dayTypes[day] === 'planned_meal')
-  const actionError = generate.error ?? lock.error ?? unlock.error ?? patchSlot.error ?? reroll.error
-  const statusLabel = plan ? (plan.status === 'locked' ? 'Locked' : plan.status === 'draft' ? 'Draft' : 'Completed') : 'No Plan Yet'
-  const canCustomize = plan?.status !== 'locked' && plan?.status !== 'completed'
+  const actionError = generate.error ?? patchSlot.error ?? reroll.error
+  const canCustomize = plan?.status !== 'completed'
 
   const updateDinnerCount = (count: number) => {
     const clamped = Math.max(1, Math.min(7, count))
@@ -729,15 +708,6 @@ export function WeeklyPlanSection() {
             Next Week
             <ChevronRight className="size-4" aria-hidden="true" />
           </button>
-          <span
-            className={`rounded-full px-2.5 py-1 text-xs font-medium ${
-              plan?.status === 'locked'
-                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
-                : 'bg-stone-100 text-stone-700 dark:bg-stone-800 dark:text-stone-300'
-            }`}
-          >
-            {statusLabel}
-          </span>
         </div>
       </div>
 
@@ -751,25 +721,21 @@ export function WeeklyPlanSection() {
               Confirm allergies first. <Link to="/onboarding" className="text-emerald-700 underline dark:text-emerald-400">Finish onboarding</Link>
             </span>
           </div>
-        ) : plan?.status === 'draft' ? (
+        ) : plan ? (
           <>
-            <button type="button" className="btn btn-primary" onClick={() => lock.mutate(plan.id)} disabled={busy}>
-              <Lock className="size-4" aria-hidden="true" />
-              Lock Plan
-            </button>
+            <Link to={`/shopping?week_start=${displayedWeekStart}`} className="btn btn-primary">
+              View Shopping List
+            </Link>
             <button
               type="button"
               className="btn btn-secondary"
               onClick={() => generate.mutate()}
               disabled={busy || plannedDays.length === 0}
             >
-              Regenerate Draft
+              Regenerate Week
             </button>
-            <Link to={`/shopping?week_start=${displayedWeekStart}`} className="text-sm font-medium text-emerald-700 hover:underline dark:text-emerald-400">
-              View Shopping List
-            </Link>
           </>
-        ) : !plan ? (
+        ) : (
           <button
             type="button"
             className="btn btn-primary"
@@ -778,40 +744,96 @@ export function WeeklyPlanSection() {
           >
             Plan My Week
           </button>
-        ) : null}
-        {plan?.status === 'locked' && (
-          <>
-            <Link to={`/shopping?week_start=${displayedWeekStart}`} className="btn btn-primary">
-              Build Shopping List
-            </Link>
-            <button type="button" className="btn btn-secondary" onClick={() => unlock.mutate(plan.id)} disabled={busy}>
-              Unlock to Edit
-            </button>
-          </>
-        )}
-        {canCustomize && (
-          <button
-            type="button"
-            className="btn btn-secondary"
-            aria-expanded={customizeOpen}
-            onClick={() => setCustomizeOpen((value) => !value)}
-          >
-            Customize this week
-            <ChevronDown className={`size-4 transition-transform ${customizeOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
-          </button>
         )}
       </div>
 
-      <RoutinesSummaryStrip routines={routinesQuery.data ?? []} />
-
-      {plan?.status === 'locked' && (
-        <div className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-300">
-          <span>This week&apos;s plan is locked</span>{' '}
-          <Link to={`/shopping?week_start=${displayedWeekStart}`} className="underline">
-            Build Shopping List
-          </Link>
+      {canCustomize && (
+        <div className="mt-4 rounded-lg border border-stone-200 dark:border-stone-800">
+          <button
+            type="button"
+            className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
+            aria-label="Customize this week"
+            aria-expanded={customizeOpen}
+            onClick={() => setCustomizeOpen((value) => !value)}
+          >
+            <span>
+              <span className="text-sm font-semibold">Customize this week</span>
+              <span className="muted ml-2 text-xs">
+                {plannedDays.length} dinners · Deals {useDeals ? 'on' : 'off'}
+              </span>
+            </span>
+            <ChevronDown className={`size-4 transition-transform ${customizeOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
+          </button>
+          {customizeOpen && (
+            <div className="border-t border-stone-200 p-4 dark:border-stone-800">
+              <div className="grid gap-4 md:grid-cols-3">
+                <div>
+                  <label htmlFor="planner-dinner-count" className="label">
+                    Dinners this week
+                  </label>
+                  <input
+                    id="planner-dinner-count"
+                    className="input"
+                    type="number"
+                    min={1}
+                    max={7}
+                    value={dinnerCount}
+                    onChange={(event) => updateDinnerCount(Number(event.target.value))}
+                  />
+                </div>
+                <div className="flex items-end">
+                  <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-medium">
+                    <input
+                      type="checkbox"
+                      className="size-4 accent-emerald-600"
+                      checked={useDeals}
+                      onChange={(event) => setUseDeals(event.target.checked)}
+                    />
+                    Use weekly store deals
+                  </label>
+                </div>
+                <div>
+                  <label htmlFor="planner-week-notes" className="label">
+                    Week notes
+                  </label>
+                  <input
+                    id="planner-week-notes"
+                    className="input"
+                    placeholder="e.g., quick 30-min meal Tuesday"
+                    value={notes}
+                    onChange={(event) => setNotes(event.target.value)}
+                  />
+                </div>
+              </div>
+              <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
+                {DAY_NAMES.map((name, day) => (
+                  <label key={name} className="text-xs font-medium text-stone-600 dark:text-stone-400">
+                    {name.slice(0, 3)}
+                    <select
+                      className="input mt-1"
+                      aria-label={`${name} plan type`}
+                      value={dayTypes[day]}
+                      onChange={(event) => {
+                        setDaysCustomized(true)
+                        setDayTypes((current) => ({ ...current, [day]: event.target.value as SlotType }))
+                      }}
+                    >
+                      {Object.entries(SLOT_LABELS).map(([value, label]) => (
+                        <option key={value} value={value}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
+
+      <RoutinesSummaryStrip routines={routinesQuery.data ?? []} />
+
       {plan && (plan.generation_summary.warnings?.length ?? 0) > 0 && (
         <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
           {(plan.generation_summary.warnings ?? []).map((warning, index) => (
@@ -821,73 +843,6 @@ export function WeeklyPlanSection() {
       )}
       {actionError && <p role="alert" className="error-banner mt-4">{mutationError(actionError)}</p>}
       {planQuery.error && <p role="alert" className="error-banner mt-4">{planQuery.error.message}</p>}
-
-      {canCustomize && customizeOpen && (
-        <div className="mt-4 rounded-lg border border-stone-200 p-4 dark:border-stone-800">
-          <div className="grid gap-4 md:grid-cols-3">
-            <div>
-              <label htmlFor="planner-dinner-count" className="label">
-                Dinners this week
-              </label>
-              <input
-                id="planner-dinner-count"
-                className="input"
-                type="number"
-                min={1}
-                max={7}
-                value={dinnerCount}
-                onChange={(event) => updateDinnerCount(Number(event.target.value))}
-              />
-            </div>
-            <div>
-              <span className="label">Weekly store deals</span>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={useDeals}
-                className={`btn ${useDeals ? 'btn-primary' : 'btn-secondary'}`}
-                onClick={() => setUseDeals((value) => !value)}
-              >
-                Use weekly store deals
-              </button>
-            </div>
-            <div>
-              <label htmlFor="planner-week-notes" className="label">
-                Week notes
-              </label>
-              <input
-                id="planner-week-notes"
-                className="input"
-                placeholder="e.g., quick 30-min meal Tuesday"
-                value={notes}
-                onChange={(event) => setNotes(event.target.value)}
-              />
-            </div>
-          </div>
-          <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
-            {DAY_NAMES.map((name, day) => (
-              <label key={name} className="text-xs font-medium text-stone-600 dark:text-stone-400">
-                {name.slice(0, 3)}
-                <select
-                  className="input mt-1"
-                  aria-label={`${name} plan type`}
-                  value={dayTypes[day]}
-                  onChange={(event) => {
-                    setDaysCustomized(true)
-                    setDayTypes((current) => ({ ...current, [day]: event.target.value as SlotType }))
-                  }}
-                >
-                  {Object.entries(SLOT_LABELS).map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ))}
-          </div>
-        </div>
-      )}
 
       {generate.isPending ? (
         <PlanningSkeleton />
@@ -936,7 +891,7 @@ export function WeeklyPlanSection() {
       ) : (
         <div className="mt-5 rounded-lg border border-dashed border-stone-300 px-4 py-8 text-center dark:border-stone-700">
           <h3 className="font-semibold">No dinner plan for this week yet</h3>
-          <p className="muted mt-1 text-sm">Use Plan My Week to create a draft in seconds.</p>
+          <p className="muted mt-1 text-sm">Use Plan My Week to create a plan in seconds.</p>
         </div>
       )}
     </section>
