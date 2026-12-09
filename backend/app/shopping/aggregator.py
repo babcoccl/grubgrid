@@ -128,8 +128,7 @@ def grocery_merge_key(name: str) -> str:
     modifiers while protecting differentiating varieties (sweet/baby potato,
     red/green onion, whole/almond milk)."""
     text = name.lower()
-    text = re.sub(r"\([^)]*\)", " ", text)
-    text = re.sub(r"[-/,'.]", " ", text)
+    text = re.sub(r"[()\-/,'.]", " ", text)
     text = re.sub(r"[^a-z0-9\s]", " ", text)
     text = re.sub(r"\s+", " ", text).strip()
     for phrase in _STRIP_PHRASES:
