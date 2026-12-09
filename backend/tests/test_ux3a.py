@@ -439,6 +439,53 @@ async def test_stage_two_fetches_distinct_domains_concurrently() -> None:
     clear_discovery_cache()
 
 
+async def test_unfetched_same_domain_recipe_is_not_prompt_eligible() -> None:
+    clear_discovery_cache()
+    context = PlannerContext(
+        household=Household(id=uuid.uuid4(), name="Allergy House", settings_json={}),
+        week_start_date=date(2026, 12, 6),
+        deals=[],
+        eligible_favorites=[],
+        ingredient_names={},
+        component_names={},
+        allergies=["peanuts"],
+        dislikes=[],
+    )
+    fetched_url = "https://same-site.example.com/safe-chicken"
+    unfetched_url = "https://same-site.example.com/peanut-noodles"
+    search = StubSearchProvider(
+        [
+            SearchResult(title="Safe Chicken", url=fetched_url, snippet="Chicken and rice"),
+            SearchResult(
+                title="Peanut Noodles",
+                url=unfetched_url,
+                snippet="A glossy noodle dinner",
+            ),
+        ]
+    )
+
+    class SingleSiteFetcher:
+        async def fetch(self, url: str) -> ScrapedRecipe:
+            return ScrapedRecipe(
+                url=url,
+                title="Safe Chicken",
+                raw_ingredients=["1 lb chicken", "2 cups rice"],
+                instructions="Cook and serve.",
+            )
+
+    discovery = await discover_recipes(
+        context,
+        search,  # type: ignore[arg-type]
+        SingleSiteFetcher(),  # type: ignore[arg-type]
+        desired_new=2,
+    )
+
+    assert fetched_url in discovery.allowed_urls
+    assert unfetched_url not in discovery.allowed_urls
+    assert all(result.url != unfetched_url for result in discovery.results)
+    clear_discovery_cache()
+
+
 async def test_stage_two_total_ceiling_cancels_slow_fetches(monkeypatch) -> None:
     monkeypatch.setattr(planner_engine, "STAGE2_SEARCH_TIMEOUT_SECONDS", 0.2)
     monkeypatch.setattr(planner_engine, "STAGE2_TOTAL_TIMEOUT_SECONDS", 0.3)
