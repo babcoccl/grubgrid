@@ -18,7 +18,9 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    # push events only come from this repository's own main branch, which prevents
+    # pull_request CI runs on a fork branch named "main" from publishing unmerged code.
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     env:
       TARGET_SHA: ${{ github.event_name == 'workflow_dispatch' && github.sha || github.event.workflow_run.head_sha }}
     steps:
@@ -26,21 +28,36 @@ jobs:
         with:
           ref: ${{ env.TARGET_SHA }}
 
+      - name: Skip publish when main has moved past this commit
+        id: freshness
+        run: |
+          git fetch --depth 1 origin main
+          if [ "$(git rev-parse FETCH_HEAD)" = "$TARGET_SHA" ]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::main tip is $(git rev-parse FETCH_HEAD); skipping publish of superseded commit $TARGET_SHA"
+            echo "current=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Compute image name and tags
+        if: steps.freshness.outputs.current == 'true'
         run: |
           OWNER="$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')"
           echo "IMAGE_NAME=ghcr.io/${OWNER}/suppergrid-api" >> "$GITHUB_ENV"
           echo "SHORT_SHA=${TARGET_SHA:0:7}" >> "$GITHUB_ENV"
 
       - uses: docker/setup-buildx-action@v3
+        if: steps.freshness.outputs.current == 'true'
 
       - uses: docker/login-action@v3
+        if: steps.freshness.outputs.current == 'true'
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - uses: docker/build-push-action@v6
+        if: steps.freshness.outputs.current == 'true'
         with:
           context: ./backend
           file: ./backend/Dockerfile
