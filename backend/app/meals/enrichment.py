@@ -163,6 +163,67 @@ async def _mark_failed(
             await session.commit()
 
 
+async def _recipe_state(session: AsyncSession, meal: Meal) -> tuple[object, ...]:
+    components = list(
+        (
+            await session.scalars(
+                select(MealComponent)
+                .where(
+                    MealComponent.meal_id == meal.id,
+                    MealComponent.household_id == meal.household_id,
+                )
+                .order_by(MealComponent.sort_order, MealComponent.id)
+            )
+        ).all()
+    )
+    ingredients = list(
+        (
+            await session.scalars(
+                select(MealIngredient)
+                .where(
+                    MealIngredient.meal_id == meal.id,
+                    MealIngredient.household_id == meal.household_id,
+                )
+                .order_by(MealIngredient.sort_order, MealIngredient.id)
+            )
+        ).all()
+    )
+    return (
+        meal.title,
+        meal.source_type,
+        meal.source_url,
+        meal.raw_input,
+        meal.prep_minutes,
+        meal.cook_minutes,
+        meal.pre_prep_notes,
+        meal.kid_variation_notes,
+        meal.tags or {},
+        list(meal.allergen_flags or []),
+        tuple(
+            (
+                component.role,
+                component.name,
+                component.prep_style,
+                component.instructions,
+                component.recipe_url,
+            )
+            for component in components
+        ),
+        tuple(
+            (
+                ingredient.canonical_name,
+                ingredient.display_name,
+                ingredient.quantity,
+                ingredient.unit,
+                ingredient.category,
+                ingredient.is_optional,
+                ingredient.for_kid_variation,
+            )
+            for ingredient in ingredients
+        ),
+    )
+
+
 async def _enrich_meal_task(
     meal_id: uuid.UUID,
     household_id: uuid.UUID,
@@ -178,7 +239,7 @@ async def _enrich_meal_task(
         title = meal.title
         raw_input = meal.raw_input
         source_url = meal.source_url
-        initial_updated_at = meal.updated_at
+        initial_recipe_state = await _recipe_state(session, meal)
         preserve_clipped_metadata = (
             meal.enrichment_skip_url_fetch
             and meal.source_type == "recipe_url"
@@ -225,7 +286,7 @@ async def _enrich_meal_task(
                 return
             if meal.enrichment_status != "pending":
                 return
-            if meal.updated_at != initial_updated_at:
+            if await _recipe_state(session, meal) != initial_recipe_state:
                 meal.enrichment_status = "failed"
                 meal.enrichment_error = "Meal was edited during enrichment; retry AI enrich."
                 await session.commit()

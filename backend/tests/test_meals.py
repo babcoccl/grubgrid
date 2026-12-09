@@ -476,6 +476,50 @@ async def test_enrichment_does_not_overwrite_intervening_edit(
     assert detail["enrichment_error"] == "Meal was edited during enrichment; retry AI enrich."
 
 
+async def test_feedback_during_enrichment_does_not_discard_completed_recipe(
+    client: AsyncClient, llm_provider: StubLLMProvider, recipe_fetcher: StubRecipeFetcher
+) -> None:
+    await _register(client, "feedback-race@example.com")
+    resp = await client.post(
+        "/api/v1/meals",
+        json={"title": "Original", "raw_input": "Tacos", "auto_enrich": False},
+    )
+    assert resp.status_code == 201
+    meal_id = uuid.UUID(resp.json()["id"])
+    async with TestSession() as session:
+        meal = await session.get(Meal, meal_id)
+        assert meal is not None
+        meal.enrichment_status = "pending"
+        await session.commit()
+        household_id = meal.household_id
+
+    started = asyncio.Event()
+    release = asyncio.Event()
+    original_complete_json = llm_provider.complete_json
+
+    async def blocking_complete_json(**kwargs):
+        started.set()
+        await release.wait()
+        return await original_complete_json(**kwargs)
+
+    llm_provider.complete_json = blocking_complete_json
+    task = asyncio.create_task(
+        enrich_meal_task(meal_id, household_id, TestSession, llm_provider, recipe_fetcher)
+    )
+    await asyncio.wait_for(started.wait(), timeout=1)
+    feedback = await client.post(
+        f"/api/v1/meals/{meal_id}/feedback", json={"rating": "loved", "notes": None}
+    )
+    assert feedback.status_code == 201, feedback.text
+    release.set()
+    await task
+
+    detail = (await client.get(f"/api/v1/meals/{meal_id}")).json()
+    assert detail["enrichment_status"] == "ready"
+    assert detail["ingredient_count"] == 2
+    assert detail["avg_rating"] == 5.0
+
+
 async def test_duplicate_enrichment_tasks_do_not_mark_success_failed(
     client: AsyncClient, llm_provider: StubLLMProvider, recipe_fetcher: StubRecipeFetcher
 ) -> None:
