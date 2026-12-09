@@ -1,6 +1,6 @@
 # SupperGrid — Project Documentation Index
 
-> **Current Project Stage:** `UX3-A` & Sticky Sidebar Merged (`b06158b`); `UX3-B` Polish Spec Ready for Devin.ai  
+> **Current Project Stage:** `UX3-A` Merged (`b06158b`); `UX3-B` & `UX3-C` Polish Specs Ready for Devin.ai  
 > **Repository:** `babcoccl/grubgrid`  
 > **Last Updated:** 2026-12-09
 
@@ -76,3 +76,4 @@ This directory is the durable system of record for SupperGrid's product requirem
 | [chore-cd-synology-auto-deploy.md](./specs/chore-cd-synology-auto-deploy.md) | `CHORE-CD`: Automated backend Docker image publishing to GHCR (`.github/workflows/publish-backend.yml`), pre-built image + healthcheck in `docker-compose.synology.yml`, and safe Synology DSM Task Scheduler updater (`infra/synology-update.sh`) | Completed & Merged (`ee66fd1`) |
 | [ux3-a-this-week-variety-cards-and-citations.md](./specs/ux3-a-this-week-variety-cards-and-citations.md) | `UX3-A`: Strict ahead-of-time Pre-Prep, This Week shimmer/description-first cards + Kid Fork/Pre-Prep icon popovers, `Edit Night` folded into `Reroll ▾`, SearXNG Similar Recipes & Citations (`0016`), weighted variety on Regenerate Week & parallel 8s-capped Stage 2 scraping | Completed & Merged (`56b95ff`, `b06158b`) |
 | [ux3-b-card-summaries-deal-overflow-and-save-favorite.md](./specs/ux3-b-card-summaries-deal-overflow-and-save-favorite.md) | `UX3-B`: True 1-sentence meal descriptions (never `"Preheat oven"`), deterministic Pre-Prep sanitizer, single-row Deal pill + `+N` overflow popover, and 1-click `Save to Favorites` for generated meals | Ready for Devin.ai |
+| [ux3-c-shopping-list-fuzzy-dedup.md](./specs/ux3-c-shopping-list-fuzzy-dedup.md) | `UX3-C`: Fuzzy shopping-list dedup (`grocery_merge_key`), accurate deal-vendor store routing (Shaw's/Market Basket deals stay under their vendor), and 1-click `→ Hannaford` / `Move all to Hannaford` controls (zero migrations) | Ready for Devin.ai |
