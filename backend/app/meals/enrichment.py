@@ -13,6 +13,7 @@ from app.adapters.search.base import SearchProvider
 from app.households.models import Household
 from app.households.schemas import validate_url_template
 from app.meals.models import Meal, MealComponent, MealIngredient
+from app.meals.pre_prep import sanitize_pre_prep_notes
 from app.meals.references import find_reference_recipes
 from app.meals.safety import (
     component_safety_values,
@@ -26,6 +27,7 @@ from app.meals.schemas import (
     MealTags,
     PrepStyle,
 )
+from app.meals.service import valid_recipe_summary_text
 from app.safety.allergens import AllergenHit, assess_meal_safety
 from app.staples.schemas import Category, canonicalize
 
@@ -67,6 +69,7 @@ class EnrichedIngredient(BaseModel):
 
 class MealEnrichmentResult(BaseModel):
     title: str = Field(min_length=1, max_length=200)
+    description: str | None = Field(default=None, max_length=240)
     source_type: Literal["text_casual", "recipe_url", "meal_helper"] = "text_casual"
     prep_minutes: int | None = Field(default=None, ge=0, le=1440)
     cook_minutes: int | None = Field(default=None, ge=0, le=1440)
@@ -92,7 +95,10 @@ def _enrichment_user_prompt(
         "ingredients, sensible prep/cook minutes, simple components, and a helpful "
         "kid_variation_notes suggestion (such as holding back seasoning/sauce). If the "
         "user provides specific sides, shortcuts (e.g. frozen Spanish rice), or kid tweaks, "
-        "preserve every detail they gave. Preserve casual or semi-prepared items "
+        "preserve every detail they gave. Provide `description`: one concise, appetizing "
+        "sentence describing what the finished dish is (main protein/base, flavors, sides)—NOT "
+        "a cooking step or instruction (never start with 'Preheat', 'Heat', 'Bring', or "
+        "'Step 1'). Preserve casual or semi-prepared items "
         "(frozen rice, store-bought shells, meal helpers) as components with prep_style "
         "semi_prepared or store_bought. Normalize ingredients for grocery lists and assign "
         "the best category. In tags.cooking_methods, use canonical appliance slugs such as "
@@ -398,9 +404,16 @@ async def _enrich_meal_task(
                 meal.prep_minutes = result.prep_minutes
             if not preserve_clipped_metadata or meal.cook_minutes is None:
                 meal.cook_minutes = result.cook_minutes
-            meal.pre_prep_notes = result.pre_prep_notes
+            meal.pre_prep_notes = sanitize_pre_prep_notes(result.pre_prep_notes)
             meal.kid_variation_notes = result.kid_variation_notes
-            meal.tags = result.tags.model_dump()
+            existing_tags = meal.tags if isinstance(meal.tags, dict) else {}
+            tag_data = result.tags.model_dump()
+            summary = valid_recipe_summary_text(result.description) or valid_recipe_summary_text(
+                existing_tags.get("summary")
+            )
+            if summary:
+                tag_data["summary"] = summary
+            meal.tags = tag_data
             meal.allergen_flags = result.allergen_flags
             if reference_recipes and not meal.reference_recipes:
                 meal.reference_recipes = reference_recipes[:5]

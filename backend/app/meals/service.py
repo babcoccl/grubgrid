@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.deps import AuthContext
 from app.meals.clipper import parse_clipped_metadata
 from app.meals.models import Meal, MealComponent, MealIngredient
+from app.meals.pre_prep import is_active_cooking_text, sanitize_pre_prep_notes
 from app.meals.safety import (
     apply_safety_metadata,
     assess_loaded_meal,
@@ -153,7 +154,7 @@ async def count_children(
     }
 
 
-RECIPE_SUMMARY_LIMIT = 140
+RECIPE_SUMMARY_LIMIT = 240
 
 
 def _truncate_summary(text: str) -> str:
@@ -162,23 +163,162 @@ def _truncate_summary(text: str) -> str:
     return text[: RECIPE_SUMMARY_LIMIT - 1].rstrip() + "…"
 
 
-def derive_recipe_summary(meal: Meal, components: Sequence[MealComponent]) -> str | None:
+_SUMMARY_INSTRUCTION_LEAD = re.compile(
+    r"^(?:step\s+\d+[.)]?:?|\d+[.)])?\s*"
+    r"(?:preheat|heat|bring|pat|line|grease|cook|bake|season|stir|mix|combine|add)\b",
+    re.IGNORECASE,
+)
+
+
+def valid_recipe_summary_text(value: object) -> str | None:
+    if not isinstance(value, str):
+        return None
+    text = " ".join(value.split()).strip()
+    if (
+        not text
+        or len(text) > RECIPE_SUMMARY_LIMIT
+        or is_active_cooking_text(text)
+        or _SUMMARY_INSTRUCTION_LEAD.search(text)
+    ):
+        return None
+    return text
+
+
+_STAPLE_SEASONINGS = {
+    "salt",
+    "kosher salt",
+    "sea salt",
+    "black pepper",
+    "pepper",
+    "garlic powder",
+    "onion powder",
+    "paprika",
+    "smoked paprika",
+    "chili powder",
+    "cumin",
+    "oregano",
+    "basil",
+    "thyme",
+    "rosemary",
+    "italian seasoning",
+    "taco seasoning",
+    "olive oil",
+    "vegetable oil",
+    "canola oil",
+    "cooking spray",
+}
+
+
+def _ingredient_summary(ingredients: Sequence[MealIngredient] | None) -> str | None:
+    if not ingredients:
+        return None
+    names: list[str] = []
+    seen: set[str] = set()
+    for ingredient in sorted(ingredients, key=lambda item: item.sort_order):
+        display = " ".join(ingredient.display_name.split()).strip()
+        canonical = canonicalize(display)
+        if not display or canonical in _STAPLE_SEASONINGS or canonical in seen:
+            continue
+        seen.add(canonical)
+        names.append(display)
+        if len(names) == 5:
+            break
+    if not names:
+        return None
+    if len(names) == 1:
+        joined = names[0]
+    elif len(names) == 2:
+        joined = f"{names[0]} and {names[1]}"
+    else:
+        joined = f"{', '.join(names[:-1])}, and {names[-1]}"
+    return _truncate_summary(f"Made with {joined}")
+
+
+def _component_summary(meal: Meal, components: Sequence[MealComponent]) -> str | None:
     ordered = sorted(components, key=lambda component: component.sort_order)
-    main = next((component for component in ordered if component.role == "main"), None)
-    if main is not None and main.instructions and main.instructions.strip():
-        text = " ".join(main.instructions.split())
-        # Strip a leading step number so "1. Preheat the oven." previews as the step.
-        text = re.sub(r"^(?:step\s+\d+[.)]?|\d+[.)])\s+", "", text, flags=re.IGNORECASE)
-        first_sentence = re.split(r"(?<=[.!?])\s", text, maxsplit=1)[0]
-        if first_sentence.strip(" ."):
-            return _truncate_summary(first_sentence.strip())
-    if ordered:
-        names = ", ".join(component.name.strip() for component in ordered if component.name.strip())
-        if names:
-            return _truncate_summary(names)
-    if meal.raw_input and meal.raw_input.strip():
-        return _truncate_summary(" ".join(meal.raw_input.split()))
-    return None
+    names = [" ".join(component.name.split()).strip() for component in ordered]
+    names = [name for name in dict.fromkeys(names) if name]
+    if not names:
+        return None
+    title_key = canonicalize(meal.title)
+    if len(names) == 1:
+        return None if canonicalize(names[0]) == title_key else _truncate_summary(names[0])
+    main_component = next(
+        (component for component in ordered if component.role == "main"), ordered[0]
+    )
+    main_name = " ".join(main_component.name.split()).strip()
+    other_name = next(
+        (
+            " ".join(component.name.split()).strip()
+            for component in ordered
+            if component.role != "kid_fork"
+            and canonicalize(component.name) != canonicalize(main_name)
+        ),
+        None,
+    )
+    if not main_name:
+        return None
+    text = f"{main_name} with {other_name}" if other_name else main_name
+    return _truncate_summary(text)
+
+
+_RAW_INPUT_COOKING_LEAD = re.compile(
+    r"^(?:step\s+\d+[.)]?:?|\d+[.)])?\s*(?:preheat|heat|bring|pat|line|grease|cook|season)\b",
+    re.IGNORECASE,
+)
+
+
+def _raw_input_summary(meal: Meal) -> str | None:
+    if not meal.raw_input:
+        return None
+    text = " ".join(meal.raw_input.split()).strip()
+    lowered = text.lower()
+    if (
+        not text
+        or len(text) > RECIPE_SUMMARY_LIMIT
+        or lowered.startswith(("scraped recipe", "clipped recipe", "http://", "https://"))
+        or _RAW_INPUT_COOKING_LEAD.search(text)
+        or is_active_cooking_text(text)
+    ):
+        return None
+    return _truncate_summary(text)
+
+
+def derive_recipe_summary(
+    meal: Meal,
+    components: Sequence[MealComponent],
+    ingredients: Sequence[MealIngredient] | None = None,
+) -> str | None:
+    tags = meal.tags if isinstance(meal.tags, dict) else {}
+    tagged_summary = valid_recipe_summary_text(tags.get("summary"))
+    if tagged_summary:
+        return _truncate_summary(tagged_summary)
+    return (
+        _ingredient_summary(ingredients)
+        or _component_summary(meal, components)
+        or _raw_input_summary(meal)
+    )
+
+
+async def load_meal_ingredients(
+    db: AsyncSession, meals: Sequence[Meal]
+) -> dict[uuid.UUID, list[MealIngredient]]:
+    if not meals:
+        return {}
+    rows = (
+        await db.scalars(
+            select(MealIngredient)
+            .where(
+                MealIngredient.household_id == meals[0].household_id,
+                MealIngredient.meal_id.in_([meal.id for meal in meals]),
+            )
+            .order_by(MealIngredient.sort_order)
+        )
+    ).all()
+    grouped: dict[uuid.UUID, list[MealIngredient]] = {}
+    for row in rows:
+        grouped.setdefault(row.meal_id, []).append(row)
+    return grouped
 
 
 async def load_meal_components(
@@ -218,7 +358,7 @@ def summary_out(
         source_url=meal.source_url,
         prep_minutes=meal.prep_minutes,
         cook_minutes=meal.cook_minutes,
-        pre_prep_notes=meal.pre_prep_notes,
+        pre_prep_notes=sanitize_pre_prep_notes(meal.pre_prep_notes),
         kid_variation_notes=meal.kid_variation_notes,
         tags=meal.tags or empty_tags(),
         allergen_flags=[str(item) for item in meal.allergen_flags or []],
@@ -273,7 +413,7 @@ async def detail_out(db: AsyncSession, meal: Meal) -> MealDetailOut:
         len(ingredients),
         len(components),
         safety=safety,
-        recipe_summary=derive_recipe_summary(meal, components),
+        recipe_summary=derive_recipe_summary(meal, components, ingredients),
     ).model_dump()
     return MealDetailOut(
         **base,
@@ -342,6 +482,7 @@ async def list_meals(
         meals = [meal for meal in meals if tag_matches(meal, tag)]
     counts = await count_children(db, meals)
     components_by_meal = await load_meal_components(db, meals)
+    ingredients_by_meal = await load_meal_ingredients(db, meals)
     ingredient_texts, component_texts = await load_meal_safety_texts(db, meals)
     allergies = await load_household_allergies(db, ctx.household_id)
     people = await load_household_people_profiles(db, ctx.household_id)
@@ -356,7 +497,11 @@ async def list_meals(
                 allergies,
                 people,
             ),
-            recipe_summary=derive_recipe_summary(meal, components_by_meal.get(meal.id, [])),
+            recipe_summary=derive_recipe_summary(
+                meal,
+                components_by_meal.get(meal.id, []),
+                ingredients_by_meal.get(meal.id, []),
+            ),
         )
         for meal in meals
     ]
@@ -367,6 +512,7 @@ async def summaries_out(
 ) -> list[MealSummaryOut]:
     counts = await count_children(db, meals)
     components_by_meal = await load_meal_components(db, meals)
+    ingredients_by_meal = await load_meal_ingredients(db, meals)
     ingredient_texts, component_texts = await load_meal_safety_texts(db, meals)
     allergies = await load_household_allergies(db, ctx.household_id)
     people = await load_household_people_profiles(db, ctx.household_id)
@@ -381,7 +527,11 @@ async def summaries_out(
                 allergies,
                 people,
             ),
-            recipe_summary=derive_recipe_summary(meal, components_by_meal.get(meal.id, [])),
+            recipe_summary=derive_recipe_summary(
+                meal,
+                components_by_meal.get(meal.id, []),
+                ingredients_by_meal.get(meal.id, []),
+            ),
         )
         for meal in meals
     ]
@@ -409,7 +559,7 @@ def build_meal(ctx: AuthContext, data: MealCreateRequest) -> Meal:
         raw_input=data.raw_input,
         prep_minutes=data.prep_minutes,
         cook_minutes=data.cook_minutes,
-        pre_prep_notes=data.pre_prep_notes,
+        pre_prep_notes=sanitize_pre_prep_notes(data.pre_prep_notes),
         kid_variation_notes=data.kid_variation_notes,
         tags=data.tags.model_dump() if data.tags is not None else empty_tags(),
         allergen_flags=data.allergen_flags or [],
@@ -503,7 +653,10 @@ async def update_meal(
         "status",
     ):
         if field in fields:
-            setattr(meal, field, getattr(data, field))
+            value = getattr(data, field)
+            if field == "pre_prep_notes":
+                value = sanitize_pre_prep_notes(value)
+            setattr(meal, field, value)
     if (
         "raw_input" in fields
         and meal.enrichment_skip_url_fetch
@@ -519,10 +672,17 @@ async def update_meal(
         meal.tags = data.tags.model_dump() if data.tags is not None else empty_tags()
     if "allergen_flags" in fields:
         meal.allergen_flags = data.allergen_flags or []
+    recipe_details_replaced = False
     if "components" in fields and data.components is not None:
         await replace_components(db, meal, data.components, ctx.household_id)
+        recipe_details_replaced = True
     if "ingredients" in fields and data.ingredients is not None:
         await replace_ingredients(db, meal, data.ingredients, ctx.household_id)
+        recipe_details_replaced = True
+    if recipe_details_replaced and "tags" not in fields:
+        tags = dict(meal.tags or {})
+        if tags.pop("summary", None) is not None:
+            meal.tags = tags
     if meal.enrichment_status == "failed" and data.ingredients:
         meal.enrichment_status = "ready"
         meal.enrichment_error = None

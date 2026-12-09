@@ -22,6 +22,7 @@ class MealTags(BaseModel):
     cuisines: list[str] = Field(default_factory=list, max_length=20)
     cooking_methods: list[str] = Field(default_factory=list, max_length=20)
     effort_level: EffortLevel | None = None
+    summary: str | None = Field(default=None, max_length=240)
 
     @field_validator("proteins", "cuisines", "cooking_methods")
     @classmethod
