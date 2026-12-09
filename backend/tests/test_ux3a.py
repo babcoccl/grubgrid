@@ -207,6 +207,28 @@ async def test_find_references_endpoint_persists_and_enforces_tenant_scope(
         assert cross_tenant.status_code == 404
 
 
+async def test_editing_meal_title_invalidates_stale_reference_citations(
+    client: AsyncClient, search_provider: StubSearchProvider
+) -> None:
+    await _register(client, "stale-references@example.com")
+    meal = await _create_meal(client)
+    search_provider._results = [  # noqa: SLF001
+        SearchResult(
+            title="Spaghetti reference",
+            url="https://recipes.example.com/spaghetti",
+            snippet="A pasta reference",
+        )
+    ]
+    found = await client.post(f"/api/v1/meals/{meal['id']}/find-references")
+    assert found.status_code == 200, found.text
+    assert len(found.json()["reference_recipes"]) == 1
+
+    updated = await client.patch(f"/api/v1/meals/{meal['id']}", json={"title": "Chicken Soup"})
+
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["reference_recipes"] == []
+
+
 async def test_enrichment_populates_reference_recipes_when_search_provider_is_supplied(
     client: AsyncClient,
 ) -> None:
