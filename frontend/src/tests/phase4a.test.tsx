@@ -263,6 +263,35 @@ describe('phase 4a daily breakfast and school lunch footer', () => {
     )
   })
 
+
+  it('offers the breakfast editor on days without a routine or override', async () => {
+    const user = userEvent.setup()
+    const plan = makePlan()
+    const calls = mockApi({
+      ...baseRoutes(plan),
+      'PUT /api/v1/meal-plans/plan-1/days/0/breakfast': () => ({ status: 200, body: plan.slots[0] }),
+    })
+    renderApp()
+
+    const sunday = await screen.findByRole('article', { name: 'Sunday dinner' })
+    const footer = within(sunday).getByLabelText('Breakfast and school lunch')
+    expect(within(footer).getByText('Breakfast')).toBeInTheDocument()
+    await user.click(within(footer).getByRole('button', { name: 'Edit breakfast for Sunday' }))
+    await user.click(within(sunday).getByRole('tab', { name: 'Prepared Meal' }))
+    await user.selectOptions(within(sunday).getByLabelText('Prepared breakfast meal'), 'meal-casserole')
+    await user.click(within(sunday).getByRole('button', { name: 'Save' }))
+
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (call) =>
+            call.route === 'PUT /api/v1/meal-plans/plan-1/days/0/breakfast' &&
+            (call.body as { meal_id?: string }).meal_id === 'meal-casserole',
+        ),
+      ).toBe(true),
+    )
+  })
+
   it('hides the footer when show_breakfast_lunch_on_week is false', async () => {
     mockApi(baseRoutes(makePlan(), session(false)))
     renderApp()

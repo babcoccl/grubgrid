@@ -378,7 +378,7 @@ function DayBreakfastLunchFooter({
     onSettled: invalidate,
   })
 
-  if (!showFooter || (!breakfast && lunches.length === 0)) return null
+  if (!showFooter) return null
 
   const breakfastLabel =
     breakfast?.mode === 'skip'
@@ -389,11 +389,13 @@ function DayBreakfastLunchFooter({
 
   return (
     <div className="mt-3 border-t border-stone-200/70 pt-2.5 text-xs dark:border-stone-800" aria-label="Breakfast and school lunch">
-      {breakfast && (
+      {(
         <div className="flex items-center gap-1.5 text-stone-600 dark:text-stone-400">
           <span aria-hidden="true">☀</span>
           <span className="font-semibold">Breakfast</span>
-          {breakfast.mode === 'prepared_meal' && breakfast.meal_id ? (
+          {breakfast == null ? (
+            <span className="muted truncate">—</span>
+          ) : breakfast.mode === 'prepared_meal' && breakfast.meal_id ? (
             <Link
               to={`/meals/${breakfast.meal_id}`}
               state={{ backTo: '/', backLabel: 'Back to This Week' }}
@@ -413,9 +415,9 @@ function DayBreakfastLunchFooter({
             aria-expanded={editorOpen}
             disabled={disabled}
             onClick={() => {
-              setMode(breakfast.mode)
-              setOptionsText(breakfast.options_text ?? '')
-              setMealId(breakfast.meal_id ?? '')
+              setMode(breakfast?.mode ?? 'options')
+              setOptionsText(breakfast?.options_text ?? '')
+              setMealId(breakfast?.meal_id ?? '')
               setEditorOpen((open) => !open)
             }}
           >
@@ -423,7 +425,7 @@ function DayBreakfastLunchFooter({
           </button>
         </div>
       )}
-      {editorOpen && breakfast && (
+      {editorOpen && (
         <div className="mt-2 space-y-2 rounded-lg border border-stone-200 bg-stone-50 p-2 dark:border-stone-700 dark:bg-stone-900/60">
           <div className="flex gap-1" role="tablist" aria-label="Breakfast mode">
             {(
@@ -489,7 +491,7 @@ function DayBreakfastLunchFooter({
             >
               Save
             </button>
-            {breakfast.is_override && (
+            {breakfast?.is_override && (
               <button
                 type="button"
                 className="text-xs font-semibold text-emerald-700 hover:underline dark:text-emerald-400"
