@@ -153,6 +153,29 @@ async def test_recipe_summary_strips_leading_step_numbers(client: AsyncClient) -
     assert resp.json()["recipe_summary"] == "Preheat the oven to 425F."
 
 
+async def test_recipe_summary_preserves_leading_quantity(client: AsyncClient) -> None:
+    await _register(client, "quantity@example.com")
+    resp = await client.post(
+        "/api/v1/meals",
+        json={
+            "title": "Quantity Lead Meal",
+            "auto_enrich": False,
+            "components": [
+                {
+                    "role": "main",
+                    "name": "Marinated chicken",
+                    "instructions": "1 hour before serving, marinate the chicken. Then grill.",
+                }
+            ],
+            "ingredients": [{"display_name": "Chicken", "category": "meat"}],
+        },
+    )
+    assert resp.status_code == 201, resp.text
+    meal_id = resp.json()["id"]
+    resp = await client.get(f"/api/v1/meals/{meal_id}")
+    assert resp.json()["recipe_summary"] == "1 hour before serving, marinate the chicken."
+
+
 async def test_recipe_summary_uses_names_when_no_main_component(client: AsyncClient) -> None:
     await _register(client, "sides@example.com")
     resp = await client.post(
