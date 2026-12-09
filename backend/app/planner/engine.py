@@ -874,6 +874,25 @@ def _unused_favorite(
     )
 
 
+SCRAPED_FOOD_SAFETY_STEP = (
+    "Food safety: if the recipe includes meat, poultry, seafood, or fish, cook it to the "
+    "USDA safe internal temperature and verify with a food thermometer in the thickest part: "
+    "165°F for poultry and ground poultry, 160°F for ground beef, pork, veal, or lamb, "
+    "145°F for fish, and 145°F plus a 3-minute rest for whole cuts of beef, pork, veal, "
+    "or lamb."
+)
+
+
+def _scraped_instructions(raw_instructions: str) -> str | None:
+    text = " ".join(raw_instructions.split())
+    if not text:
+        return None
+    suffix = f"\n\n{SCRAPED_FOOD_SAFETY_STEP}"
+    if len(text) > 4000 - len(suffix):
+        return None
+    return text + suffix
+
+
 def _scraped_new_meal(
     context: PlannerContext,
     discovery: DiscoveryContext,
@@ -890,8 +909,8 @@ def _scraped_new_meal(
         title = (scraped.title or "").strip()
         if not title or canonicalize(title) in used_titles:
             continue
-        instructions = " ".join((scraped.instructions or "").split())[:3900]
-        if not instructions:
+        instructions = _scraped_instructions(scraped.instructions or "")
+        if instructions is None:
             continue
         ingredients = [
             {"display_name": item.strip()[:200], "category": "other"}
@@ -1165,6 +1184,7 @@ async def generate_plan(
     )
 
     previous_meal_ids: set[uuid.UUID] = set()
+    existing_slots_by_key: dict[tuple[int, str], MealPlanSlot] = {}
     if existing is None:
         plan = MealPlan(household_id=ctx.household_id, week_start_date=week)
         db.add(plan)
@@ -1172,12 +1192,19 @@ async def generate_plan(
     else:
         plan = existing
         previous_meal_ids = await planned_meal_ids(db, ctx, plan.id)
-        await db.execute(
-            delete(MealPlanSlot).where(
-                MealPlanSlot.meal_plan_id == plan.id,
-                MealPlanSlot.household_id == ctx.household_id,
-            )
+        existing_slots = list(
+            (
+                await db.scalars(
+                    select(MealPlanSlot).where(
+                        MealPlanSlot.meal_plan_id == plan.id,
+                        MealPlanSlot.household_id == ctx.household_id,
+                    )
+                )
+            ).all()
         )
+        existing_slots_by_key = {
+            (slot.day_of_week, slot.meal_period): slot for slot in existing_slots
+        }
     plan.status = "draft"
     plan.locked_at = None
     plan.generation_summary = {
@@ -1189,6 +1216,7 @@ async def generate_plan(
     }
 
     planned_ids: set[uuid.UUID] = set()
+    slot_rows: list[dict[str, Any]] = []
     for day in range(7):
         slot_type = slot_types.get(day, "skip")
         choice = choices.get(day)
@@ -1213,18 +1241,56 @@ async def generate_plan(
             matched_ids = []
         if meal_id is not None:
             planned_ids.add(meal_id)
+        slot_rows.append(
+            {
+                "day_of_week": day,
+                "meal_period": "dinner",
+                "slot_type": slot_type,
+                "meal_id": meal_id,
+                "custom_kid_notes": custom_kid_notes,
+                "custom_pre_prep_notes": custom_pre_prep_notes,
+                "reasoning_badge": reasoning_badge,
+                "matched_deal_ids": matched_ids,
+            }
+        )
+
+    reusable_rows: dict[int, MealPlanSlot] = {}
+    for index, row in enumerate(slot_rows):
+        existing_slot = existing_slots_by_key.get((row["day_of_week"], row["meal_period"]))
+        if (
+            existing_slot is not None
+            and existing_slot.slot_type == row["slot_type"]
+            and existing_slot.meal_id == row["meal_id"]
+        ):
+            reusable_rows[index] = existing_slot
+
+    reusable_slot_ids = {slot.id for slot in reusable_rows.values()}
+    for slot in existing_slots_by_key.values():
+        if slot.id not in reusable_slot_ids:
+            await db.delete(slot)
+    if existing_slots_by_key:
+        await db.flush()
+
+    for index, row in enumerate(slot_rows):
+        existing_slot = reusable_rows.get(index)
+        if existing_slot is not None:
+            existing_slot.custom_kid_notes = row["custom_kid_notes"]
+            existing_slot.custom_pre_prep_notes = row["custom_pre_prep_notes"]
+            existing_slot.reasoning_badge = row["reasoning_badge"]
+            existing_slot.matched_deal_ids = row["matched_deal_ids"]
+            continue
         db.add(
             MealPlanSlot(
                 household_id=ctx.household_id,
                 meal_plan_id=plan.id,
-                day_of_week=day,
-                meal_period="dinner",
-                slot_type=slot_type,
-                meal_id=meal_id,
-                custom_kid_notes=custom_kid_notes,
-                custom_pre_prep_notes=custom_pre_prep_notes,
-                reasoning_badge=reasoning_badge,
-                matched_deal_ids=matched_ids,
+                day_of_week=row["day_of_week"],
+                meal_period=row["meal_period"],
+                slot_type=row["slot_type"],
+                meal_id=row["meal_id"],
+                custom_kid_notes=row["custom_kid_notes"],
+                custom_pre_prep_notes=row["custom_pre_prep_notes"],
+                reasoning_badge=row["reasoning_badge"],
+                matched_deal_ids=row["matched_deal_ids"],
             )
         )
     await record_meals_planned(db, ctx, planned_ids - previous_meal_ids)

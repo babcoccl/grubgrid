@@ -272,8 +272,11 @@ describe('weekly meal planner', () => {
     renderApp()
 
     const monday = await screen.findByRole('article', { name: 'Monday dinner' })
+    await user.click(within(monday).getByRole('button', { name: 'Add note' }))
+    await user.type(within(monday).getByLabelText('Feedback note'), 'extra sauce')
     await user.click(within(monday).getByRole('button', { name: 'Reroll' }))
     expect(await screen.findByText('Rerolled Salmon')).toBeInTheDocument()
+    expect(within(monday).queryByLabelText('Feedback note')).not.toBeInTheDocument()
     expect(screen.getByText('Fresh reroll')).toBeInTheDocument()
     const rerollCall = calls.find((call) => call.route === 'POST /api/v1/meal-plans/plan-1/slots/slot-1/reroll')
     expect(rerollCall?.body).toEqual({ mode: 'any' })

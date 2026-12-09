@@ -2,7 +2,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import AuthContext
@@ -156,10 +156,12 @@ async def hydrate_plan(db: AsyncSession, ctx: AuthContext, plan: MealPlan) -> Me
         if slot_ids
         else []
     )
+    slots_by_id = {slot.id: slot for slot in slots}
     latest_by_slot: dict[uuid.UUID, MealFeedback] = {}
     for fb in feedback_rows:
-        if fb.meal_plan_slot_id is not None and fb.meal_plan_slot_id not in latest_by_slot:
-            latest_by_slot[fb.meal_plan_slot_id] = fb
+        slot = slots_by_id.get(fb.meal_plan_slot_id) if fb.meal_plan_slot_id is not None else None
+        if slot is not None and slot.meal_id == fb.meal_id and slot.id not in latest_by_slot:
+            latest_by_slot[slot.id] = fb
 
     slot_outs: list[MealPlanSlotOut] = []
     pre_prep_reminders: list[PrePrepReminderOut] = []
@@ -319,20 +321,15 @@ async def record_meals_planned(
 ) -> None:
     if not meal_ids:
         return
-    meals = list(
-        (
-            await db.scalars(
-                select(Meal).where(
-                    Meal.household_id == ctx.household_id,
-                    Meal.id.in_(meal_ids),
-                )
-            )
-        ).all()
+    await db.execute(
+        update(Meal)
+        .where(
+            Meal.household_id == ctx.household_id,
+            Meal.id.in_(meal_ids),
+        )
+        .values(last_planned_at=datetime.now(UTC), times_planned=Meal.times_planned + 1)
+        .execution_options(synchronize_session=False)
     )
-    now = datetime.now(UTC)
-    for meal in meals:
-        meal.last_planned_at = now
-        meal.times_planned += 1
 
 
 async def update_slot(
