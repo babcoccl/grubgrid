@@ -3,7 +3,7 @@ import io
 import logging
 import uuid
 
-from PIL import Image
+from PIL import Image, ImageOps
 
 from app.adapters.images.base import ImageProvider
 from app.adapters.storage.base import StorageProvider
@@ -13,6 +13,7 @@ logger = logging.getLogger(__name__)
 
 MAX_UPLOAD_BYTES = 3 * 1024 * 1024
 MAX_IMAGE_DIMENSIONS = (1200, 800)
+MAX_DECODE_PIXELS = 40_000_000  # bound decoded raster memory (~160 MB RGB)
 CONTENT_TYPE_EXTENSIONS = {
     "image/jpeg": "jpg",
     "image/png": "png",
@@ -68,10 +69,14 @@ async def cache_provider_image(
 def process_uploaded_image(data: bytes) -> bytes:
     """Decode, strip EXIF/metadata, downscale, and re-encode as clean JPEG."""
     image = Image.open(io.BytesIO(data))
-    image.load()
     if image.format not in {"JPEG", "PNG", "WEBP"}:
         raise ValueError("Only JPEG, PNG, or WebP images are allowed")
-    rgb_image = image if image.mode in {"RGB", "L"} else image.convert("RGB")
+    if image.width * image.height > MAX_DECODE_PIXELS:
+        raise ValueError("Image dimensions are too large")
+    # Apply EXIF orientation before stripping metadata so phone photos stay upright.
+    transposed = ImageOps.exif_transpose(image)
+    transposed.load()
+    rgb_image = transposed if transposed.mode in {"RGB", "L"} else transposed.convert("RGB")
     rgb_image.thumbnail(MAX_IMAGE_DIMENSIONS)
     buffer = io.BytesIO()
     rgb_image.save(buffer, format="JPEG", quality=85)
@@ -90,4 +95,5 @@ async def cache_uploaded_image(storage: StorageProvider, meal: Meal, data: bytes
     meal.image_storage_key = key
     meal.image_content_type = "image/jpeg"
     meal.image_source = "upload"
-    meal.image_source_id = None
+    # Version token keeps the cache-busting image URL unique across replacements.
+    meal.image_source_id = f"u-{uuid.uuid4().hex[:12]}"
