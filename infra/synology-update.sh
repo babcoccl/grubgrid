@@ -24,6 +24,16 @@ fi
 cd "$REPO_DIR"
 
 COMPOSE="docker compose --env-file .env -f infra/docker-compose.synology.yml"
+
+# SUPPERGRID_API_IMAGE may be set in the environment or pinned in .env (rollback);
+# compose reads .env via --env-file, so the script must read it too for the
+# image comparison to target the same tag.
+if [ -z "${SUPPERGRID_API_IMAGE:-}" ] && [ -f .env ]; then
+  ENV_IMAGE=$(sed -n 's/^SUPPERGRID_API_IMAGE=//p' .env | tail -n 1 | tr -d '\r' | sed 's/^["'\'']//; s/["'\'']$//')
+  if [ -n "$ENV_IMAGE" ]; then
+    SUPPERGRID_API_IMAGE="$ENV_IMAGE"
+  fi
+fi
 IMAGE="${SUPPERGRID_API_IMAGE:-ghcr.io/babcoccl/suppergrid-api:main}"
 
 # Atomic mkdir lock prevents overlapping cron executions.
@@ -72,11 +82,13 @@ fi
 echo "$(date '+%Y-%m-%d %H:%M:%S') Updating suppergrid-api (${OLD_IMAGE_ID:-none} -> ${NEW_IMAGE_ID})"
 $COMPOSE up -d --no-deps suppergrid-api
 
-# 7. Wait up to 30 seconds for the healthcheck to report healthy.
+# 7. Wait for the healthcheck to report healthy. Docker runs the first probe
+# `interval` (30s) after container start, so the window must exceed 30s plus
+# the probe timeout; 75s covers one full probe cycle with margin.
 CONTAINER_ID=$($COMPOSE ps -q suppergrid-api 2>/dev/null || true)
 ELAPSED=0
 STATUS="unknown"
-while [ "$ELAPSED" -lt 30 ]; do
+while [ "$ELAPSED" -lt 75 ]; do
   STATUS=$(docker inspect --format '{{.State.Health.Status}}' "$CONTAINER_ID" 2>/dev/null || echo "unknown")
   if [ "$STATUS" = "healthy" ]; then
     break
@@ -86,7 +98,7 @@ while [ "$ELAPSED" -lt 30 ]; do
 done
 
 if [ "$STATUS" != "healthy" ]; then
-  echo "$(date '+%Y-%m-%d %H:%M:%S') ERROR: suppergrid-api not healthy after 30s (status: $STATUS)" >&2
+  echo "$(date '+%Y-%m-%d %H:%M:%S') ERROR: suppergrid-api not healthy after 75s (status: $STATUS)" >&2
   docker logs --tail 50 "$CONTAINER_ID" >&2 2>/dev/null || true
   exit 1
 fi
