@@ -56,13 +56,21 @@ async def rewrite_product_link_dependents(
     new_url: str | None,
     new_label: str | None = None,
 ) -> None:
+    from app.shopping.aggregator import grocery_merge_key
+
+    merge_key = grocery_merge_key(canonical)
+
+    def _matches(name: str) -> bool:
+        return name == canonical or grocery_merge_key(name) == merge_key
+
+    # Canonical match is fuzzy (exact or merge-key) in Python: dependent rows
+    # saved under a recipe-variant name (e.g. "fresh baby potato") must not
+    # keep a stale URL when the household link is edited or deleted.
     item_stmt = select(ShoppingListItem).where(
         ShoppingListItem.household_id == ctx.household_id,
-        ShoppingListItem.canonical_name == canonical,
     )
     staple_stmt = select(PantryStaple).where(
         PantryStaple.household_id == ctx.household_id,
-        PantryStaple.canonical_name == canonical,
     )
     if store_id is not None:
         item_stmt = item_stmt.where(ShoppingListItem.store_id == store_id)
@@ -81,12 +89,16 @@ async def rewrite_product_link_dependents(
         ).all()
     )
     for item in (await db.scalars(item_stmt)).all():
+        if not _matches(item.canonical_name):
+            continue
         if store_id is None and item.store_id in store_specific_ids:
             continue
         if item.preferred_product_url == old_url:
             item.preferred_product_url = new_url
             item.preferred_product_label = new_label if new_url else None
     for staple in (await db.scalars(staple_stmt)).all():
+        if not _matches(staple.canonical_name):
+            continue
         if staple.preferred_product_url == old_url:
             staple.preferred_product_url = new_url
 

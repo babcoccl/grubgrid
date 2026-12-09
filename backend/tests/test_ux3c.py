@@ -137,6 +137,7 @@ def test_merge_key_negative_guards() -> None:
         ("Parmesan cheese", "Cream cheese"),
         ("Ground beef", "Beef chuck"),
         ("Olive oil", "Sesame oil"),
+        ("Milk (whole)", "Milk (almond)"),
     ]
     for first, second in distinct:
         assert grocery_merge_key(first) != grocery_merge_key(second), (first, second)
