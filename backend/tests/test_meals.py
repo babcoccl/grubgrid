@@ -26,7 +26,9 @@ async def _register(client: AsyncClient, email: str, household: str = "Meal Hous
     assert resp.status_code == 201, resp.text
 
 
-async def test_create_casual_meal_auto_enriches_with_stub_llm(client: AsyncClient) -> None:
+async def test_create_casual_meal_auto_enriches_with_stub_llm(
+    client: AsyncClient, llm_provider: StubLLMProvider
+) -> None:
     await _register(client, "casual@example.com")
     resp = await client.post(
         "/api/v1/meals",
@@ -53,6 +55,13 @@ async def test_create_casual_meal_auto_enriches_with_stub_llm(client: AsyncClien
         "Frozen Spanish rice",
     ]
     assert body["safety"]["detected_top9"] == ["wheat"]
+    enrichment_call = llm_provider.calls[-1]
+    assert "numbered" in enrichment_call["system_prompt"]
+    assert "USDA safe internal temperatures" in enrichment_call["system_prompt"]
+    assert "165°F" in enrichment_call["user_prompt"]
+    assert "160°F" in enrichment_call["user_prompt"]
+    assert "145°F" in enrichment_call["user_prompt"]
+    assert "cook durations" in enrichment_call["user_prompt"]
     async with TestSession() as session:
         stored = await session.get(Meal, uuid.UUID(meal_id))
         assert stored is not None

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Clock, ExternalLink, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useRef, useState, type FormEvent } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
 
 import { api, errorMessage, type Schemas } from '../api/client'
 import { CategoryBadge } from '../components/CategoryBadge'
@@ -531,6 +531,10 @@ function MealEditForm({
 export function MealDetailPage() {
   const { mealId = '' } = useParams()
   const navigate = useNavigate()
+  const location = useLocation()
+  const backState = location.state as { backTo?: string; backLabel?: string } | null
+  const backTo = backState?.backTo ?? '/meals'
+  const backLabel = backState?.backLabel ?? 'Back to Meals'
   const queryClient = useQueryClient()
   const [isEditing, setIsEditing] = useState(false)
   const [form, setForm] = useState<MealForm | null>(null)
@@ -621,8 +625,8 @@ export function MealDetailPage() {
   if (!meal) {
     return (
       <div>
-        <Link to="/meals" className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-emerald-700 dark:text-emerald-400">
-          <ArrowLeft className="size-4" aria-hidden="true" /> Back to Meals
+        <Link to={backTo} className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-emerald-700 dark:text-emerald-400">
+          <ArrowLeft className="size-4" aria-hidden="true" /> {backLabel}
         </Link>
         <p role="alert" className="error-banner">Meal not found or could not be loaded.</p>
       </div>
@@ -650,8 +654,8 @@ export function MealDetailPage() {
 
   return (
     <div>
-      <Link to="/meals" className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-emerald-700 dark:text-emerald-400">
-        <ArrowLeft className="size-4" aria-hidden="true" /> Back to Meals
+      <Link to={backTo} className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-emerald-700 dark:text-emerald-400">
+        <ArrowLeft className="size-4" aria-hidden="true" /> {backLabel}
       </Link>
 
       <section className="card" aria-label="Recipe overview">

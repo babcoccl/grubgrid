@@ -22,7 +22,7 @@ class MealPlanGenerateRequest(BaseModel):
     slot_overrides: dict[int, OverrideSlotType] = Field(default_factory=dict)
     use_deals: bool = True
     notes: str | None = Field(default=None, max_length=500)
-    replace_locked: bool = False
+    replace_locked: bool = True
 
     @field_validator("days")
     @classmethod
@@ -82,9 +82,9 @@ class _ProposalBase(BaseModel):
     matched_deal_ids: list[uuid.UUID] = Field(default_factory=list)
 
     @model_validator(mode="after")
-    def _exactly_one_meal_choice(self) -> "_ProposalBase":
-        if (self.existing_meal_id is None) == (self.new_meal is None):
-            raise ValueError("exactly one of existing_meal_id or new_meal must be set")
+    def _at_least_one_meal_choice(self) -> "_ProposalBase":
+        if self.existing_meal_id is None and self.new_meal is None:
+            raise ValueError("at least one of existing_meal_id or new_meal must be set")
         return self
 
 

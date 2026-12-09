@@ -178,7 +178,14 @@ async def _enrich_meal_task(
             "semi_prepared or store_bought. Normalize ingredients for grocery lists and assign "
             "the best category. In tags.cooking_methods, use canonical appliance slugs such as "
             "air_fryer, instant_pot, slow_cooker, grill, smoker, oven, stovetop, sheet_pan, "
-            "rice_cooker, dutch_oven, or skillet_cast_iron whenever they apply.\n"
+            "rice_cooker, dutch_oven, or skillet_cast_iron whenever they apply. Every main "
+            "component's instructions must be clear, numbered, novice-safe cooking steps with "
+            "explicit oven or stovetop temperatures, cook durations, visual doneness cues, and "
+            "USDA safe internal temperatures for proteins: 165°F for poultry, 160°F for "
+            "ground beef or pork, and 145°F for pork chops, fish, and steaks. When scraped "
+            "instructions are present, preserve their specific steps, temperatures, and times "
+            "faithfully while filling any missing food-safety details; when expanding a casual "
+            "description, write concise practical steps rather than vague summaries.\n"
             f"Meal title: {title or ''}\n"
             f"User input: {raw_input or ''}"
             f"{scraped_text}"
@@ -186,7 +193,10 @@ async def _enrich_meal_task(
         result = await llm.complete_json(
             system_prompt=(
                 "You are SupperGrid's meal enrichment parser. Return only practical structured "
-                "meal data for a busy family; do not invent precise quantities when unknown."
+                "meal data for a busy family; do not invent precise quantities when unknown. "
+                "Recipe instructions must be numbered, novice-safe, and include explicit heat "
+                "or oven temperatures, cook durations, visual doneness cues, and USDA safe "
+                "internal temperatures for any protein."
             ),
             user_prompt=user_prompt,
             response_model=MealEnrichmentResult,

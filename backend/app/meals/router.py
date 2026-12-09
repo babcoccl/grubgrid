@@ -340,7 +340,7 @@ async def create_feedback(
     meal.avg_rating = round(sum(RATING_SCORES[r] for r in ratings) / len(ratings), 2)
     if data.rating == "never_again":
         meal.status = "blocked"
-    elif data.rating in {"loved", "ok"} and meal.status == "blocked":
+    elif data.rating in {"loved", "ok"} and meal.status in {"blocked", "candidate"}:
         meal.status = "active"
     await db.commit()
     await db.refresh(row)

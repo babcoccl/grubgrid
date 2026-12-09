@@ -292,6 +292,49 @@ async def list_plan_summaries(db: AsyncSession, ctx: AuthContext) -> list[MealPl
     ]
 
 
+async def planned_meal_ids(
+    db: AsyncSession,
+    ctx: AuthContext,
+    plan_id: uuid.UUID,
+    *,
+    exclude_slot_id: uuid.UUID | None = None,
+) -> set[uuid.UUID]:
+    conditions = [
+        MealPlanSlot.household_id == ctx.household_id,
+        MealPlanSlot.meal_plan_id == plan_id,
+        MealPlanSlot.slot_type == "planned_meal",
+        MealPlanSlot.meal_id.is_not(None),
+    ]
+    if exclude_slot_id is not None:
+        conditions.append(MealPlanSlot.id != exclude_slot_id)
+    return {
+        meal_id
+        for meal_id in (await db.scalars(select(MealPlanSlot.meal_id).where(*conditions))).all()
+        if meal_id is not None
+    }
+
+
+async def record_meals_planned(
+    db: AsyncSession, ctx: AuthContext, meal_ids: set[uuid.UUID]
+) -> None:
+    if not meal_ids:
+        return
+    meals = list(
+        (
+            await db.scalars(
+                select(Meal).where(
+                    Meal.household_id == ctx.household_id,
+                    Meal.id.in_(meal_ids),
+                )
+            )
+        ).all()
+    )
+    now = datetime.now(UTC)
+    for meal in meals:
+        meal.last_planned_at = now
+        meal.times_planned += 1
+
+
 async def update_slot(
     db: AsyncSession,
     ctx: AuthContext,
@@ -302,6 +345,7 @@ async def update_slot(
     if plan.status == "completed":
         raise HTTPException(status.HTTP_409_CONFLICT, "Completed plans cannot be edited")
     fields = data.model_fields_set
+    previous_meal_id = slot.meal_id
     if "meal_id" in fields:
         if data.meal_id is None:
             slot.meal_id = None
@@ -332,6 +376,14 @@ async def update_slot(
     for field in ("custom_kid_notes", "custom_pre_prep_notes", "reasoning_badge"):
         if field in fields:
             setattr(slot, field, getattr(data, field))
+    if (
+        slot.slot_type == "planned_meal"
+        and slot.meal_id is not None
+        and slot.meal_id != previous_meal_id
+    ):
+        other_meal_ids = await planned_meal_ids(db, ctx, plan.id, exclude_slot_id=slot.id)
+        if slot.meal_id not in other_meal_ids:
+            await record_meals_planned(db, ctx, {slot.meal_id})
     await db.commit()
     await db.refresh(slot)
     return slot
@@ -369,8 +421,9 @@ async def lock_plan(db: AsyncSession, ctx: AuthContext, plan: MealPlan) -> MealP
         for meal in meals:
             if meal.status == "candidate":
                 meal.status = "active"
-            meal.last_planned_at = now
-            meal.times_planned += 1
+            if meal.last_planned_at is None or meal.last_planned_at < plan.created_at:
+                meal.last_planned_at = now
+                meal.times_planned += 1
     plan.status = "locked"
     plan.locked_at = now
     await db.commit()

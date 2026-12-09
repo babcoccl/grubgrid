@@ -504,6 +504,26 @@ async def test_feedback_ratings_blocking_and_restore(client: AsyncClient) -> Non
     assert resp.json()["meal_status"] == "active"
 
 
+async def test_positive_feedback_promotes_candidate_meal_to_active(client: AsyncClient) -> None:
+    await _register(client, "candidate-feedback@example.com")
+    meal = await _add_meal(client, "Candidate tacos", [])
+    from app.meals.models import Meal
+    from tests.conftest import TestSession
+
+    async with TestSession() as session:
+        row = await session.get(Meal, uuid.UUID(meal["id"]))
+        assert row is not None
+        row.status = "candidate"
+        await session.commit()
+
+    resp = await client.post(f"/api/v1/meals/{meal['id']}/feedback", json={"rating": "loved"})
+
+    assert resp.status_code == 201, resp.text
+    assert resp.json()["meal_status"] == "active"
+    detail = await client.get(f"/api/v1/meals/{meal['id']}")
+    assert detail.json()["status"] == "active"
+
+
 async def test_blocked_meals_excluded_from_planner(client: AsyncClient) -> None:
     await _register(client, "blocked@example.com")
     meal = await _add_meal(client, "Tacos", [])
