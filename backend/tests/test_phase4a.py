@@ -342,3 +342,117 @@ async def test_breakfast_skip_decrements_per_occurrence_routine(client: AsyncCli
     resp = await client.post("/api/v1/shopping-lists/generate", json={})
     items = {row["canonical_name"]: row for row in resp.json()["items"]}
     assert items["orange juice"]["quantity"] == 4.0
+
+
+async def test_sibling_pack_preserved_on_household_routine(client: AsyncClient) -> None:
+    """Devin Review finding 1: one kid flipping to school_plus_snacks must not drop
+    packed-lunch mains for siblings still defaulting to pack on a shared routine."""
+    await _register(client, "p4a-siblings@example.com")
+    emma = await _add_person(client, name="Emma", allergies=[])
+    await _add_person(client, name="Leo", allergies=[])
+    resp = await client.post(
+        "/api/v1/routines",
+        json={
+            "period": "school_lunch",
+            "title": "Household Lunchbox",
+            "person_id": None,
+            "active_days": [1, 2, 3, 4, 5],
+            "items": [
+                {
+                    "display_name": "Turkey wrap",
+                    "quantity": 1,
+                    "per_occurrence": True,
+                    "item_role": "main",
+                }
+            ],
+        },
+    )
+    assert resp.status_code == 201, resp.text
+    meal = await _add_meal(client, "Dinner Seven")
+    plan = await _generate_plan(client, meal["id"])
+
+    # Emma buys school lunch Tuesday; Leo has no override and still packs.
+    resp = await client.put(
+        f"/api/v1/meal-plans/{plan['id']}/days/2/lunch",
+        json={"person_id": emma["id"], "mode": "school_plus_snacks"},
+    )
+    assert resp.status_code == 200, resp.text
+
+    resp = await client.post("/api/v1/shopping-lists/generate", json={})
+    assert resp.status_code == 201, resp.text
+    items = {row["canonical_name"]: row for row in resp.json()["items"]}
+    # Leo still packs all 5 days -> wraps must not drop to 4.
+    assert items["turkey wrap"]["quantity"] == 5.0
+
+
+async def test_deleted_prepared_breakfast_meal_restores_routine_scaling(
+    client: AsyncClient,
+) -> None:
+    """Devin Review finding 4: deleting the prepared breakfast meal (FK SET NULL)
+    must not keep suppressing that day's per-occurrence breakfast routine items."""
+    await _register(client, "p4a-deleted-bfast@example.com")
+    resp = await client.post(
+        "/api/v1/routines",
+        json={
+            "period": "breakfast",
+            "title": "Weekday Juice",
+            "active_days": [1],
+            "items": [
+                {
+                    "display_name": "Orange juice",
+                    "quantity": 1,
+                    "unit": "cup",
+                    "per_occurrence": True,
+                }
+            ],
+        },
+    )
+    assert resp.status_code == 201, resp.text
+    meal = await _add_meal(client, "Dinner Eight")
+    casserole = await _add_meal(client, "Breakfast Casserole", "Casserole eggs")
+    plan = await _generate_plan(client, meal["id"])
+
+    resp = await client.put(
+        f"/api/v1/meal-plans/{plan['id']}/days/1/breakfast",
+        json={"mode": "prepared_meal", "meal_id": casserole["id"]},
+    )
+    assert resp.status_code == 200, resp.text
+    resp = await client.post("/api/v1/shopping-lists/generate", json={})
+    items = {row["canonical_name"]: row for row in resp.json()["items"]}
+    assert "orange juice" not in items  # suppressed while casserole assigned
+
+    resp = await client.delete(f"/api/v1/meals/{casserole['id']}")
+    assert resp.status_code in (200, 204), resp.text
+
+    resp = await client.post("/api/v1/shopping-lists/generate", json={})
+    assert resp.status_code == 201, resp.text
+    items = {row["canonical_name"]: row for row in resp.json()["items"]}
+    assert items["orange juice"]["quantity"] == 1.0  # routine item restored
+
+
+async def test_pending_prepared_breakfast_blocks_shopping_generate(client: AsyncClient) -> None:
+    """Devin Review finding 3: a prepared breakfast meal with unfinished/failed
+    recipe preparation must block shopping generation like dinner meals do."""
+    import uuid as _uuid
+
+    from app.meals.models import Meal as _Meal
+    from tests.conftest import TestSession as _TestSession
+
+    await _register(client, "p4a-pending-bfast@example.com")
+    meal = await _add_meal(client, "Dinner Nine")
+    casserole = await _add_meal(client, "Breakfast Casserole", "Casserole eggs")
+    plan = await _generate_plan(client, meal["id"])
+    resp = await client.put(
+        f"/api/v1/meal-plans/{plan['id']}/days/0/breakfast",
+        json={"mode": "prepared_meal", "meal_id": casserole["id"]},
+    )
+    assert resp.status_code == 200, resp.text
+
+    async with _TestSession() as session:
+        row = await session.get(_Meal, _uuid.UUID(casserole["id"]))
+        assert row is not None
+        row.enrichment_status = "pending"
+        await session.commit()
+
+    resp = await client.post("/api/v1/shopping-lists/generate", json={})
+    assert resp.status_code == 409, resp.text

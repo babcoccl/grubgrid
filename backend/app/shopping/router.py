@@ -21,7 +21,7 @@ from app.core.deps import (
 )
 from app.deals.models import StoreDeal
 from app.deals.service import current_week_start
-from app.households.models import Household, HouseholdStore
+from app.households.models import Household, HouseholdPerson, HouseholdStore
 from app.meals.models import Meal, MealIngredient
 from app.planner.models import MealPlan, MealPlanDayBreakfast, MealPlanDayLunch, MealPlanSlot
 from app.routines.models import RoutineMealTemplate
@@ -400,6 +400,23 @@ async def generate(
         )
     if plan is not None:
         enrichment_counts = await _enrichment_status_counts(db, ctx, plan.week_start_date)
+        breakfast_enrichment_rows = (
+            await db.execute(
+                select(Meal.enrichment_status, func.count())
+                .join(MealPlanDayBreakfast, MealPlanDayBreakfast.meal_id == Meal.id)
+                .where(
+                    Meal.household_id == ctx.household_id,
+                    MealPlanDayBreakfast.household_id == ctx.household_id,
+                    MealPlanDayBreakfast.meal_plan_id == plan.id,
+                    MealPlanDayBreakfast.mode == "prepared_meal",
+                    Meal.enrichment_status.in_(["pending", "failed"]),
+                )
+                .group_by(Meal.enrichment_status)
+            )
+        ).all()
+        for breakfast_status, breakfast_count in breakfast_enrichment_rows:
+            key = str(breakfast_status)
+            enrichment_counts[key] = enrichment_counts.get(key, 0) + int(breakfast_count)
         if enrichment_counts.get("pending", 0) > 0:
             raise HTTPException(
                 status.HTTP_409_CONFLICT,
@@ -643,8 +660,24 @@ async def generate(
             if data.include_optional_ingredients or not ingredient.is_optional
         )
     breakfast_skip_days = {
-        row.day_of_week for row in breakfast_rows if row.mode in ("prepared_meal", "skip")
+        row.day_of_week
+        for row in breakfast_rows
+        if row.mode == "skip" or (row.mode == "prepared_meal" and row.meal_id is not None)
     }
+
+    kid_ids: list[uuid.UUID] = []
+    if plan is not None and lunch_overrides:
+        kid_ids = list(
+            (
+                await db.scalars(
+                    select(HouseholdPerson.id).where(
+                        HouseholdPerson.household_id == ctx.household_id,
+                        HouseholdPerson.is_active.is_(True),
+                        HouseholdPerson.role == "kid",
+                    )
+                )
+            ).all()
+        )
 
     def _lunch_mode(day: int, person_id: uuid.UUID | None) -> str:
         if person_id is not None:
@@ -653,15 +686,17 @@ async def generate(
             if (day, None) in lunch_overrides:
                 return lunch_overrides[(day, None)]
             return "pack"
-        kid_modes = [
-            mode
-            for (override_day, override_person), mode in lunch_overrides.items()
-            if override_day == day and override_person is not None
-        ]
-        if kid_modes:
-            if "pack" in kid_modes:
+        # Household-wide routine: every kid defaults to "pack" unless explicitly
+        # flipped, so one child buying school lunch never drops a sibling's
+        # packed-lunch groceries for that day.
+        if kid_ids:
+            modes = [
+                lunch_overrides.get((day, kid_id)) or lunch_overrides.get((day, None)) or "pack"
+                for kid_id in kid_ids
+            ]
+            if "pack" in modes:
                 return "pack"
-            if "school_plus_snacks" in kid_modes:
+            if "school_plus_snacks" in modes:
                 return "school_plus_snacks"
             return "off"
         if (day, None) in lunch_overrides:
