@@ -316,7 +316,7 @@ export function DealsPage() {
   })
   const onListKeys = new Set(
     (currentList.data?.shopping_list?.items ?? [])
-      .filter((item) => item.status !== 'purchased')
+      .filter((item) => item.status !== 'purchased' && item.status !== 'have_at_home')
       .map((item) => `${item.store_id ?? ''}:${item.canonical_name}`),
   )
 
