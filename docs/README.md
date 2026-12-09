@@ -1,6 +1,6 @@
 # SupperGrid — Project Documentation Index
 
-> **Current Project Stage:** `UX3-A` Merged (`b06158b`); `UX3-B` & `UX3-C` Polish Specs Ready for Devin.ai  
+> **Current Project Stage:** `UX3-A` Merged (`b06158b`); `UX3-B`–`UX3-C` & Phase 4 (`4A`–`4E`) Specs Ready for Devin.ai  
 > **Repository:** `babcoccl/grubgrid`  
 > **Last Updated:** 2026-12-09
 
@@ -40,6 +40,7 @@ This directory is the durable system of record for SupperGrid's product requirem
 | [ADR-0012](./adr/0012-selective-retailer-integrations-and-product-memory.md) | Selective low-friction retailer cart integrations (Instacart IDP), first-class web-app Household Product Memory (`household_product_links`), and backend-first recipe discovery resilience | Accepted |
 | [ADR-0013](./adr/0013-phase-3-personalization-and-digital-cart-transparency.md) | Phase 3 Personalization: non-blocking bold per-person allergy alerts (`household_people`), lightweight breakfast/school-lunch routines (Phase 4 school lunch calendar hook), and vendor digital-cart transparency | Accepted |
 | [ADR-0014](./adr/0014-fast-two-phase-meal-planning.md) | Fast Two-Phase Meal Planning (`SlimPlannedWeekDraft` + async background recipe enrichment), parallel time-boxed discovery with in-week caching, and `json_schema` LLM hardening | Accepted |
+| [ADR-0015](./adr/0015-phase-4-daily-cards-imagery-vision-and-dakboard.md) | Phase 4 Architecture: quiet 2-line daily Breakfast/Lunch card footer, Pixabay cached `ImageProvider`, Vision-LLM receipt & school lunch calendar imports, and DAKboard-optimized open smart boards (`sgf_` read-only tokens) | Accepted |
 
 ---
 
@@ -77,3 +78,9 @@ This directory is the durable system of record for SupperGrid's product requirem
 | [ux3-a-this-week-variety-cards-and-citations.md](./specs/ux3-a-this-week-variety-cards-and-citations.md) | `UX3-A`: Strict ahead-of-time Pre-Prep, This Week shimmer/description-first cards + Kid Fork/Pre-Prep icon popovers, `Edit Night` folded into `Reroll ▾`, SearXNG Similar Recipes & Citations (`0016`), weighted variety on Regenerate Week & parallel 8s-capped Stage 2 scraping | Completed & Merged (`56b95ff`, `b06158b`) |
 | [ux3-b-card-summaries-deal-overflow-and-save-favorite.md](./specs/ux3-b-card-summaries-deal-overflow-and-save-favorite.md) | `UX3-B`: True 1-sentence meal descriptions (never `"Preheat oven"`), deterministic Pre-Prep sanitizer, single-row Deal pill + `+N` overflow popover, and 1-click `Save to Favorites` for generated meals | Ready for Devin.ai |
 | [ux3-c-shopping-list-fuzzy-dedup.md](./specs/ux3-c-shopping-list-fuzzy-dedup.md) | `UX3-C`: Fuzzy shopping-list dedup (`grocery_merge_key`), accurate deal-vendor store routing (Shaw's/Market Basket deals stay under their vendor), and 1-click `→ Hannaford` / `Move all to Hannaford` controls (zero migrations) | Ready for Devin.ai |
+| [phase-4-devin-prompts.md](./specs/phase-4-devin-prompts.md) | Mobile-friendly sequential Devin kickoff prompt launcher for `PHASE-4A` through `PHASE-4E` (following `UX3-C`) | Ready for Devin.ai |
+| [phase-4a-daily-breakfast-and-school-lunch-cards.md](./specs/phase-4a-daily-breakfast-and-school-lunch-cards.md) | `PHASE-4A`: Quiet 2-line daily Breakfast (options or prepared meal) & per-kid School Lunch (`Pack` ↔ `School + snacks` ↔ `Off`) card footer + Shopping List scaling (`0017`) | Ready for Devin.ai |
+| [phase-4b-pixabay-meal-photography.md](./specs/phase-4b-pixabay-meal-photography.md) | `PHASE-4B`: Commercial/SaaS-safe Pixabay `ImageProvider` cached once per meal in `StorageProvider`, plus custom photo upload (`0018`) | Ready for Devin.ai |
+| [phase-4c-receipt-and-order-scanner.md](./specs/phase-4c-receipt-and-order-scanner.md) | `PHASE-4C`: Vision-LLM (`complete_vision_json`) + PDF/text receipt & order confirmation scanner feeding Household Product Memory & price history (`0019`) | Ready for Devin.ai |
+| [phase-4d-school-lunch-calendar-import.md](./specs/phase-4d-school-lunch-calendar-import.md) | `PHASE-4D`: PDF/image school newsletter lunch calendar importer populating day-by-day `cafeteria_menus` right inside `4A`'s `Lunches` card footer (`0020`) | Ready for Devin.ai |
+| [phase-4e-dakboard-and-open-smart-boards.md](./specs/phase-4e-dakboard-and-open-smart-boards.md) | `PHASE-4E`: Revocable read-only `sgf_` feed tokens powering DAKboard-ready `.ics` iCal, `?format=dakboard` JSON & frameless `/kiosk` Kitchen Wall view (`0021`) | Ready for Devin.ai |
