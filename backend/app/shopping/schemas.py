@@ -151,6 +151,21 @@ class ShoppingListExportResponse(BaseModel):
     full_text: str
 
 
+class DigitalCartLinkRequest(BaseModel):
+    store_id: uuid.UUID
+    include_in_cart: bool = False
+    force_refresh: bool = False
+
+
+class DigitalCartLinkResponse(BaseModel):
+    provider: Literal["instacart_idp"]
+    store_id: uuid.UUID
+    store_name: str
+    cart_url: str
+    item_count: int
+    cached: bool
+
+
 class PersonReactionInOut(BaseModel):
     person_id: uuid.UUID
     person_name: str | None = None

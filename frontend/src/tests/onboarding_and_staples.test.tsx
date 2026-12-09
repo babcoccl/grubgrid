@@ -36,6 +36,10 @@ const baseSession = (
 const presets: Schemas['StorePresetOut'][] = [
   {
     chain_slug: 'hannaford',
+    cart_integration_type: 'none',
+    cart_integration_enabled: false,
+    cart_integration_label: 'Manual List + Saved Product Links (Hannaford To Go API not open)',
+    digital_cart_server_configured: false,
     name: 'Hannaford',
     is_primary_curbside: true,
     supports_flyers: true,
@@ -44,6 +48,10 @@ const presets: Schemas['StorePresetOut'][] = [
   },
   {
     chain_slug: 'aldi',
+    cart_integration_type: 'instacart_idp',
+    cart_integration_enabled: true,
+    cart_integration_label: 'Digital Cart via Instacart (Curbside & Delivery)',
+    digital_cart_server_configured: true,
     name: 'Aldi',
     is_primary_curbside: false,
     supports_flyers: true,
@@ -75,6 +83,11 @@ const storeOut = (id: string, slug: string, name: string): Schemas['StoreOut'] =
   id,
   name,
   chain_slug: slug,
+  cart_integration_type: 'none',
+  cart_integration_enabled: false,
+  cart_integration_label: 'In-Store Check-Off (No Digital Cart API)',
+  digital_cart_server_configured: false,
+  external_retailer_key: null,
   is_primary_curbside: false,
   supports_flyers: true,
   search_url_template: null,

@@ -1,5 +1,7 @@
+import hashlib
+import json
 import uuid
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Annotated
 
@@ -8,8 +10,15 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.adapters.exports.base import ExportItem
+from app.adapters.exports.instacart_idp import InstacartIDPError
 from app.adapters.exports.search_links import build_item_search_url
-from app.core.deps import AuthContext, CartExportAdapterDep, CurrentContext, DbSession
+from app.core.deps import (
+    AuthContext,
+    CartExportAdapterDep,
+    CurrentContext,
+    DbSession,
+    DigitalCartProviderDep,
+)
 from app.deals.models import StoreDeal
 from app.deals.service import current_week_start
 from app.households.models import Household, HouseholdStore
@@ -24,6 +33,8 @@ from app.shopping.product_links import (
 )
 from app.shopping.schemas import (
     CurrentShoppingListResponse,
+    DigitalCartLinkRequest,
+    DigitalCartLinkResponse,
     SaveProductLinkRequest,
     ShoppingItemCreateRequest,
     ShoppingItemUpdateRequest,
@@ -746,6 +757,133 @@ async def delete_item(
         )
     )
     await db.commit()
+
+
+def _digital_cart_payload_hash(store: HouseholdStore, rows: list[ShoppingListItem]) -> str:
+    tuples = sorted(
+        (
+            (
+                row.canonical_name,
+                row.display_name,
+                str(float(row.quantity)) if row.quantity is not None else None,
+                row.unit,
+            )
+            for row in rows
+        ),
+        key=lambda row: tuple("" if value is None else str(value) for value in row),
+    )
+    payload = {
+        "store_id": str(store.id),
+        "external_retailer_key": store.external_retailer_key,
+        "items": tuples,
+    }
+    return hashlib.sha256(
+        json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+
+
+@shopping_router.post("/{list_id}/digital-cart-link")
+async def create_digital_cart_link(
+    list_id: uuid.UUID,
+    data: DigitalCartLinkRequest,
+    ctx: CurrentContext,
+    db: DbSession,
+    digital_cart: DigitalCartProviderDep,
+) -> DigitalCartLinkResponse:
+    shopping = await _get_list(db, ctx, list_id)
+    store = await db.scalar(
+        select(HouseholdStore).where(
+            HouseholdStore.id == data.store_id,
+            HouseholdStore.household_id == ctx.household_id,
+        )
+    )
+    if store is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Store not found")
+    if store.cart_integration_type != "instacart_idp" or not store.cart_integration_enabled:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "Digital cart integration is not enabled for this store.",
+        )
+    if not digital_cart.is_configured:
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "Instacart digital cart integration is not configured on this server yet "
+            "(set INSTACART_API_KEY).",
+        )
+    statuses = ["needed", "in_cart"] if data.include_in_cart else ["needed"]
+    rows = list(
+        (
+            await db.scalars(
+                select(ShoppingListItem).where(
+                    ShoppingListItem.shopping_list_id == shopping.id,
+                    ShoppingListItem.household_id == ctx.household_id,
+                    ShoppingListItem.store_id == store.id,
+                    ShoppingListItem.status.in_(statuses),
+                )
+            )
+        ).all()
+    )
+    if not rows:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "No needed items assigned to this store.")
+    payload_hash = _digital_cart_payload_hash(store, rows)
+    cache_key = f"{store.id}:{payload_hash}"
+    cache = dict(shopping.cart_export_cache or {})
+    cached = cache.get(cache_key)
+    if not data.force_refresh and isinstance(cached, dict) and isinstance(cached.get("url"), str):
+        return DigitalCartLinkResponse(
+            provider="instacart_idp",
+            store_id=store.id,
+            store_name=store.name,
+            cart_url=cached["url"],
+            item_count=len(rows),
+            cached=True,
+        )
+
+    household_zip = await db.scalar(
+        select(Household.zip_code).where(Household.id == ctx.household_id)
+    )
+    export_items = [
+        ExportItem(
+            display_name=row.display_name,
+            quantity=float(row.quantity) if row.quantity is not None else None,
+            unit=row.unit,
+            quantity_display=row.quantity_display,
+            preferred_product_url=row.preferred_product_url,
+        )
+        for row in rows
+    ]
+    try:
+        result = await digital_cart.create_shopping_list_link(
+            title=f"SupperGrid — {store.name} (Week of {shopping.week_start_date.isoformat()})",
+            items=export_items,
+            store_name=store.name,
+            store_slug=store.chain_slug,
+            postal_code=household_zip,
+            retailer_key=store.external_retailer_key,
+        )
+    except InstacartIDPError as exc:
+        raise HTTPException(
+            status.HTTP_502_BAD_GATEWAY, "Instacart cart link generation failed"
+        ) from exc
+    if result.retailer_key and result.retailer_key != store.external_retailer_key:
+        store.external_retailer_key = result.retailer_key
+        payload_hash = _digital_cart_payload_hash(store, rows)
+        cache_key = f"{store.id}:{payload_hash}"
+    cache[cache_key] = {
+        "provider": result.provider,
+        "url": result.cart_url,
+        "created_at": datetime.now(UTC).isoformat(),
+    }
+    shopping.cart_export_cache = cache
+    await db.commit()
+    return DigitalCartLinkResponse(
+        provider=result.provider,
+        store_id=store.id,
+        store_name=store.name,
+        cart_url=result.cart_url,
+        item_count=result.item_count,
+        cached=False,
+    )
 
 
 @shopping_router.get("/{list_id}/export")

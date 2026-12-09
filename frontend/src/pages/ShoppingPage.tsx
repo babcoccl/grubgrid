@@ -13,6 +13,7 @@ import { Link, useSearchParams } from 'react-router'
 
 import { api, errorMessage, type Schemas } from '../api/client'
 import { CategoryIcon } from '../components/CategoryBadge'
+import { StoreCapabilityBadge } from '../components/StoreCapabilityBadge'
 import { StoreEmblem } from '../components/StoreEmblem'
 import { CATEGORY_ORDER, categoryLabel } from '../lib/categories'
 
@@ -291,6 +292,75 @@ function ItemRow({
         </form>
       )}
     </li>
+  )
+}
+
+function StoreCartAction({
+  listId,
+  store,
+  neededCount,
+}: {
+  listId: string
+  store: Schemas['StoreOut']
+  neededCount: number
+}) {
+  const createLink = useMutation({
+    mutationFn: async () => {
+      const { data, error } = await api.POST(
+        '/api/v1/shopping-lists/{list_id}/digital-cart-link',
+        {
+          params: { path: { list_id: listId } },
+          body: { store_id: store.id, include_in_cart: false, force_refresh: false },
+        },
+      )
+      if (!data) throw new Error(errorMessage(error))
+      return data
+    },
+  })
+
+  if (store.cart_integration_type !== 'instacart_idp' || !store.cart_integration_enabled) {
+    return null
+  }
+  if (!store.digital_cart_server_configured) {
+    return (
+      <span
+        className="rounded-full border border-stone-300 px-2.5 py-1.5 text-xs font-medium text-stone-600 dark:border-stone-700 dark:text-stone-400"
+        title="Requires INSTACART_API_KEY on server to send lists."
+      >
+        Digital Cart Ready (Configure INSTACART_API_KEY)
+      </span>
+    )
+  }
+  if (createLink.data) {
+    return (
+      <a
+        href={createLink.data.cart_url}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="btn btn-primary px-2.5 py-1.5 text-sm"
+      >
+        <ExternalLink className="size-4" aria-hidden="true" />
+        Cart link ready — Open Instacart
+      </a>
+    )
+  }
+  return (
+    <span className="inline-flex flex-col items-end gap-1">
+      <button
+        type="button"
+        className="btn btn-primary px-2.5 py-1.5 text-sm"
+        disabled={neededCount === 0 || createLink.isPending}
+        onClick={() => createLink.mutate()}
+      >
+        <ShoppingCart className="size-4" aria-hidden="true" />
+        {createLink.isPending ? 'Creating…' : 'Add to Instacart Cart'}
+      </button>
+      {createLink.error && (
+        <span role="alert" className="text-xs text-red-600 dark:text-red-400">
+          {createLink.error.message}
+        </span>
+      )}
+    </span>
   )
 }
 
@@ -671,6 +741,7 @@ export function ShoppingPage() {
               (item) => !(CATEGORY_ORDER as readonly string[]).includes(item.category),
             )
             if (extras.length) byCategory.push({ category: 'other', items: extras })
+            const storeDetails = stores.find((store) => store.id === group.key)
             return (
               <section key={group.key} className="card mb-4" aria-label={`${group.name} items`}>
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -686,6 +757,12 @@ export function ShoppingPage() {
                             Primary curbside
                           </span>
                         )}
+                        {storeDetails && (
+                          <StoreCapabilityBadge
+                            integrationType={storeDetails.cart_integration_type}
+                            short
+                          />
+                        )}
                       </h2>
                       <div className="mt-1 flex items-center gap-2">
                         <span className="muted text-sm font-normal">{neededCount} needed</span>
@@ -695,16 +772,25 @@ export function ShoppingPage() {
                       </div>
                     </div>
                   </div>
-                  {group.key !== 'unassigned' && (
-                    <button
-                      type="button"
-                      className="btn btn-secondary px-2.5 py-1.5 text-sm"
-                      onClick={() => copyList(group.key)}
-                    >
-                      <ClipboardCopy className="size-4" aria-hidden="true" />
-                      {copied ? 'Copied!' : 'Copy Store List'}
-                    </button>
-                  )}
+                  <span className="flex flex-wrap items-center gap-2">
+                    {storeDetails && (
+                      <StoreCartAction
+                        listId={shoppingList.id}
+                        store={storeDetails}
+                        neededCount={neededCount}
+                      />
+                    )}
+                    {group.key !== 'unassigned' && (
+                      <button
+                        type="button"
+                        className="btn btn-secondary px-2.5 py-1.5 text-sm"
+                        onClick={() => copyList(group.key)}
+                      >
+                        <ClipboardCopy className="size-4" aria-hidden="true" />
+                        {copied ? 'Copied!' : 'Copy Store List'}
+                      </button>
+                    )}
+                  </span>
                 </div>
                 {byCategory.map((entry) => (
                   <div key={entry.category}>

@@ -28,6 +28,7 @@ from app.households.models import (
     User,
 )
 from app.households.schemas import (
+    INSTACART_STORE_SLUGS,
     AuthSessionResponse,
     CompanionTokenCreatedResponse,
     CompanionTokenCreateRequest,
@@ -434,6 +435,8 @@ async def create_store(
         is_primary_curbside=data.is_primary_curbside,
         supports_flyers=data.supports_flyers,
         search_url_template=data.search_url_template,
+        cart_integration_type=("instacart_idp" if slug in INSTACART_STORE_SLUGS else "none"),
+        cart_integration_enabled=slug in INSTACART_STORE_SLUGS,
         sort_order=data.sort_order,
     )
     db.add(store)
@@ -480,6 +483,8 @@ async def bulk_create_stores(
             is_primary_curbside=is_primary,
             supports_flyers=item.supports_flyers,
             search_url_template=item.search_url_template,
+            cart_integration_type=("instacart_idp" if slug in INSTACART_STORE_SLUGS else "none"),
+            cart_integration_enabled=slug in INSTACART_STORE_SLUGS,
             sort_order=item.sort_order,
         )
         db.add(store)
@@ -523,6 +528,17 @@ async def update_store(
         store.search_url_template = None
     elif data.search_url_template is not None:
         store.search_url_template = data.search_url_template
+    if data.cart_integration_enabled is not None:
+        if data.cart_integration_enabled and store.cart_integration_type != "instacart_idp":
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST,
+                "Digital cart integration is not supported for this store.",
+            )
+        store.cart_integration_enabled = data.cart_integration_enabled
+    if data.clear_external_retailer_key:
+        store.external_retailer_key = None
+    elif "external_retailer_key" in data.model_fields_set:
+        store.external_retailer_key = data.external_retailer_key
     if data.sort_order is not None:
         store.sort_order = data.sort_order
     if store.is_primary_curbside:

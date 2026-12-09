@@ -782,6 +782,70 @@
         "title": "DealUtilizationOut",
         "type": "object"
       },
+      "DigitalCartLinkRequest": {
+        "properties": {
+          "force_refresh": {
+            "default": false,
+            "title": "Force Refresh",
+            "type": "boolean"
+          },
+          "include_in_cart": {
+            "default": false,
+            "title": "Include In Cart",
+            "type": "boolean"
+          },
+          "store_id": {
+            "format": "uuid",
+            "title": "Store Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "store_id"
+        ],
+        "title": "DigitalCartLinkRequest",
+        "type": "object"
+      },
+      "DigitalCartLinkResponse": {
+        "properties": {
+          "cached": {
+            "title": "Cached",
+            "type": "boolean"
+          },
+          "cart_url": {
+            "title": "Cart Url",
+            "type": "string"
+          },
+          "item_count": {
+            "title": "Item Count",
+            "type": "integer"
+          },
+          "provider": {
+            "const": "instacart_idp",
+            "title": "Provider",
+            "type": "string"
+          },
+          "store_id": {
+            "format": "uuid",
+            "title": "Store Id",
+            "type": "string"
+          },
+          "store_name": {
+            "title": "Store Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "store_id",
+          "store_name",
+          "cart_url",
+          "item_count",
+          "cached"
+        ],
+        "title": "DigitalCartLinkResponse",
+        "type": "object"
+      },
       "FavoriteMealInsightOut": {
         "properties": {
           "avg_rating": {
@@ -6041,6 +6105,25 @@
       },
       "StoreOut": {
         "properties": {
+          "cart_integration_enabled": {
+            "default": false,
+            "title": "Cart Integration Enabled",
+            "type": "boolean"
+          },
+          "cart_integration_label": {
+            "default": "In-Store Check-Off (No Digital Cart API)",
+            "title": "Cart Integration Label",
+            "type": "string"
+          },
+          "cart_integration_type": {
+            "default": "none",
+            "enum": [
+              "none",
+              "instacart_idp"
+            ],
+            "title": "Cart Integration Type",
+            "type": "string"
+          },
           "chain_slug": {
             "title": "Chain Slug",
             "type": "string"
@@ -6049,6 +6132,22 @@
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "digital_cart_server_configured": {
+            "readOnly": true,
+            "title": "Digital Cart Server Configured",
+            "type": "boolean"
+          },
+          "external_retailer_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Retailer Key"
           },
           "id": {
             "format": "uuid",
@@ -6097,16 +6196,41 @@
           "search_url_template",
           "sort_order",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "digital_cart_server_configured"
         ],
         "title": "StoreOut",
         "type": "object"
       },
       "StorePresetOut": {
         "properties": {
+          "cart_integration_enabled": {
+            "default": false,
+            "title": "Cart Integration Enabled",
+            "type": "boolean"
+          },
+          "cart_integration_label": {
+            "default": "In-Store Check-Off (No Digital Cart API)",
+            "title": "Cart Integration Label",
+            "type": "string"
+          },
+          "cart_integration_type": {
+            "default": "none",
+            "enum": [
+              "none",
+              "instacart_idp"
+            ],
+            "title": "Cart Integration Type",
+            "type": "string"
+          },
           "chain_slug": {
             "title": "Chain Slug",
             "type": "string"
+          },
+          "digital_cart_server_configured": {
+            "readOnly": true,
+            "title": "Digital Cart Server Configured",
+            "type": "boolean"
           },
           "is_primary_curbside": {
             "title": "Is Primary Curbside",
@@ -6148,13 +6272,25 @@
           "name",
           "is_primary_curbside",
           "supports_flyers",
-          "search_url_template"
+          "search_url_template",
+          "digital_cart_server_configured"
         ],
         "title": "StorePresetOut",
         "type": "object"
       },
       "StoreUpdateRequest": {
         "properties": {
+          "cart_integration_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cart Integration Enabled"
+          },
           "chain_slug": {
             "anyOf": [
               {
@@ -6167,10 +6303,27 @@
             ],
             "title": "Chain Slug"
           },
+          "clear_external_retailer_key": {
+            "default": false,
+            "title": "Clear External Retailer Key",
+            "type": "boolean"
+          },
           "clear_search_url_template": {
             "default": false,
             "title": "Clear Search Url Template",
             "type": "boolean"
+          },
+          "external_retailer_key": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Retailer Key"
           },
           "is_primary_curbside": {
             "anyOf": [
@@ -9024,6 +9177,59 @@
           }
         },
         "summary": "Update List",
+        "tags": [
+          "shopping"
+        ]
+      }
+    },
+    "/api/v1/shopping-lists/{list_id}/digital-cart-link": {
+      "post": {
+        "operationId": "create_digital_cart_link_api_v1_shopping_lists__list_id__digital_cart_link_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "list_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "List Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DigitalCartLinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DigitalCartLinkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Digital Cart Link",
         "tags": [
           "shopping"
         ]

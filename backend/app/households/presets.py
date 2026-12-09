@@ -28,6 +28,8 @@ STORE_PRESETS: list[StorePresetOut] = [
     ),
     StorePresetOut(
         chain_slug="aldi",
+        cart_integration_type="instacart_idp",
+        cart_integration_enabled=True,
         name="Aldi",
         is_primary_curbside=False,
         supports_flyers=True,
@@ -44,6 +46,8 @@ STORE_PRESETS: list[StorePresetOut] = [
     ),
     StorePresetOut(
         chain_slug="costco",
+        cart_integration_type="instacart_idp",
+        cart_integration_enabled=True,
         name="Costco",
         is_primary_curbside=False,
         supports_flyers=True,
@@ -60,6 +64,8 @@ STORE_PRESETS: list[StorePresetOut] = [
     ),
     StorePresetOut(
         chain_slug="shaws",
+        cart_integration_type="instacart_idp",
+        cart_integration_enabled=True,
         name="Shaw's",
         is_primary_curbside=False,
         supports_flyers=True,
@@ -68,6 +74,8 @@ STORE_PRESETS: list[StorePresetOut] = [
     ),
     StorePresetOut(
         chain_slug="target",
+        cart_integration_type="instacart_idp",
+        cart_integration_enabled=True,
         name="Target",
         is_primary_curbside=False,
         supports_flyers=True,
@@ -76,6 +84,8 @@ STORE_PRESETS: list[StorePresetOut] = [
     ),
     StorePresetOut(
         chain_slug="walmart",
+        cart_integration_type="instacart_idp",
+        cart_integration_enabled=True,
         name="Walmart",
         is_primary_curbside=False,
         supports_flyers=True,

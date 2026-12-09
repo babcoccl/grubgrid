@@ -1,4 +1,4 @@
-from typing import Protocol
+from typing import Literal, Protocol
 
 from pydantic import BaseModel, Field
 
@@ -25,3 +25,26 @@ class CartExportAdapter(Protocol):
         items: list[ExportItem],
         search_url_template: str | None = None,
     ) -> CartExportResult: ...
+
+
+class DigitalCartLinkResult(BaseModel):
+    provider: Literal["instacart_idp"]
+    cart_url: str
+    retailer_key: str | None = None
+    item_count: int
+
+
+class DigitalCartProvider(Protocol):
+    @property
+    def is_configured(self) -> bool: ...
+
+    async def create_shopping_list_link(
+        self,
+        *,
+        title: str,
+        items: list[ExportItem],
+        store_name: str,
+        store_slug: str,
+        postal_code: str | None = None,
+        retailer_key: str | None = None,
+    ) -> DigitalCartLinkResult: ...
