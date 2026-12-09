@@ -8,16 +8,22 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.adapters.llm.base import LLMProvider
-from app.adapters.recipes.base import RecipeFetcher
+from app.adapters.recipes.base import RecipeFetcher, ScrapedRecipe
 from app.households.schemas import validate_url_template
 from app.meals.models import Meal, MealComponent, MealIngredient
-from app.meals.safety import refresh_meal_safety
+from app.meals.safety import (
+    component_safety_values,
+    load_household_allergies,
+    load_household_people_profiles,
+    refresh_meal_safety,
+)
 from app.meals.schemas import (
     MAX_INGREDIENT_QUANTITY,
     ComponentRole,
     MealTags,
     PrepStyle,
 )
+from app.safety.allergens import AllergenHit, assess_meal_safety
 from app.staples.schemas import Category, canonicalize
 
 SessionFactory = Callable[[], AsyncSession]
@@ -61,6 +67,62 @@ class MealEnrichmentResult(BaseModel):
 
 def _sanitized_error(exc: Exception) -> str:
     return " ".join(str(exc).split())[:500] or exc.__class__.__name__
+
+
+def _enrichment_user_prompt(
+    title: str | None, raw_input: str | None, scraped_text: str = ""
+) -> str:
+    return (
+        "Extract a practical family meal into structured JSON. If the user provides only "
+        "a short dish name (e.g. 'Beef tacos', 'Cheese burgers', 'Spaghetti'), expand it "
+        "into a practical, realistic family-of-5 weeknight dinner with typical grocery "
+        "ingredients, sensible prep/cook minutes, simple components, and a helpful "
+        "kid_variation_notes suggestion (such as holding back seasoning/sauce). If the "
+        "user provides specific sides, shortcuts (e.g. frozen Spanish rice), or kid tweaks, "
+        "preserve every detail they gave. Preserve casual or semi-prepared items "
+        "(frozen rice, store-bought shells, meal helpers) as components with prep_style "
+        "semi_prepared or store_bought. Normalize ingredients for grocery lists and assign "
+        "the best category. In tags.cooking_methods, use canonical appliance slugs such as "
+        "air_fryer, instant_pot, slow_cooker, grill, smoker, oven, stovetop, sheet_pan, "
+        "rice_cooker, dutch_oven, or skillet_cast_iron whenever they apply. Every main "
+        "component's instructions must be clear, numbered, novice-safe cooking steps with "
+        "explicit oven or stovetop temperatures, cook durations, visual doneness cues, and "
+        "USDA safe internal temperatures for proteins: 165°F for poultry, 160°F for "
+        "ground beef or pork, and 145°F for pork chops, fish, and steaks. When scraped "
+        "instructions are present, preserve their specific steps, temperatures, and times "
+        "faithfully while filling any missing food-safety details; when expanding a casual "
+        "description, write concise practical steps rather than vague summaries.\n"
+        f"Meal title: {title or ''}\n"
+        f"User input: {raw_input or ''}"
+        f"{scraped_text}"
+    )
+
+
+def _allergen_in_source_evidence(
+    hit: AllergenHit,
+    *,
+    title: str | None,
+    raw_input: str | None,
+    scraped: ScrapedRecipe | None,
+) -> bool:
+    evidence = [title or "", raw_input or ""]
+    if scraped is not None:
+        evidence.extend(
+            [
+                scraped.title or "",
+                *scraped.raw_ingredients,
+                scraped.instructions or "",
+                scraped.fallback_text or "",
+            ]
+        )
+    assessment = assess_meal_safety(
+        title="",
+        ingredients=[value for value in evidence if value],
+        components=[],
+        llm_allergen_flags=[],
+        household_allergies=[hit.allergen],
+    )
+    return assessment.status == "blocked_allergen"
 
 
 async def _replace_children(
@@ -128,6 +190,67 @@ async def _mark_failed(
             await session.commit()
 
 
+async def _recipe_state(session: AsyncSession, meal: Meal) -> tuple[object, ...]:
+    components = list(
+        (
+            await session.scalars(
+                select(MealComponent)
+                .where(
+                    MealComponent.meal_id == meal.id,
+                    MealComponent.household_id == meal.household_id,
+                )
+                .order_by(MealComponent.sort_order, MealComponent.id)
+            )
+        ).all()
+    )
+    ingredients = list(
+        (
+            await session.scalars(
+                select(MealIngredient)
+                .where(
+                    MealIngredient.meal_id == meal.id,
+                    MealIngredient.household_id == meal.household_id,
+                )
+                .order_by(MealIngredient.sort_order, MealIngredient.id)
+            )
+        ).all()
+    )
+    return (
+        meal.title,
+        meal.source_type,
+        meal.source_url,
+        meal.raw_input,
+        meal.prep_minutes,
+        meal.cook_minutes,
+        meal.pre_prep_notes,
+        meal.kid_variation_notes,
+        meal.tags or {},
+        list(meal.allergen_flags or []),
+        tuple(
+            (
+                component.role,
+                component.name,
+                component.prep_style,
+                component.instructions,
+                component.recipe_url,
+            )
+            for component in components
+        ),
+        tuple(
+            (
+                ingredient.canonical_name,
+                ingredient.display_name,
+                ingredient.quantity,
+                ingredient.unit,
+                ingredient.category,
+                ingredient.is_optional,
+                ingredient.for_kid_variation,
+            )
+            for ingredient in ingredients
+        ),
+    )
+
+
 async def _enrich_meal_task(
     meal_id: uuid.UUID,
     household_id: uuid.UUID,
@@ -137,13 +260,14 @@ async def _enrich_meal_task(
     skip_url_fetch: bool = False,
 ) -> None:
     async with session_factory() as session:
-        meal = await _get_meal(session, meal_id, household_id)
+        meal = await _get_meal(session, meal_id, household_id, for_update=True)
         if meal is None or meal.enrichment_status != "pending":
             return
         title = meal.title
         raw_input = meal.raw_input
         source_url = meal.source_url
-        initial_updated_at = meal.updated_at
+        source_type = meal.source_type
+        initial_recipe_state = await _recipe_state(session, meal)
         preserve_clipped_metadata = (
             meal.enrichment_skip_url_fetch
             and meal.source_type == "recipe_url"
@@ -153,7 +277,15 @@ async def _enrich_meal_task(
     try:
         scraped = None
         if source_url and not skip_url_fetch:
-            scraped = await recipe_fetcher.fetch(source_url)
+            try:
+                scraped = await recipe_fetcher.fetch(source_url)
+            except Exception:
+                if source_type != "ai_discovered" or not raw_input:
+                    raise
+                logger.info(
+                    "Recipe refetch failed for AI-discovered meal %s; enriching from saved brief",
+                    meal_id,
+                )
 
         scraped_text = ""
         if scraped is not None:
@@ -166,30 +298,7 @@ async def _enrich_meal_task(
                 f"\nScraped cook minutes: {scraped.cook_minutes}"
                 f"\nFallback page text: {(scraped.fallback_text or '')[:2000]}"
             )
-        user_prompt = (
-            "Extract a practical family meal into structured JSON. If the user provides only "
-            "a short dish name (e.g. 'Beef tacos', 'Cheese burgers', 'Spaghetti'), expand it "
-            "into a practical, realistic family-of-5 weeknight dinner with typical grocery "
-            "ingredients, sensible prep/cook minutes, simple components, and a helpful "
-            "kid_variation_notes suggestion (such as holding back seasoning/sauce). If the "
-            "user provides specific sides, shortcuts (e.g. frozen Spanish rice), or kid tweaks, "
-            "preserve every detail they gave. Preserve casual or semi-prepared items "
-            "(frozen rice, store-bought shells, meal helpers) as components with prep_style "
-            "semi_prepared or store_bought. Normalize ingredients for grocery lists and assign "
-            "the best category. In tags.cooking_methods, use canonical appliance slugs such as "
-            "air_fryer, instant_pot, slow_cooker, grill, smoker, oven, stovetop, sheet_pan, "
-            "rice_cooker, dutch_oven, or skillet_cast_iron whenever they apply. Every main "
-            "component's instructions must be clear, numbered, novice-safe cooking steps with "
-            "explicit oven or stovetop temperatures, cook durations, visual doneness cues, and "
-            "USDA safe internal temperatures for proteins: 165°F for poultry, 160°F for "
-            "ground beef or pork, and 145°F for pork chops, fish, and steaks. When scraped "
-            "instructions are present, preserve their specific steps, temperatures, and times "
-            "faithfully while filling any missing food-safety details; when expanding a casual "
-            "description, write concise practical steps rather than vague summaries.\n"
-            f"Meal title: {title or ''}\n"
-            f"User input: {raw_input or ''}"
-            f"{scraped_text}"
-        )
+        user_prompt = _enrichment_user_prompt(title, raw_input, scraped_text)
         result = await llm.complete_json(
             system_prompt=(
                 "You are SupperGrid's meal enrichment parser. Return only practical structured "
@@ -200,6 +309,7 @@ async def _enrich_meal_task(
             ),
             user_prompt=user_prompt,
             response_model=MealEnrichmentResult,
+            max_tokens=3000,
         )
     except Exception as exc:
         await _mark_failed(session_factory, meal_id, household_id, exc)
@@ -212,16 +322,47 @@ async def _enrich_meal_task(
                 return
             if meal.enrichment_status != "pending":
                 return
-            if meal.updated_at != initial_updated_at:
+            if await _recipe_state(session, meal) != initial_recipe_state:
                 meal.enrichment_status = "failed"
                 meal.enrichment_error = "Meal was edited during enrichment; retry AI enrich."
+                await session.commit()
+                return
+
+            household_allergies = await load_household_allergies(session, household_id)
+            people = await load_household_people_profiles(session, household_id)
+            assessment = assess_meal_safety(
+                title=result.title,
+                ingredients=[ingredient.display_name for ingredient in result.ingredients],
+                components=[
+                    value
+                    for component in result.components
+                    for value in component_safety_values(component.name, component.prep_style)
+                ],
+                llm_allergen_flags=result.allergen_flags,
+                household_allergies=household_allergies,
+                people=people,
+            )
+            introduced_hits = [
+                hit
+                for hit in assessment.hits
+                if not _allergen_in_source_evidence(
+                    hit, title=title, raw_input=raw_input, scraped=scraped
+                )
+            ]
+            if assessment.status == "blocked_allergen" and introduced_hits:
+                hit = introduced_hits[0]
+                meal.enrichment_status = "failed"
+                meal.enrichment_error = (
+                    "Enrichment introduced a hard-blocked allergen "
+                    f"({hit.allergen}: {hit.ingredient}); recipe details were not saved."
+                )
                 await session.commit()
                 return
 
             await _replace_children(session, meal, result)
             if not preserve_clipped_metadata:
                 meal.title = result.title
-            if meal.source_type != "recipe_url":
+            if meal.source_type not in {"recipe_url", "ai_discovered"}:
                 meal.source_type = result.source_type
             if not preserve_clipped_metadata or meal.prep_minutes is None:
                 meal.prep_minutes = result.prep_minutes

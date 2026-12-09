@@ -2,9 +2,8 @@ import uuid
 from datetime import date, datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.meals.enrichment import EnrichedComponent, EnrichedIngredient
 from app.meals.schemas import MealTags
 from app.safety.allergens import AllergenAssessment
 from app.shopping.schemas import SlotFeedbackSummaryOut
@@ -60,22 +59,22 @@ class SlotRerollRequest(BaseModel):
     notes: str | None = Field(default=None, max_length=500)
 
 
-class ProposedNewMeal(BaseModel):
+class SlimProposedNewMeal(BaseModel):
+    """Fast first-pass meal choice; ingredients/instructions are enriched asynchronously."""
+
+    model_config = ConfigDict(extra="forbid")
+
     title: str = Field(min_length=1, max_length=200)
+    brief_description: str = Field(min_length=1, max_length=500)
     source_url: str | None = None
     prep_minutes: int | None = Field(default=None, ge=0, le=1440)
     cook_minutes: int | None = Field(default=None, ge=0, le=1440)
-    pre_prep_notes: str | None = None
-    kid_variation_notes: str | None = None
-    tags: MealTags = Field(default_factory=MealTags)
-    allergen_flags: list[str] = Field(default_factory=list)
-    components: list[EnrichedComponent] = Field(default_factory=list)
-    ingredients: list[EnrichedIngredient] = Field(default_factory=list)
 
 
 class _ProposalBase(BaseModel):
-    existing_meal_id: uuid.UUID | None = None
-    new_meal: ProposedNewMeal | None = None
+    model_config = ConfigDict(extra="forbid")
+    existing_meal_id: uuid.UUID | None
+    new_meal: SlimProposedNewMeal | None
     custom_kid_notes: str | None = None
     custom_pre_prep_notes: str | None = None
     reasoning_badge: str = Field(max_length=160)
@@ -88,15 +87,16 @@ class _ProposalBase(BaseModel):
         return self
 
 
-class PlannedSlotDraft(_ProposalBase):
+class SlimPlannedSlotDraft(_ProposalBase):
     day_of_week: int = Field(ge=0, le=6)
 
 
-class PlannedWeekDraft(BaseModel):
-    slots: list[PlannedSlotDraft]
+class SlimPlannedWeekDraft(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    slots: list[SlimPlannedSlotDraft]
 
 
-class SingleSlotProposal(_ProposalBase):
+class SlimSingleSlotProposal(_ProposalBase):
     pass
 
 
@@ -136,6 +136,7 @@ class PlanSlotMealOut(BaseModel):
     pre_prep_notes: str | None
     tags: MealTags
     ingredient_count: int
+    enrichment_status: str
     avg_rating: float | None = None
 
 

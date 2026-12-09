@@ -56,6 +56,7 @@ function plannerMeal(
     pre_prep_notes: status === 'candidate' ? 'Chop vegetables ahead.' : 'Chop toppings ahead.',
     tags: { proteins: ['chicken'], cuisines: ['american'], cooking_methods: [], effort_level: 'quick' },
     ingredient_count: 3,
+    enrichment_status: status === 'candidate' ? 'pending' : 'ready',
   }
 }
 
@@ -211,6 +212,7 @@ describe('weekly meal planner', () => {
     expect(screen.getByText(/Plain taco beef/)).toBeInTheDocument()
     expect(screen.getByText(/Chop toppings ahead/)).toBeInTheDocument()
     expect(screen.getByText('New Idea')).toBeInTheDocument()
+    expect(screen.getByText('Preparing recipe & ingredients…')).toBeInTheDocument()
     expect(calls.find((call) => call.route === 'POST /api/v1/meal-plans/generate')?.body).toMatchObject({
       week_start_date: weekStart,
       use_deals: true,

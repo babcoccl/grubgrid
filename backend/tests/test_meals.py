@@ -10,7 +10,7 @@ from app.adapters.recipes.stub import StubRecipeFetcher
 from app.meals.enrichment import enrich_meal_task
 from app.meals.models import Meal, MealComponent, MealIngredient
 from app.meals.schemas import MealIngredientIn
-from tests.conftest import TestSession
+from tests.conftest import TestSession, meal_enrichment_fixture
 
 
 async def _register(client: AsyncClient, email: str, household: str = "Meal House") -> None:
@@ -117,6 +117,75 @@ async def test_create_with_explicit_ingredients_is_ready_without_enrichment(
     assert llm_provider.calls == []
 
 
+async def test_enrichment_rejects_hard_blocked_allergen_introduced_by_llm(
+    client: AsyncClient, llm_provider: StubLLMProvider
+) -> None:
+    await _register(client, "enrich-allergen@example.com")
+    patch = await client.patch("/api/v1/households/current", json={"allergies": ["peanuts"]})
+    assert patch.status_code == 200, patch.text
+    fixture = meal_enrichment_fixture()
+    fixture["ingredients"][0]["display_name"] = "Peanut butter"
+    llm_provider.set_json_fixture("MealEnrichmentResult", fixture)
+
+    resp = await client.post("/api/v1/meals", json={"raw_input": "Simple chicken rice"})
+
+    assert resp.status_code == 201, resp.text
+    detail = (await client.get(f"/api/v1/meals/{resp.json()['id']}")).json()
+    assert detail["enrichment_status"] == "failed"
+    assert "hard-blocked allergen" in detail["enrichment_error"]
+    assert detail["ingredient_count"] == 0
+
+
+async def test_enrichment_rejects_allergen_substitution_not_present_in_source(
+    client: AsyncClient, llm_provider: StubLLMProvider
+) -> None:
+    await _register(client, "enrich-allergen-substitution@example.com")
+    patch = await client.patch("/api/v1/households/current", json={"allergies": ["milk"]})
+    assert patch.status_code == 200, patch.text
+    fixture = meal_enrichment_fixture()
+    fixture["ingredients"][0]["display_name"] = "Whole milk"
+    llm_provider.set_json_fixture("MealEnrichmentResult", fixture)
+
+    resp = await client.post("/api/v1/meals", json={"raw_input": "Oat milk pasta"})
+
+    assert resp.status_code == 201, resp.text
+    detail = (await client.get(f"/api/v1/meals/{resp.json()['id']}")).json()
+    assert detail["enrichment_status"] == "failed"
+    assert "hard-blocked allergen" in detail["enrichment_error"]
+    assert detail["ingredient_count"] == 0
+
+
+async def test_clipped_recipe_with_household_allergen_saves_with_warning(
+    client: AsyncClient, llm_provider: StubLLMProvider
+) -> None:
+    await _register(client, "clip-allergen@example.com")
+    patch = await client.patch("/api/v1/households/current", json={"allergies": ["peanuts"]})
+    assert patch.status_code == 200, patch.text
+    fixture = meal_enrichment_fixture()
+    fixture["ingredients"][0]["display_name"] = "Peanut butter"
+    llm_provider.set_json_fixture("MealEnrichmentResult", fixture)
+
+    resp = await client.post(
+        "/api/v1/meals/clip",
+        json={
+            "source_url": "https://recipes.example.com/peanut-noodles",
+            "page_title": "Peanut noodles",
+            "json_ld_recipe": {
+                "@type": "Recipe",
+                "name": "Peanut noodles",
+                "recipeIngredient": ["2 tbsp peanut butter", "8 oz noodles"],
+                "recipeInstructions": ["Cook noodles.", "Stir in peanut sauce."],
+            },
+        },
+    )
+
+    assert resp.status_code == 201, resp.text
+    detail = (await client.get(f"/api/v1/meals/{resp.json()['id']}")).json()
+    assert detail["enrichment_status"] == "ready"
+    assert detail["ingredient_count"] == 2
+    assert detail["safety"]["status"] == "blocked_allergen"
+
+
 async def test_bulk_seed_mixed_entries_enriches_all(client: AsyncClient) -> None:
     await _register(client, "bulk@example.com")
     resp = await client.post(
@@ -172,6 +241,33 @@ async def test_recipe_fetch_failure_marks_meal_failed(
     detail = (await client.get(f"/api/v1/meals/{resp.json()['id']}")).json()
     assert detail["enrichment_status"] == "failed"
     assert "blocked recipe host" in detail["enrichment_error"]
+
+
+async def test_ai_discovered_meal_enriches_from_saved_brief_when_refetch_fails(
+    client: AsyncClient, llm_provider: StubLLMProvider, recipe_fetcher: StubRecipeFetcher
+) -> None:
+    await _register(client, "ai-refetch-failure@example.com")
+    resp = await client.post(
+        "/api/v1/meals",
+        json={"title": "Chicken bowls", "raw_input": "Chicken rice bowls", "auto_enrich": False},
+    )
+    assert resp.status_code == 201, resp.text
+    meal_id = uuid.UUID(resp.json()["id"])
+    async with TestSession() as session:
+        meal = await session.get(Meal, meal_id)
+        assert meal is not None
+        meal.source_type = "ai_discovered"
+        meal.source_url = "https://recipes.example.com/blocked"
+        meal.enrichment_status = "pending"
+        await session.commit()
+        household_id = meal.household_id
+    recipe_fetcher.error = RuntimeError("blocked recipe host")
+
+    await enrich_meal_task(meal_id, household_id, TestSession, llm_provider, recipe_fetcher)
+
+    detail = (await client.get(f"/api/v1/meals/{meal_id}")).json()
+    assert detail["enrichment_status"] == "ready"
+    assert detail["ingredient_count"] == 2
 
 
 async def test_enrich_with_pasted_text_and_title_only_skip_url_fetch(
@@ -455,6 +551,50 @@ async def test_enrichment_does_not_overwrite_intervening_edit(
     assert detail["title"] == "Edited by user"
     assert detail["enrichment_status"] == "failed"
     assert detail["enrichment_error"] == "Meal was edited during enrichment; retry AI enrich."
+
+
+async def test_feedback_during_enrichment_does_not_discard_completed_recipe(
+    client: AsyncClient, llm_provider: StubLLMProvider, recipe_fetcher: StubRecipeFetcher
+) -> None:
+    await _register(client, "feedback-race@example.com")
+    resp = await client.post(
+        "/api/v1/meals",
+        json={"title": "Original", "raw_input": "Tacos", "auto_enrich": False},
+    )
+    assert resp.status_code == 201
+    meal_id = uuid.UUID(resp.json()["id"])
+    async with TestSession() as session:
+        meal = await session.get(Meal, meal_id)
+        assert meal is not None
+        meal.enrichment_status = "pending"
+        await session.commit()
+        household_id = meal.household_id
+
+    started = asyncio.Event()
+    release = asyncio.Event()
+    original_complete_json = llm_provider.complete_json
+
+    async def blocking_complete_json(**kwargs):
+        started.set()
+        await release.wait()
+        return await original_complete_json(**kwargs)
+
+    llm_provider.complete_json = blocking_complete_json
+    task = asyncio.create_task(
+        enrich_meal_task(meal_id, household_id, TestSession, llm_provider, recipe_fetcher)
+    )
+    await asyncio.wait_for(started.wait(), timeout=1)
+    feedback = await client.post(
+        f"/api/v1/meals/{meal_id}/feedback", json={"rating": "loved", "notes": None}
+    )
+    assert feedback.status_code == 201, feedback.text
+    release.set()
+    await task
+
+    detail = (await client.get(f"/api/v1/meals/{meal_id}")).json()
+    assert detail["enrichment_status"] == "ready"
+    assert detail["ingredient_count"] == 2
+    assert detail["avg_rating"] == 5.0
 
 
 async def test_duplicate_enrichment_tasks_do_not_mark_success_failed(

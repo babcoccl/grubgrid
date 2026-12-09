@@ -116,6 +116,7 @@ function meal(id: string, title: string): Schemas['PlanSlotMealOut'] {
     pre_prep_notes: null,
     tags: { proteins: [], cuisines: [], cooking_methods: [], effort_level: 'quick' },
     ingredient_count: 2,
+    enrichment_status: 'ready',
   }
 }
 

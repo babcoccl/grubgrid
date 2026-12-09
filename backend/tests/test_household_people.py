@@ -236,7 +236,7 @@ async def test_planner_does_not_exclude_non_blocking_person_allergen(
     other = await _add_meal(client, "Plain Pasta", ingredients=["Pasta"])
 
     llm_provider.set_json_fixture(
-        "PlannedWeekDraft",
+        "SlimPlannedWeekDraft",
         {
             "slots": [
                 _slot(1, existing_meal_id=tacos["id"]),
@@ -268,7 +268,7 @@ async def test_planner_hard_blocks_when_person_blocking(
     ]
 
     llm_provider.set_json_fixture(
-        "PlannedWeekDraft",
+        "SlimPlannedWeekDraft",
         {
             "slots": [
                 _slot(day, existing_meal_id=others[(day - 1) % 4]["id"]) for day in (1, 2, 3, 4, 5)
@@ -282,32 +282,13 @@ async def test_planner_hard_blocks_when_person_blocking(
     # Stage 4: new-meal candidates with the blocking allergen are also rejected.
     bad_new = {
         "title": "Cheesy Casserole",
+        "brief_description": "Casserole with a cheddar cheese sauce.",
         "source_url": None,
         "prep_minutes": 10,
         "cook_minutes": 30,
-        "pre_prep_notes": None,
-        "kid_variation_notes": None,
-        "tags": {
-            "proteins": ["beef"],
-            "cuisines": [],
-            "cooking_methods": [],
-            "effort_level": "quick",
-        },
-        "allergen_flags": [],
-        "components": [{"role": "main", "name": "Cheesy Casserole", "prep_style": "from_scratch"}],
-        "ingredients": [
-            {
-                "display_name": "Cheddar cheese",
-                "quantity": 1,
-                "unit": "cup",
-                "category": "dairy",
-                "is_optional": False,
-                "for_kid_variation": False,
-            }
-        ],
     }
     llm_provider.set_json_fixture(
-        "PlannedWeekDraft",
+        "SlimPlannedWeekDraft",
         {
             "slots": [
                 _slot(1, existing_meal_id=others[0]["id"]),

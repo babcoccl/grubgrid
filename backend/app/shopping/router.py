@@ -6,7 +6,7 @@ from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, status
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.adapters.exports.base import ExportItem
@@ -231,6 +231,28 @@ async def _hydrate(db: AsyncSession, ctx: AuthContext, shopping: ShoppingList) -
     )
 
 
+async def _enrichment_status_counts(
+    db: AsyncSession, ctx: AuthContext, week: date
+) -> dict[str, int]:
+    rows = (
+        await db.execute(
+            select(Meal.enrichment_status, func.count(func.distinct(Meal.id)))
+            .select_from(Meal)
+            .join(MealPlanSlot, MealPlanSlot.meal_id == Meal.id)
+            .join(MealPlan, MealPlan.id == MealPlanSlot.meal_plan_id)
+            .where(
+                Meal.household_id == ctx.household_id,
+                MealPlanSlot.household_id == ctx.household_id,
+                MealPlan.household_id == ctx.household_id,
+                MealPlan.week_start_date == week,
+                Meal.enrichment_status.in_(["pending", "failed"]),
+            )
+            .group_by(Meal.enrichment_status)
+        )
+    ).all()
+    return {str(status): int(count) for status, count in rows}
+
+
 @shopping_router.get("/current")
 async def current(
     ctx: CurrentContext,
@@ -249,9 +271,12 @@ async def current(
             ShoppingList.created_at.desc(),
         )
     )
+    enrichment_counts = await _enrichment_status_counts(db, ctx, week)
     return CurrentShoppingListResponse(
         week_start_date=week,
         shopping_list=await _hydrate(db, ctx, shopping) if shopping else None,
+        pending_enrichment_count=enrichment_counts.get("pending", 0),
+        failed_enrichment_count=enrichment_counts.get("failed", 0),
     )
 
 
@@ -275,6 +300,20 @@ async def generate(
             status.HTTP_404_NOT_FOUND,
             "Generate a meal plan for this week before building a shopping list.",
         )
+    if plan is not None:
+        enrichment_counts = await _enrichment_status_counts(db, ctx, plan.week_start_date)
+        if enrichment_counts.get("pending", 0) > 0:
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                "Wait for planned meal recipe preparation to finish before refreshing "
+                "the shopping list.",
+            )
+        if enrichment_counts.get("failed", 0) > 0:
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                "Resolve failed planned meal recipe preparation before refreshing "
+                "the shopping list.",
+            )
     if plan is None:
         existing = await db.scalar(
             select(ShoppingList)

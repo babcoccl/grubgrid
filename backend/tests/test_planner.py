@@ -15,8 +15,8 @@ from app.planner.engine import (
     DiscoveryContext,
     PlannerContext,
     _discovery_prompt_lines,
-    _scraped_instructions,
     _search_queries,
+    clear_discovery_cache,
     discover_recipes,
 )
 from tests.conftest import TestSession
@@ -111,45 +111,10 @@ async def _add_store_and_deal(
 def _new_meal(title: str, *, url: str | None = "https://recipes.example.com/1") -> dict:
     return {
         "title": title,
+        "brief_description": f"{title} with chicken, broccoli, and a simple pan sauce.",
         "source_url": url,
         "prep_minutes": 12,
         "cook_minutes": 25,
-        "pre_prep_notes": "Chop vegetables the night before.",
-        "kid_variation_notes": "Keep a plain portion before seasoning.",
-        "tags": {
-            "proteins": ["chicken"],
-            "cuisines": ["american"],
-            "cooking_methods": ["sheet pan"],
-            "effort_level": "quick",
-        },
-        "allergen_flags": [],
-        "components": [
-            {
-                "role": "main",
-                "name": title,
-                "prep_style": "from_scratch",
-                "instructions": None,
-                "recipe_url": None,
-            }
-        ],
-        "ingredients": [
-            {
-                "display_name": "Chicken thighs",
-                "quantity": 1.5,
-                "unit": "lb",
-                "category": "meat",
-                "is_optional": False,
-                "for_kid_variation": False,
-            },
-            {
-                "display_name": "Broccoli",
-                "quantity": 1,
-                "unit": "head",
-                "category": "produce",
-                "is_optional": False,
-                "for_kid_variation": False,
-            },
-        ],
     }
 
 
@@ -298,6 +263,104 @@ async def test_sale_reroll_preserves_preferred_site_queries() -> None:
     assert all("recipe sale" not in query for query in search_provider.queries)
 
 
+class StaticSearchProvider:
+    def __init__(self, results: list[SearchResult]) -> None:
+        self.results = results
+        self.queries: list[str] = []
+
+    async def search(self, query: str, *, max_results: int = 5) -> list[SearchResult]:
+        self.queries.append(query)
+        return self.results
+
+
+def _unit_context(household_id: uuid.UUID, allergies: list[str] | None = None) -> PlannerContext:
+    household = Household(id=household_id, name="Unit House", settings_json={})
+    return PlannerContext(
+        household=household,
+        week_start_date=date(2026, 12, 6),
+        deals=[],
+        eligible_favorites=[],
+        ingredient_names={},
+        component_names={},
+        allergies=allergies or [],
+        dislikes=[],
+    )
+
+
+async def test_discovery_scrape_stage_hard_blocks_scraped_raw_allergen() -> None:
+    context = _unit_context(uuid.uuid4(), allergies=["peanuts"])
+    url = "https://recipes.example.com/peanut-stew"
+    search = StaticSearchProvider(
+        [SearchResult(title="Safe sounding stew", url=url, snippet="A family dinner")]
+    )
+
+    discovery = await discover_recipes(
+        context,
+        search,  # type: ignore[arg-type]
+        StubRecipeFetcher(
+            {
+                url: ScrapedRecipe(
+                    url=url,
+                    title="Safe sounding stew",
+                    raw_ingredients=["1 cup peanut butter", "2 cups rice"],
+                    instructions="Cook and serve.",
+                )
+            }
+        ),
+        desired_new=1,
+    )
+
+    assert discovery.scraped == {}
+    assert discovery.results == []
+    assert discovery.allowed_urls == set()
+    clear_discovery_cache()
+
+
+async def test_discovery_cache_isolated_by_household_and_safety_inputs() -> None:
+    clear_discovery_cache()
+    first = uuid.uuid4()
+    second = uuid.uuid4()
+    url = "https://recipes.example.com/chicken-rice"
+    search = StaticSearchProvider(
+        [SearchResult(title="Chicken rice", url=url, snippet="A safe chicken dinner")]
+    )
+    try:
+        first_context = _unit_context(first)
+        await discover_recipes(
+            first_context,
+            search,
+            StubRecipeFetcher(),
+            desired_new=1,  # type: ignore[arg-type]
+        )
+        calls_after_first = len(search.queries)
+        await discover_recipes(
+            first_context,
+            search,
+            StubRecipeFetcher(),
+            desired_new=1,  # type: ignore[arg-type]
+        )
+        assert len(search.queries) == calls_after_first
+
+        await discover_recipes(
+            _unit_context(second),
+            search,
+            StubRecipeFetcher(),
+            desired_new=1,  # type: ignore[arg-type]
+        )
+        assert len(search.queries) > calls_after_first
+
+        calls_after_second_household = len(search.queries)
+        await discover_recipes(
+            _unit_context(first, allergies=["peanuts"]),
+            search,
+            StubRecipeFetcher(),  # type: ignore[arg-type]
+            desired_new=1,
+        )
+        assert len(search.queries) > calls_after_second_household
+    finally:
+        clear_discovery_cache()
+
+
 async def test_generate_requires_confirmed_allergies(client: AsyncClient) -> None:
     await _register(client, "gate@example.com", confirm_allergies=False)
     resp = await client.post("/api/v1/meal-plans/generate", json={})
@@ -312,7 +375,7 @@ async def test_generate_weekly_plan_mixes_favorites_candidates_overrides_and_dea
     favorites = await _seed_favorites(client)
     _store, deal = await _add_store_and_deal(client)
     llm_provider.set_json_fixture(
-        "PlannedWeekDraft",
+        "SlimPlannedWeekDraft",
         _week_fixture([meal["id"] for meal in favorites], deal_id=deal["id"]),
     )
 
@@ -327,8 +390,9 @@ async def test_generate_weekly_plan_mixes_favorites_candidates_overrides_and_dea
     assert {slot["meal"]["status"] for slot in planned} == {"active", "candidate"}
     candidates = [slot["meal"] for slot in planned if slot["meal"]["status"] == "candidate"]
     assert len(candidates) == 2
-    assert candidates[0]["ingredient_count"] == 2
-    assert candidates[0]["kid_variation_notes"]
+    assert candidates[0]["ingredient_count"] == 0
+    assert candidates[0]["enrichment_status"] == "pending"
+    assert candidates[0]["kid_variation_notes"] is None
     assert by_day[1]["matched_deals"][0]["id"] == deal["id"]
     assert by_day[1]["matched_deals"][0]["store_name"] == "Hannaford"
     assert plan["generation_summary"]["dinners_requested"] == 5
@@ -353,7 +417,7 @@ async def test_expired_deals_are_not_matched_after_valid_through(
     valid_through = (week + timedelta(days=1)).isoformat()
     _store, deal = await _add_store_and_deal(client, valid_through=valid_through)
     llm_provider.set_json_fixture(
-        "PlannedWeekDraft",
+        "SlimPlannedWeekDraft",
         {
             "slots": [
                 _slot(
@@ -386,9 +450,9 @@ async def test_allergy_gate_filters_corpus_and_drops_allergenic_ai_meal(
     safe_one = await _add_meal(client, "Safe chicken")
     safe_two = await _add_meal(client, "Safe beef", protein="beef")
     allergenic_new = _new_meal("Peanut chicken")
-    allergenic_new["ingredients"][0]["display_name"] = "Peanut butter chicken"
+    allergenic_new["brief_description"] = "Peanut butter chicken with noodles."
     llm_provider.set_json_fixture(
-        "PlannedWeekDraft",
+        "SlimPlannedWeekDraft",
         {
             "slots": [
                 _slot(1, existing_meal_id=unsafe["id"]),
@@ -413,7 +477,7 @@ async def test_hallucinated_new_meal_url_is_stripped(
     favorites = await _seed_favorites(client, 1)
     hallucinated = _new_meal("Hallucinated URL Meal", url="https://made-up.example.com/nope")
     llm_provider.set_json_fixture(
-        "PlannedWeekDraft",
+        "SlimPlannedWeekDraft",
         {"slots": [_slot(1, new_meal=hallucinated), _slot(2, existing_meal_id=favorites[0]["id"])]},
     )
     plan = await _generate(client, {"dinners_count": 1})
@@ -430,7 +494,7 @@ async def test_llm_failure_preserves_existing_plan_and_empty_search_still_plans(
     await _register(client, "resilience@example.com")
     favorites = await _seed_favorites(client)
     llm_provider.set_json_fixture(
-        "PlannedWeekDraft", _week_fixture([meal["id"] for meal in favorites])
+        "SlimPlannedWeekDraft", _week_fixture([meal["id"] for meal in favorites])
     )
     search_provider._results = []  # noqa: SLF001 - offline resilience fixture
     first = await _generate(client)
@@ -451,14 +515,14 @@ async def test_single_night_reroll_changes_only_target_and_locked_plan_allows_ed
     await _register(client, "reroll@example.com")
     favorites = await _seed_favorites(client)
     llm_provider.set_json_fixture(
-        "PlannedWeekDraft", _week_fixture([meal["id"] for meal in favorites])
+        "SlimPlannedWeekDraft", _week_fixture([meal["id"] for meal in favorites])
     )
     plan = await _generate(client)
     target = next(slot for slot in plan["slots"] if slot["slot_type"] == "planned_meal")
     before = {slot["id"]: slot["meal_id"] for slot in plan["slots"]}
 
     llm_provider.set_json_fixture(
-        "SingleSlotProposal",
+        "SlimSingleSlotProposal",
         {
             "existing_meal_id": None,
             "new_meal": _new_meal("Rerolled Salmon", url="https://recipes.example.com/1"),
@@ -497,13 +561,13 @@ async def test_reroll_modes_reject_wrong_proposal_type(
     await _register(client, "reroll-modes@example.com")
     favorites = await _seed_favorites(client, 4)
     llm_provider.set_json_fixture(
-        "PlannedWeekDraft", _week_fixture([meal["id"] for meal in favorites])
+        "SlimPlannedWeekDraft", _week_fixture([meal["id"] for meal in favorites])
     )
     plan = await _generate(client)
     target = next(slot for slot in plan["slots"] if slot["day_of_week"] == 1)
 
     llm_provider.set_json_fixture(
-        "SingleSlotProposal",
+        "SlimSingleSlotProposal",
         {
             "existing_meal_id": favorites[3]["id"],
             "new_meal": None,
@@ -522,14 +586,10 @@ async def test_reroll_modes_reject_wrong_proposal_type(
     assert resp.json()["meal"]["title"] == "Stub Recipe"
     detail = await client.get(f"/api/v1/meals/{resp.json()['meal_id']}")
     assert detail.status_code == 200, detail.text
-    instructions = detail.json()["components"][0]["instructions"]
-    assert "USDA safe internal temperature" in instructions
-    assert "ground poultry" in instructions
-    assert "3-minute rest" in instructions
-    assert "food thermometer" in instructions
+    assert detail.json()["enrichment_status"] in {"pending", "ready", "failed"}
 
     llm_provider.set_json_fixture(
-        "SingleSlotProposal",
+        "SlimSingleSlotProposal",
         {
             "existing_meal_id": None,
             "new_meal": _new_meal("Mode Mismatch Soup", url="https://recipes.example.com/1"),
@@ -622,7 +682,7 @@ async def test_lock_unlock_is_idempotent_and_regeneration_is_always_editable(
     await _register(client, "lock@example.com")
     favorites = await _seed_favorites(client)
     llm_provider.set_json_fixture(
-        "PlannedWeekDraft", _week_fixture([meal["id"] for meal in favorites])
+        "SlimPlannedWeekDraft", _week_fixture([meal["id"] for meal in favorites])
     )
     plan = await _generate(client)
     candidate_ids = [
@@ -722,7 +782,7 @@ async def test_planner_multi_tenant_isolation_and_adversarial_llm_ids(
         for slot in fixture["slots"][1:]:
             slot["existing_meal_id"] = favorite_a["id"]
         # Make B regenerate with this adversarial fixture.
-        llm_provider.set_json_fixture("PlannedWeekDraft", fixture)
+        llm_provider.set_json_fixture("SlimPlannedWeekDraft", fixture)
         regenerated = await client_b.post("/api/v1/meal-plans/generate", json={})
         assert regenerated.status_code == 201, regenerated.text
         body = regenerated.json()
@@ -758,9 +818,9 @@ async def test_hidden_allergens_hard_block_stage_one_corpus_and_stage_four_ai(
     safe_one = await _add_meal(client, "Safe chicken")
     safe_two = await _add_meal(client, "Safe beef", protein="beef")
     pesto_new = _new_meal("Pasta night")
-    pesto_new["ingredients"][0]["display_name"] = "Basil pesto"
+    pesto_new["brief_description"] = "Pasta tossed with basil pesto."
     llm_provider.set_json_fixture(
-        "PlannedWeekDraft",
+        "SlimPlannedWeekDraft",
         {
             "slots": [
                 _slot(1, existing_meal_id=fishy["id"]),
@@ -786,14 +846,14 @@ async def test_reroll_conflict_preserves_existing_dinner_slot(
     await _register(client, "reroll-preserve@example.com", dinners=1)
     favorite = await _add_meal(client, "Only Favorite")
     llm_provider.set_json_fixture(
-        "PlannedWeekDraft", {"slots": [_slot(1, existing_meal_id=favorite["id"])]}
+        "SlimPlannedWeekDraft", {"slots": [_slot(1, existing_meal_id=favorite["id"])]}
     )
     plan = await _generate(client, {"dinners_count": 1})
     target = next(slot for slot in plan["slots"] if slot["day_of_week"] == 1)
     assert target["meal_id"] == favorite["id"]
 
     llm_provider.set_json_fixture(
-        "SingleSlotProposal",
+        "SlimSingleSlotProposal",
         {
             "existing_meal_id": favorite["id"],
             "new_meal": None,
@@ -822,13 +882,13 @@ async def test_reroll_accepts_new_meal_when_existing_id_is_invalid(
     await _register(client, "reroll-independent@example.com", dinners=1)
     favorite = await _add_meal(client, "Current Dinner")
     llm_provider.set_json_fixture(
-        "PlannedWeekDraft", {"slots": [_slot(1, existing_meal_id=favorite["id"])]}
+        "SlimPlannedWeekDraft", {"slots": [_slot(1, existing_meal_id=favorite["id"])]}
     )
     plan = await _generate(client, {"dinners_count": 1})
     target = next(slot for slot in plan["slots"] if slot["day_of_week"] == 1)
 
     llm_provider.set_json_fixture(
-        "SingleSlotProposal",
+        "SlimSingleSlotProposal",
         {
             "existing_meal_id": favorite["id"],
             "new_meal": _new_meal("Independent New Recipe", url="https://recipes.example.com/1"),
@@ -848,7 +908,7 @@ async def test_reroll_accepts_new_meal_when_existing_id_is_invalid(
     assert resp.json()["slot_type"] == "planned_meal"
 
 
-def test_discovery_prompt_includes_scraped_instructions_and_food_safety_guidance() -> None:
+def test_discovery_prompt_is_slim_and_lineup_prompt_avoids_recipe_detail() -> None:
     instructions = "  Preheat oven to 425°F.\n\nBake chicken for 25 minutes.  " + "x" * 650
     url = "https://recipes.example.com/safe-chicken"
     discovery = DiscoveryContext(
@@ -868,25 +928,12 @@ def test_discovery_prompt_includes_scraped_instructions_and_food_safety_guidance
 
     prompt = _discovery_prompt_lines(discovery)
 
-    assert "instructions=Preheat oven to 425°F. Bake chicken for 25 minutes." in prompt
+    assert "ingredients=1 lb chicken" in prompt
+    assert "instructions=" not in prompt
     assert "\n" not in prompt
     assert len(prompt) < 900
-    assert "165°F" in PLANNER_SYSTEM_PROMPT
-    assert "160°F" in PLANNER_SYSTEM_PROMPT
-    assert "145°F" in PLANNER_SYSTEM_PROMPT
-    assert "numbered" in PLANNER_SYSTEM_PROMPT
-    assert "cook durations" in PLANNER_SYSTEM_PROMPT
-
-
-def test_scraped_instructions_rejects_overlong_recipes_instead_of_dropping_steps() -> None:
-    overlong = "Cook the chicken carefully. " * 200
-    assert _scraped_instructions(overlong) is None
-
-    short = _scraped_instructions("  Bake until golden.  ")
-    assert short is not None
-    assert short.startswith("Bake until golden.")
-    assert "USDA safe internal temperature" in short
-    assert len(short) <= 4000
+    assert "brief_description" in PLANNER_SYSTEM_PROMPT
+    assert "do not write full ingredient lists" in PLANNER_SYSTEM_PROMPT
 
 
 async def test_feedback_does_not_follow_replaced_slot_meal(
@@ -896,7 +943,7 @@ async def test_feedback_does_not_follow_replaced_slot_meal(
     original = await _add_meal(client, "Original Dinner")
     replacement = await _add_meal(client, "Replacement Dinner")
     llm_provider.set_json_fixture(
-        "PlannedWeekDraft", {"slots": [_slot(1, existing_meal_id=original["id"])]}
+        "SlimPlannedWeekDraft", {"slots": [_slot(1, existing_meal_id=original["id"])]}
     )
     plan = await _generate(client, {"dinners_count": 1})
     target = next(slot for slot in plan["slots"] if slot["day_of_week"] == 1)
@@ -924,7 +971,7 @@ async def test_generate_and_manual_assignment_track_distinct_planned_meals(
     await _register(client, "tracking@example.com")
     favorites = await _seed_favorites(client)
     llm_provider.set_json_fixture(
-        "PlannedWeekDraft", _week_fixture([meal["id"] for meal in favorites])
+        "SlimPlannedWeekDraft", _week_fixture([meal["id"] for meal in favorites])
     )
 
     plan = await _generate(client)

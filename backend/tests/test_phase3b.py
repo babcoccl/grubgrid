@@ -206,7 +206,7 @@ async def test_saved_schedule_allocates_slot_types_and_shapes_planner_prompt(
         for index in range(4)
     ]
     llm_provider.set_json_fixture(
-        "PlannedWeekDraft",
+        "SlimPlannedWeekDraft",
         {
             "slots": [
                 existing_slot(day, favorites[index]["id"]) for index, day in enumerate((1, 2, 4, 5))
@@ -301,7 +301,7 @@ async def test_time_budget_warning_and_slow_cooker_hands_off_time(
     )
 
     llm_provider.set_json_fixture(
-        "PlannedWeekDraft", {"slots": [existing_slot(2, long_meal["id"])]}
+        "SlimPlannedWeekDraft", {"slots": [existing_slot(2, long_meal["id"])]}
     )
     plan = await generate(client, {"days": [2], "dinners_count": 1})
     tuesday = next(slot for slot in plan["slots"] if slot["day_of_week"] == 2)
@@ -312,7 +312,7 @@ async def test_time_budget_warning_and_slow_cooker_hands_off_time(
     )
 
     llm_provider.set_json_fixture(
-        "PlannedWeekDraft", {"slots": [existing_slot(2, slow_meal["id"])]}
+        "SlimPlannedWeekDraft", {"slots": [existing_slot(2, slow_meal["id"])]}
     )
     slow_plan = await generate(client, {"days": [2], "dinners_count": 1})
     slow_warnings = slow_plan["generation_summary"]["warnings"]
@@ -328,7 +328,7 @@ async def test_unowned_specialized_appliance_warning_respects_household_inventor
         client, "Instant Pot Chicken", cooking_methods=["instant_pot"]
     )
     llm_provider.set_json_fixture(
-        "PlannedWeekDraft", {"slots": [existing_slot(2, instant_pot_meal["id"])]}
+        "SlimPlannedWeekDraft", {"slots": [existing_slot(2, instant_pot_meal["id"])]}
     )
 
     unowned_plan = await generate(client, {"days": [2], "dinners_count": 1})
@@ -356,7 +356,7 @@ async def test_pre_prep_reminders_hydrate_chronologically_and_prefer_custom_note
     monday_meal = await add_meal(client, "Monday Chicken", pre_prep_notes="Meal prep Monday.")
     tuesday_meal = await add_meal(client, "Tuesday Chicken", pre_prep_notes="Meal prep Tuesday.")
     llm_provider.set_json_fixture(
-        "PlannedWeekDraft",
+        "SlimPlannedWeekDraft",
         {
             "slots": [
                 existing_slot(2, tuesday_meal["id"]),

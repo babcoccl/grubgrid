@@ -68,45 +68,10 @@ def default_planned_week_fixture() -> dict[str, object]:
     unknown_favorite = "00000000-0000-0000-0000-000000000000"
     new_meal = {
         "title": "Sheet Pan Chicken and Vegetables",
+        "brief_description": "Seasoned sheet pan chicken with roasted vegetables.",
         "source_url": "https://recipes.example.com/1",
         "prep_minutes": 15,
         "cook_minutes": 30,
-        "pre_prep_notes": "Chop vegetables the night before.",
-        "kid_variation_notes": "Keep some chicken and vegetables plain before seasoning.",
-        "tags": {
-            "proteins": ["chicken"],
-            "cuisines": ["american"],
-            "cooking_methods": ["sheet pan"],
-            "effort_level": "quick",
-        },
-        "allergen_flags": [],
-        "components": [
-            {
-                "role": "main",
-                "name": "Sheet pan chicken",
-                "prep_style": "from_scratch",
-                "instructions": None,
-                "recipe_url": None,
-            }
-        ],
-        "ingredients": [
-            {
-                "display_name": "Chicken thighs",
-                "quantity": 1.5,
-                "unit": "lb",
-                "category": "meat",
-                "is_optional": False,
-                "for_kid_variation": False,
-            },
-            {
-                "display_name": "Broccoli",
-                "quantity": 1,
-                "unit": "head",
-                "category": "produce",
-                "is_optional": False,
-                "for_kid_variation": False,
-            },
-        ],
     }
     slots = [
         {
@@ -148,8 +113,8 @@ def default_single_slot_fixture() -> dict[str, object]:
 def default_llm_fixtures() -> dict[str, object]:
     return {
         "MealEnrichmentResult": default_meal_enrichment_fixture(),
-        "PlannedWeekDraft": default_planned_week_fixture(),
-        "SingleSlotProposal": default_single_slot_fixture(),
+        "SlimPlannedWeekDraft": default_planned_week_fixture(),
+        "SlimSingleSlotProposal": default_single_slot_fixture(),
     }
 
 

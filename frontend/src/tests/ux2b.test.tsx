@@ -292,6 +292,7 @@ describe('UX2-B weekly plan kid fork gating', () => {
         pre_prep_notes: 'Chop toppings ahead.',
         tags: { proteins: ['beef'], cuisines: ['mexican'], cooking_methods: [], effort_level: 'quick' },
         ingredient_count: 3,
+        enrichment_status: 'ready',
       },
       custom_kid_notes: null,
       custom_pre_prep_notes: null,

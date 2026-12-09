@@ -4,8 +4,9 @@ from httpx import AsyncClient
 
 from app.adapters.exports.base import ExportItem
 from app.adapters.exports.search_links import StoreSearchExportAdapter, build_item_search_url
+from app.meals.models import Meal
 from app.shopping.aggregator import IngredientInput, aggregate_items, normalize_unit
-from tests.conftest import ClientFactory
+from tests.conftest import ClientFactory, TestSession
 
 
 async def _register(client: AsyncClient, email: str) -> None:
@@ -80,7 +81,7 @@ async def _generate_plan(client: AsyncClient, meal_ids: list[str]) -> dict:
     from app.main import app
 
     provider = app.dependency_overrides.get(get_llm_provider, get_llm_provider)()
-    provider.set_json_fixture("PlannedWeekDraft", fixture)
+    provider.set_json_fixture("SlimPlannedWeekDraft", fixture)
     resp = await client.post("/api/v1/meal-plans/generate", json={})
     assert resp.status_code == 201, resp.text
     return resp.json()
@@ -700,3 +701,61 @@ def test_format_number_large_whole_quantities() -> None:
     assert format_number(100) == "100"
     assert format_number(2.0) == "2"
     assert format_number(0.25) == "0.25"
+
+
+async def test_generate_blocks_when_planned_meal_enrichment_failed(
+    client: AsyncClient,
+) -> None:
+    await _register(client, "failed-enrichment@example.com")
+    meal = await _add_meal(client, "Tacos", [])
+    plan = await _generate_plan(client, [meal["id"]])
+    assert plan["id"]
+    async with TestSession() as session:
+        row = await session.get(Meal, uuid.UUID(meal["id"]))
+        assert row is not None
+        row.enrichment_status = "failed"
+        await session.commit()
+
+    resp = await client.get("/api/v1/shopping-lists/current")
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["pending_enrichment_count"] == 0
+    assert resp.json()["failed_enrichment_count"] == 1
+
+    generate = await client.post("/api/v1/shopping-lists/generate", json={})
+    assert generate.status_code == 409, generate.text
+    assert "failed planned meal recipe preparation" in generate.json()["detail"]
+
+    repair = await client.patch(
+        f"/api/v1/meals/{meal['id']}",
+        json={"ingredients": [{"display_name": "Ground beef", "category": "meat"}]},
+    )
+    assert repair.status_code == 200, repair.text
+    assert repair.json()["enrichment_status"] == "ready"
+    assert repair.json()["enrichment_error"] is None
+
+    repaired = await client.post("/api/v1/shopping-lists/generate", json={})
+    assert repaired.status_code == 201, repaired.text
+    assert any(item["display_name"] == "Ground beef" for item in repaired.json()["items"])
+
+
+async def test_current_shopping_response_counts_pending_planned_meal_enrichment(
+    client: AsyncClient,
+) -> None:
+    await _register(client, "pending-enrichment@example.com")
+    meal = await _add_meal(client, "Tacos", [{"display_name": "Ground beef", "category": "meat"}])
+    plan = await _generate_plan(client, [meal["id"]])
+    assert plan["id"]
+    async with TestSession() as session:
+        row = await session.get(Meal, uuid.UUID(meal["id"]))
+        assert row is not None
+        row.enrichment_status = "pending"
+        await session.commit()
+
+    resp = await client.get("/api/v1/shopping-lists/current")
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["pending_enrichment_count"] == 1
+
+    generate = await client.post("/api/v1/shopping-lists/generate", json={})
+    assert generate.status_code == 409, generate.text
+    assert "recipe preparation" in generate.json()["detail"]

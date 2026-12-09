@@ -336,6 +336,7 @@ function planWithSlot(): Schemas['MealPlanOut'] {
           pre_prep_notes: null,
           tags: { proteins: [], cuisines: [], cooking_methods: [], effort_level: null },
           ingredient_count: 2,
+          enrichment_status: 'ready',
         },
         custom_kid_notes: null,
         custom_pre_prep_notes: null,
@@ -460,4 +461,60 @@ describe('meal feedback', () => {
     expect(screen.getByText('kids ate plain beef')).toBeInTheDocument()
     expect(within(screen.getByLabelText('Meal feedback')).getByRole('button', { name: 'Loved' })).toBeInTheDocument()
   })
+
+  it('surfaces pending recipe enrichment while building the weekly list', async () => {
+    mockApi({
+      'GET /api/v1/auth/me': () => ({ status: 200, body: session() }),
+      'GET /api/v1/households/stores': () => ({ status: 200, body: [hannaford] }),
+      'GET /api/v1/shopping-lists/current': () => ({
+        status: 200,
+        body: {
+          week_start_date: weekStart,
+          shopping_list: makeList([]),
+          pending_enrichment_count: 2,
+          failed_enrichment_count: 0,
+        },
+      }),
+      'GET /api/v1/meal-plans/current': () => ({
+        status: 200,
+        body: { week_start_date: weekStart, plan: { id: 'plan-1' } },
+      }),
+    })
+    renderApp('/shopping')
+
+    expect(
+      await screen.findByText('2 planned meals are still preparing recipe ingredients. Wait for preparation to finish before refreshing the list.'),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Refresh from This Week' })).toBeDisabled()
+  })
+
+
+  it('surfaces failed recipe enrichment and blocks refreshing the weekly list', async () => {
+    mockApi({
+      'GET /api/v1/auth/me': () => ({ status: 200, body: session() }),
+      'GET /api/v1/households/stores': () => ({ status: 200, body: [hannaford] }),
+      'GET /api/v1/shopping-lists/current': () => ({
+        status: 200,
+        body: {
+          week_start_date: weekStart,
+          shopping_list: makeList([]),
+          pending_enrichment_count: 0,
+          failed_enrichment_count: 1,
+        },
+      }),
+      'GET /api/v1/meal-plans/current': () => ({
+        status: 200,
+        body: { week_start_date: weekStart, plan: { id: 'plan-1' } },
+      }),
+    })
+    renderApp('/shopping')
+
+    expect(
+      await screen.findByText(
+        '1 planned meal could not finish recipe preparation. Resolve or replace it before refreshing the list.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Refresh from This Week' })).toBeDisabled()
+  })
+
 })

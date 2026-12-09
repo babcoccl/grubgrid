@@ -181,6 +181,7 @@ async def hydrate_plan(db: AsyncSession, ctx: AuthContext, plan: MealPlan) -> Me
                 pre_prep_notes=meal.pre_prep_notes,
                 tags=MealTags.model_validate(meal.tags or empty_tags()),
                 ingredient_count=child_counts.get(meal.id, (0, 0))[0],
+                enrichment_status=meal.enrichment_status,
                 avg_rating=meal.avg_rating,
             )
         matched = [

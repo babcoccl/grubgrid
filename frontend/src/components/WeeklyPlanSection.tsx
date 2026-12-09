@@ -332,6 +332,11 @@ function DinnerSlotCard({
                   {meal.status === 'candidate' ? 'New Idea' : 'Favorite'}
                 </span>
                 <SafetyBadge safety={slot.safety} />
+                {meal.enrichment_status === 'pending' && (
+                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                    Preparing recipe & ingredients…
+                  </span>
+                )}
               </div>
             </div>
           </div>
@@ -591,6 +596,12 @@ export function WeeklyPlanSection() {
       })
       if (error) throw new Error(errorMessage(error))
       return data
+    },
+    refetchInterval: (query) => {
+      const currentPlan = query.state.data?.plan
+      return currentPlan?.slots.some((slot) => slot.meal?.enrichment_status === 'pending')
+        ? 2000
+        : false
     },
   })
   const plan = planQuery.data?.plan ?? null
