@@ -77,12 +77,12 @@ async def upsert_list_item(
     Idempotent: a non-purchased item with the same canonical name and store is
     updated in place instead of duplicated.
     """
+    from app.shopping.aggregator import grocery_merge_key
     from app.shopping.router import load_product_links_map, resolve_household_product_link
 
     stmt = select(ShoppingListItem).where(
         ShoppingListItem.shopping_list_id == shopping.id,
         ShoppingListItem.household_id == ctx.household_id,
-        ShoppingListItem.canonical_name == canonical_name,
         ShoppingListItem.status != "purchased",
     )
     if store_id is not None:
@@ -90,7 +90,14 @@ async def upsert_list_item(
     # When the incoming item is unassigned, match any same-canonical row regardless
     # of store — the list generator aggregates by canonical name alone, so a
     # store-assigned row already covers this grocery.
-    row = await db.scalar(stmt)
+    candidates = list((await db.scalars(stmt)).all())
+    merge_key = grocery_merge_key(canonical_name)
+    row = next((r for r in candidates if r.canonical_name == canonical_name), None)
+    if row is None:
+        row = next(
+            (r for r in candidates if grocery_merge_key(r.canonical_name) == merge_key),
+            None,
+        )
     if row is not None:
         row.status = "needed"
         if deal_badge is not None:
