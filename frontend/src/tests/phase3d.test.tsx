@@ -228,6 +228,7 @@ describe('phase 3d store capability transparency', () => {
     const link = await within(aldiSection).findByRole('link', { name: /Cart link ready — Open Instacart/ })
     expect(link).toHaveAttribute('href', 'https://www.instacart.com/store/shopping_list/test-cart')
     expect(link).toHaveAttribute('target', '_blank')
+    expect(within(aldiSection).getByRole('button', { name: 'Update Instacart Cart' })).toBeInTheDocument()
     expect(calls.find((call) => call.route === 'POST /api/v1/shopping-lists/list-1/digital-cart-link')?.body).toEqual({
       store_id: aldi.id,
       include_in_cart: false,

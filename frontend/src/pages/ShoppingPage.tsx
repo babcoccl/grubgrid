@@ -331,30 +331,33 @@ function StoreCartAction({
       </span>
     )
   }
-  if (createLink.data) {
-    return (
-      <a
-        href={createLink.data.cart_url}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="btn btn-primary px-2.5 py-1.5 text-sm"
-      >
-        <ExternalLink className="size-4" aria-hidden="true" />
-        Cart link ready — Open Instacart
-      </a>
-    )
-  }
+  const hasLink = Boolean(createLink.data)
+  let buttonLabel = hasLink ? 'Update Instacart Cart' : 'Add to Instacart Cart'
+  if (createLink.isPending) buttonLabel = hasLink ? 'Updating…' : 'Creating…'
   return (
     <span className="inline-flex flex-col items-end gap-1">
-      <button
-        type="button"
-        className="btn btn-primary px-2.5 py-1.5 text-sm"
-        disabled={neededCount === 0 || createLink.isPending}
-        onClick={() => createLink.mutate()}
-      >
-        <ShoppingCart className="size-4" aria-hidden="true" />
-        {createLink.isPending ? 'Creating…' : 'Add to Instacart Cart'}
-      </button>
+      <span className="flex flex-wrap items-center justify-end gap-2">
+        {createLink.data && (
+          <a
+            href={createLink.data.cart_url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn btn-primary px-2.5 py-1.5 text-sm"
+          >
+            <ExternalLink className="size-4" aria-hidden="true" />
+            Cart link ready — Open Instacart
+          </a>
+        )}
+        <button
+          type="button"
+          className={`btn ${hasLink ? 'btn-secondary' : 'btn-primary'} px-2.5 py-1.5 text-sm`}
+          disabled={neededCount === 0 || createLink.isPending}
+          onClick={() => createLink.mutate()}
+        >
+          <ShoppingCart className="size-4" aria-hidden="true" />
+          {buttonLabel}
+        </button>
+      </span>
       {createLink.error && (
         <span role="alert" className="text-xs text-red-600 dark:text-red-400">
           {createLink.error.message}
