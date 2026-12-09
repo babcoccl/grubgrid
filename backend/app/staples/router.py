@@ -56,6 +56,12 @@ async def bulk_create_staples(
     )
 
 
+@staples_router.post("/{staple_id}/add-to-list")
+async def add_staple_to_list(staple_id: uuid.UUID, ctx: CurrentContext, db: DbSession) -> StapleOut:
+    staple, _row = await service.add_staple_to_list(db, ctx, staple_id)
+    return StapleOut.model_validate(staple)
+
+
 @staples_router.patch("/{staple_id}")
 async def update_staple(
     staple_id: uuid.UUID, data: StapleUpdateRequest, ctx: CurrentContext, db: DbSession

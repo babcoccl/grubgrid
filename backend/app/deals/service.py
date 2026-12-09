@@ -20,12 +20,25 @@ from app.deals.schemas import (
     ExtractedDealsResult,
 )
 from app.households.models import Household, HouseholdStore
+from app.shopping.models import ShoppingList, ShoppingListItem
 from app.staples.schemas import canonicalize
 from app.staples.service import verify_store_in_household
 
 logger = logging.getLogger(__name__)
 
 CACHE_MAX_AGE = timedelta(days=6)
+
+# Display-label aliases so searches like "seafood" or "eggs" match canonical categories.
+CATEGORY_ALIASES: dict[str, tuple[str, ...]] = {
+    "produce": ("produce", "fruit", "fruits", "vegetable", "vegetables"),
+    "meat": ("meat", "seafood", "fish", "deli", "meat & seafood"),
+    "dairy": ("dairy", "eggs", "egg", "cheese", "milk", "dairy & eggs"),
+    "bakery": ("bakery", "bread", "baked"),
+    "frozen": ("frozen",),
+    "pantry": ("pantry", "canned", "dry goods"),
+    "household": ("household", "cleaning", "paper goods"),
+    "other": ("other",),
+}
 
 
 def _flipp_deal_identity(item_name: str, raw_payload: dict[str, Any]) -> str:
@@ -92,12 +105,26 @@ async def list_deals(
     if q:
         escaped = q.strip().lower().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         pattern = f"%{escaped}%"
-        stmt = stmt.where(
-            or_(
-                StoreDeal.item_name.ilike(pattern, escape="\\"),
-                StoreDeal.normalized_ingredient.ilike(pattern, escape="\\"),
-            )
-        )
+        q_lower = q.strip().lower()
+        matched_categories = {
+            canonical
+            for canonical, aliases in CATEGORY_ALIASES.items()
+            if any(alias in q_lower or q_lower in alias for alias in aliases)
+        }
+        conditions = [
+            StoreDeal.item_name.ilike(pattern, escape="\\"),
+            StoreDeal.normalized_ingredient.ilike(pattern, escape="\\"),
+            StoreDeal.category.ilike(pattern, escape="\\"),
+            HouseholdStore.name.ilike(pattern, escape="\\"),
+            HouseholdStore.chain_slug.ilike(pattern, escape="\\"),
+        ]
+        if matched_categories:
+            conditions.append(StoreDeal.category.in_(sorted(matched_categories)))
+        stmt = stmt.outerjoin(
+            HouseholdStore,
+            (HouseholdStore.id == StoreDeal.store_id)
+            & (HouseholdStore.household_id == ctx.household_id),
+        ).where(or_(*conditions))
     stmt = stmt.order_by(
         StoreDeal.is_featured.desc(),
         StoreDeal.store_id,
@@ -439,3 +466,45 @@ async def delete_deal(db: AsyncSession, ctx: AuthContext, deal_id: uuid.UUID) ->
     if deleted is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Deal not found")
     await db.commit()
+
+
+async def add_deal_to_list(
+    db: AsyncSession, ctx: AuthContext, deal_id: uuid.UUID
+) -> tuple[ShoppingListItem, bool, ShoppingList]:
+    """Add a deal to the current week's shopping list.
+
+    Returns (item_row, created, shopping_list).
+    """
+    from app.shopping.current_list import get_or_create_current_list, upsert_list_item
+
+    deal = await db.scalar(
+        select(StoreDeal).where(
+            StoreDeal.id == deal_id,
+            StoreDeal.household_id == ctx.household_id,
+        )
+    )
+    if deal is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Deal not found")
+    store = await db.scalar(
+        select(HouseholdStore).where(
+            HouseholdStore.id == deal.store_id,
+            HouseholdStore.household_id == ctx.household_id,
+        )
+    )
+    store_name = store.name if store else ""
+    canonical = (deal.normalized_ingredient or canonicalize(deal.item_name))[:160]
+    badge = f"{store_name} {deal.sale_price_text}".strip()[:160]
+    shopping = await get_or_create_current_list(db, ctx)
+    row, created = await upsert_list_item(
+        db,
+        ctx,
+        shopping,
+        canonical_name=canonical,
+        display_name=deal.item_name,
+        category=deal.category,
+        store_id=deal.store_id,
+        deal_badge=badge,
+        source_type="manual",
+    )
+    await db.commit()
+    return row, created, shopping

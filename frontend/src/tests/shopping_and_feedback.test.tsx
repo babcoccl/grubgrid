@@ -213,9 +213,8 @@ describe('shopping list page', () => {
     expect(screen.getByText('For: Tacos')).toBeInTheDocument()
     expect(screen.getByText('Hannaford $3.99/lb')).toBeInTheDocument()
 
-    const searchLink = screen.getByRole('link', { name: 'Search Ground beef on Hannaford' })
-    expect(searchLink).toHaveAttribute('href', expect.stringContaining('hannaford.com/search?keyword='))
-    expect(searchLink).toHaveAttribute('target', '_blank')
+    // UX2-C: noisy per-row store search buttons are gone
+    expect(screen.queryByRole('link', { name: 'Search Ground beef on Hannaford' })).not.toBeInTheDocument()
 
     // Store group heading with emblem, progress, counts, and Title Case aisle
     expect(screen.getByRole('heading', { name: /Hannaford/ })).toBeInTheDocument()
@@ -224,10 +223,20 @@ describe('shopping list page', () => {
     expect(screen.getByText('Primary curbside')).toBeInTheDocument()
     expect(screen.getByText('Draft')).toBeInTheDocument()
 
-    // Toggle have-at-home
-    await user.click(screen.getByRole('button', { name: 'Have it' }))
+    // Single dismiss action marks meal items have_at_home
+    await user.click(screen.getByRole('button', { name: 'Dismiss Ground beef (already at home)' }))
     await waitFor(() =>
       expect(calls.some((call) => call.route.includes('PATCH') && (call.body as { status?: string } | undefined)?.status === 'have_at_home')).toBe(true),
+    )
+
+    // dismissed meal item moves into the collapsed Already at home drawer, restorable
+    await waitFor(() =>
+      expect(screen.queryByRole('checkbox', { name: 'Check off Ground beef' })).not.toBeInTheDocument(),
+    )
+    await user.click(screen.getByRole('button', { name: /Already at home \(1\)/ }))
+    await user.click(await screen.findByRole('button', { name: 'Restore Ground beef' }))
+    await waitFor(() =>
+      expect(screen.getByRole('checkbox', { name: 'Check off Ground beef' })).toBeInTheDocument(),
     )
 
     // Check off the item (purchased)
@@ -241,11 +250,8 @@ describe('shopping list page', () => {
     await user.click(screen.getByRole('button', { name: 'Add Item' }))
     await waitFor(() => expect(screen.getByText('Paper towels')).toBeInTheDocument())
 
-    // Hide have-at-home filter toggle exists and can be checked
-    await user.click(screen.getByLabelText(/Hide 'Have at Home'/))
-
-    // Copy list
-    await user.click(screen.getAllByRole('button', { name: /Copy List/ })[0]!)
+    // Copy via compact per-store header button
+    await user.click(screen.getByRole('button', { name: /Copy Store List/ }))
     await waitFor(async () =>
       expect((await navigator.clipboard.readText()).length).toBeGreaterThan(0),
     )

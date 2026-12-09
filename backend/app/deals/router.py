@@ -2,7 +2,7 @@ import uuid
 from datetime import date as date_type
 from typing import Annotated
 
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, Query, Response, status
 
 from app.core.deps import CurrentContext, DbSession, FlyerProviderDep, LLMProviderDep
 from app.deals import service
@@ -16,6 +16,7 @@ from app.deals.schemas import (
     StoreDealOut,
     WeeklyDealsResponse,
 )
+from app.shopping.schemas import ShoppingListItemOut
 from app.staples.schemas import Category
 
 deals_router = APIRouter(prefix="/deals", tags=["deals"])
@@ -100,6 +101,18 @@ async def import_text(
         created=[_to_out(row) for row in rows],
         skipped_count=skipped,
     )
+
+
+@deals_router.post("/{deal_id}/add-to-list")
+async def add_deal_to_list(
+    deal_id: uuid.UUID, ctx: CurrentContext, db: DbSession, response: Response
+) -> ShoppingListItemOut:
+    from app.shopping.router import _item_out
+
+    row, created, shopping = await service.add_deal_to_list(db, ctx, deal_id)
+    if created:
+        response.status_code = status.HTTP_201_CREATED
+    return await _item_out(db, ctx, shopping, row.id)
 
 
 @deals_router.patch("/{deal_id}")

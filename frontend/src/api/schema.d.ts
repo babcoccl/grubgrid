@@ -142,6 +142,23 @@ export interface paths {
         patch: operations["update_deal_api_v1_deals__deal_id__patch"];
         trace?: never;
     };
+    "/api/v1/deals/{deal_id}/add-to-list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add Deal To List */
+        post: operations["add_deal_to_list_api_v1_deals__deal_id__add_to_list_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health": {
         parameters: {
             query?: never;
@@ -958,6 +975,23 @@ export interface paths {
         head?: never;
         /** Update Staple */
         patch: operations["update_staple_api_v1_staples__staple_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/staples/{staple_id}/add-to-list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add Staple To List */
+        post: operations["add_staple_to_list_api_v1_staples__staple_id__add_to_list_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
 }
@@ -3428,6 +3462,37 @@ export interface operations {
             };
         };
     };
+    add_deal_to_list_api_v1_deals__deal_id__add_to_list_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShoppingListItemOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     health_api_v1_health_get: {
         parameters: {
             query?: never;
@@ -5400,6 +5465,37 @@ export interface operations {
                 "application/json": components["schemas"]["StapleUpdateRequest"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StapleOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_staple_to_list_api_v1_staples__staple_id__add_to_list_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                staple_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

@@ -181,15 +181,13 @@ describe('shopping page product memory', () => {
       name: 'Open saved product for Baby potatoes',
     })
     expect(starLink).toHaveAttribute('href', 'https://www.hannaford.com/product/little-duos/123')
-    expect(screen.getByText('★ Open Saved Product')).toBeInTheDocument()
     expect(screen.getByText('★ Little Potato Co. Little Duos 3 lb Bag')).toBeInTheDocument()
+    // UX2-C: no per-row store search buttons at all
     expect(screen.queryByRole('link', { name: 'Search Baby potatoes on Hannaford' })).toBeNull()
-    // unlinked item still shows the store search link
-    expect(screen.getByRole('link', { name: 'Search Peanut butter on Hannaford' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Search Peanut butter on Hannaford' })).toBeNull()
 
-    // linked item offers "Edit link"; unlinked item offers "Link product"
-    expect(screen.getByRole('button', { name: 'Edit link' })).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Link product' }))
+    // unlinked item offers a compact link-product icon button
+    await user.click(screen.getByRole('button', { name: 'Link saved product for Peanut butter' }))
 
     const urlInput = screen.getByLabelText('Product URL for Peanut butter')
     const labelInput = screen.getByLabelText('Product label for Peanut butter')
@@ -212,7 +210,7 @@ describe('shopping page product memory', () => {
     })
 
     // remove link on the linked item hits DELETE with remove_from_household=true
-    await user.click(screen.getByRole('button', { name: 'Edit link' }))
+    await user.click(screen.getByRole('button', { name: 'Link saved product for Baby potatoes' }))
     await user.click(screen.getByRole('button', { name: 'Remove link' }))
     await waitFor(() => {
       const deleteCall = calls.find(

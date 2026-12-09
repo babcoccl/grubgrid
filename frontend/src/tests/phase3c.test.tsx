@@ -233,6 +233,6 @@ describe('phase 3c shopping provenance', () => {
     renderApp('/shopping')
 
     expect(await screen.findByText('For: Tacos · Routine: Weekday Cereal')).toBeInTheDocument()
-    expect(screen.getByLabelText('Include Breakfasts & Lunches')).toBeChecked()
+    expect(screen.getByRole('button', { name: 'Refresh from This Week' })).toBeInTheDocument()
   })
 })

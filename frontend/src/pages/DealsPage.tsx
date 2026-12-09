@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { FileInput, Plus, RefreshCw, Star, Trash2, X } from 'lucide-react'
+import { Check, Plus, RefreshCw, Star, Trash2 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 
@@ -29,90 +29,6 @@ function useStores() {
     queryKey: ['stores'],
     queryFn: async () => (await api.GET('/api/v1/households/stores')).data ?? [],
   })
-}
-
-function ImportTextModal({ stores, onClose }: { stores: Store[]; onClose: () => void }) {
-  const queryClient = useQueryClient()
-  const [storeId, setStoreId] = useState(stores[0]?.id ?? '')
-  const [rawText, setRawText] = useState('')
-
-  const importText = useMutation({
-    mutationFn: async () => {
-      const { data, error } = await api.POST('/api/v1/deals/import-text', {
-        body: { store_id: storeId, raw_text: rawText },
-      })
-      if (!data) throw new Error(errorMessage(error))
-      return data
-    },
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['deals'] })
-      onClose()
-    },
-  })
-
-  const submit = (event: FormEvent) => {
-    event.preventDefault()
-    importText.mutate()
-  }
-
-  return (
-    <div className="card" role="dialog" aria-label="Import flyer text">
-      <div className="mb-3 flex items-center justify-between">
-        <h2 className="font-semibold">Import Flyer Text</h2>
-        <button type="button" onClick={onClose} aria-label="Close import" className="btn px-2">
-          <X className="size-4" aria-hidden="true" />
-        </button>
-      </div>
-      <p className="muted mb-3 text-sm">
-        Paste the weekly ad email or circular highlights and AI will extract the sale items.
-      </p>
-      <form onSubmit={submit} className="flex flex-col gap-3">
-        <div>
-          <label htmlFor="import-store" className="label">
-            Store
-          </label>
-          <select
-            id="import-store"
-            className="input"
-            value={storeId}
-            onChange={(event) => setStoreId(event.target.value)}
-          >
-            {stores.map((store) => (
-              <option key={store.id} value={store.id}>
-                {store.name}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div>
-          <label htmlFor="import-text" className="label">
-            Flyer text
-          </label>
-          <textarea
-            id="import-text"
-            className="input min-h-32"
-            placeholder={'Chicken thighs $1.99/lb\nBroccoli crowns 2/$4.00\n...'}
-            value={rawText}
-            onChange={(event) => setRawText(event.target.value)}
-            required
-            minLength={5}
-          />
-        </div>
-        {importText.error && (
-          <p role="alert" className="error-banner">
-            {importText.error.message}
-          </p>
-        )}
-        <button
-          type="submit"
-          className="btn btn-primary self-start"
-          disabled={importText.isPending || rawText.trim().length < 5}
-        >
-          {importText.isPending ? 'Extracting…' : 'Extract Deals'}
-        </button>
-      </form>
-    </div>
-  )
 }
 
 function QuickAddBar({ stores }: { stores: Store[] }) {
@@ -250,9 +166,27 @@ function DealMedia({ deal }: { deal: Deal }) {
   )
 }
 
-function DealCard({ deal }: { deal: Deal }) {
+function dealCanonicalKey(deal: Deal) {
+  const canonical = deal.normalized_ingredient || deal.item_name.trim().toLowerCase().replace(/\s+/g, ' ')
+  return `${deal.store_id}:${canonical}`
+}
+
+function DealCard({ deal, onList }: { deal: Deal; onList: boolean }) {
   const queryClient = useQueryClient()
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['deals'] })
+
+  const addToList = useMutation({
+    mutationFn: async () => {
+      const { data, error, response } = await api.POST('/api/v1/deals/{deal_id}/add-to-list', {
+        params: { path: { deal_id: deal.id } },
+      })
+      if (!data && response.status !== 200) throw new Error(errorMessage(error))
+      return data
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['shopping-list'] })
+    },
+  })
 
   const toggleStar = useMutation({
     mutationFn: () =>
@@ -302,16 +236,40 @@ function DealCard({ deal }: { deal: Deal }) {
                 thru {new Date(`${deal.valid_through}T00:00:00`).toLocaleDateString(undefined, { month: 'numeric', day: 'numeric' })}
               </span>
             )}
-            <span className="rounded-full border border-stone-200 px-1.5 py-0.5 text-[10px] font-medium text-stone-500 dark:border-stone-700 dark:text-stone-400">{SOURCE_LABELS[deal.source_adapter] ?? deal.source_adapter}</span>
+            {deal.source_adapter !== 'flipp' && (
+              <span className="rounded-full border border-stone-200 px-1.5 py-0.5 text-[10px] font-medium text-stone-500 dark:border-stone-700 dark:text-stone-400">{SOURCE_LABELS[deal.source_adapter] ?? deal.source_adapter}</span>
+            )}
           </div>
-          <button
-            type="button"
-            aria-label={`Delete ${deal.item_name}`}
-            onClick={() => remove.mutate()}
-            className="btn shrink-0 px-1.5 text-stone-400 hover:text-red-600 dark:hover:text-red-400"
-          >
-            <Trash2 className="size-4" aria-hidden="true" />
-          </button>
+          <span className="flex shrink-0 items-center gap-1">
+            {onList ? (
+              <span
+                className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300"
+                aria-label={`${deal.item_name} is on the shopping list`}
+              >
+                <Check className="size-3.5" aria-hidden="true" />✓ On List
+              </span>
+            ) : (
+              <button
+                type="button"
+                aria-label={`Add ${deal.item_name} to shopping list`}
+                disabled={addToList.isPending}
+                onClick={() => addToList.mutate()}
+                className="btn btn-primary px-2 py-1 text-xs"
+              >
+                <Plus className="size-3.5" aria-hidden="true" />+ Add to List
+              </button>
+            )}
+            {deal.source_adapter === 'manual' && (
+              <button
+                type="button"
+                aria-label={`Delete ${deal.item_name}`}
+                onClick={() => remove.mutate()}
+                className="btn px-1.5 text-stone-400 hover:text-red-600 dark:hover:text-red-400"
+              >
+                <Trash2 className="size-4" aria-hidden="true" />
+              </button>
+            )}
+          </span>
         </div>
       </div>
     </li>
@@ -342,12 +300,25 @@ export function DealsPage() {
   const [categoryFilter, setCategoryFilter] = useState<string>('')
   const [search, setSearch] = useState('')
   const [starredOnly, setStarredOnly] = useState(false)
-  const [importOpen, setImportOpen] = useState(false)
   const [quickAddOpen, setQuickAddOpen] = useState(false)
   const [refreshError, setRefreshError] = useState<string | null>(null)
   const [warnings, setWarnings] = useState<string[]>([])
 
   const stores = useStores()
+
+  const currentList = useQuery({
+    queryKey: ['shopping-list', 'current'],
+    queryFn: async () => {
+      const { data, error } = await api.GET('/api/v1/shopping-lists/current', { params: { query: {} } })
+      if (error) throw new Error(errorMessage(error))
+      return data
+    },
+  })
+  const onListKeys = new Set(
+    (currentList.data?.shopping_list?.items ?? [])
+      .filter((item) => item.status !== 'purchased')
+      .map((item) => `${item.store_id ?? ''}:${item.canonical_name}`),
+  )
 
   const deals = useQuery({
     queryKey: ['deals', { store: storeFilter, category: categoryFilter, q: search, starred: starredOnly }],
@@ -420,10 +391,6 @@ export function DealsPage() {
             <RefreshCw className={`size-4 ${refresh.isPending ? 'animate-spin' : ''}`} aria-hidden="true" />
             {refresh.isPending ? 'Refreshing…' : 'Refresh Flyers'}
           </button>
-          <button type="button" className="btn btn-secondary" onClick={() => setImportOpen((open) => !open)}>
-            <FileInput className="size-4" aria-hidden="true" />
-            Import Flyer Text
-          </button>
           {stores.data && (
             <button
               type="button"
@@ -463,7 +430,6 @@ export function DealsPage() {
         </div>
       )}
 
-      {importOpen && stores.data && <ImportTextModal stores={stores.data} onClose={() => setImportOpen(false)} />}
       {quickAddOpen && stores.data && <QuickAddBar stores={stores.data} />}
 
       <div className="flex flex-wrap items-center gap-2">
@@ -509,8 +475,8 @@ export function DealsPage() {
         <input
           type="search"
           aria-label="Search deals"
-          className="input w-40"
-          placeholder="Search deals…"
+          className="input w-56"
+          placeholder="Search item, category, or store…"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
         />
@@ -535,7 +501,7 @@ export function DealsPage() {
         ) : deals.data && deals.data.deals.length > 0 ? (
           <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {deals.data.deals.map((deal) => (
-              <DealCard key={deal.id} deal={deal} />
+              <DealCard key={deal.id} deal={deal} onList={onListKeys.has(dealCanonicalKey(deal))} />
             ))}
           </ul>
         ) : (

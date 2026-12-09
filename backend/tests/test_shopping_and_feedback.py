@@ -194,10 +194,10 @@ async def test_generate_staples_only_without_meal_plan(client: AsyncClient) -> N
     assert resp.status_code == 201, resp.text
     shopping = resp.json()
     assert shopping["meal_plan_id"] is None
-    assert [item["canonical_name"] for item in shopping["items"]] == ["milk"]
+    assert sorted(item["canonical_name"] for item in shopping["items"]) == ["bread", "milk"]
     assert shopping["items"][0]["source_type"] == "staple"
 
-    item = shopping["items"][0]
+    item = next(entry for entry in shopping["items"] if entry["canonical_name"] == "milk")
     resp = await client.patch(
         f"/api/v1/shopping-lists/{shopping['id']}/items/{item['id']}",
         json={"status": "have_at_home"},
@@ -379,7 +379,7 @@ async def test_generate_merges_meals_staples_deals_and_stores(client: AsyncClien
     assert "hannaford.com/search?keyword=" in (beef["store_search_url"] or "")
     assert "eggs" in names
     assert names["eggs"]["quantity_display"] == "1 dozen"
-    assert "bread" not in names  # as_needed excluded by default
+    assert "bread" in names  # UX2-C: all cadences included by default
     assert "soda" not in names  # inactive excluded
     assert staple["id"]
 
