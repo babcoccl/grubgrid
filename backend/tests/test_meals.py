@@ -136,6 +136,37 @@ async def test_enrichment_rejects_hard_blocked_allergen_introduced_by_llm(
     assert detail["ingredient_count"] == 0
 
 
+async def test_clipped_recipe_with_household_allergen_saves_with_warning(
+    client: AsyncClient, llm_provider: StubLLMProvider
+) -> None:
+    await _register(client, "clip-allergen@example.com")
+    patch = await client.patch("/api/v1/households/current", json={"allergies": ["peanuts"]})
+    assert patch.status_code == 200, patch.text
+    fixture = meal_enrichment_fixture()
+    fixture["ingredients"][0]["display_name"] = "Peanut butter"
+    llm_provider.set_json_fixture("MealEnrichmentResult", fixture)
+
+    resp = await client.post(
+        "/api/v1/meals/clip",
+        json={
+            "source_url": "https://recipes.example.com/peanut-noodles",
+            "page_title": "Peanut noodles",
+            "json_ld_recipe": {
+                "@type": "Recipe",
+                "name": "Peanut noodles",
+                "recipeIngredient": ["2 tbsp peanut butter", "8 oz noodles"],
+                "recipeInstructions": ["Cook noodles.", "Stir in peanut sauce."],
+            },
+        },
+    )
+
+    assert resp.status_code == 201, resp.text
+    detail = (await client.get(f"/api/v1/meals/{resp.json()['id']}")).json()
+    assert detail["enrichment_status"] == "ready"
+    assert detail["ingredient_count"] == 2
+    assert detail["safety"]["status"] == "blocked_allergen"
+
+
 async def test_bulk_seed_mixed_entries_enriches_all(client: AsyncClient) -> None:
     await _register(client, "bulk@example.com")
     resp = await client.post(

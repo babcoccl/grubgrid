@@ -8,7 +8,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.adapters.llm.base import LLMProvider
-from app.adapters.recipes.base import RecipeFetcher
+from app.adapters.recipes.base import RecipeFetcher, ScrapedRecipe
 from app.households.schemas import validate_url_template
 from app.meals.models import Meal, MealComponent, MealIngredient
 from app.meals.safety import (
@@ -23,7 +23,7 @@ from app.meals.schemas import (
     MealTags,
     PrepStyle,
 )
-from app.safety.allergens import assess_meal_safety
+from app.safety.allergens import AllergenHit, assess_meal_safety
 from app.staples.schemas import Category, canonicalize
 
 SessionFactory = Callable[[], AsyncSession]
@@ -96,6 +96,29 @@ def _enrichment_user_prompt(
         f"User input: {raw_input or ''}"
         f"{scraped_text}"
     )
+
+
+def _allergen_in_source_evidence(
+    hit: AllergenHit,
+    *,
+    title: str | None,
+    raw_input: str | None,
+    scraped: ScrapedRecipe | None,
+) -> bool:
+    evidence = [title or "", raw_input or ""]
+    if scraped is not None:
+        evidence.extend(
+            [
+                scraped.title or "",
+                *scraped.raw_ingredients,
+                scraped.instructions or "",
+                scraped.fallback_text or "",
+            ]
+        )
+    haystack = " ".join(" ".join(evidence).lower().split())
+    ingredient = " ".join(hit.ingredient.lower().split())
+    allergen = " ".join(hit.allergen.lower().split())
+    return bool((ingredient and ingredient in haystack) or (allergen and allergen in haystack))
 
 
 async def _replace_children(
@@ -315,8 +338,15 @@ async def _enrich_meal_task(
                 household_allergies=household_allergies,
                 people=people,
             )
-            if assessment.status == "blocked_allergen":
-                hit = assessment.hits[0]
+            introduced_hits = [
+                hit
+                for hit in assessment.hits
+                if not _allergen_in_source_evidence(
+                    hit, title=title, raw_input=raw_input, scraped=scraped
+                )
+            ]
+            if assessment.status == "blocked_allergen" and introduced_hits:
+                hit = introduced_hits[0]
                 meal.enrichment_status = "failed"
                 meal.enrichment_error = (
                     "Enrichment introduced a hard-blocked allergen "
