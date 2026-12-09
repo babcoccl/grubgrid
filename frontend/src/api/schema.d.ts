@@ -803,6 +803,23 @@ export interface paths {
         patch: operations["update_list_api_v1_shopping_lists__list_id__patch"];
         trace?: never;
     };
+    "/api/v1/shopping-lists/{list_id}/digital-cart-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Digital Cart Link */
+        post: operations["create_digital_cart_link_api_v1_shopping_lists__list_id__digital_cart_link_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/shopping-lists/{list_id}/export": {
         parameters: {
             query?: never;
@@ -1221,6 +1238,45 @@ export interface components {
             top_deal_stores: components["schemas"]["StoreDealWinOut"][];
             /** Weeks Analyzed */
             weeks_analyzed: number;
+        };
+        /** DigitalCartLinkRequest */
+        DigitalCartLinkRequest: {
+            /**
+             * Force Refresh
+             * @default false
+             */
+            force_refresh: boolean;
+            /**
+             * Include In Cart
+             * @default false
+             */
+            include_in_cart: boolean;
+            /**
+             * Store Id
+             * Format: uuid
+             */
+            store_id: string;
+        };
+        /** DigitalCartLinkResponse */
+        DigitalCartLinkResponse: {
+            /** Cached */
+            cached: boolean;
+            /** Cart Url */
+            cart_url: string;
+            /** Item Count */
+            item_count: number;
+            /**
+             * Provider
+             * @constant
+             */
+            provider: "instacart_idp";
+            /**
+             * Store Id
+             * Format: uuid
+             */
+            store_id: string;
+            /** Store Name */
+            store_name: string;
         };
         /** FavoriteMealInsightOut */
         FavoriteMealInsightOut: {
@@ -2898,6 +2954,22 @@ export interface components {
         };
         /** StoreOut */
         StoreOut: {
+            /**
+             * Cart Integration Enabled
+             * @default false
+             */
+            cart_integration_enabled: boolean;
+            /**
+             * Cart Integration Label
+             * @default In-Store Check-Off (No Digital Cart API)
+             */
+            cart_integration_label: string;
+            /**
+             * Cart Integration Type
+             * @default none
+             * @enum {string}
+             */
+            cart_integration_type: "none" | "instacart_idp";
             /** Chain Slug */
             chain_slug: string;
             /**
@@ -2905,6 +2977,10 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Digital Cart Server Configured */
+            readonly digital_cart_server_configured: boolean;
+            /** External Retailer Key */
+            external_retailer_key?: string | null;
             /**
              * Id
              * Format: uuid
@@ -2928,8 +3004,26 @@ export interface components {
         };
         /** StorePresetOut */
         StorePresetOut: {
+            /**
+             * Cart Integration Enabled
+             * @default false
+             */
+            cart_integration_enabled: boolean;
+            /**
+             * Cart Integration Label
+             * @default In-Store Check-Off (No Digital Cart API)
+             */
+            cart_integration_label: string;
+            /**
+             * Cart Integration Type
+             * @default none
+             * @enum {string}
+             */
+            cart_integration_type: "none" | "instacart_idp";
             /** Chain Slug */
             chain_slug: string;
+            /** Digital Cart Server Configured */
+            readonly digital_cart_server_configured: boolean;
             /** Is Primary Curbside */
             is_primary_curbside: boolean;
             /** Name */
@@ -2943,13 +3037,22 @@ export interface components {
         };
         /** StoreUpdateRequest */
         StoreUpdateRequest: {
+            /** Cart Integration Enabled */
+            cart_integration_enabled?: boolean | null;
             /** Chain Slug */
             chain_slug?: string | null;
+            /**
+             * Clear External Retailer Key
+             * @default false
+             */
+            clear_external_retailer_key: boolean;
             /**
              * Clear Search Url Template
              * @default false
              */
             clear_search_url_template: boolean;
+            /** External Retailer Key */
+            external_retailer_key?: string | null;
             /** Is Primary Curbside */
             is_primary_curbside?: boolean | null;
             /** Name */
@@ -4870,6 +4973,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ShoppingListOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_digital_cart_link_api_v1_shopping_lists__list_id__digital_cart_link_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                list_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DigitalCartLinkRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DigitalCartLinkResponse"];
                 };
             };
             /** @description Validation Error */

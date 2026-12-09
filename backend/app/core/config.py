@@ -38,6 +38,16 @@ class Settings(BaseSettings):
     searxng_base_url: str = "http://searxng:8080"
     storage_local_path: str = "./data/storage"
 
+    digital_cart_provider: Literal["stub", "instacart"] = "stub"
+    instacart_api_key: str | None = None
+    instacart_base_url: str = "https://connect.instacart.com"
+    instacart_partner_linkback_url: str | None = "https://suppergrid.com/shopping"
+    instacart_timeout_seconds: float = 15.0
+
+    @property
+    def instacart_configured(self) -> bool:
+        return bool(self.instacart_api_key)
+
     @field_validator("cors_origins", mode="before")
     @classmethod
     def _parse_cors_origins(cls, value: object) -> object:
@@ -51,7 +61,13 @@ class Settings(BaseSettings):
         return value
 
     @field_validator(
-        "cookie_domain", "cookie_secure", "llm_fast_model", "llm_vision_model", mode="before"
+        "cookie_domain",
+        "cookie_secure",
+        "llm_fast_model",
+        "llm_vision_model",
+        "instacart_api_key",
+        "instacart_partner_linkback_url",
+        mode="before",
     )
     @classmethod
     def _empty_to_none(cls, value: object) -> object:
