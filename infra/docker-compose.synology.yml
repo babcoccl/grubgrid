@@ -1,4 +1,8 @@
-# Synology DS920+ (Container Manager) production stack. Run from the repo root:
+# Synology DS920+ (Container Manager) production stack. Run from the repo root.
+# Pull the pre-built GHCR image (no NAS compilation):
+#   docker compose --env-file .env -f infra/docker-compose.synology.yml pull suppergrid-api
+#   docker compose --env-file .env -f infra/docker-compose.synology.yml up -d
+# Local build fallback (compiles on the NAS):
 #   docker compose --env-file .env -f infra/docker-compose.synology.yml up -d --build
 #
 # Fully isolated: SupperGrid has its own PostgreSQL 16 container, volume and network.
@@ -24,6 +28,7 @@ services:
       retries: 10
 
   suppergrid-api:
+    image: ${SUPPERGRID_API_IMAGE:-ghcr.io/babcoccl/suppergrid-api:main}
     build: ../backend
     restart: unless-stopped
     mem_limit: 512m
@@ -60,6 +65,18 @@ services:
     depends_on:
       suppergrid-db:
         condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health/ready', timeout=3)",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
 
   suppergrid-searxng:
     image: searxng/searxng:latest

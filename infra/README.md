@@ -71,6 +71,53 @@ fallback because Docker Compose evaluates interpolation even for inactive profil
 
 Backup: `docker compose -f infra/docker-compose.synology.yml exec suppergrid-db pg_dump -U suppergrid suppergrid > suppergrid.sql`
 
+### Automated Synology DS920+ Deploys (GHCR + DSM Task Scheduler)
+
+Every merge to `main` that passes CI automatically publishes a pre-built
+`linux/amd64` backend image to GHCR — no more ZIP downloads or NAS compilation.
+You can also trigger it manually via **Actions → Publish Backend Image → Run workflow**
+(e.g. to publish the initial `:main` image right after the workflow first lands).
+
+Tags published per build: `ghcr.io/babcoccl/suppergrid-api:main` and
+`ghcr.io/babcoccl/suppergrid-api:sha-<short>` (7-char commit).
+
+**One-time Synology setup:**
+
+1. If the GitHub repository/package is **private**, create a read-only GitHub PAT
+   with the `read:packages` scope and log in once over SSH:
+
+   ```bash
+   echo "<TOKEN>" | sudo docker login ghcr.io -u <github-username> --password-stdin
+   ```
+
+   If the package is public, skip this step.
+2. Copy/sync `infra/docker-compose.synology.yml` and `infra/synology-update.sh` into
+   `/volume1/docker/projects/suppergrid/infra/` and run
+   `chmod +x infra/synology-update.sh`.
+3. In Synology **Control Panel → Task Scheduler → Create → Scheduled Task →
+   User-defined script**:
+   - User: `root`
+   - Schedule: Daily, repeat every **5 minutes**
+   - Script:
+
+     ```bash
+     /volume1/docker/projects/suppergrid/infra/synology-update.sh >> /volume1/docker/projects/suppergrid/deploy.log 2>&1
+     ```
+
+The script pulls only `suppergrid-api`, restarts it only when the image digest
+actually changed, verifies the container healthcheck, and removes only the
+superseded `suppergrid-api` image — it never touches other Docker stacks or
+images on the NAS, and never runs broad `docker prune` commands. Use
+`--dry-run` to check for an update without restarting anything.
+
+**Compose/env changes:** code and Alembic migrations deploy 100% automatically
+via the new image (the container runs `alembic upgrade head` on start). You only
+need to update `docker-compose.synology.yml` or `.env` on the NAS manually if a
+future PR adds a new required environment variable.
+
+**10-second rollback:** set `SUPPERGRID_API_IMAGE=ghcr.io/babcoccl/suppergrid-api:sha-<commit>`
+in `.env` and re-run `infra/synology-update.sh`.
+
 ## 3. Cloudflare Pages (static frontend)
 
 Create a Pages project connected to the repository:
