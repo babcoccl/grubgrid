@@ -11,13 +11,19 @@ from app.adapters.llm.base import LLMProvider
 from app.adapters.recipes.base import RecipeFetcher
 from app.households.schemas import validate_url_template
 from app.meals.models import Meal, MealComponent, MealIngredient
-from app.meals.safety import refresh_meal_safety
+from app.meals.safety import (
+    component_safety_values,
+    load_household_allergies,
+    load_household_people_profiles,
+    refresh_meal_safety,
+)
 from app.meals.schemas import (
     MAX_INGREDIENT_QUANTITY,
     ComponentRole,
     MealTags,
     PrepStyle,
 )
+from app.safety.allergens import assess_meal_safety
 from app.staples.schemas import Category, canonicalize
 
 SessionFactory = Callable[[], AsyncSession]
@@ -222,6 +228,30 @@ async def _enrich_meal_task(
             if meal.updated_at != initial_updated_at:
                 meal.enrichment_status = "failed"
                 meal.enrichment_error = "Meal was edited during enrichment; retry AI enrich."
+                await session.commit()
+                return
+
+            household_allergies = await load_household_allergies(session, household_id)
+            people = await load_household_people_profiles(session, household_id)
+            assessment = assess_meal_safety(
+                title=result.title,
+                ingredients=[ingredient.display_name for ingredient in result.ingredients],
+                components=[
+                    value
+                    for component in result.components
+                    for value in component_safety_values(component.name, component.prep_style)
+                ],
+                llm_allergen_flags=result.allergen_flags,
+                household_allergies=household_allergies,
+                people=people,
+            )
+            if assessment.status == "blocked_allergen":
+                hit = assessment.hits[0]
+                meal.enrichment_status = "failed"
+                meal.enrichment_error = (
+                    "Enrichment introduced a hard-blocked allergen "
+                    f"({hit.allergen}: {hit.ingredient}); recipe details were not saved."
+                )
                 await session.commit()
                 return
 

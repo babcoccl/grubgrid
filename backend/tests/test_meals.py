@@ -10,7 +10,7 @@ from app.adapters.recipes.stub import StubRecipeFetcher
 from app.meals.enrichment import enrich_meal_task
 from app.meals.models import Meal, MealComponent, MealIngredient
 from app.meals.schemas import MealIngredientIn
-from tests.conftest import TestSession
+from tests.conftest import TestSession, meal_enrichment_fixture
 
 
 async def _register(client: AsyncClient, email: str, household: str = "Meal House") -> None:
@@ -115,6 +115,25 @@ async def test_create_with_explicit_ingredients_is_ready_without_enrichment(
     assert body["ingredients"][0]["canonical_name"] == "eggs"
     assert body["ingredients"][1]["for_kid_variation"] is True
     assert llm_provider.calls == []
+
+
+async def test_enrichment_rejects_hard_blocked_allergen_introduced_by_llm(
+    client: AsyncClient, llm_provider: StubLLMProvider
+) -> None:
+    await _register(client, "enrich-allergen@example.com")
+    patch = await client.patch("/api/v1/households/current", json={"allergies": ["peanuts"]})
+    assert patch.status_code == 200, patch.text
+    fixture = meal_enrichment_fixture()
+    fixture["ingredients"][0]["display_name"] = "Peanut butter"
+    llm_provider.set_json_fixture("MealEnrichmentResult", fixture)
+
+    resp = await client.post("/api/v1/meals", json={"raw_input": "Simple chicken rice"})
+
+    assert resp.status_code == 201, resp.text
+    detail = (await client.get(f"/api/v1/meals/{resp.json()['id']}")).json()
+    assert detail["enrichment_status"] == "failed"
+    assert "hard-blocked allergen" in detail["enrichment_error"]
+    assert detail["ingredient_count"] == 0
 
 
 async def test_bulk_seed_mixed_entries_enriches_all(client: AsyncClient) -> None:
