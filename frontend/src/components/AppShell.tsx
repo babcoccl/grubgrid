@@ -36,7 +36,7 @@ export function AppShell() {
   const { logout, session } = useAuth()
   return (
     <div className="min-h-dvh md:flex">
-      <aside className="hidden w-56 shrink-0 flex-col border-r border-stone-200 bg-white p-4 md:flex dark:border-stone-800 dark:bg-stone-900">
+      <aside className="sticky top-0 hidden h-dvh w-56 shrink-0 flex-col overflow-y-auto border-r border-stone-200 bg-white p-4 md:flex dark:border-stone-800 dark:bg-stone-900">
         <div className="mb-6 px-2">
           <span className="flex items-center gap-2 text-lg font-semibold">
             <img src="/favicon.svg" alt="" className="size-7" />
