@@ -239,6 +239,7 @@ async def _enrich_meal_task(
         title = meal.title
         raw_input = meal.raw_input
         source_url = meal.source_url
+        source_type = meal.source_type
         initial_recipe_state = await _recipe_state(session, meal)
         preserve_clipped_metadata = (
             meal.enrichment_skip_url_fetch
@@ -249,7 +250,15 @@ async def _enrich_meal_task(
     try:
         scraped = None
         if source_url and not skip_url_fetch:
-            scraped = await recipe_fetcher.fetch(source_url)
+            try:
+                scraped = await recipe_fetcher.fetch(source_url)
+            except Exception:
+                if source_type != "ai_discovered" or not raw_input:
+                    raise
+                logger.info(
+                    "Recipe refetch failed for AI-discovered meal %s; enriching from saved brief",
+                    meal_id,
+                )
 
         scraped_text = ""
         if scraped is not None:

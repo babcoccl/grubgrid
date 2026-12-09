@@ -193,6 +193,33 @@ async def test_recipe_fetch_failure_marks_meal_failed(
     assert "blocked recipe host" in detail["enrichment_error"]
 
 
+async def test_ai_discovered_meal_enriches_from_saved_brief_when_refetch_fails(
+    client: AsyncClient, llm_provider: StubLLMProvider, recipe_fetcher: StubRecipeFetcher
+) -> None:
+    await _register(client, "ai-refetch-failure@example.com")
+    resp = await client.post(
+        "/api/v1/meals",
+        json={"title": "Chicken bowls", "raw_input": "Chicken rice bowls", "auto_enrich": False},
+    )
+    assert resp.status_code == 201, resp.text
+    meal_id = uuid.UUID(resp.json()["id"])
+    async with TestSession() as session:
+        meal = await session.get(Meal, meal_id)
+        assert meal is not None
+        meal.source_type = "ai_discovered"
+        meal.source_url = "https://recipes.example.com/blocked"
+        meal.enrichment_status = "pending"
+        await session.commit()
+        household_id = meal.household_id
+    recipe_fetcher.error = RuntimeError("blocked recipe host")
+
+    await enrich_meal_task(meal_id, household_id, TestSession, llm_provider, recipe_fetcher)
+
+    detail = (await client.get(f"/api/v1/meals/{meal_id}")).json()
+    assert detail["enrichment_status"] == "ready"
+    assert detail["ingredient_count"] == 2
+
+
 async def test_enrich_with_pasted_text_and_title_only_skip_url_fetch(
     client: AsyncClient, recipe_fetcher: StubRecipeFetcher
 ) -> None:
