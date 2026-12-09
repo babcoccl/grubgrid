@@ -673,16 +673,15 @@ async def generate(
                 old_preferred_product_label,
                 old_deal_badge,
             ) = preserved[item_merge_key]
-            if (
-                deal_is_plan_matched
-                and deal is not None
-                and old_deal_badge is None
-                and store_id == primary
-                and deal.store_id != primary
-            ):
-                # Previously auto-defaulted to the primary store with no deal;
-                # a new plan-matched deal now routes it to the deal's vendor.
-                store_id = deal.store_id
+            if deal_is_plan_matched and deal is not None and deal.store_id != store_id:
+                new_badge = f"{store_names.get(deal.store_id, '')} {deal.sale_price_text}"[:160]
+                stale_auto_badge = old_deal_badge is not None and old_deal_badge != new_badge
+                if (old_deal_badge is None and store_id == primary) or stale_auto_badge:
+                    # Previously auto-defaulted (no sale, or a deal that no longer
+                    # matches); a new plan-matched deal now routes it to the deal's
+                    # vendor. An unchanged badge means the shopper may have moved it
+                    # deliberately, so that assignment is preserved.
+                    store_id = deal.store_id
             if old_status in {"have_at_home", "purchased"} and not _completed_quantity_covers(
                 old_quantity,
                 old_unit,
@@ -932,20 +931,29 @@ async def clear_product_link(
         else:
             stmt = stmt.where(HouseholdProductLink.store_id == row.store_id)
         merge_key = grocery_merge_key(row.canonical_name)
+        candidates = list((await db.scalars(stmt)).all())
         link = next(
             (
                 candidate
-                for candidate in (await db.scalars(stmt)).all()
+                for candidate in candidates
                 if candidate.canonical_name == row.canonical_name
-                or grocery_merge_key(candidate.canonical_name) == merge_key
             ),
             None,
         )
+        if link is None:
+            link = next(
+                (
+                    candidate
+                    for candidate in candidates
+                    if grocery_merge_key(candidate.canonical_name) == merge_key
+                ),
+                None,
+            )
         if link is not None:
             await clear_product_link_dependents(
                 db,
                 ctx,
-                canonical=row.canonical_name,
+                canonical=link.canonical_name,
                 store_id=row.store_id,
                 product_url=link.product_url,
             )
