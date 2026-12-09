@@ -14,9 +14,10 @@ flowchart LR
     P0["Phase 0<br/>Foundation &<br/>Dev Harness"] --> P1["Phase 1<br/>Core MVP<br/>(Family Daily Driver)"]
     P1 --> P2["Phase 2<br/>Allergy Safety,<br/>Insights & Product Memory"]
     P2 --> P3["Phase 3<br/>Profiles, Appliances,<br/>Schedules & Instacart IDP"]
-    P3 --> P4["Phase 4<br/>Receipts, SKUs &<br/>Smart Boards"]
-    P4 --> P5["Phase 5<br/>Clinical Picky-Eater<br/>Progression"]
-    P5 --> P6["Phase 6<br/>Public Multi-Tenant<br/>SaaS on AWS"]
+    P3 --> P4["Phase 4<br/>Daily Cards, Photos &<br/>QA Hardening Sprint"]
+    P4 --> P5["Phase 5<br/>Nice-to-Have Integrations<br/>(Receipts, Menus, DAKboard)"]
+    P5 --> P6["Phase 6<br/>Clinical Picky-Eater<br/>Progression"]
+    P6 --> P7["Phase 7<br/>Public Multi-Tenant<br/>SaaS on AWS"]
 ```
 
 ---
@@ -69,20 +70,27 @@ flowchart LR
 - **Increment 3C (`PHASE-3C`) — Lightweight Rotating Breakfast & School-Lunch Planner:** Low-friction weekly breakfast & per-person school-lunch templates (e.g., *"Breakfast cereal — Frosted Flakes"*, kid lunchboxes) built primarily to populate the weekly shopping list with per-person indicators—without cluttering dinner cards.
 - **Increment 3D (`PHASE-3D`) — Selective Digital Cart Integration (Instacart IDP) & Vendor Transparency:** Feature-flagged `InstacartIDPAdapter` (`POST /idp/v1/products/products_link` with `line_item_measurements`, optional `retailer_key`, and URL caching) enabled selectively for supported retailers (**Aldi, Costco, Target, Walmart, Shaw's**), paired with clear UI badges showing which stores support **Digital Cart Integration** vs. **Manual List + Saved Links** (**Hannaford To Go, Trader Joe's, Market Basket**).
 
-### Phase 4: Daily Breakfast/Lunch Cards, Meal Photography, Receipts, School Menus & Smart Boards
-*Goal: Complete the full-day family card on This Week, elevate cards with real food photography, passively learn household products from receipts/orders, connect school lunch calendars, and put the weekly plan on the kitchen wall.*
-- **Increment 4A (`PHASE-4A`) — Daily Breakfast & Kids' School-Lunch Card Footer:** Quiet 2-line secondary footer at the bottom of each day's card on This Week (`☀ Breakfast`: weekday routine options OR prepared meal linked to recipes; `🎒 Lunches`: 1-tap per-kid `Pack` ↔ `School + snacks` ↔ `Off`), automatically flowing prepared-breakfast ingredients and scaled packed-lunch `main` vs. `snack` quantities into the weekly Shopping List.
-- **Increment 4B (`PHASE-4B`) — Free Copyright-Safe Meal Photography (`ImageProvider`):** Adapter interface (`backend/app/adapters/images/`) backed by **Pexels** and/or **Pixabay** (commercial/SaaS-friendly free tiers with zero forced watermark clutter), fetching once per meal during enrichment and caching locally via `StorageProvider` (`local` → S3 in Phase 6) to replace generic icons on dinner and recipe cards.
-- **Increment 4C (`PHASE-4C`) — Receipt & Order-Confirmation Scanner → Household Product Memory:** Upload receipt photos/PDFs (Vision-LLM) or paste grocery order confirmation emails (text LLM) to extract purchased store, brand/product name, size, and price—1-click feeding into `household_product_links`.
-- **Increment 4D (`PHASE-4D`) — School Lunch Calendar & Newsletter Import:** Parse digital school lunch calendars (HTML/URL, PDF, or newsletter image) day-by-day and display cafeteria menus inside `PHASE-4A`'s per-day `Lunches` footer so parents can 1-tap kids to `School + snacks` on favorite cafeteria days.
-- **Increment 4E (`PHASE-4E`) — Open Smart Planning Boards:** Revocable read-only feed tokens (`sgf_...`) powering a tokenized `.ics` iCal calendar subscription, read-only JSON endpoint (`/api/v1/feeds/{token}/week.json`), and clean full-screen **Kitchen Wall Kiosk View** compatible with **Home Assistant**, **MagicMirror²**, **Apple/Google Calendar**, and **DAKboard**.
+### Phase 4: Daily Breakfast/Lunch Cards, Meal Photography & Core QA Hardening
+*Goal: Complete the full-day family card experience, add copyright-safe meal photography, and systematically harden the core app (UI settings matrix + live GPU Outpost LLM generation) before layering on nice-to-have external integrations.*
+- **Increment 4A (`PHASE-4A` — Completed):** Quiet 2-line daily Breakfast & per-kid School-Lunch card footer + Shopping List scaling.
+- **Increment 4B (`PHASE-4B` — In Progress):** Free copyright-safe Pixabay `ImageProvider` cached locally via `StorageProvider` (`local` → S3 in Phase 7).
+- **Increment `UX4-A` (Polish & Deploy Resilience):** Global 500 CORS safety + polling backoff/retry banner, unified inline `✎` editors for Breakfast & individualized kid-lunch shopping items, compact `+ Favorite` pill at top of card, and Feedback anchored at the bottommost section.
+- **QA & Hardening Sprint (`QA-1` & `QA-2`):**
+  - Automated Playwright functional/E2E UI testing across the Settings configuration matrix (allergies, Kid Forks toggle, appliances, schedules, stores, breakfast/lunch visibility) to catch regressions and collect UX/functional findings.
+  - Live GPU Outpost LLM hardening & stress benchmark across complex real-world household configurations.
 
-### Phase 5: Clinical Picky-Eater Progressive Reintroduction (Dedicated R&D Phase)
+### Phase 5: Nice-to-Have External Integrations & Smart Boards *(Deferred Until Core Is Hardened — Specs Already Drafted)*
+*Goal: Layer high-convenience passive inputs and wall displays onto the hardened core app.*
+- **Receipt & Order-Confirmation Scanner (`PHASE-4C`, drafted):** Upload receipt photos/PDFs (Vision-LLM) or paste grocery order confirmations to enrich `household_product_links` & price history.
+- **School Lunch Calendar & Newsletter Import (`PHASE-4D`, drafted):** Parse school newsletter PDFs/images into day-by-day cafeteria menus displayed inside the per-day `Lunches` footer.
+- **DAKboard & Open Smart Planning Boards (`PHASE-4E`, drafted):** Revocable read-only `sgf_` feed tokens powering `.ics` iCal subscriptions, `?format=dakboard` JSON Fetch, and a frameless `/kiosk` Kitchen Wall view.
+
+### Phase 6: Clinical Picky-Eater Progressive Reintroduction (Dedicated R&D Phase)
 *Goal: Evidence-based support for gradually expanding children's accepted foods.*
 - Research & domain modeling grounded in pediatric feeding therapy literature (e.g., food chaining, sensory profiles across texture/temperature/flavor/color, low-pressure exposure logs).
 - Track each child's "safe foods", "bridge foods", and "stretch foods" and generate gentle, parent-friendly parallel meal micro-steps rather than stressful mealtime battles.
 
-### Phase 6: Public Multi-Tenant SaaS Readiness (AWS)
+### Phase 7: Public Multi-Tenant SaaS Readiness (AWS)
 *Goal: Open SupperGrid to external families cleanly, reliably, and sustainably.*
 - Infrastructure-as-Code (Terraform/CDK) deployment to AWS (S3/CloudFront, ECS Fargate or App Runner, RDS PostgreSQL, S3 object storage).
 - Self-serve signup, email verification, password reset, legal/allergy disclaimers, usage quotas/rate limiting, and optional subscription billing (Stripe).
