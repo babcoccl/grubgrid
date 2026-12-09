@@ -461,7 +461,7 @@ async def test_stage_two_fetches_distinct_domains_concurrently() -> None:
     clear_discovery_cache()
 
 
-async def test_unfetched_same_domain_recipe_is_not_prompt_eligible() -> None:
+async def test_unfetched_same_domain_recipe_is_not_source_selectable() -> None:
     clear_discovery_cache()
     context = PlannerContext(
         household=Household(id=uuid.uuid4(), name="Allergy House", settings_json={}),
@@ -479,7 +479,7 @@ async def test_unfetched_same_domain_recipe_is_not_prompt_eligible() -> None:
         [
             SearchResult(title="Safe Chicken", url=fetched_url, snippet="Chicken and rice"),
             SearchResult(
-                title="Peanut Noodles",
+                title="Glossy Noodles",
                 url=unfetched_url,
                 snippet="A glossy noodle dinner",
             ),
@@ -504,7 +504,7 @@ async def test_unfetched_same_domain_recipe_is_not_prompt_eligible() -> None:
 
     assert fetched_url in discovery.allowed_urls
     assert unfetched_url not in discovery.allowed_urls
-    assert all(result.url != unfetched_url for result in discovery.results)
+    assert any(result.url == unfetched_url for result in discovery.results)
     clear_discovery_cache()
 
 

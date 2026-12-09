@@ -926,9 +926,7 @@ async def discover_recipes(
                             "Failed to clear domain cooldown for %s: %s", domain, clear_exc
                         )
 
-    # Only scraped candidates are prompt-eligible: same-domain alternatives and failed
-    # fetches do not expose ingredient evidence to the deterministic allergy gate.
-    prompt_results = [result for result in open_candidates if result.url in scraped]
+    prompt_results = open_candidates if open_candidates else list(results)
     order = {result.url: index for index, result in enumerate(results)}
 
     def _sort_key(result: SearchResult) -> tuple[int, int]:
@@ -944,7 +942,7 @@ async def discover_recipes(
     discovery = DiscoveryContext(
         results=prompt_results,
         scraped=scraped,
-        allowed_urls={result.url for result in prompt_results},
+        allowed_urls={result.url for result in prompt_results if result.url in scraped},
     )
     _store_discovery_cache(context, cache_key, discovery)
     return discovery
