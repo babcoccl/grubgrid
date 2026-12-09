@@ -255,6 +255,11 @@
       },
       "CurrentShoppingListResponse": {
         "properties": {
+          "pending_enrichment_count": {
+            "default": 0,
+            "title": "Pending Enrichment Count",
+            "type": "integer"
+          },
           "shopping_list": {
             "anyOf": [
               {
@@ -3711,6 +3716,10 @@
             ],
             "title": "Cook Minutes"
           },
+          "enrichment_status": {
+            "title": "Enrichment Status",
+            "type": "string"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -3791,7 +3800,8 @@
           "kid_variation_notes",
           "pre_prep_notes",
           "tags",
-          "ingredient_count"
+          "ingredient_count",
+          "enrichment_status"
         ],
         "title": "PlanSlotMealOut",
         "type": "object"

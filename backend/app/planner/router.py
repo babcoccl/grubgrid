@@ -2,7 +2,7 @@ import uuid
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,9 +13,11 @@ from app.core.deps import (
     LLMProviderDep,
     RecipeFetcherDep,
     SearchProviderDep,
+    SessionFactoryDep,
 )
 from app.deals.service import current_week_start
 from app.households.models import Household
+from app.meals.router import schedule_enrichment
 from app.planner import service
 from app.planner.engine import generate_plan, get_existing_plan, reroll_slot
 from app.planner.models import MealPlan, MealPlanSlot
@@ -63,15 +65,34 @@ async def generate(
     llm: LLMProviderDep,
     search_provider: SearchProviderDep,
     recipe_fetcher: RecipeFetcherDep,
+    background_tasks: BackgroundTasks,
+    session_factory: SessionFactoryDep,
 ) -> MealPlanOut:
-    plan = await generate_plan(db, ctx, llm, search_provider, recipe_fetcher, data)
+    plan, pending_enrichment = await generate_plan(
+        db, ctx, llm, search_provider, recipe_fetcher, data
+    )
+    for meal_id, skip_url_fetch in pending_enrichment:
+        schedule_enrichment(
+            background_tasks,
+            meal_id,
+            ctx.household_id,
+            session_factory,
+            llm,
+            recipe_fetcher,
+            skip_url_fetch,
+        )
     return await service.hydrate_plan(db, ctx, plan)
 
 
 async def _plan_and_slot(
-    db: AsyncSession, ctx: AuthContext, plan_id: uuid.UUID, slot_id: uuid.UUID
+    db: AsyncSession,
+    ctx: AuthContext,
+    plan_id: uuid.UUID,
+    slot_id: uuid.UUID,
+    *,
+    for_update: bool = True,
 ) -> tuple[MealPlan, MealPlanSlot]:
-    plan = await service.get_plan_or_404(db, ctx, plan_id, for_update=True)
+    plan = await service.get_plan_or_404(db, ctx, plan_id, for_update=for_update)
     slot = await service.get_slot_or_404(db, ctx, plan, slot_id)
     return plan, slot
 
@@ -110,11 +131,25 @@ async def reroll(
     llm: LLMProviderDep,
     search_provider: SearchProviderDep,
     recipe_fetcher: RecipeFetcherDep,
+    background_tasks: BackgroundTasks,
+    session_factory: SessionFactoryDep,
 ) -> MealPlanSlotOut:
-    plan, slot = await _plan_and_slot(db, ctx, plan_id, slot_id)
+    plan, slot = await _plan_and_slot(db, ctx, plan_id, slot_id, for_update=False)
     if plan.status == "completed":
         raise HTTPException(status.HTTP_409_CONFLICT, "Completed plans cannot be rerolled")
-    await reroll_slot(db, ctx, llm, search_provider, recipe_fetcher, plan, slot, data)
+    _, pending_enrichment = await reroll_slot(
+        db, ctx, llm, search_provider, recipe_fetcher, plan, slot, data
+    )
+    for meal_id, skip_url_fetch in pending_enrichment:
+        schedule_enrichment(
+            background_tasks,
+            meal_id,
+            ctx.household_id,
+            session_factory,
+            llm,
+            recipe_fetcher,
+            skip_url_fetch,
+        )
     return await _hydrated_slot(db, ctx, plan_id, slot_id)
 
 

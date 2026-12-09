@@ -156,8 +156,8 @@ def llm_provider() -> StubLLMProvider:
         json_fixtures={
             "MealEnrichmentResult": meal_enrichment_fixture(),
             "ExtractedDealsResult": extracted_deals_fixture(),
-            "PlannedWeekDraft": default_planned_week_fixture(),
-            "SingleSlotProposal": default_single_slot_fixture(),
+            "SlimPlannedWeekDraft": default_planned_week_fixture(),
+            "SlimSingleSlotProposal": default_single_slot_fixture(),
         }
     )
 

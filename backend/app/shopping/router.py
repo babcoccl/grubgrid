@@ -6,7 +6,7 @@ from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, status
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.adapters.exports.base import ExportItem
@@ -231,6 +231,23 @@ async def _hydrate(db: AsyncSession, ctx: AuthContext, shopping: ShoppingList) -
     )
 
 
+async def _pending_enrichment_count(db: AsyncSession, ctx: AuthContext, week: date) -> int:
+    count = await db.scalar(
+        select(func.count(func.distinct(Meal.id)))
+        .select_from(Meal)
+        .join(MealPlanSlot, MealPlanSlot.meal_id == Meal.id)
+        .join(MealPlan, MealPlan.id == MealPlanSlot.meal_plan_id)
+        .where(
+            Meal.household_id == ctx.household_id,
+            MealPlanSlot.household_id == ctx.household_id,
+            MealPlan.household_id == ctx.household_id,
+            MealPlan.week_start_date == week,
+            Meal.enrichment_status == "pending",
+        )
+    )
+    return int(count or 0)
+
+
 @shopping_router.get("/current")
 async def current(
     ctx: CurrentContext,
@@ -252,6 +269,7 @@ async def current(
     return CurrentShoppingListResponse(
         week_start_date=week,
         shopping_list=await _hydrate(db, ctx, shopping) if shopping else None,
+        pending_enrichment_count=await _pending_enrichment_count(db, ctx, week),
     )
 
 

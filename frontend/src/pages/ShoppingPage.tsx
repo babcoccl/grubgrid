@@ -435,6 +435,8 @@ export function ShoppingPage() {
       if (error) throw new Error(errorMessage(error))
       return data
     },
+    refetchInterval: (query) =>
+      (query.state.data?.pending_enrichment_count ?? 0) > 0 ? 2000 : false,
   })
   const storesQuery = useQuery({
     queryKey: ['stores'],
@@ -454,6 +456,7 @@ export function ShoppingPage() {
   })
   const stores = storesQuery.data ?? []
   const shoppingList = listQuery.data?.shopping_list ?? null
+  const pendingEnrichmentCount = listQuery.data?.pending_enrichment_count ?? 0
   const hasMealPlan = Boolean(mealPlanQuery.data?.plan)
 
   const invalidate = async () => {
@@ -607,6 +610,16 @@ export function ShoppingPage() {
         <p role="alert" className="error-banner mb-4">
           {error instanceof Error ? error.message : 'Something went wrong.'}
         </p>
+      )}
+
+      {pendingEnrichmentCount > 0 && (
+        <div
+          role="status"
+          className="mb-4 rounded-2xl border border-amber-200 bg-amber-50/80 p-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200"
+        >
+          {pendingEnrichmentCount} planned {pendingEnrichmentCount === 1 ? 'meal is' : 'meals are'} still
+          preparing recipe ingredients. Refresh the list after preparation finishes to include them.
+        </div>
       )}
 
       <section className="card mb-4" aria-label="List controls">

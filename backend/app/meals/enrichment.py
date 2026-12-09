@@ -63,6 +63,35 @@ def _sanitized_error(exc: Exception) -> str:
     return " ".join(str(exc).split())[:500] or exc.__class__.__name__
 
 
+def _enrichment_user_prompt(
+    title: str | None, raw_input: str | None, scraped_text: str = ""
+) -> str:
+    return (
+        "Extract a practical family meal into structured JSON. If the user provides only "
+        "a short dish name (e.g. 'Beef tacos', 'Cheese burgers', 'Spaghetti'), expand it "
+        "into a practical, realistic family-of-5 weeknight dinner with typical grocery "
+        "ingredients, sensible prep/cook minutes, simple components, and a helpful "
+        "kid_variation_notes suggestion (such as holding back seasoning/sauce). If the "
+        "user provides specific sides, shortcuts (e.g. frozen Spanish rice), or kid tweaks, "
+        "preserve every detail they gave. Preserve casual or semi-prepared items "
+        "(frozen rice, store-bought shells, meal helpers) as components with prep_style "
+        "semi_prepared or store_bought. Normalize ingredients for grocery lists and assign "
+        "the best category. In tags.cooking_methods, use canonical appliance slugs such as "
+        "air_fryer, instant_pot, slow_cooker, grill, smoker, oven, stovetop, sheet_pan, "
+        "rice_cooker, dutch_oven, or skillet_cast_iron whenever they apply. Every main "
+        "component's instructions must be clear, numbered, novice-safe cooking steps with "
+        "explicit oven or stovetop temperatures, cook durations, visual doneness cues, and "
+        "USDA safe internal temperatures for proteins: 165°F for poultry, 160°F for "
+        "ground beef or pork, and 145°F for pork chops, fish, and steaks. When scraped "
+        "instructions are present, preserve their specific steps, temperatures, and times "
+        "faithfully while filling any missing food-safety details; when expanding a casual "
+        "description, write concise practical steps rather than vague summaries.\n"
+        f"Meal title: {title or ''}\n"
+        f"User input: {raw_input or ''}"
+        f"{scraped_text}"
+    )
+
+
 async def _replace_children(
     session: AsyncSession, meal: Meal, result: MealEnrichmentResult
 ) -> None:
@@ -166,30 +195,7 @@ async def _enrich_meal_task(
                 f"\nScraped cook minutes: {scraped.cook_minutes}"
                 f"\nFallback page text: {(scraped.fallback_text or '')[:2000]}"
             )
-        user_prompt = (
-            "Extract a practical family meal into structured JSON. If the user provides only "
-            "a short dish name (e.g. 'Beef tacos', 'Cheese burgers', 'Spaghetti'), expand it "
-            "into a practical, realistic family-of-5 weeknight dinner with typical grocery "
-            "ingredients, sensible prep/cook minutes, simple components, and a helpful "
-            "kid_variation_notes suggestion (such as holding back seasoning/sauce). If the "
-            "user provides specific sides, shortcuts (e.g. frozen Spanish rice), or kid tweaks, "
-            "preserve every detail they gave. Preserve casual or semi-prepared items "
-            "(frozen rice, store-bought shells, meal helpers) as components with prep_style "
-            "semi_prepared or store_bought. Normalize ingredients for grocery lists and assign "
-            "the best category. In tags.cooking_methods, use canonical appliance slugs such as "
-            "air_fryer, instant_pot, slow_cooker, grill, smoker, oven, stovetop, sheet_pan, "
-            "rice_cooker, dutch_oven, or skillet_cast_iron whenever they apply. Every main "
-            "component's instructions must be clear, numbered, novice-safe cooking steps with "
-            "explicit oven or stovetop temperatures, cook durations, visual doneness cues, and "
-            "USDA safe internal temperatures for proteins: 165°F for poultry, 160°F for "
-            "ground beef or pork, and 145°F for pork chops, fish, and steaks. When scraped "
-            "instructions are present, preserve their specific steps, temperatures, and times "
-            "faithfully while filling any missing food-safety details; when expanding a casual "
-            "description, write concise practical steps rather than vague summaries.\n"
-            f"Meal title: {title or ''}\n"
-            f"User input: {raw_input or ''}"
-            f"{scraped_text}"
-        )
+        user_prompt = _enrichment_user_prompt(title, raw_input, scraped_text)
         result = await llm.complete_json(
             system_prompt=(
                 "You are SupperGrid's meal enrichment parser. Return only practical structured "
@@ -200,6 +206,7 @@ async def _enrich_meal_task(
             ),
             user_prompt=user_prompt,
             response_model=MealEnrichmentResult,
+            max_tokens=3000,
         )
     except Exception as exc:
         await _mark_failed(session_factory, meal_id, household_id, exc)
@@ -221,7 +228,7 @@ async def _enrich_meal_task(
             await _replace_children(session, meal, result)
             if not preserve_clipped_metadata:
                 meal.title = result.title
-            if meal.source_type != "recipe_url":
+            if meal.source_type not in {"recipe_url", "ai_discovered"}:
                 meal.source_type = result.source_type
             if not preserve_clipped_metadata or meal.prep_minutes is None:
                 meal.prep_minutes = result.prep_minutes

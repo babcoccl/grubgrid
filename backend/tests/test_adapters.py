@@ -514,3 +514,67 @@ async def test_searxng_adapter_degrades_to_empty_on_errors() -> None:
         "http://searxng.test", transport=httpx.MockTransport(timeout), timeout=0.5
     )
     assert await adapter.search("anything") == []
+
+
+class SchemaUnsupportedError(Exception):
+    status_code = 400
+
+
+async def test_openai_adapter_uses_json_schema_max_tokens_and_no_retry_configuration() -> None:
+    adapter, completions = _adapter_with_outputs(['{"title":"Tacos","prep_minutes":20}'])
+
+    result = await adapter.complete_json(
+        system_prompt="s",
+        user_prompt="u",
+        response_model=MealIdea,
+        max_tokens=321,
+        repair=False,
+    )
+
+    assert result == MealIdea(title="Tacos", prep_minutes=20)
+    assert completions.calls[0]["max_tokens"] == 321
+    response_format = completions.calls[0]["response_format"]
+    assert response_format["type"] == "json_schema"
+    assert response_format["json_schema"]["name"] == "MealIdea"
+    assert adapter.last_response_format == "json_schema"
+
+
+async def test_openai_adapter_falls_back_to_json_object_when_schema_is_unsupported() -> None:
+    adapter, completions = _adapter_with_outputs(['{"title":"Tacos","prep_minutes":20}'])
+    original_create = completions.create
+    calls = []
+
+    async def raise_schema_error_then_delegate(**kwargs):
+        calls.append(kwargs)
+        if len(calls) == 1:
+            raise SchemaUnsupportedError("response_format json_schema is not supported")
+        return await original_create(**kwargs)
+
+    completions.create = raise_schema_error_then_delegate
+    result = await adapter.complete_json(
+        system_prompt="s", user_prompt="u", response_model=MealIdea, repair=False
+    )
+
+    assert result == MealIdea(title="Tacos", prep_minutes=20)
+    assert len(calls) == 2
+    assert calls[0]["response_format"]["type"] == "json_schema"
+    assert calls[1]["response_format"].type == "json_object"
+    assert adapter.last_response_format == "json_object"
+
+
+async def test_openai_adapter_repair_disabled_does_not_retry_invalid_json() -> None:
+    adapter, completions = _adapter_with_outputs(['{"title":"Tacos"}'])
+
+    with pytest.raises(LLMOutputError):
+        await adapter.complete_json(
+            system_prompt="s", user_prompt="u", response_model=MealIdea, repair=False
+        )
+
+    assert len(completions.calls) == 1
+
+
+def test_openai_adapter_disables_openai_client_retries() -> None:
+    adapter = OpenAILLMAdapter(
+        base_url="http://llm.test", api_key="test", model="qwen", timeout=12.5
+    )
+    assert adapter._client.max_retries == 0

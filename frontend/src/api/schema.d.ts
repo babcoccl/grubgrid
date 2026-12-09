@@ -1103,6 +1103,11 @@ export interface components {
         };
         /** CurrentShoppingListResponse */
         CurrentShoppingListResponse: {
+            /**
+             * Pending Enrichment Count
+             * @default 0
+             */
+            pending_enrichment_count: number;
             shopping_list: components["schemas"]["ShoppingListOut"] | null;
             /**
              * Week Start Date
@@ -2199,6 +2204,8 @@ export interface components {
             avg_rating?: number | null;
             /** Cook Minutes */
             cook_minutes: number | null;
+            /** Enrichment Status */
+            enrichment_status: string;
             /**
              * Id
              * Format: uuid

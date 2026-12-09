@@ -228,7 +228,7 @@ def test_planner_prompts_include_kid_fork_guidance_when_enabled() -> None:
     )
     assert "kid forks" in _taste_profile(context.eligible_favorites, enable_kid_forks=True)
     assert "kid_fork=" in _meal_prompt_lines(context)
-    assert "kid_variation_notes" in _planner_system_prompt(context)
+    assert "kid_variation_notes" not in _planner_system_prompt(context)
     assert "kid forks" in prompt
 
 
@@ -242,7 +242,7 @@ def test_planner_prompts_omit_kid_fork_guidance_when_disabled() -> None:
     assert "kid_fork=" not in _meal_prompt_lines(context)
     system = _planner_system_prompt(context)
     assert "kid_variation_notes" not in system
-    assert "pre_prep_notes" in system
+    assert "pre_prep_notes" not in system
 
 
 async def test_generate_plan_suppresses_custom_kid_notes_when_disabled(

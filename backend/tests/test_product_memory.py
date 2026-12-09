@@ -71,7 +71,7 @@ async def _generate_plan(client: AsyncClient, meal_id: str, week_start: str | No
     from app.main import app
 
     provider = app.dependency_overrides[get_llm_provider]()
-    provider.set_json_fixture("PlannedWeekDraft", fixture)
+    provider.set_json_fixture("SlimPlannedWeekDraft", fixture)
     payload = {}
     if week_start:
         payload["week_start_date"] = week_start

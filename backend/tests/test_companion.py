@@ -410,7 +410,7 @@ async def test_product_link_survives_shopping_list_sync_without_staple(client: A
     from app.main import app
 
     provider = app.dependency_overrides.get(get_llm_provider, get_llm_provider)()
-    provider.set_json_fixture("PlannedWeekDraft", fixture)
+    provider.set_json_fixture("SlimPlannedWeekDraft", fixture)
     plan = await client.post("/api/v1/meal-plans/generate", json={})
     assert plan.status_code == 201, plan.text
 
