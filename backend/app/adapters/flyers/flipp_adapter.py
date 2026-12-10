@@ -71,6 +71,7 @@ MERCHANT_ALIASES: dict[str, tuple[str, list[str]]] = {
     "costco": ("Costco", ["costco"]),
     "target": ("Target", ["target"]),
     "walmart": ("Walmart", ["walmart"]),
+    "sprouts": ("Sprouts", ["sprouts", "sprouts farmers market"]),
 }
 
 _CATEGORY_KEYWORDS: list[tuple[str, tuple[str, ...]]] = [
@@ -257,13 +258,16 @@ def normalize_chain_match_key(value: str) -> str:
     return re.sub(r"[^a-z0-9]+", "", value.lower().replace("&", "and"))
 
 
+_CANONICAL_CHAIN_SLUGS = {"sprouts_farmers_market": "sprouts"}
+
+
 def chain_slugify(name: str) -> str:
     without_apostrophes = name.lower().replace("&", " and ").replace("'", "").replace("’", "")
     tokens = [token for token in re.split(r"[^a-z0-9]+", without_apostrophes) if token]
     if len(tokens) > 1 and all(len(token) == 1 for token in tokens):
         return "".join(tokens)[:64]
-    slug = re.sub(r"[^a-z0-9]+", "_", without_apostrophes).strip("_")
-    return slug[:64] or "store"
+    slug = re.sub(r"[^a-z0-9]+", "_", without_apostrophes).strip("_")[:64] or "store"
+    return _CANONICAL_CHAIN_SLUGS.get(slug, slug)
 
 
 def _safe_http_url(value: Any, *, max_length: int = 512) -> str | None:

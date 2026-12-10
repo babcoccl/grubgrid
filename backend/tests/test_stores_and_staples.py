@@ -2,6 +2,7 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy import select
 
+from app.adapters.flyers.base import DiscoveredStore
 from app.adapters.flyers.stub import StubFlyerProvider
 from app.core.config import Settings
 from app.households.models import Household
@@ -454,6 +455,28 @@ async def test_store_discovery_enriches_stubbed_local_chains(client: AsyncClient
     )
     assert by_slug["aldi"]["cart_integration_type"] == "instacart_idp"
     assert by_slug["trader_joes"]["supports_flyers"] is False
+
+
+async def test_store_discovery_enriches_canonical_sprouts(
+    client: AsyncClient, flyer_provider: StubFlyerProvider, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await _register(client, "discover-sprouts@example.com")
+
+    async def discovered(*, zip_code: str):
+        return [
+            DiscoveredStore(
+                name="Sprouts Farmers Market",
+                chain_slug="sprouts",
+                logo_url="https://logos.example.com/sprouts.png",
+            )
+        ]
+
+    monkeypatch.setattr(flyer_provider, "discover_stores", discovered)
+    resp = await client.get("/api/v1/households/stores/discover?zip_code=80203")
+    assert resp.status_code == 200
+    sprouts = next(store for store in resp.json() if store["chain_slug"] == "sprouts")
+    assert sprouts["cart_integration_type"] == "instacart_idp"
+    assert sprouts["search_url_template"] == "https://shop.sprouts.com/search?query={query}"
 
 
 async def test_store_discovery_blank_invalid_and_provider_error_fall_back(

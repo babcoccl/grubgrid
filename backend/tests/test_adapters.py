@@ -705,6 +705,12 @@ def test_parse_flipp_items_matches_discovered_chain_names() -> None:
     assert len(parse_flipp_items(payload, store_slug="heb", aliases=["heb"])) == 1
 
 
+def test_chain_slugify_canonicalizes_sprouts_farmers_market() -> None:
+    from app.adapters.flyers.flipp_adapter import chain_slugify
+
+    assert chain_slugify("Sprouts Farmers Market") == "sprouts"
+
+
 def test_parse_flipp_items_does_not_merge_similar_grocery_chains() -> None:
     from app.adapters.flyers.flipp_adapter import parse_flipp_items
 
