@@ -30,6 +30,7 @@ from app.meals.clipper import format_clipped_recipe
 from app.meals.enrichment import enrich_meal_task
 from app.meals.images import (
     MAX_UPLOAD_BYTES,
+    ResolvedRecipePhoto,
     apply_resolved_recipe_photo,
     cache_uploaded_image,
     delete_meal_image,
@@ -329,7 +330,7 @@ async def find_meal_references(
 ) -> MealDetailOut:
     meal = await service.get_meal(db, ctx, meal_id)
     household = await db.scalar(select(Household).where(Household.id == ctx.household_id))
-    meal.reference_recipes = await find_reference_recipes(
+    references = await find_reference_recipes(
         search_provider,
         title=meal.title,
         exclude_url=meal.source_url,
@@ -337,25 +338,24 @@ async def find_meal_references(
         limit=3,
     )
     settings = get_settings()
+    photo: ResolvedRecipePhoto | None = None
     if (
         settings.allow_recipe_image_import
         and meal.image_storage_key is None
         and meal.image_source != "upload"
-        and meal.reference_recipes
+        and references
     ):
         try:
             photo = await asyncio.wait_for(
                 fetch_recipe_link_photo(
                     title=meal.title,
                     source_url=meal.source_url,
-                    reference_recipes=list(meal.reference_recipes),
+                    reference_recipes=list(references),
                     recipe_fetcher=recipe_fetcher,
                     image_provider=image_provider,
                 ),
                 timeout=max(settings.image_download_timeout_seconds, 12.0),
             )
-            if photo is not None:
-                await apply_resolved_recipe_photo(storage, meal, photo)
         except Exception as exc:
             logger.info(
                 "Reference photo auto-fetch failed for meal %s: %s: %s",
@@ -363,6 +363,19 @@ async def find_meal_references(
                 type(exc).__name__,
                 exc,
             )
+    if photo is not None:
+        with db.no_autoflush:
+            locked = await db.scalar(
+                select(Meal)
+                .where(Meal.id == meal_id, Meal.household_id == ctx.household_id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+        if locked is not None:
+            meal = locked
+    meal.reference_recipes = references
+    if photo is not None and meal.image_storage_key is None and meal.image_source != "upload":
+        await apply_resolved_recipe_photo(storage, meal, photo)
     await db.commit()
     await db.refresh(meal)
     return await service.detail_out(db, meal)

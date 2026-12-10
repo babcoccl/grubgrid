@@ -1,3 +1,5 @@
+import uuid
+
 import pytest
 from httpx import AsyncClient
 
@@ -6,7 +8,9 @@ from app.adapters.recipes.base import ScrapedRecipe
 from app.adapters.recipes.stub import StubRecipeFetcher
 from app.adapters.search.base import SearchResult
 from app.adapters.search.stub import StubSearchProvider
+from app.meals.models import Meal
 from app.meals.references import find_reference_recipes
+from tests.conftest import TestSession
 
 
 async def _register(client: AsyncClient, email: str, *, dinners: int = 1) -> None:
@@ -116,6 +120,41 @@ async def test_find_references_auto_fetches_linked_photo(
     assert body["reference_recipes"]
     assert body["image_source"] == "recipe_reference"
     assert body["image_attribution_url"] == "https://recipes.example.com/similar-roast-chicken"
+
+
+@pytest.mark.asyncio
+async def test_find_references_does_not_replace_concurrent_upload(
+    client: AsyncClient,
+    search_provider: StubSearchProvider,
+    recipe_fetcher: StubRecipeFetcher,
+) -> None:
+    await _register(client, "find-refs-upload-race@example.com")
+    meal = await _add_meal(client, "Roast Chicken")
+    _reference_fixtures(search_provider, recipe_fetcher)
+    original_fetch = recipe_fetcher.fetch
+
+    async def upload_during_fetch(url: str) -> ScrapedRecipe:
+        async with TestSession() as session:
+            db_meal = await session.get(Meal, uuid.UUID(meal["id"]))
+            assert db_meal is not None
+            db_meal.image_storage_key = "uploads/roast-chicken.jpg"
+            db_meal.image_source = "upload"
+            db_meal.image_content_type = "image/jpeg"
+            await session.commit()
+        return await original_fetch(url)
+
+    recipe_fetcher.fetch = upload_during_fetch  # type: ignore[method-assign]
+
+    resp = await client.post(f"/api/v1/meals/{meal['id']}/find-references")
+
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["reference_recipes"]
+    assert body["image_source"] == "upload"
+    async with TestSession() as session:
+        db_meal = await session.get(Meal, uuid.UUID(meal["id"]))
+        assert db_meal is not None
+        assert db_meal.image_storage_key == "uploads/roast-chicken.jpg"
 
 
 @pytest.mark.asyncio
