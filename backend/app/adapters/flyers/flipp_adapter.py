@@ -329,12 +329,40 @@ def parse_flipp_merchants(payload: dict[str, Any]) -> list[DiscoveredStore]:
     return stores[:MAX_DISCOVERED_STORES]
 
 
+_GENERIC_MERCHANT_TOKENS = {
+    "supermarket",
+    "supermarkets",
+    "grocery",
+    "groceries",
+    "superstore",
+    "superstores",
+}
+
+
+def _chain_tokens(value: str) -> list[str]:
+    return chain_slugify(value).split("_")
+
+
+def _chain_alias_matches(alias: str, merchant: str) -> bool:
+    alias_tokens = _chain_tokens(alias)
+    merchant_tokens = _chain_tokens(merchant)
+    if not alias_tokens or len(alias_tokens) > len(merchant_tokens):
+        return False
+    for start in range(len(merchant_tokens) - len(alias_tokens) + 1):
+        end = start + len(alias_tokens)
+        if merchant_tokens[start:end] != alias_tokens:
+            continue
+        remainder = merchant_tokens[:start] + merchant_tokens[end:]
+        if all(token in _GENERIC_MERCHANT_TOKENS for token in remainder):
+            return True
+    return False
+
+
 def parse_flipp_items(
     payload: dict[str, Any], *, store_slug: str, aliases: list[str]
 ) -> list[RawStoreDeal]:
     """Pure parser: filter one Flipp search response to a store's own circular items."""
-    normalized_aliases = [normalize_chain_match_key(alias) for alias in aliases]
-    normalized_aliases.append(normalize_chain_match_key(store_slug))
+    match_names = [*aliases, store_slug]
     deals: list[RawStoreDeal] = []
     seen: set[str] = set()
     for item in payload.get("items", []) or []:
@@ -344,8 +372,7 @@ def parse_flipp_items(
         name = str(item.get("name") or "").strip()
         if not name or not merchant:
             continue
-        merchant_key = normalize_chain_match_key(merchant)
-        if not any(alias and alias in merchant_key for alias in normalized_aliases):
+        if not any(_chain_alias_matches(alias, merchant) for alias in match_names):
             continue
         key = canonicalize(name)
         if key in seen:

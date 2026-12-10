@@ -705,6 +705,20 @@ def test_parse_flipp_items_matches_discovered_chain_names() -> None:
     assert len(parse_flipp_items(payload, store_slug="heb", aliases=["heb"])) == 1
 
 
+def test_parse_flipp_items_does_not_merge_similar_grocery_chains() -> None:
+    from app.adapters.flyers.flipp_adapter import parse_flipp_items
+
+    payload = {
+        "items": [
+            _flipp_item(merchant_name="Giant Food", name="Chicken", flyer_item_id=1),
+            _flipp_item(merchant_name="Giant Food Stores", name="Broccoli", flyer_item_id=2),
+        ]
+    }
+
+    deals = parse_flipp_items(payload, store_slug="giant_food", aliases=["giant food"])
+    assert [deal.item_name for deal in deals] == ["Chicken"]
+
+
 async def test_flipp_discover_stores_uses_offline_response_cache_and_never_raises() -> None:
     import httpx
 
