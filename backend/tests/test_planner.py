@@ -827,6 +827,56 @@ def test_regeneration_keeps_avoided_new_meal_when_no_alternative_exists() -> Non
     assert "no fresh alternative" in " ".join(warnings)
 
 
+def test_duplicate_existing_meal_falls_back_to_distinct_discovery_recipe() -> None:
+    context = _unit_context(uuid.uuid4())
+    favorite = Meal(
+        id=uuid.uuid4(),
+        household_id=uuid.uuid4(),
+        title="Repeated Favorite",
+        tags={},
+        allergen_flags=[],
+    )
+    context.eligible_favorites.append(favorite)
+    distinct_url = "https://recipes.example.com/distinct-existing"
+    discovery = DiscoveryContext(
+        results=[
+            SearchResult(
+                title="Distinct Dinner",
+                url=distinct_url,
+                snippet="Chicken and rice with vegetables.",
+            )
+        ],
+        scraped={
+            distinct_url: ScrapedRecipe(
+                url=distinct_url,
+                title="Distinct Dinner",
+                raw_ingredients=["1 lb chicken", "2 cups rice"],
+                instructions="Cook and serve.",
+                prep_minutes=10,
+                cook_minutes=25,
+            )
+        },
+        allowed_urls={distinct_url},
+    )
+    draft = SlimPlannedWeekDraft.model_validate(
+        {
+            "slots": [
+                _slot(1, existing_meal_id=str(favorite.id)),
+                _slot(2, existing_meal_id=str(favorite.id)),
+            ]
+        }
+    )
+
+    choices, _warnings, _favorites, _new_count = _resolve_weekly_choices(
+        draft, context, discovery, [1, 2]
+    )
+
+    assert choices[1].meal_id == favorite.id
+    assert choices[2].slot_type == "planned_meal"
+    assert choices[2].new_meal is not None
+    assert choices[2].new_meal.title == "Distinct Dinner"
+
+
 def test_regeneration_does_not_repeat_favorite_title_when_restoring_new_meal() -> None:
     context = _unit_context(uuid.uuid4())
     favorite = Meal(
