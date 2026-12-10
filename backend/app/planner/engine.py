@@ -25,7 +25,7 @@ from app.deals.models import StoreDeal
 from app.deals.service import current_week_start
 from app.households.models import Household, HouseholdDaySchedule
 from app.meals.enrichment import PRE_PREP_PROMPT_RULE
-from app.meals.models import Meal
+from app.meals.models import MEAL_SOURCE_URL_MAX_LENGTH, Meal
 from app.meals.pre_prep import sanitize_pre_prep_notes
 from app.meals.safety import (
     apply_safety_metadata,
@@ -1349,6 +1349,8 @@ def _sanitize_new_meal(
     discovery: DiscoveryContext,
     warnings: list[str],
 ) -> SlimProposedNewMeal | None:
+    if new_meal.source_url and len(new_meal.source_url) > MEAL_SOURCE_URL_MAX_LENGTH:
+        return None
     scraped = discovery.scraped.get(new_meal.source_url or "")
     assessment = _assess_discovered_meal_safety(
         context,

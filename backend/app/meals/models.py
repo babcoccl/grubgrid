@@ -20,6 +20,8 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base, TenantMixin, TimestampMixin
 
+MEAL_SOURCE_URL_MAX_LENGTH = 1000
+
 
 class Meal(TenantMixin, TimestampMixin, Base):
     __tablename__ = "meals"
@@ -30,7 +32,7 @@ class Meal(TenantMixin, TimestampMixin, Base):
     source_type: Mapped[str] = mapped_column(
         String(32), default="text_casual", server_default="text_casual"
     )
-    source_url: Mapped[str | None] = mapped_column(String(1000))
+    source_url: Mapped[str | None] = mapped_column(String(MEAL_SOURCE_URL_MAX_LENGTH))
     raw_input: Mapped[str | None] = mapped_column(Text)
     prep_minutes: Mapped[int | None] = mapped_column(Integer)
     cook_minutes: Mapped[int | None] = mapped_column(Integer)

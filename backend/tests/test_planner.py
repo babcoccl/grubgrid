@@ -1940,6 +1940,29 @@ def test_stage4_relaxed_web_still_enforces_hard_allergens_and_uses_safe_result()
     assert "conflicts with household allergies" in " ".join(warnings)
 
 
+def test_stage4_discovery_fallback_skips_overlong_recipe_urls() -> None:
+    context = _unit_context(uuid.uuid4())
+    long_url = "https://recipes.example.com/" + "x" * 1000
+    safe_url = "https://recipes.example.com/safe-dinner"
+    discovery = DiscoveryContext(
+        results=[
+            SearchResult(title="Long URL Dinner", url=long_url, snippet="Chicken and rice."),
+            SearchResult(title="Safe Rice Dinner", url=safe_url, snippet="Chicken and rice."),
+        ],
+        scraped={},
+        allowed_urls={long_url, safe_url},
+    )
+    draft = SlimPlannedWeekDraft.model_validate({"slots": []})
+
+    choices, _warnings, _favorites, _new_count = _resolve_weekly_choices(
+        draft, context, discovery, [1]
+    )
+
+    assert choices[1].slot_type == "planned_meal"
+    assert choices[1].new_meal is not None
+    assert choices[1].new_meal.source_url == safe_url
+
+
 def test_stage4_warning_copy_matches_hard_allergy_configuration() -> None:
     empty = DiscoveryContext(results=[], scraped={}, allowed_urls=set())
     draft = SlimPlannedWeekDraft.model_validate({"slots": []})
