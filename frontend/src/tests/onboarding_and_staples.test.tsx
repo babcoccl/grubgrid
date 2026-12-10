@@ -461,6 +461,33 @@ describe('onboarding flow', () => {
     expect(calls.some((call) => call.route === 'PUT /api/v1/households/schedule')).toBe(false)
   })
 
+  it('preserves existing leftovers and eat-out dinner types on re-entry', async () => {
+    const user = userEvent.setup()
+    const { routes } = onboardingApi(baseSession(null))
+    routes['GET /api/v1/households/schedule'] = () => ({
+      status: 200,
+      body: Array.from({ length: 7 }, (_, day) => ({
+        day_of_week: day,
+        default_slot_type: day === 1 ? 'planned_meal' : day === 2 ? 'leftovers' : day === 3 ? 'eat_out' : 'skip',
+        max_active_minutes: null,
+        preferred_appliances: [],
+        allow_pre_prep: true,
+        schedule_label: null,
+      })),
+    })
+    const calls = mockApi(routes)
+    renderApp('/onboarding')
+
+    await screen.findByDisplayValue('Alex')
+    await user.click(screen.getByRole('button', { name: 'Next: Allergies' }))
+
+    await screen.findByRole('heading', { name: /Any food allergies/ })
+    const scheduleCall = calls.find((call) => call.route === 'PUT /api/v1/households/schedule')
+    const days = (scheduleCall?.body as { days: { day_of_week: number; default_slot_type: string }[] }).days
+    expect(days.find((day) => day.day_of_week === 2)?.default_slot_type).toBe('leftovers')
+    expect(days.find((day) => day.day_of_week === 3)?.default_slot_type).toBe('eat_out')
+  })
+
   it('Step 2 confirms no allergies through the fast path', async () => {
     const user = userEvent.setup()
     const { routes } = onboardingApi(baseSession(null))

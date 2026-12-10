@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowRight, Plus, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
-import { api, errorMessage } from '../../api/client'
+import { api, errorMessage, type Schemas } from '../../api/client'
 import { useAuth } from '../../auth/AuthContext'
 import { chipClass, personFromApi, type WizardPerson } from './wizardUtils'
 
@@ -69,11 +69,15 @@ export function HouseholdStep({ onDone }: { onDone: () => void }) {
       if (!cleanMembers.length) throw new Error('Add at least one family member.')
       if (!dinnerDays.length) throw new Error('Pick at least one default dinner night.')
       const existingDays = new Map((scheduleQuery.data ?? []).map((day) => [day.day_of_week, day]))
-      const days = Array.from({ length: 7 }, (_, day) => {
+      const days: Schemas['DayScheduleUpsert'][] = Array.from({ length: 7 }, (_, day) => {
         const existing = existingDays.get(day)
         return {
           day_of_week: day,
-          default_slot_type: (dinnerDays.includes(day) ? 'planned_meal' : 'skip') as 'planned_meal' | 'skip',
+          default_slot_type: dinnerDays.includes(day)
+            ? 'planned_meal'
+            : existing && existing.default_slot_type !== 'planned_meal'
+              ? existing.default_slot_type
+              : 'skip',
           max_active_minutes: existing?.max_active_minutes ?? null,
           preferred_appliances: existing?.preferred_appliances ?? [],
           allow_pre_prep: existing?.allow_pre_prep ?? true,
