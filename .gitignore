@@ -22,3 +22,8 @@ extension/dist/
 .DS_Store
 .idea/
 .vscode/
+
+# Playwright
+frontend/playwright-report/
+frontend/test-results/
+frontend/blob-report/
