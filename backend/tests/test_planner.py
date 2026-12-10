@@ -827,6 +827,39 @@ def test_regeneration_keeps_avoided_new_meal_when_no_alternative_exists() -> Non
     assert "no fresh alternative" in " ".join(warnings)
 
 
+def test_regeneration_does_not_repeat_favorite_title_when_restoring_new_meal() -> None:
+    context = _unit_context(uuid.uuid4())
+    favorite = Meal(
+        id=uuid.uuid4(),
+        household_id=uuid.uuid4(),
+        title="Repeated Discovery",
+        tags={},
+        allergen_flags=[],
+    )
+    context.eligible_favorites.append(favorite)
+    repeated_new = _new_meal("Repeated Discovery", url="https://recipes.example.com/repeated")
+    draft = SlimPlannedWeekDraft.model_validate(
+        {
+            "slots": [
+                _slot(1, existing_meal_id=str(favorite.id)),
+                _slot(2, new_meal=repeated_new),
+            ]
+        }
+    )
+
+    choices, _warnings, _favorites, _new_count = _resolve_weekly_choices(
+        draft,
+        context,
+        DiscoveryContext(results=[], scraped={}, allowed_urls=set()),
+        [1, 2],
+        avoid_entries=[(uuid.uuid4(), "Repeated Discovery")],
+    )
+
+    assert choices[1].meal_id == favorite.id
+    assert choices[2].slot_type == "skip"
+    assert choices[2].new_meal is None
+
+
 async def test_regeneration_replaces_avoided_new_meal_title(
     client: AsyncClient, llm_provider: StubLLMProvider
 ) -> None:

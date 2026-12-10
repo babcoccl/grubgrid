@@ -1609,7 +1609,7 @@ def _resolve_weekly_choices(
     for slot in draft.slots:
         drafts_by_day.setdefault(slot.day_of_week, slot)
     used_meal_ids: set[uuid.UUID] = set()
-    used_new_titles: set[str] = set()
+    used_title_keys: set[str] = set()
     choices: dict[int, ResolvedChoice] = {}
 
     for day in planned_days:
@@ -1648,11 +1648,11 @@ def _resolve_weekly_choices(
                 title_key = canonicalize(sanitized.title) if sanitized is not None else ""
                 if (
                     sanitized is not None
-                    and title_key not in used_new_titles
+                    and title_key not in used_title_keys
                     and title_key not in avoided_title_keys
                 ):
                     new_meal = sanitized
-                    used_new_titles.add(title_key)
+                    used_title_keys.add(title_key)
                 elif sanitized is not None and title_key in avoided_title_keys:
                     avoided_choice_rejected = True
                     rejected_new_meal = sanitized
@@ -1664,12 +1664,12 @@ def _resolve_weekly_choices(
                     context,
                     discovery,
                     used_meal_ids,
-                    avoided_title_keys | used_new_titles,
+                    avoided_title_keys | used_title_keys,
                 )
                 if scraped_new is not None:
                     new_meal = _sanitize_new_meal(scraped_new, context, discovery, warnings)
                     if new_meal is not None:
-                        used_new_titles.add(canonicalize(new_meal.title))
+                        used_title_keys.add(canonicalize(new_meal.title))
                         custom_kid_notes = None
                         custom_pre_prep_notes = None
                         matched_ids = []
@@ -1691,10 +1691,10 @@ def _resolve_weekly_choices(
                 meal_id is None
                 and new_meal is None
                 and rejected_new_meal is not None
-                and canonicalize(rejected_new_meal.title) not in used_new_titles
+                and canonicalize(rejected_new_meal.title) not in used_title_keys
             ):
                 new_meal = rejected_new_meal
-                used_new_titles.add(canonicalize(new_meal.title))
+                used_title_keys.add(canonicalize(new_meal.title))
                 warnings.append(
                     "Kept a recently shown new meal because no fresh alternative was available"
                 )
@@ -1710,6 +1710,7 @@ def _resolve_weekly_choices(
             favorites_count += 1
             selected = context.eligible_by_id.get(meal_id)
             if selected is not None:
+                used_title_keys.add(canonicalize(selected.title))
                 selected_title = selected.title
                 selected_tags = selected.tags or {}
                 selected_prep = selected.prep_minutes
