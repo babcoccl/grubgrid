@@ -433,7 +433,7 @@ function StapleRow({
           </div>
         </div>
         <div className="flex min-w-36 items-center gap-1.5">
-          {assignedStore && <StoreEmblem slug={assignedStore.chain_slug} name={assignedStore.name} size="xs" />}
+          {assignedStore && <StoreEmblem slug={assignedStore.chain_slug} name={assignedStore.name} logoUrl={assignedStore.logo_url} size="xs" />}
           <select
             className="input w-auto px-2 py-1 text-xs"
             aria-label={`Store for ${staple.display_name}`}
@@ -559,7 +559,7 @@ export function StaplesPage() {
       const assigned = sortedStores.map((store) => ({
         key: store.id,
         title: store.name,
-        icon: <StoreEmblem slug={store.chain_slug} name={store.name} size="sm" />,
+        icon: <StoreEmblem slug={store.chain_slug} name={store.name} logoUrl={store.logo_url} size="sm" />,
         items: filtered.filter((staple) => staple.default_store_id === store.id),
       }))
       const unassigned = filtered.filter((staple) => !staple.default_store_id)

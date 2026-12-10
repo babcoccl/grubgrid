@@ -626,3 +626,117 @@ def test_openai_adapter_disables_openai_client_retries() -> None:
         base_url="http://llm.test", api_key="test", model="qwen", timeout=12.5
     )
     assert adapter._client.max_retries == 0
+
+
+def test_parse_flipp_merchants_filters_dedupes_and_validates_logos() -> None:
+    from app.adapters.flyers.flipp_adapter import parse_flipp_merchants
+
+    payload = {
+        "flyers": [
+            {
+                "merchant": "Wegmans",
+                "categories": ["All Flyers", "Groceries"],
+                "merchant_logo": "https://images.example.com/wegmans.png",
+            },
+            {
+                "merchant": "Wegmans",
+                "categories": ["Groceries"],
+                "merchant_logo": "https://images.example.com/duplicate.png",
+            },
+            {
+                "merchant": "Best Buy",
+                "categories": ["Electronics"],
+                "merchant_logo": "https://images.example.com/bestbuy.png",
+            },
+            {
+                "merchant": "H-E-B",
+                "categories_csv": "All Flyers,Supermarket",
+                "merchant_logo": "javascript:alert(1)",
+            },
+            {
+                "merchant": "Costco",
+                "categories": ["Warehouse"],
+                "merchant_logo": "http://images.example.com/costco.png",
+            },
+        ]
+    }
+
+    stores = parse_flipp_merchants(payload)
+    assert [store.name for store in stores] == ["Costco", "H-E-B", "Wegmans"]
+    assert stores[0].chain_slug == "costco"
+    assert stores[0].logo_url == "http://images.example.com/costco.png"
+    assert stores[1].chain_slug == "heb"
+    assert stores[1].logo_url is None
+    assert stores[2].chain_slug == "wegmans"
+    assert stores[2].logo_url == "https://images.example.com/wegmans.png"
+
+
+def test_parse_flipp_merchants_accepts_food_dict_categories_and_known_chains() -> None:
+    from app.adapters.flyers.flipp_adapter import parse_flipp_merchants
+
+    payload = {
+        "flyers": [
+            {"merchant": "Local Co-op", "categories": [{"name": "Food"}]},
+            {"merchant": "Whole Foods", "categories": []},
+            {"merchant": "CVS", "categories": ["Pharmacy"]},
+        ]
+    }
+
+    assert [store.name for store in parse_flipp_merchants(payload)] == [
+        "Local Co-op",
+        "Whole Foods",
+    ]
+
+
+def test_parse_flipp_items_matches_discovered_chain_names() -> None:
+    from app.adapters.flyers.flipp_adapter import parse_flipp_items
+
+    payload = {
+        "items": [
+            _flipp_item(merchant_name="Wegmans", name="Chicken thighs", flyer_item_id=1),
+            _flipp_item(merchant_name="Stop & Shop", name="Broccoli", flyer_item_id=2),
+            _flipp_item(merchant_name="H-E-B", name="Milk", flyer_item_id=3),
+        ]
+    }
+    assert parse_flipp_items(payload, store_slug="wegmans", aliases=["wegmans"])
+    assert (
+        len(parse_flipp_items(payload, store_slug="stop_and_shop", aliases=["stop and shop"])) == 1
+    )
+    assert len(parse_flipp_items(payload, store_slug="heb", aliases=["heb"])) == 1
+
+
+async def test_flipp_discover_stores_uses_offline_response_cache_and_never_raises() -> None:
+    import httpx
+
+    from app.adapters.flyers.flipp_adapter import FlippFlyerAdapter
+
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        if request.url.params["postal_code"] == "99999":
+            return httpx.Response(500, json={"error": "down"}, request=request)
+        return httpx.Response(
+            200,
+            json={
+                "flyers": [
+                    {
+                        "merchant": "Wegmans",
+                        "categories": ["Groceries"],
+                        "merchant_logo": "https://images.example.com/wegmans.png",
+                    }
+                ]
+            },
+            request=request,
+        )
+
+    zip_code = "04199"
+    FlippFlyerAdapter._discovery_cache.pop(zip_code, None)  # noqa: SLF001
+    adapter = FlippFlyerAdapter(transport=httpx.MockTransport(handler))
+    first = await adapter.discover_stores(zip_code=zip_code)
+    second = await adapter.discover_stores(zip_code=zip_code)
+    assert [store.name for store in first] == ["Wegmans"]
+    assert second == first
+    assert calls == 1
+    assert await adapter.discover_stores(zip_code="99999") == []

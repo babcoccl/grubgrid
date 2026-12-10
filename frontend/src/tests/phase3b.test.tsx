@@ -19,6 +19,7 @@ function session(appliances = baselineAppliances): Schemas['AuthSessionResponse'
   return {
     user: { id: 'u1', email: 'alex@example.com', display_name: 'Alex' },
     role: 'owner',
+    allow_third_party_store_logos: true,
     household: {
       id: 'h1',
       name: 'The Smiths',

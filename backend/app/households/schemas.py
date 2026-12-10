@@ -210,6 +210,7 @@ class AuthSessionResponse(BaseModel):
     role: Role
     household: HouseholdOut
     members: list[MemberOut]
+    allow_third_party_store_logos: bool = True
 
 
 class InviteCreateRequest(BaseModel):
@@ -239,6 +240,8 @@ def validate_url_template(value: str | None) -> str | None:
     trimmed = value.strip()
     if trimmed == "":
         return None
+    if len(trimmed) > 512:
+        raise ValueError("URL must be 512 characters or fewer")
     try:
         parsed = urlparse(trimmed)
         hostname = parsed.hostname
@@ -256,7 +259,25 @@ def validate_url_template(value: str | None) -> str | None:
 
 UrlField = Annotated[str | None, AfterValidator(validate_url_template)]
 CartIntegrationType = Literal["none", "instacart_idp"]
-INSTACART_STORE_SLUGS = {"aldi", "costco", "target", "walmart", "shaws"}
+INSTACART_STORE_SLUGS = {
+    "aldi",
+    "bjs",
+    "costco",
+    "food_lion",
+    "heb",
+    "kroger",
+    "meijer",
+    "publix",
+    "safeway",
+    "sams_club",
+    "shaws",
+    "shoprite",
+    "sprouts",
+    "stop_and_shop",
+    "target",
+    "walmart",
+    "wegmans",
+}
 
 
 def _server_configured() -> bool:
@@ -298,6 +319,7 @@ class StorePresetOut(CartCapabilityFields):
     is_primary_curbside: bool
     supports_flyers: bool
     search_url_template: str | None
+    logo_url: str | None = None
     note: str | None = None
 
 
@@ -307,6 +329,7 @@ class StoreCreateRequest(BaseModel):
     is_primary_curbside: bool = False
     supports_flyers: bool = True
     search_url_template: UrlField = None
+    logo_url: UrlField = None
     sort_order: int = 0
 
     @field_validator("chain_slug")
@@ -330,6 +353,7 @@ class StoreUpdateRequest(BaseModel):
     is_primary_curbside: bool | None = None
     supports_flyers: bool | None = None
     search_url_template: UrlField = None
+    logo_url: UrlField = None
     clear_search_url_template: bool = False
     cart_integration_enabled: bool | None = None
     external_retailer_key: str | None = Field(default=None, max_length=120)
@@ -351,6 +375,7 @@ class StoreOut(CartCapabilityFields):
     is_primary_curbside: bool
     supports_flyers: bool
     search_url_template: str | None
+    logo_url: str | None = None
     external_retailer_key: str | None = None
     sort_order: int
     created_at: datetime

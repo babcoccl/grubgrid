@@ -16,6 +16,7 @@ const baseSession = (
 ): Schemas['AuthSessionResponse'] => ({
   user: { id: 'u1', email: 'alex@example.com', display_name: 'Alex' },
   role: 'owner',
+  allow_third_party_store_logos: true,
   household: {
     id: 'h1',
     appliances: ['oven', 'stovetop', 'sheet_pan', 'microwave'],

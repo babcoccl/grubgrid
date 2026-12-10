@@ -1,6 +1,9 @@
+import pytest
 from httpx import AsyncClient
 from sqlalchemy import select
 
+from app.adapters.flyers.stub import StubFlyerProvider
+from app.core.config import Settings
 from app.households.models import Household
 from tests.conftest import TestSession
 
@@ -434,3 +437,82 @@ async def test_multi_tenant_isolation(client_factory) -> None:
         stores_a = (await client_a.get("/api/v1/households/stores")).json()
         assert all(not s["is_primary_curbside"] for s in stores_a) or len(stores_a) == 1
         assert stores_a[0]["chain_slug"] == "hannaford"
+
+
+async def test_store_discovery_enriches_stubbed_local_chains(client: AsyncClient) -> None:
+    await _register(client, "discover@example.com")
+
+    resp = await client.get("/api/v1/households/stores/discover?zip_code=04101")
+    assert resp.status_code == 200, resp.text
+    stores = resp.json()
+    by_slug = {store["chain_slug"]: store for store in stores}
+    assert {"hannaford", "aldi", "market_basket", "costco", "target", "walmart"} <= set(by_slug)
+    assert by_slug["hannaford"]["logo_url"] == "https://logos.example.com/hannaford.png"
+    assert (
+        by_slug["hannaford"]["search_url_template"]
+        == "https://www.hannaford.com/search?keyword={query}"
+    )
+    assert by_slug["aldi"]["cart_integration_type"] == "instacart_idp"
+    assert by_slug["trader_joes"]["supports_flyers"] is False
+
+
+async def test_store_discovery_blank_invalid_and_provider_error_fall_back(
+    client: AsyncClient, flyer_provider: StubFlyerProvider, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await _register(client, "discover-fallback@example.com")
+
+    for query in ("", "?zip_code=", "?zip_code=1234"):
+        resp = await client.get(f"/api/v1/households/stores/discover{query}")
+        assert resp.status_code == 200
+        assert len(resp.json()) == 8
+        assert resp.json()[0]["chain_slug"] == "hannaford"
+
+    async def broken(*, zip_code: str):
+        raise RuntimeError("flipp down")
+
+    monkeypatch.setattr(flyer_provider, "discover_stores", broken)
+    resp = await client.get("/api/v1/households/stores/discover?zip_code=04101")
+    assert resp.status_code == 200
+    assert len(resp.json()) == 8
+
+
+async def test_store_logo_crud_and_kill_switch(
+    client: AsyncClient, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await _register(client, "logos@example.com")
+    logo = "https://logos.example.com/hannaford.png"
+
+    resp = await client.post(
+        "/api/v1/households/stores",
+        json={"name": "Hannaford", "chain_slug": "hannaford", "logo_url": logo},
+    )
+    assert resp.status_code == 201, resp.text
+    assert resp.json()["logo_url"] == logo
+    store_id = resp.json()["id"]
+
+    resp = await client.post(
+        "/api/v1/households/stores/bulk",
+        json={"stores": [{"name": "Aldi", "chain_slug": "aldi", "logo_url": logo}]},
+    )
+    assert resp.status_code == 201, resp.text
+    assert resp.json()["stores"][0]["logo_url"] == logo
+
+    resp = await client.patch(f"/api/v1/households/stores/{store_id}", json={"logo_url": None})
+    assert resp.status_code == 200
+    assert resp.json()["logo_url"] is None
+    resp = await client.patch(f"/api/v1/households/stores/{store_id}", json={"logo_url": logo})
+    assert resp.status_code == 200
+    assert resp.json()["logo_url"] == logo
+
+    resp = await client.post(
+        "/api/v1/households/stores",
+        json={"name": "Evil", "logo_url": "javascript:alert(1)"},
+    )
+    assert resp.status_code == 422
+
+    monkeypatch.setattr(settings, "allow_third_party_store_logos", False)
+    assert (await client.get("/api/v1/households/stores")).json()[0]["logo_url"] is None
+    discovery = (await client.get("/api/v1/households/stores/discover?zip_code=04101")).json()
+    assert all(store["logo_url"] is None for store in discovery)
+    session = (await client.get("/api/v1/auth/me")).json()
+    assert session["allow_third_party_store_logos"] is False

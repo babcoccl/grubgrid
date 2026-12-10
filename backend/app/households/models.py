@@ -198,6 +198,7 @@ class HouseholdStore(TenantMixin, TimestampMixin, Base):
         Boolean, default=True, server_default=text("true")
     )
     search_url_template: Mapped[str | None] = mapped_column(String(512))
+    logo_url: Mapped[str | None] = mapped_column(String(512))
     cart_integration_type: Mapped[str] = mapped_column(
         String(32), default="none", server_default="none", nullable=False
     )

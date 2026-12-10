@@ -8,7 +8,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import Settings
+from app.core.config import Settings, get_settings
 from app.core.deps import AuthContext
 from app.core.security import (
     generate_companion_token,
@@ -144,6 +144,7 @@ async def load_session(
         user=UserOut.model_validate(current[0]),
         role=current[1],
         household=HouseholdOut.model_validate(household),
+        allow_third_party_store_logos=get_settings().allow_third_party_store_logos,
         members=[
             MemberOut(user_id=user.id, email=user.email, display_name=user.display_name, role=role)
             for user, role in rows
@@ -443,6 +444,7 @@ async def create_store(
         is_primary_curbside=data.is_primary_curbside,
         supports_flyers=data.supports_flyers,
         search_url_template=data.search_url_template,
+        logo_url=data.logo_url,
         cart_integration_type=("instacart_idp" if slug in INSTACART_STORE_SLUGS else "none"),
         cart_integration_enabled=slug in INSTACART_STORE_SLUGS,
         sort_order=data.sort_order,
@@ -491,6 +493,7 @@ async def bulk_create_stores(
             is_primary_curbside=is_primary,
             supports_flyers=item.supports_flyers,
             search_url_template=item.search_url_template,
+            logo_url=item.logo_url,
             cart_integration_type=("instacart_idp" if slug in INSTACART_STORE_SLUGS else "none"),
             cart_integration_enabled=slug in INSTACART_STORE_SLUGS,
             sort_order=item.sort_order,
@@ -536,6 +539,8 @@ async def update_store(
         store.search_url_template = None
     elif data.search_url_template is not None:
         store.search_url_template = data.search_url_template
+    if "logo_url" in data.model_fields_set:
+        store.logo_url = data.logo_url
     if data.cart_integration_enabled is not None:
         if data.cart_integration_enabled and store.cart_integration_type != "instacart_idp":
             raise HTTPException(

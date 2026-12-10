@@ -1,15 +1,22 @@
+import re
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import select
 
 from app.core.config import Settings, get_settings
-from app.core.deps import CurrentContext, DbSession, InteractiveContext, OwnerContext
+from app.core.deps import (
+    CurrentContext,
+    DbSession,
+    FlyerProviderDep,
+    InteractiveContext,
+    OwnerContext,
+)
 from app.core.security import create_session_token
 from app.households import service
 from app.households.models import Household, HouseholdMember
-from app.households.presets import APPLIANCE_CATALOG, STORE_PRESETS
+from app.households.presets import APPLIANCE_CATALOG, STORE_PRESETS, chain_metadata
 from app.households.schemas import (
     AppliancePresetOut,
     AuthSessionResponse,
@@ -40,6 +47,28 @@ auth_router = APIRouter(prefix="/auth", tags=["auth"])
 households_router = APIRouter(prefix="/households", tags=["households"])
 
 SettingsDep = Annotated[Settings, Depends(get_settings)]
+
+
+def _store_out(store: object) -> StoreOut:
+    out = StoreOut.model_validate(store)
+    if not get_settings().allow_third_party_store_logos:
+        out.logo_url = None
+    return out
+
+
+def _preset_out(preset: StorePresetOut) -> StorePresetOut:
+    if get_settings().allow_third_party_store_logos:
+        return preset
+    return preset.model_copy(update={"logo_url": None})
+
+
+def _chain_key(slug: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "", slug.lower())
+
+
+def _matching_preset(chain_slug: str) -> StorePresetOut | None:
+    key = _chain_key(chain_slug)
+    return next((preset for preset in STORE_PRESETS if _chain_key(preset.chain_slug) == key), None)
 
 
 async def _start_session(
@@ -168,18 +197,73 @@ async def put_weekly_schedule(
 
 @households_router.get("/store-presets")
 async def store_presets(ctx: CurrentContext) -> list[StorePresetOut]:
-    return STORE_PRESETS
+    return [_preset_out(preset) for preset in STORE_PRESETS]
+
+
+@households_router.get("/stores/discover")
+async def discover_stores(
+    ctx: CurrentContext,
+    flyer_provider: FlyerProviderDep,
+    zip_code: Annotated[str | None, Query(max_length=16)] = None,
+) -> list[StorePresetOut]:
+    cleaned_zip = (zip_code or "").strip()
+    if not re.fullmatch(r"\d{5}", cleaned_zip):
+        return [_preset_out(preset) for preset in STORE_PRESETS]
+
+    try:
+        discovered = await flyer_provider.discover_stores(zip_code=cleaned_zip)
+    except Exception:  # noqa: BLE001 - discovery falls back to curated presets
+        discovered = []
+    if not discovered:
+        return [_preset_out(preset) for preset in STORE_PRESETS]
+
+    results: list[StorePresetOut] = []
+    seen: set[str] = set()
+    for store in discovered:
+        baseline = _matching_preset(store.chain_slug)
+        canonical_slug = baseline.chain_slug if baseline is not None else store.chain_slug
+        metadata = chain_metadata(canonical_slug)
+        key = _chain_key(canonical_slug)
+        if key in seen:
+            continue
+        seen.add(key)
+        integration_type = metadata.get("cart_integration_type", "none")
+        results.append(
+            StorePresetOut(
+                chain_slug=canonical_slug,
+                name=(baseline.name if baseline is not None else store.name),
+                is_primary_curbside=(
+                    baseline.is_primary_curbside if baseline is not None else False
+                ),
+                supports_flyers=store.supports_flyers,
+                search_url_template=(
+                    baseline.search_url_template
+                    if baseline is not None
+                    else metadata.get("search_url_template")
+                ),
+                logo_url=store.logo_url,
+                note=(baseline.note if baseline is not None else metadata.get("note")),
+                cart_integration_type=integration_type,
+                cart_integration_enabled=integration_type == "instacart_idp",
+            )
+        )
+
+    for preset in STORE_PRESETS:
+        key = _chain_key(preset.chain_slug)
+        if not preset.supports_flyers and key not in seen:
+            results.append(preset)
+    return [_preset_out(preset) for preset in results]
 
 
 @households_router.get("/stores")
 async def list_stores(ctx: CurrentContext, db: DbSession) -> list[StoreOut]:
-    return [StoreOut.model_validate(store) for store in await service.list_stores(db, ctx)]
+    return [_store_out(store) for store in await service.list_stores(db, ctx)]
 
 
 @households_router.post("/stores", status_code=status.HTTP_201_CREATED)
 async def create_store(data: StoreCreateRequest, ctx: CurrentContext, db: DbSession) -> StoreOut:
     store = await service.create_store(db, ctx, data)
-    return StoreOut.model_validate(store)
+    return _store_out(store)
 
 
 @households_router.post("/stores/bulk", status_code=status.HTTP_201_CREATED)
@@ -188,7 +272,7 @@ async def bulk_create_stores(
 ) -> StoreBulkCreateResponse:
     created, skipped = await service.bulk_create_stores(db, ctx, data)
     return StoreBulkCreateResponse(
-        stores=[StoreOut.model_validate(store) for store in created],
+        stores=[_store_out(store) for store in created],
         created_count=len(created),
         skipped_count=skipped,
     )
@@ -199,7 +283,7 @@ async def update_store(
     store_id: uuid.UUID, data: StoreUpdateRequest, ctx: CurrentContext, db: DbSession
 ) -> StoreOut:
     store = await service.update_store(db, ctx, store_id, data)
-    return StoreOut.model_validate(store)
+    return _store_out(store)
 
 
 @households_router.delete("/stores/{store_id}", status_code=status.HTTP_204_NO_CONTENT)
