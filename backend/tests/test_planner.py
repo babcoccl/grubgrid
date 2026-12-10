@@ -18,6 +18,7 @@ from app.planner.engine import (
     PlannerContext,
     _discovery_prompt_lines,
     _is_non_dinner_candidate,
+    _merge_avoid_entries,
     _search_queries,
     _with_allergy_swap_fallback,
     clear_discovery_cache,
@@ -772,6 +773,18 @@ async def test_multi_week_regeneration_avoid_list_keeps_prior_titles(
     assert "Week One Meal" in third_prompt
     assert "Week Two Meal" in third_prompt
     assert third_prompt.index("[RECENTLY PLANNED OR SHOWN") < third_prompt.index("Week One Meal")
+
+
+async def test_avoid_merge_keeps_regeneration_ring_within_cap() -> None:
+    current = [(uuid.uuid4(), f"Current {index}") for index in range(5)]
+    ring = [(uuid.uuid4(), f"Ring {index}") for index in range(5)]
+    recent = [(uuid.uuid4(), f"Recent {index}") for index in range(10)]
+
+    merged = _merge_avoid_entries(current, ring, recent)
+
+    assert len(merged) == 15
+    assert [title for _meal_id, title in merged].count("Ring 0") == 1
+    assert {title for _meal_id, title in merged} >= {f"Ring {index}" for index in range(5)}
 
 
 async def test_regeneration_replaces_avoided_repeat_choice(
