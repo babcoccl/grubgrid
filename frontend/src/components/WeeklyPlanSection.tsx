@@ -770,7 +770,11 @@ function DinnerSlotCard({
         <MealPhoto
           imageUrl={meal.image_url}
           alt={meal.title}
-          className="mt-3 h-24 w-full rounded-xl object-cover"
+          className="h-full w-full object-cover"
+          wrapperClassName="relative mt-3 h-24 w-full overflow-hidden rounded-xl"
+          imageSource={meal.image_source}
+          attributionUrl={meal.image_attribution_url}
+          attributionLabel={meal.image_attribution_label}
         />
       )}
 

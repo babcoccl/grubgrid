@@ -13,6 +13,7 @@ class ScrapedRecipe(BaseModel):
     total_minutes: int | None = None
     yields: str | None = None
     fallback_text: str | None = None
+    image_url: str | None = None
 
 
 class RecipeFetcher(Protocol):

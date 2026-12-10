@@ -10,10 +10,12 @@ from app.core.deps import (
     AuthContext,
     CurrentContext,
     DbSession,
+    ImageProviderDep,
     LLMProviderDep,
     RecipeFetcherDep,
     SearchProviderDep,
     SessionFactoryDep,
+    StorageProviderDep,
 )
 from app.deals.service import current_week_start
 from app.households.models import Household
@@ -69,11 +71,13 @@ async def generate(
     recipe_fetcher: RecipeFetcherDep,
     background_tasks: BackgroundTasks,
     session_factory: SessionFactoryDep,
+    image_provider: ImageProviderDep,
+    storage: StorageProviderDep,
 ) -> MealPlanOut:
     plan, pending_enrichment = await generate_plan(
         db, ctx, llm, search_provider, recipe_fetcher, data
     )
-    for meal_id, skip_url_fetch in pending_enrichment:
+    for meal_id, skip_url_fetch, scraped_image_url in pending_enrichment:
         schedule_enrichment(
             background_tasks,
             meal_id,
@@ -83,6 +87,9 @@ async def generate(
             recipe_fetcher,
             skip_url_fetch,
             search_provider=search_provider,
+            image_provider=image_provider,
+            storage=storage,
+            scraped_image_url=scraped_image_url,
         )
     return await service.hydrate_plan(db, ctx, plan)
 
@@ -136,6 +143,8 @@ async def reroll(
     recipe_fetcher: RecipeFetcherDep,
     background_tasks: BackgroundTasks,
     session_factory: SessionFactoryDep,
+    image_provider: ImageProviderDep,
+    storage: StorageProviderDep,
 ) -> MealPlanSlotOut:
     plan, slot = await _plan_and_slot(db, ctx, plan_id, slot_id, for_update=False)
     if plan.status == "completed":
@@ -143,7 +152,7 @@ async def reroll(
     _, pending_enrichment = await reroll_slot(
         db, ctx, llm, search_provider, recipe_fetcher, plan, slot, data
     )
-    for meal_id, skip_url_fetch in pending_enrichment:
+    for meal_id, skip_url_fetch, scraped_image_url in pending_enrichment:
         schedule_enrichment(
             background_tasks,
             meal_id,
@@ -153,6 +162,9 @@ async def reroll(
             recipe_fetcher,
             skip_url_fetch,
             search_provider=search_provider,
+            image_provider=image_provider,
+            storage=storage,
+            scraped_image_url=scraped_image_url,
         )
     return await _hydrated_slot(db, ctx, plan_id, slot_id)
 

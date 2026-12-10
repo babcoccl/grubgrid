@@ -419,6 +419,12 @@ async def hydrate_plan(db: AsyncSession, ctx: AuthContext, plan: MealPlan) -> Me
                     else None
                 ),
                 image_source=meal.image_source,
+                image_attribution_url=(
+                    meal.image_attribution_url if meal.image_storage_key else None
+                ),
+                image_attribution_label=(
+                    meal.image_attribution_label if meal.image_storage_key else None
+                ),
             )
         matched = [
             deal_badges[deal_id]

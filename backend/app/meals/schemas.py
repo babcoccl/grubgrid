@@ -238,6 +238,8 @@ class MealSummaryOut(BaseModel):
     avg_rating: float | None
     image_url: str | None = None
     image_source: str | None = None
+    image_attribution_url: str | None = None
+    image_attribution_label: str | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -258,6 +260,19 @@ class MealDetailOut(MealSummaryOut):
 
 class MealBulkCreateResponse(BaseModel):
     created: list[MealSummaryOut]
+
+
+class ClearStockPhotosResponse(BaseModel):
+    cleared_count: int
+
+
+class BulkPhotoRefreshRequest(BaseModel):
+    scope: Literal["missing_or_legacy", "all_non_upload"] = "missing_or_legacy"
+
+
+class BulkPhotoRefreshResponse(BaseModel):
+    queued_count: int
+    cleared_legacy_count: int
 
 
 class MealEnrichRequest(BaseModel):

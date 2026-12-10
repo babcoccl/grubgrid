@@ -243,8 +243,9 @@ export function MealDetailPage() {
     mutationFn: async (file: File) => {
       const form = new FormData()
       form.append('file', file)
-      const baseUrl =
+      const baseUrl = (
         import.meta.env.VITE_API_BASE_URL ?? (import.meta.env.DEV ? 'http://localhost:8000' : '')
+      ).replace(/\/+$/, '')
       const response = await fetch(`${baseUrl}/api/v1/meals/${mealId}/upload-image`, {
         method: 'POST',
         body: form,
@@ -301,7 +302,11 @@ export function MealDetailPage() {
                 <MealPhoto
                   imageUrl={meal.image_url}
                   alt={meal.title}
-                  className="h-48 w-full rounded-2xl object-cover sm:h-56"
+                  className="h-full w-full object-cover"
+                  wrapperClassName="relative h-48 w-full overflow-hidden rounded-2xl sm:h-56"
+                  imageSource={meal.image_source}
+                  attributionUrl={meal.image_attribution_url}
+                  attributionLabel={meal.image_attribution_label}
                 />
                 <div className="absolute right-2 top-2 flex items-center gap-1.5">
                   <button

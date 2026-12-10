@@ -1,4 +1,4 @@
-"""Meal image cache fields for Pixabay/upload photography.
+"""Meal image cache fields for meal photography.
 
 Revision ID: 0018
 Revises: 0017

@@ -214,7 +214,11 @@ function MealCard({
         <MealPhoto
           imageUrl={meal.image_url}
           alt={meal.title}
-          className="-mx-4 -mt-4 mb-3 h-28 w-[calc(100%+2rem)] max-w-none rounded-t-2xl object-cover"
+          className="h-full w-full object-cover"
+          wrapperClassName="relative -mx-4 -mt-4 mb-3 h-28 w-[calc(100%+2rem)] overflow-hidden rounded-t-2xl"
+          imageSource={meal.image_source}
+          attributionUrl={meal.image_attribution_url}
+          attributionLabel={meal.image_attribution_label}
         />
       )}
       <div className="flex items-start justify-between gap-3">
@@ -335,6 +339,7 @@ export function MealsPage() {
   const [sourceFilter, setSourceFilter] = useState<'' | SourceType>('')
   const [kidForkOnly, setKidForkOnly] = useState(false)
   const [editingMealId, setEditingMealId] = useState<string | null>(null)
+  const [photoStatus, setPhotoStatus] = useState<string | null>(null)
 
   const mealsQuery = useQuery({
     queryKey: ['meals', search, statusFilter, sourceFilter, kidForkOnly],
@@ -381,6 +386,44 @@ export function MealsPage() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['meals'] }),
   })
 
+  const invalidatePhotoQueries = async () => {
+    await queryClient.invalidateQueries({ queryKey: ['meals'] })
+    await queryClient.invalidateQueries({ queryKey: ['meal-plan'] })
+  }
+
+  const refreshPhotos = useMutation({
+    mutationFn: async () => {
+      const { data, error } = await api.POST('/api/v1/meals/photos/refresh', {
+        body: { scope: 'missing_or_legacy' },
+      })
+      if (error) throw new Error(errorMessage(error))
+      return data
+    },
+    onSuccess: async (data) => {
+      setPhotoStatus(
+        `Refreshing linked recipe photos for ${data?.queued_count ?? 0} meals in the background…`,
+      )
+      await invalidatePhotoQueries()
+      // Gently refetch a few times so newly cached photos appear without a manual reload.
+      for (let step = 1; step <= 5; step += 1) {
+        window.setTimeout(() => {
+          void invalidatePhotoQueries()
+        }, step * 3000)
+      }
+    },
+  })
+
+  const clearStockPhotos = useMutation({
+    mutationFn: async () => {
+      const { error } = await api.POST('/api/v1/meals/photos/clear-stock')
+      if (error) throw new Error(errorMessage(error))
+    },
+    onSuccess: async () => {
+      setPhotoStatus(null)
+      await invalidatePhotoQueries()
+    },
+  })
+
   const submitQuickAdd = (event: FormEvent) => {
     event.preventDefault()
     if (!quickInput.trim()) return
@@ -389,6 +432,8 @@ export function MealsPage() {
 
   const meals = useMemo(() => mealsQuery.data ?? [], [mealsQuery.data])
   const failedCount = meals.filter((meal) => meal.enrichment_status === 'failed').length
+  const legacyStockCount = meals.filter((meal) => meal.image_source === 'pixabay').length
+  const missingPhotoCount = meals.filter((meal) => !meal.image_url).length
 
   return (
     <div>
@@ -495,7 +540,55 @@ export function MealsPage() {
             Kid Fork Only
           </button>
         )}
+        {missingPhotoCount > 0 && legacyStockCount === 0 && (
+          <button
+            type="button"
+            className="btn btn-secondary"
+            disabled={refreshPhotos.isPending}
+            onClick={() => refreshPhotos.mutate()}
+          >
+            Refresh photos
+          </button>
+        )}
       </div>
+
+      {legacyStockCount > 0 && (
+        <div className="mt-4 flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
+          <span className="min-w-0 flex-1">
+            Legacy stock photos are still cached on {legacyStockCount} meal(s).
+          </span>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={refreshPhotos.isPending}
+            onClick={() => refreshPhotos.mutate()}
+          >
+            Replace with recipe photos
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            disabled={clearStockPhotos.isPending}
+            onClick={() => clearStockPhotos.mutate()}
+          >
+            Clear stock photos
+          </button>
+        </div>
+      )}
+
+      {photoStatus && (
+        <p role="status" className="mt-4 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-200">
+          <span className="min-w-0 flex-1">{photoStatus}</span>
+          <button type="button" aria-label="Dismiss photo status" className="shrink-0" onClick={() => setPhotoStatus(null)}>
+            <X className="size-4" aria-hidden="true" />
+          </button>
+        </p>
+      )}
+      {(refreshPhotos.error || clearStockPhotos.error) && (
+        <p role="alert" className="error-banner mt-4">
+          {(refreshPhotos.error ?? clearStockPhotos.error)?.message}
+        </p>
+      )}
 
       {mealsQuery.isLoading && <p className="muted mt-6">Loading meals…</p>}
       {mealsQuery.error && <p role="alert" className="error-banner mt-6">{mealsQuery.error.message}</p>}

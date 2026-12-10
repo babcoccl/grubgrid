@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import uuid
 from typing import Annotated, Literal
 
@@ -6,10 +7,12 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Response, 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.adapters.images.base import ImageProvider
 from app.adapters.llm.base import LLMProvider
 from app.adapters.llm.coordinator import register_enrichment
 from app.adapters.recipes.base import RecipeFetcher
 from app.adapters.search.base import SearchProvider
+from app.adapters.storage.base import StorageProvider
 from app.core.config import get_settings
 from app.core.deps import (
     CurrentContext,
@@ -27,14 +30,18 @@ from app.meals.clipper import format_clipped_recipe
 from app.meals.enrichment import enrich_meal_task
 from app.meals.images import (
     MAX_UPLOAD_BYTES,
-    cache_provider_image,
+    apply_resolved_recipe_photo,
     cache_uploaded_image,
     delete_meal_image,
+    fetch_recipe_link_photo,
 )
 from app.meals.models import Meal, MealFeedback
 from app.meals.references import find_reference_recipes
 from app.meals.safety import apply_safety_metadata
 from app.meals.schemas import (
+    BulkPhotoRefreshRequest,
+    BulkPhotoRefreshResponse,
+    ClearStockPhotosResponse,
     MealBulkCreateRequest,
     MealBulkCreateResponse,
     MealClipRequest,
@@ -58,6 +65,8 @@ meals_router = APIRouter(prefix="/meals", tags=["meals"])
 
 _enrichment_tasks: set[asyncio.Task[None]] = set()
 
+logger = logging.getLogger(__name__)
+
 
 async def _await_enrichment_task(task: asyncio.Task[None]) -> None:
     if not task.done():
@@ -73,6 +82,9 @@ def schedule_enrichment(
     recipe_fetcher: RecipeFetcher,
     skip_url_fetch: bool = False,
     search_provider: SearchProvider | None = None,
+    image_provider: ImageProvider | None = None,
+    storage: StorageProvider | None = None,
+    scraped_image_url: str | None = None,
 ) -> None:
     if not register_enrichment(household_id, meal_id):
         return
@@ -89,6 +101,9 @@ def schedule_enrichment(
             recipe_fetcher,
             skip_url_fetch,
             search_provider,
+            image_provider,
+            storage,
+            scraped_image_url,
         )
     )
     _enrichment_tasks.add(task)
@@ -134,6 +149,8 @@ async def clip_meal(
     llm: LLMProviderDep,
     recipe_fetcher: RecipeFetcherDep,
     search_provider: SearchProviderDep,
+    image_provider: ImageProviderDep,
+    storage: StorageProviderDep,
 ) -> MealDetailOut:
     title, raw_input, prep_minutes, cook_minutes = format_clipped_recipe(data)
     meal = Meal(
@@ -163,6 +180,8 @@ async def clip_meal(
             recipe_fetcher,
             skip_url_fetch=True,
             search_provider=search_provider,
+            image_provider=image_provider,
+            storage=storage,
         )
     return await service.detail_out(db, meal)
 
@@ -177,6 +196,8 @@ async def create_meal(
     llm: LLMProviderDep,
     recipe_fetcher: RecipeFetcherDep,
     search_provider: SearchProviderDep,
+    image_provider: ImageProviderDep,
+    storage: StorageProviderDep,
 ) -> MealDetailOut:
     meal = await service.create_meal(db, ctx, data)
     if service.should_enrich(data):
@@ -188,6 +209,8 @@ async def create_meal(
             llm,
             recipe_fetcher,
             search_provider=search_provider,
+            image_provider=image_provider,
+            storage=storage,
         )
     return await service.detail_out(db, meal)
 
@@ -202,6 +225,8 @@ async def bulk_create_meals(
     llm: LLMProviderDep,
     recipe_fetcher: RecipeFetcherDep,
     search_provider: SearchProviderDep,
+    image_provider: ImageProviderDep,
+    storage: StorageProviderDep,
 ) -> MealBulkCreateResponse:
     created = await service.bulk_create_meals(db, ctx, data)
     for meal, request in created:
@@ -214,6 +239,8 @@ async def bulk_create_meals(
                 llm,
                 recipe_fetcher,
                 search_provider=search_provider,
+                image_provider=image_provider,
+                storage=storage,
             )
     summaries = await service.summaries_out(db, ctx, [meal for meal, _ in created])
     return MealBulkCreateResponse(created=summaries)
@@ -237,6 +264,8 @@ async def enrich_meal(
     llm: LLMProviderDep,
     recipe_fetcher: RecipeFetcherDep,
     search_provider: SearchProviderDep,
+    image_provider: ImageProviderDep,
+    storage: StorageProviderDep,
     data: MealEnrichRequest | None = None,
 ) -> MealDetailOut:
     pasted_text = data.pasted_text if data else None
@@ -253,6 +282,8 @@ async def enrich_meal(
         recipe_fetcher,
         meal.enrichment_skip_url_fetch,
         search_provider=search_provider,
+        image_provider=image_provider,
+        storage=storage,
     )
     return await service.detail_out(db, meal)
 
@@ -267,6 +298,8 @@ async def retry_meal_enrichment(
     llm: LLMProviderDep,
     recipe_fetcher: RecipeFetcherDep,
     search_provider: SearchProviderDep,
+    image_provider: ImageProviderDep,
+    storage: StorageProviderDep,
 ) -> MealDetailOut:
     meal = await service.mark_pending_enrichment(db, ctx, meal_id)
     schedule_enrichment(
@@ -278,6 +311,8 @@ async def retry_meal_enrichment(
         recipe_fetcher,
         meal.enrichment_skip_url_fetch,
         search_provider=search_provider,
+        image_provider=image_provider,
+        storage=storage,
     )
     return await service.detail_out(db, meal)
 
@@ -288,6 +323,8 @@ async def find_meal_references(
     ctx: CurrentContext,
     db: DbSession,
     search_provider: SearchProviderDep,
+    image_provider: ImageProviderDep,
+    storage: StorageProviderDep,
 ) -> MealDetailOut:
     meal = await service.get_meal(db, ctx, meal_id)
     household = await db.scalar(select(Household).where(Household.id == ctx.household_id))
@@ -312,6 +349,8 @@ async def retry_failed_meals(
     llm: LLMProviderDep,
     recipe_fetcher: RecipeFetcherDep,
     search_provider: SearchProviderDep,
+    image_provider: ImageProviderDep,
+    storage: StorageProviderDep,
 ) -> RetryFailedMealsResponse:
     meals = list(
         (
@@ -340,6 +379,8 @@ async def retry_failed_meals(
             recipe_fetcher,
             meal.enrichment_skip_url_fetch,
             search_provider=search_provider,
+            image_provider=image_provider,
+            storage=storage,
         )
     meal_ids = [meal.id for meal in queued]
     return RetryFailedMealsResponse(queued_count=len(queued), meal_ids=meal_ids)
@@ -377,25 +418,190 @@ async def refresh_meal_image(
     db: DbSession,
     image_provider: ImageProviderDep,
     storage: StorageProviderDep,
+    recipe_fetcher: RecipeFetcherDep,
+    search_provider: SearchProviderDep,
 ) -> MealDetailOut:
-    if not get_settings().pixabay_configured:
+    if not get_settings().allow_recipe_image_import:
         raise HTTPException(
             status.HTTP_503_SERVICE_UNAVAILABLE,
-            "Image provider is not configured (PIXABAY_API_KEY unset)",
+            "Linked recipe photo import is disabled",
         )
     meal = await service.get_meal(db, ctx, meal_id)
-    exclude = {meal.image_source_id} if meal.image_source_id else set()
-    try:
-        cached = await cache_provider_image(
-            image_provider, storage, meal, exclude_source_ids=exclude
+    if not meal.reference_recipes:
+        household = await db.scalar(select(Household).where(Household.id == ctx.household_id))
+        references = await find_reference_recipes(
+            search_provider,
+            title=meal.title,
+            exclude_url=meal.source_url,
+            preferred_sites=household.preferred_recipe_sites if household is not None else [],
+            limit=3,
         )
-    except ValueError as exc:
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(exc)[:200]) from None
-    if not cached:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "No matching food photo found")
+        if references:
+            meal.reference_recipes = references[:5]
+    exclude = {meal.image_source_id} if meal.image_source_id else set()
+    photo = await fetch_recipe_link_photo(
+        title=meal.title,
+        source_url=meal.source_url,
+        reference_recipes=list(meal.reference_recipes or []),
+        recipe_fetcher=recipe_fetcher,
+        image_provider=image_provider,
+        exclude_source_ids=exclude,
+    )
+    if photo is None:
+        detail = (
+            "No other linked recipe photos were found for this meal."
+            if meal.image_storage_key
+            else "No linked recipe photo could be loaded for this meal."
+        )
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail)
+    await apply_resolved_recipe_photo(storage, meal, photo)
     await db.commit()
     await db.refresh(meal)
     return await service.detail_out(db, meal)
+
+
+@meals_router.post("/photos/clear-stock")
+async def clear_stock_photos(
+    ctx: CurrentContext,
+    db: DbSession,
+    storage: StorageProviderDep,
+) -> ClearStockPhotosResponse:
+    meals = list(
+        (
+            await db.scalars(
+                select(Meal).where(
+                    Meal.household_id == ctx.household_id,
+                    Meal.image_source == "pixabay",
+                )
+            )
+        ).all()
+    )
+    for meal in meals:
+        await delete_meal_image(storage, meal)
+    await db.commit()
+    return ClearStockPhotosResponse(cleared_count=len(meals))
+
+
+async def _bulk_refresh_photos_task(
+    meal_ids: list[uuid.UUID],
+    household_id: uuid.UUID,
+    session_factory: async_sessionmaker[AsyncSession],
+    recipe_fetcher: RecipeFetcher,
+    image_provider: ImageProvider,
+    storage: StorageProvider,
+    search_provider: SearchProvider | None,
+    scope: str,
+) -> None:
+    semaphore = asyncio.Semaphore(3)
+
+    async def process(meal_id: uuid.UUID) -> None:
+        async with semaphore:
+            try:
+                async with session_factory() as session:
+                    meal = await session.scalar(
+                        select(Meal).where(
+                            Meal.id == meal_id,
+                            Meal.household_id == household_id,
+                        )
+                    )
+                    if meal is None or meal.image_source == "upload":
+                        return
+                    if scope == "missing_or_legacy" and meal.image_storage_key is not None:
+                        return
+                    if not meal.reference_recipes and search_provider is not None:
+                        household = await session.scalar(
+                            select(Household).where(Household.id == household_id)
+                        )
+                        references = await find_reference_recipes(
+                            search_provider,
+                            title=meal.title,
+                            exclude_url=meal.source_url,
+                            preferred_sites=(
+                                household.preferred_recipe_sites if household is not None else []
+                            ),
+                            limit=3,
+                        )
+                        if references:
+                            meal.reference_recipes = references[:5]
+                            await session.commit()
+                    photo = await fetch_recipe_link_photo(
+                        title=meal.title,
+                        source_url=meal.source_url,
+                        reference_recipes=list(meal.reference_recipes or []),
+                        recipe_fetcher=recipe_fetcher,
+                        image_provider=image_provider,
+                    )
+                    if photo is None:
+                        return
+                    locked = await session.scalar(
+                        select(Meal)
+                        .where(Meal.id == meal_id, Meal.household_id == household_id)
+                        .with_for_update()
+                    )
+                    if locked is None or locked.image_source == "upload":
+                        await session.rollback()
+                        return
+                    await apply_resolved_recipe_photo(storage, locked, photo)
+                    await session.commit()
+            except Exception as exc:
+                logger.info(
+                    "Bulk photo refresh failed for meal %s: %s: %s",
+                    meal_id,
+                    type(exc).__name__,
+                    exc,
+                )
+
+    await asyncio.gather(*(process(meal_id) for meal_id in meal_ids))
+
+
+@meals_router.post("/photos/refresh")
+async def bulk_refresh_photos(
+    data: BulkPhotoRefreshRequest,
+    background_tasks: BackgroundTasks,
+    ctx: CurrentContext,
+    db: DbSession,
+    session_factory: SessionFactoryDep,
+    recipe_fetcher: RecipeFetcherDep,
+    image_provider: ImageProviderDep,
+    storage: StorageProviderDep,
+    search_provider: SearchProviderDep,
+) -> BulkPhotoRefreshResponse:
+    if not get_settings().allow_recipe_image_import:
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "Linked recipe photo import is disabled",
+        )
+    query = select(Meal).where(
+        Meal.household_id == ctx.household_id,
+        Meal.status.in_(["active", "candidate"]),
+        (Meal.image_source.is_(None)) | (Meal.image_source != "upload"),
+    )
+    if data.scope == "missing_or_legacy":
+        query = query.where((Meal.image_storage_key.is_(None)) | (Meal.image_source == "pixabay"))
+    meals = list((await db.scalars(query.order_by(Meal.updated_at.desc()).limit(50))).all())
+    # Clear legacy stock photos synchronously so they disappear immediately.
+    cleared_legacy_count = 0
+    for meal in meals:
+        if meal.image_source == "pixabay":
+            await delete_meal_image(storage, meal)
+            cleared_legacy_count += 1
+    if cleared_legacy_count:
+        await db.commit()
+    target_ids = [meal.id for meal in meals]
+    background_tasks.add_task(
+        _bulk_refresh_photos_task,
+        target_ids,
+        ctx.household_id,
+        session_factory,
+        recipe_fetcher,
+        image_provider,
+        storage,
+        search_provider,
+        data.scope,
+    )
+    return BulkPhotoRefreshResponse(
+        queued_count=len(target_ids), cleared_legacy_count=cleared_legacy_count
+    )
 
 
 @meals_router.post("/{meal_id}/upload-image")

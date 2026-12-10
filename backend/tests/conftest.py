@@ -180,7 +180,7 @@ def flyer_provider() -> StubFlyerProvider:
 
 @pytest.fixture
 def image_provider() -> StubImageProvider:
-    return StubImageProvider(configured=True)
+    return StubImageProvider()
 
 
 @pytest.fixture

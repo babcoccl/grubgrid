@@ -1,5 +1,3 @@
-from app.adapters.images.base import ImageCandidate
-
 # A tiny valid 1x1 JPEG (offline fixture bytes).
 STUB_JPEG = bytes(
     [
@@ -351,29 +349,15 @@ STUB_JPEG = bytes(
 class StubImageProvider:
     """Offline ImageProvider returning deterministic fake bytes."""
 
-    def __init__(self, configured: bool = True) -> None:
-        self.configured = configured
-        self.searches: list[tuple[str, set[str]]] = []
-        self._counter = 0
-
-    async def search_food_image(
-        self, query: str, exclude_source_ids: set[str] | None = None
-    ) -> ImageCandidate | None:
-        if not self.configured:
-            return None
-        exclude = exclude_source_ids or set()
-        self.searches.append((query, set(exclude)))
-        for _ in range(8):
-            self._counter += 1
-            source_id = f"stub-{self._counter}"
-            if source_id not in exclude:
-                return ImageCandidate(
-                    provider="pixabay",
-                    source_id=source_id,
-                    image_url=f"https://cdn.example.com/{source_id}.jpg",
-                    page_url=f"https://example.com/photos/{source_id}",
-                )
-        return None
+    def __init__(self) -> None:
+        self.downloaded_urls: list[str] = []
+        self.failing_urls: set[str] = set()
+        self.error: Exception | None = None
 
     async def download_image(self, url: str) -> tuple[bytes, str]:
+        self.downloaded_urls.append(url)
+        if self.error is not None:
+            raise self.error
+        if url in self.failing_urls:
+            raise ValueError(f"Stub image download failure for {url}")
         return STUB_JPEG, "image/jpeg"
