@@ -553,8 +553,18 @@ def _preferred_discovery_appliance(
     return None
 
 
+def _normalized_search_text(text: str) -> str:
+    return " ".join(re.findall(r"[a-z0-9]+", text.lower()))
+
+
 def _search_words(text: str) -> set[str]:
-    return set(re.findall(r"[a-z0-9]+", text.lower()))
+    return set(_normalized_search_text(text).split())
+
+
+def _contains_search_phrase(text: str, phrase: str) -> bool:
+    normalized_text = _normalized_search_text(text)
+    normalized_phrase = _normalized_search_text(phrase)
+    return bool(normalized_phrase) and f" {normalized_phrase} " in f" {normalized_text} "
 
 
 def _private_search_tokens(context: PlannerContext) -> set[str]:
@@ -580,9 +590,28 @@ def _private_search_tokens(context: PlannerContext) -> set[str]:
     return tokens
 
 
+def _private_search_phrases(context: PlannerContext) -> list[str]:
+    if context.profile is None:
+        return []
+    facts = context.profile.deterministic
+    return [
+        facts.household_name,
+        facts.dietary_notes or "",
+        *facts.hard_allergies,
+        *facts.household_dislikes,
+        *(person.name for person in facts.people),
+    ]
+
+
 def _safe_search_themes(context: PlannerContext, themes: list[str]) -> list[str]:
     private_tokens = _private_search_tokens(context)
-    return [theme for theme in themes if not (_search_words(theme) & private_tokens)]
+    private_phrases = _private_search_phrases(context)
+    return [
+        theme
+        for theme in themes
+        if not (_search_words(theme) & private_tokens)
+        and not any(_contains_search_phrase(theme, phrase) for phrase in private_phrases)
+    ]
 
 
 def _themed_search_query(theme: str, cuisine: str | None, cuisine_options: list[str]) -> str:

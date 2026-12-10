@@ -329,8 +329,10 @@ def _profile_for_planner() -> HouseholdProfile:
 
 def test_planner_search_themes_never_leak_private_profile_details() -> None:
     profile = _profile_for_planner()
+    profile.deterministic.household_name = "Family Kitchen"
     profile.deterministic.hard_allergies = ["peanut"]
     profile.llm_brief.search_query_themes = [
+        "Family Kitchen weeknight dinner",
         "Emma peanut friendly dinner",
         "easy italian baked chicken dinner",
     ]
@@ -351,6 +353,7 @@ def test_planner_search_themes_never_leak_private_profile_details() -> None:
     assert queries[0] == "easy italian baked chicken dinner recipe"
     assert all("emma" not in query.lower() for query in queries)
     assert all("peanut" not in query.lower() for query in queries)
+    assert all("family kitchen" not in query.lower() for query in queries)
 
 
 def test_planner_family_household_name_does_not_block_family_themes() -> None:
