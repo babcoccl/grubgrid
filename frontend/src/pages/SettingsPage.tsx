@@ -863,6 +863,10 @@ function FavoriteBlogsCard() {
   )
 }
 
+function chainComparisonKey(value: string): string {
+  return value.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]/g, '')
+}
+
 function StoresCard() {
   const queryClient = useQueryClient()
   const { session } = useAuth()
@@ -935,8 +939,17 @@ function StoresCard() {
     },
   })
 
-  const existingSlugs = new Set((stores.data ?? []).map((s) => s.chain_slug))
-  const remainingPresets = (presets.data ?? []).filter((p) => !existingSlugs.has(p.chain_slug))
+  const existingChainKeys = new Set(
+    (stores.data ?? []).flatMap((store) => [
+      chainComparisonKey(store.chain_slug),
+      chainComparisonKey(store.name),
+    ]),
+  )
+  const remainingPresets = (presets.data ?? []).filter(
+    (preset) =>
+      !existingChainKeys.has(chainComparisonKey(preset.chain_slug)) &&
+      !existingChainKeys.has(chainComparisonKey(preset.name)),
+  )
 
   return (
     <section className="card" aria-labelledby="store-settings">
