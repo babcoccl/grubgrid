@@ -1945,15 +1945,13 @@ async def _recent_plan_avoid_entries(
 def _merge_avoid_entries(*groups: Sequence[AvoidEntry], limit: int = 15) -> list[AvoidEntry]:
     merged: list[AvoidEntry] = []
     seen_entries: set[tuple[uuid.UUID | None, str]] = set()
-    seen_titles: set[str] = set()
     for group in groups:
         for meal_id, title, source_url in group:
             title_key = canonicalize(title)
             entry_key = (meal_id, title_key)
-            if entry_key in seen_entries or title_key in seen_titles:
+            if entry_key in seen_entries:
                 continue
             seen_entries.add(entry_key)
-            seen_titles.add(title_key)
             merged.append((meal_id, title, source_url))
             if len(merged) >= limit:
                 return merged

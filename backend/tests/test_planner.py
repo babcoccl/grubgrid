@@ -801,6 +801,15 @@ def test_avoid_merge_keeps_regeneration_ring_within_cap() -> None:
     assert {title for _meal_id, title, _url in merged} >= {f"Ring {index}" for index in range(5)}
 
 
+def test_avoid_merge_keeps_distinct_urls_for_shared_titles() -> None:
+    first = (uuid.uuid4(), "Shared Dinner", "https://recipes.example.com/one")
+    second = (uuid.uuid4(), "Shared Dinner", "https://recipes.example.com/two")
+
+    merged = _merge_avoid_entries([first, second])
+
+    assert merged == [first, second]
+
+
 async def test_regeneration_replaces_avoided_repeat_choice(
     client: AsyncClient, llm_provider: StubLLMProvider
 ) -> None:
