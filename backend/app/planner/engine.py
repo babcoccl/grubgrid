@@ -567,11 +567,16 @@ def _private_search_tokens(context: PlannerContext) -> set[str]:
     sensitive_text = [
         *facts.hard_allergies,
         *facts.household_dislikes,
-        facts.household_name,
         facts.dietary_notes or "",
     ]
     for text in sensitive_text:
         tokens.update(word for word in _search_words(text) if len(word) >= 3)
+    generic_household_words = {"the", "family", "household", "home", "kitchen"}
+    tokens.update(
+        word
+        for word in _search_words(facts.household_name)
+        if len(word) >= 3 and word not in generic_household_words
+    )
     return tokens
 
 
@@ -637,7 +642,7 @@ def _search_queries(
     proteins = tags.get("proteins", []) if isinstance(tags, dict) else []
     protein = str(proteins[0]) if proteins else "chicken"
     if not queries and desired_new:
-        queries.append(f"easy family weeknight {protein} dinner recipe")
+        queries.append(f"easy family{cuisine_part} weeknight {protein} dinner recipe")
         queries.append("quick kid friendly weeknight dinner recipe")
     if appliance:
         ingredient = ingredients[0] if ingredients else protein
