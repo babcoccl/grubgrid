@@ -4,6 +4,12 @@ Matches recipe ingredient canonical names against a household's active
 ``always_on_hand`` pantry staples, normalizing common cooking modifiers
 ("extra virgin olive oil" -> "olive oil", "kosher salt" -> "salt") without
 blind substring matching ("oil" must never match "boiled egg").
+
+Match rule: a hit requires the *raw* canonical of one side to align with a
+raw or modifier-stripped key of the other. Comparing two stripped forms
+against each other is deliberately rejected, so distinct varieties that share
+a stripped base ("dark chocolate chips" vs. "white chocolate chips" both
+strip to "chocolate chips") never false-match.
 """
 
 _MODIFIER_TOKENS = {
@@ -69,25 +75,61 @@ def _strip_modifiers(canonical: str) -> str:
     return " ".join(tokens) if tokens else text
 
 
-def _match_keys(canonical: str) -> set[str]:
-    """Raw canonical plus modifier-stripped variant(s) for one name."""
+def _aliases(canonical: str) -> list[str]:
+    """Raw canonical plus slash-separated alternatives ("crackers / pretzels"
+    covers recipes calling for either "crackers" or "pretzels")."""
     normalized = _canonicalize(canonical)
-    keys = {normalized}
-    stripped = _strip_modifiers(normalized)
-    if stripped:
-        keys.add(stripped)
-    return keys
+    aliases = [normalized]
+    pieces = [piece.strip() for piece in normalized.split("/") if piece.strip()]
+    for piece in pieces:
+        if piece not in aliases:
+            aliases.append(piece)
+    # Compressed slash names like "vegetable / canola oil" imply "vegetable oil":
+    # reattach a single-word first part to the trailing noun of a multi-word part.
+    if len(pieces) > 1:
+        singles = [piece for piece in pieces if " " not in piece]
+        multiples = [piece for piece in pieces if " " in piece]
+        for single in singles:
+            for multi in multiples:
+                trailing = multi.split()[-1]
+                if trailing != single:
+                    reattached = f"{single} {trailing}"
+                    if reattached not in aliases:
+                        aliases.append(reattached)
+    return aliases
+
+
+def _keys_and_raws(canonical: str) -> tuple[set[str], set[str]]:
+    """(all match keys, raw canonical forms) for one name.
+
+    Keys include modifier-stripped variants; raws are only the exact
+    canonical alias forms.
+    """
+    raws: set[str] = set()
+    keys: set[str] = set()
+    for alias in _aliases(canonical):
+        raws.add(alias)
+        keys.add(alias)
+        stripped = _strip_modifiers(alias)
+        if stripped:
+            keys.add(stripped)
+    return keys, raws
 
 
 def matches_pantry_on_hand(ingredient_canonical: str, pantry_canonicals: set[str]) -> bool:
     """True when a recipe ingredient matches an always-on-hand pantry staple.
 
-    Both sides are compared raw and modifier-stripped; a match requires the
-    full canonical name to align, so "olive oil" never matches "boiled egg".
+    A match requires the raw canonical of one side to align with a key of the
+    other, so "olive oil" never matches "boiled egg" and distinct varieties
+    sharing a stripped base never match each other.
     """
     if not pantry_canonicals:
         return False
     pantry_keys: set[str] = set()
+    pantry_raws: set[str] = set()
     for name in pantry_canonicals:
-        pantry_keys.update(_match_keys(name))
-    return bool(_match_keys(ingredient_canonical) & pantry_keys)
+        keys, raws = _keys_and_raws(name)
+        pantry_keys.update(keys)
+        pantry_raws.update(raws)
+    ingredient_keys, ingredient_raws = _keys_and_raws(ingredient_canonical)
+    return bool((ingredient_keys & pantry_raws) or (ingredient_raws & pantry_keys))
