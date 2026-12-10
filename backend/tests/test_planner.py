@@ -1102,6 +1102,12 @@ def test_allergy_swap_fallback_prefers_ingredient_over_meal_title() -> None:
             ),
             AllergenHit(
                 allergen="milk",
+                ingredient="Skillet salmon in a quick garlic butter sauce.",
+                reason="butter in description",
+                severity="confirmed",
+            ),
+            AllergenHit(
+                allergen="milk",
                 ingredient="3 tbsp butter",
                 reason="butter ingredient",
                 severity="confirmed",
@@ -1110,7 +1116,12 @@ def test_allergy_swap_fallback_prefers_ingredient_over_meal_title() -> None:
     )
     assessment = AllergenAssessment(status="safe", hits=[], detected_top9=[], person_alerts=[alert])
 
-    note = _with_allergy_swap_fallback(assessment, None, meal_title=title)
+    note = _with_allergy_swap_fallback(
+        assessment,
+        None,
+        meal_title=title,
+        meal_description="Skillet salmon in a quick garlic butter sauce.",
+    )
 
     assert note == ("Allergy swap for Emma: make a milk-free portion (omit or swap 3 tbsp butter).")
 

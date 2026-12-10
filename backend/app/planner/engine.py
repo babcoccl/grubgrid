@@ -1435,7 +1435,11 @@ def _choice_assessment(
 
 
 def _with_allergy_swap_fallback(
-    assessment: AllergenAssessment | None, note: str | None, *, meal_title: str | None = None
+    assessment: AllergenAssessment | None,
+    note: str | None,
+    *,
+    meal_title: str | None = None,
+    meal_description: str | None = None,
 ) -> str | None:
     if assessment is None:
         return note
@@ -1447,9 +1451,13 @@ def _with_allergy_swap_fallback(
         if alert.person_name.lower() in current_note.lower():
             continue
         confirmed_hits = [value for value in alert.hits if value.severity == "confirmed"]
-        title_key = canonicalize(meal_title) if meal_title else ""
+        excluded_texts = {canonicalize(value) for value in (meal_title, meal_description) if value}
         hit = next(
-            (value for value in confirmed_hits if canonicalize(value.ingredient) != title_key),
+            (
+                value
+                for value in confirmed_hits
+                if canonicalize(value.ingredient) not in excluded_texts
+            ),
             confirmed_hits[0] if confirmed_hits else None,
         )
         allergen = (
@@ -1527,7 +1535,12 @@ def _postprocess_weekly_choice_notes(
             meal.title if meal is not None else choice.new_meal.title if choice.new_meal else None
         )
         choice.custom_kid_notes = _with_allergy_swap_fallback(
-            assessment, choice.custom_kid_notes, meal_title=meal_title
+            assessment,
+            choice.custom_kid_notes,
+            meal_title=meal_title,
+            meal_description=(
+                choice.new_meal.brief_description if choice.new_meal is not None else None
+            ),
         )
         note_key = _normalized_note(choice.custom_kid_notes)
         if note_key:
@@ -2394,7 +2407,10 @@ async def _reroll_slot_impl(
     favorite = context.eligible_by_id.get(meal_id) if new_meal is None and meal_id else None
     meal_title = new_meal.title if new_meal is not None else favorite.title if favorite else None
     slot.custom_kid_notes = _with_allergy_swap_fallback(
-        assessment, slot.custom_kid_notes, meal_title=meal_title
+        assessment,
+        slot.custom_kid_notes,
+        meal_title=meal_title,
+        meal_description=new_meal.brief_description if new_meal is not None else None,
     )
     other_notes = {
         _normalized_note(value)
