@@ -4,7 +4,7 @@ import uuid
 from httpx import AsyncClient
 from sqlalchemy import select
 
-from app.adapters.llm.coordinator import interactive_llm_priority
+from app.adapters.llm.coordinator import interactive_llm_priority, shutdown_llm_coordinator
 from app.adapters.llm.stub import StubLLMProvider
 from app.adapters.recipes.base import RecipeFetchError, ScrapedRecipe
 from app.adapters.recipes.stub import StubRecipeFetcher
@@ -716,6 +716,32 @@ async def test_interactive_priority_holds_background_enrichment(
         assert llm_provider.calls == []
     await task
     assert len(llm_provider.calls) == 1
+
+
+async def test_coordinator_shutdown_cancels_queued_enrichment(
+    client: AsyncClient, llm_provider: StubLLMProvider, recipe_fetcher: StubRecipeFetcher
+) -> None:
+    await _register(client, "shutdown-enrich@example.com")
+    resp = await client.post(
+        "/api/v1/meals", json={"title": "Shutdown meal", "raw_input": "Tacos", "auto_enrich": False}
+    )
+    meal_id = uuid.UUID(resp.json()["id"])
+    async with TestSession() as session:
+        meal = await session.get(Meal, meal_id)
+        assert meal is not None
+        meal.enrichment_status = "pending"
+        await session.commit()
+        household_id = meal.household_id
+
+    llm_provider.calls.clear()
+    async with interactive_llm_priority(household_id):
+        task = asyncio.create_task(
+            enrich_meal_task(meal_id, household_id, TestSession, llm_provider, recipe_fetcher)
+        )
+        await asyncio.sleep(0)
+        await shutdown_llm_coordinator()
+        assert task.done()
+    assert llm_provider.calls == []
 
 
 async def test_orphaned_candidate_enrichment_skips_llm(

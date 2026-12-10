@@ -73,6 +73,8 @@ class LLMCoordinator:
 
         acquired = False
         try:
+            async with self._condition:
+                state.task = asyncio.current_task()
             await self.wait_for_interactive_idle(household_id)
             async with self._condition:
                 cancelled = state.cancelled
