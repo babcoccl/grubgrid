@@ -313,6 +313,26 @@ async def _get_meal(
     return await session.scalar(stmt)
 
 
+async def _enrichment_is_obsolete(
+    session_factory: SessionFactory, meal_id: uuid.UUID, household_id: uuid.UUID
+) -> bool:
+    async with session_factory() as session:
+        meal = await _get_meal(session, meal_id, household_id)
+        if meal is None or meal.enrichment_status != "pending":
+            return True
+        if meal.status != "candidate":
+            return False
+        linked_slot_id = await session.scalar(
+            select(MealPlanSlot.id)
+            .where(
+                MealPlanSlot.household_id == household_id,
+                MealPlanSlot.meal_id == meal.id,
+            )
+            .limit(1)
+        )
+        return linked_slot_id is None
+
+
 async def _mark_failed(
     session_factory: SessionFactory, meal_id: uuid.UUID, household_id: uuid.UUID, exc: Exception
 ) -> None:
@@ -648,18 +668,24 @@ async def enrich_meal_task(
     search_provider: SearchProvider | None = None,
 ) -> None:
     try:
-        async with background_enrichment_slot(household_id, meal_id) as should_run:
-            if not should_run:
+        while True:
+            async with background_enrichment_slot(household_id, meal_id) as decision:
+                if decision.reason == "duplicate":
+                    return
+                if not decision:
+                    if await _enrichment_is_obsolete(session_factory, meal_id, household_id):
+                        return
+                    continue
+                await _enrich_meal_task(
+                    meal_id,
+                    household_id,
+                    session_factory,
+                    llm,
+                    recipe_fetcher,
+                    skip_url_fetch,
+                    search_provider,
+                )
                 return
-            await _enrich_meal_task(
-                meal_id,
-                household_id,
-                session_factory,
-                llm,
-                recipe_fetcher,
-                skip_url_fetch,
-                search_provider,
-            )
     except Exception as exc:
         try:
             await _mark_failed(session_factory, meal_id, household_id, exc)

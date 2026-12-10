@@ -3,6 +3,23 @@ import uuid
 from collections.abc import AsyncIterator
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass
+from typing import Literal
+
+
+@dataclass(eq=False)
+class EnrichmentSlotDecision:
+    should_run: bool
+    reason: Literal["started", "duplicate", "cancelled"]
+
+    def __bool__(self) -> bool:
+        return self.should_run
+
+    def __eq__(self, other: object) -> bool:
+        if isinstance(other, bool):
+            return self.should_run == other
+        if isinstance(other, EnrichmentSlotDecision):
+            return (self.should_run, self.reason) == (other.should_run, other.reason)
+        return False
 
 
 @dataclass
@@ -54,7 +71,7 @@ class LLMCoordinator:
     @asynccontextmanager
     async def background_enrichment_slot(
         self, household_id: uuid.UUID, meal_id: uuid.UUID
-    ) -> AsyncIterator[bool]:
+    ) -> AsyncIterator[EnrichmentSlotDecision]:
         key = (household_id, meal_id)
         duplicate = False
         async with self._condition:
@@ -68,7 +85,7 @@ class LLMCoordinator:
                 state = EnrichmentTaskState(claimed=True)
                 self._states[key] = state
         if duplicate:
-            yield False
+            yield EnrichmentSlotDecision(False, "duplicate")
             return
 
         acquired = False
@@ -88,7 +105,7 @@ class LLMCoordinator:
             if state.started:
                 current_task = asyncio.current_task()
                 state.task = current_task
-            yield state.started
+            yield EnrichmentSlotDecision(state.started, "started" if state.started else "cancelled")
         finally:
             if acquired:
                 self._background_semaphore.release()
@@ -149,5 +166,5 @@ def interactive_llm_priority(household_id: uuid.UUID) -> AbstractAsyncContextMan
 
 def background_enrichment_slot(
     household_id: uuid.UUID, meal_id: uuid.UUID
-) -> AbstractAsyncContextManager[bool]:
+) -> AbstractAsyncContextManager[EnrichmentSlotDecision]:
     return _coordinator.background_enrichment_slot(household_id, meal_id)

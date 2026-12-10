@@ -750,6 +750,47 @@ async def test_interactive_priority_cancels_queued_background_slot() -> None:
     assert second_outcomes == [False]
 
 
+async def test_cancelled_linked_enrichment_requeues_after_interactive_priority(
+    client: AsyncClient, llm_provider: StubLLMProvider, recipe_fetcher: StubRecipeFetcher
+) -> None:
+    await _register(client, "cancel-requeue-enrich@example.com")
+    resp = await client.post(
+        "/api/v1/meals", json={"title": "Still planned", "raw_input": "Tacos", "auto_enrich": False}
+    )
+    meal_id = uuid.UUID(resp.json()["id"])
+    async with TestSession() as session:
+        meal = await session.get(Meal, meal_id)
+        assert meal is not None
+        meal.enrichment_status = "pending"
+        await session.commit()
+        household_id = meal.household_id
+
+    first_started = asyncio.Event()
+    release_first = asyncio.Event()
+
+    async def occupy_background_slot() -> None:
+        async with background_enrichment_slot(household_id, uuid.uuid4()) as decision:
+            if decision:
+                first_started.set()
+                await release_first.wait()
+
+    first_task = asyncio.create_task(occupy_background_slot())
+    await asyncio.wait_for(first_started.wait(), timeout=1)
+    llm_provider.calls.clear()
+    enrichment_task = asyncio.create_task(
+        enrich_meal_task(meal_id, household_id, TestSession, llm_provider, recipe_fetcher)
+    )
+    await asyncio.sleep(0.05)
+    async with interactive_llm_priority(household_id):
+        pass
+    release_first.set()
+    await asyncio.gather(first_task, enrichment_task)
+
+    assert len(llm_provider.calls) == 1
+    detail = (await client.get(f"/api/v1/meals/{meal_id}")).json()
+    assert detail["enrichment_status"] == "ready"
+
+
 async def test_coordinator_shutdown_cancels_queued_enrichment(
     client: AsyncClient, llm_provider: StubLLMProvider, recipe_fetcher: StubRecipeFetcher
 ) -> None:
