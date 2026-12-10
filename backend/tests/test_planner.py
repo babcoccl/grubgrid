@@ -827,6 +827,38 @@ def test_regeneration_keeps_avoided_new_meal_when_no_alternative_exists() -> Non
     assert "no fresh alternative" in " ".join(warnings)
 
 
+def test_avoided_favorite_title_uses_alternative_favorite() -> None:
+    context = _unit_context(uuid.uuid4())
+    repeated = Meal(
+        id=uuid.uuid4(),
+        household_id=uuid.uuid4(),
+        title="Repeated Favorite",
+        tags={},
+        allergen_flags=[],
+    )
+    alternative = Meal(
+        id=uuid.uuid4(),
+        household_id=uuid.uuid4(),
+        title="Alternative Favorite",
+        tags={},
+        allergen_flags=[],
+    )
+    context.eligible_favorites.extend([repeated, alternative])
+    draft = SlimPlannedWeekDraft.model_validate(
+        {"slots": [_slot(1, existing_meal_id=str(repeated.id))]}
+    )
+
+    choices, _warnings, _favorites, _new_count = _resolve_weekly_choices(
+        draft,
+        context,
+        DiscoveryContext(results=[], scraped={}, allowed_urls=set()),
+        [1],
+        avoid_entries=[(uuid.uuid4(), "Repeated Favorite")],
+    )
+
+    assert choices[1].meal_id == alternative.id
+
+
 def test_duplicate_existing_meal_falls_back_to_distinct_discovery_recipe() -> None:
     context = _unit_context(uuid.uuid4())
     favorite = Meal(

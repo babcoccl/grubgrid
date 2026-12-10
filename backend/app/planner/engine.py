@@ -1344,13 +1344,17 @@ def _unused_favorite(
     context: PlannerContext,
     used_meal_ids: set[uuid.UUID],
     excluded_ids: set[uuid.UUID] | None = None,
+    excluded_title_keys: set[str] | None = None,
 ) -> Meal | None:
     excluded = excluded_ids or set()
+    excluded_titles = excluded_title_keys or set()
     return next(
         (
             meal
             for meal in context.eligible_favorites
-            if meal.id not in used_meal_ids and meal.id not in excluded
+            if meal.id not in used_meal_ids
+            and meal.id not in excluded
+            and canonicalize(meal.title) not in excluded_titles
         ),
         None,
     )
@@ -1631,10 +1635,12 @@ def _resolve_weekly_choices(
             matched_ids = _valid_deal_ids(proposal.matched_deal_ids, context, day_of_week=day)
             if proposal.existing_meal_id is not None:
                 candidate_id = proposal.existing_meal_id
+                candidate = context.eligible_by_id.get(candidate_id)
                 if (
-                    candidate_id in context.eligible_by_id
+                    candidate is not None
                     and candidate_id not in used_meal_ids
                     and candidate_id not in avoided_meal_ids
+                    and canonicalize(candidate.title) not in avoided_title_keys
                 ):
                     meal_id = candidate_id
                 else:
@@ -1680,7 +1686,7 @@ def _resolve_weekly_choices(
             fallback = (
                 None
                 if meal_id is not None or new_meal is not None
-                else _unused_favorite(context, used_meal_ids, avoided_meal_ids)
+                else _unused_favorite(context, used_meal_ids, avoided_meal_ids, avoided_title_keys)
             )
             if fallback is None and meal_id is None and new_meal is None:
                 fallback = _unused_favorite(context, used_meal_ids)
