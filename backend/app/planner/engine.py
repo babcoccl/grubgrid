@@ -585,7 +585,7 @@ def _private_search_tokens(context: PlannerContext) -> set[str]:
     tokens.update(
         word
         for word in _search_words(facts.household_name)
-        if len(word) >= 3 and word not in generic_household_words
+        if len(word) >= 2 and word not in generic_household_words
     )
     return tokens
 
