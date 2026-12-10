@@ -77,7 +77,8 @@ def _usable_fallback_title(title: str | None) -> str | None:
     if title is None:
         return None
     cleaned = title.strip()
-    if not cleaned or cleaned.isdigit() or cleaned.lower() in {"recipe", "untitled meal"}:
+    generic = {"index", "recipe", "recipes", "home", "default", "view", "untitled meal"}
+    if not cleaned or cleaned.isdigit() or cleaned.lower() in generic:
         return None
     if cleaned.startswith(("http://", "https://")):
         return None

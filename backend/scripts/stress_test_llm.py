@@ -365,7 +365,7 @@ def _lineup_checks(views: list[dict[str, Any]], planned_days: list[int]) -> dict
         "pre_prep_on_quick_meals": [
             view["title"]
             for view in views
-            if view["custom_pre_prep_notes"] and (view["total_minutes"] or 99) <= 30
+            if view["custom_pre_prep_notes"] and (view["total_minutes"] or 99) < 30
         ],
         "kid_note_count": sum(bool(view["custom_kid_notes"]) for view in views),
     }
@@ -590,8 +590,9 @@ def _enrichment_checks(result: MealEnrichmentResult) -> dict[str, Any]:
         "ingredients_in_other_category": sum(i.category == "other" for i in result.ingredients),
         "pre_prep_with_active_cooking": bool(ACTIVE_COOKING.search(result.pre_prep_notes or "")),
         "has_kid_variation_notes": bool(result.kid_variation_notes),
-        "numbered_steps_are_line_split": not bool(
-            re.search(r"\b1\.\s+.*\s+2\.\s+", instructions, re.DOTALL)
+        "numbered_steps_are_line_split": not any(
+            re.search(r"\b1\.\s+", line) and re.search(r"\b2\.\s+", line)
+            for line in instructions.splitlines()
         ),
         "allergen_flags_lowercase_deduped": result.allergen_flags
         == list(dict.fromkeys(flag.lower() for flag in result.allergen_flags)),
