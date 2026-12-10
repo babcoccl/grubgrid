@@ -1701,9 +1701,11 @@ def _resolve_weekly_choices(
                     meal_id = candidate_id
                 else:
                     existing_choice_rejected = candidate is not None
-                    warnings.append(
+                    logger.info(
                         "Rejected an invalid, duplicate, or recently shown meal choice "
-                        "from the planner"
+                        "from the planner (household_id=%s day=%s)",
+                        context.household.id,
+                        day,
                     )
             if meal_id is None and proposal.new_meal is not None:
                 sanitized = _sanitize_new_meal(proposal.new_meal, context, discovery, warnings)
@@ -1724,8 +1726,11 @@ def _resolve_weekly_choices(
                     new_choice_rejected = True
                     if title_key in avoided_title_keys or sanitized_url_key in avoided_source_urls:
                         rejected_new_meal = sanitized
-                        warnings.append(
-                            "Rejected a recently shown new meal choice from the planner"
+                        logger.info(
+                            "Rejected a recently shown new meal choice from the planner "
+                            "(household_id=%s day=%s)",
+                            context.household.id,
+                            day,
                         )
 
         if meal_id is None and new_meal is None:
@@ -1774,8 +1779,11 @@ def _resolve_weekly_choices(
             ):
                 new_meal = rejected_new_meal
                 used_title_keys.add(canonicalize(new_meal.title))
-                warnings.append(
-                    "Kept a recently shown new meal because no fresh alternative was available"
+                logger.info(
+                    "Kept a recently shown new meal because no fresh alternative was "
+                    "available (household_id=%s day=%s)",
+                    context.household.id,
+                    day,
                 )
             elif meal_id is None and new_meal is None:
                 warnings.append("Not enough safe meals were available to fill every dinner night")
@@ -1835,6 +1843,7 @@ def _resolve_weekly_choices(
             slot_type="planned_meal" if meal_id is not None or new_meal is not None else "skip",
         )
     _postprocess_weekly_choice_notes(context, discovery, choices, planned_days)
+    warnings = list(dict.fromkeys(warnings))
     return choices, warnings, favorites_count, new_count
 
 

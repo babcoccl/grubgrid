@@ -713,12 +713,21 @@ def _summary(scenarios: dict[str, dict[str, Any]]) -> dict[str, Any]:
 
 
 async def run_stress_test(
-    base_url: str, model: str, api_key: str, timeout_seconds: float, names: list[str]
+    base_url: str,
+    model: str,
+    api_key: str,
+    timeout_seconds: float,
+    names: list[str],
+    disable_thinking: bool = False,
 ) -> dict[str, Any]:
     parsed = urlparse(base_url)
     REDACT[:] = [value for value in (api_key, parsed.netloc, parsed.hostname) if value]
     adapter = OpenAILLMAdapter(
-        base_url=base_url, api_key=api_key, model=model, timeout=timeout_seconds
+        base_url=base_url,
+        api_key=api_key,
+        model=model,
+        timeout=timeout_seconds,
+        disable_thinking=disable_thinking,
     )
     scenarios = {name: await SCENARIOS[name](adapter) for name in names}
     return {
@@ -752,6 +761,12 @@ def main() -> None:
     parser.add_argument("--timeout", type=float, default=180.0)
     parser.add_argument("--scenarios", default="A,B,C,D,E,F", help="comma-separated subset")
     parser.add_argument("--output", help="also write the sanitized JSON to this file")
+    parser.add_argument(
+        "--disable-thinking",
+        action="store_true",
+        default=os.environ.get("LLM_DISABLE_THINKING", "").lower() in {"1", "true", "yes"},
+        help="pass enable_thinking=False on JSON calls (local Qwen thinking models)",
+    )
     args = parser.parse_args()
     _self_check()
     names = [name.strip().upper() for name in args.scenarios.split(",") if name.strip()]
@@ -760,7 +775,14 @@ def main() -> None:
     if not args.base_url or not args.model:
         raise SystemExit("Set LLM_BASE_URL and LLM_MODEL or pass --base-url and --model")
     result = asyncio.run(
-        run_stress_test(args.base_url, args.model, args.api_key, args.timeout, names)
+        run_stress_test(
+            args.base_url,
+            args.model,
+            args.api_key,
+            args.timeout,
+            names,
+            disable_thinking=args.disable_thinking,
+        )
     )
     text = json.dumps(result, indent=2, sort_keys=True)
     if args.output:

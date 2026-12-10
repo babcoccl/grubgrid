@@ -42,7 +42,15 @@ def _json_schema_unsupported(exc: Exception) -> bool:
 class OpenAILLMAdapter:
     """LLMProvider backed by any OpenAI-compatible endpoint (local Qwen or a cloud API)."""
 
-    def __init__(self, *, base_url: str, api_key: str, model: str, timeout: float = 60.0) -> None:
+    def __init__(
+        self,
+        *,
+        base_url: str,
+        api_key: str,
+        model: str,
+        timeout: float = 60.0,
+        disable_thinking: bool = False,
+    ) -> None:
         self._client = AsyncOpenAI(
             base_url=base_url,
             api_key=api_key,
@@ -50,6 +58,7 @@ class OpenAILLMAdapter:
             max_retries=0,
         )
         self._model = model
+        self._disable_thinking = disable_thinking
         self.last_response_format: str | None = None
 
     async def complete_text(
@@ -139,6 +148,9 @@ class OpenAILLMAdapter:
         temperature: float | None = None,
     ) -> str:
         create = cast(Any, self._client.chat.completions.create)
+        kwargs: dict[str, Any] = {}
+        if self._disable_thinking and response_format is not NOT_GIVEN:
+            kwargs["extra_body"] = {"chat_template_kwargs": {"enable_thinking": False}}
         completion = await create(
             model=model or self._model,
             messages=[
@@ -148,6 +160,7 @@ class OpenAILLMAdapter:
             response_format=response_format,
             max_tokens=max_tokens if max_tokens is not None else NOT_GIVEN,
             temperature=temperature if temperature is not None else NOT_GIVEN,
+            **kwargs,
         )
         return completion.choices[0].message.content or ""
 

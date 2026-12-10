@@ -34,11 +34,24 @@ class EnrichmentTaskState:
 class LLMCoordinator:
     """Serialize background enrichment behind interactive planner calls."""
 
-    def __init__(self) -> None:
+    def __init__(self, max_concurrency: int | None = None) -> None:
+        self._max_concurrency = max_concurrency
         self._condition = asyncio.Condition()
         self._interactive_count = 0
         self._states: dict[tuple[uuid.UUID, uuid.UUID], EnrichmentTaskState] = {}
-        self._background_semaphore = asyncio.Semaphore(1)
+        self._background_semaphore: asyncio.Semaphore | None = None
+
+    def _semaphore(self) -> asyncio.Semaphore:
+        if self._background_semaphore is None:
+            if self._max_concurrency is not None:
+                slots = self._max_concurrency
+            else:
+                from app.core.config import get_settings
+
+                slots = get_settings().llm_enrichment_concurrency
+            slots = max(1, min(8, slots))
+            self._background_semaphore = asyncio.Semaphore(slots)
+        return self._background_semaphore
 
     def register_enrichment(self, household_id: uuid.UUID, meal_id: uuid.UUID) -> bool:
         key = (household_id, meal_id)
@@ -96,7 +109,7 @@ class LLMCoordinator:
             async with self._condition:
                 cancelled = state.cancelled
             if not cancelled:
-                await self._background_semaphore.acquire()
+                await self._semaphore().acquire()
                 acquired = True
                 await self.wait_for_interactive_idle(household_id)
                 async with self._condition:
@@ -108,7 +121,7 @@ class LLMCoordinator:
             yield EnrichmentSlotDecision(state.started, "started" if state.started else "cancelled")
         finally:
             if acquired:
-                self._background_semaphore.release()
+                self._semaphore().release()
             async with self._condition:
                 state.done = True
                 if self._states.get(key) is state:
@@ -130,11 +143,12 @@ class LLMCoordinator:
         if tasks:
             await asyncio.gather(*tasks, return_exceptions=True)
 
-    def reset(self) -> None:
+    def reset(self, max_concurrency: int | None = None) -> None:
+        self._max_concurrency = max_concurrency
         self._condition = asyncio.Condition()
         self._interactive_count = 0
         self._states = {}
-        self._background_semaphore = asyncio.Semaphore(1)
+        self._background_semaphore = None
 
 
 _coordinator = LLMCoordinator()
@@ -146,6 +160,10 @@ def get_llm_coordinator() -> LLMCoordinator:
 
 def reset_llm_coordinator() -> None:
     _coordinator.reset()
+
+
+def configure_llm_coordinator(max_concurrency: int | None = None) -> None:
+    _coordinator.reset(max_concurrency)
 
 
 def register_enrichment(household_id: uuid.UUID, meal_id: uuid.UUID) -> bool:

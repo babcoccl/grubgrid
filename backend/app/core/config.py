@@ -1,7 +1,7 @@
 from functools import lru_cache
 from typing import Annotated, Literal, Self
 
-from pydantic import field_validator, model_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 DEV_JWT_SECRET = "dev-insecure-secret-change-me-not-for-production"  # noqa: S105
@@ -31,6 +31,8 @@ class Settings(BaseSettings):
     llm_fast_model: str | None = None
     llm_vision_model: str | None = None
     llm_timeout_seconds: float = 60.0
+    llm_enrichment_concurrency: int = Field(default=1, ge=1, le=8)
+    llm_disable_thinking: bool = False
     recipe_fetcher: Literal["stub", "http"] = "http"
     flyer_provider: Literal["stub", "flipp"] = "stub"
 
