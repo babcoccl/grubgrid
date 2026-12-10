@@ -40,13 +40,9 @@ class Settings(BaseSettings):
     searxng_base_url: str = "http://searxng:8080"
     storage_local_path: str = "./data/storage"
 
-    image_provider: Literal["stub", "pixabay"] = "pixabay"
-    pixabay_api_key: str | None = None
-    image_download_timeout_seconds: float = 6.0
-
-    @property
-    def pixabay_configured(self) -> bool:
-        return bool(self.pixabay_api_key)
+    image_provider: Literal["stub", "recipe_link"] = "recipe_link"
+    allow_recipe_image_import: bool = True
+    image_download_timeout_seconds: float = 8.0
 
     digital_cart_provider: Literal["stub", "instacart"] = "stub"
     instacart_api_key: str | None = None
@@ -77,7 +73,6 @@ class Settings(BaseSettings):
         "llm_vision_model",
         "instacart_api_key",
         "instacart_partner_linkback_url",
-        "pixabay_api_key",
         mode="before",
     )
     @classmethod

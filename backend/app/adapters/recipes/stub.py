@@ -24,5 +24,6 @@ class StubRecipeFetcher:
                 cook_minutes=25,
                 total_minutes=35,
                 yields="4 servings",
+                image_url="https://cdn.example.com/stub-recipe.jpg",
             ),
         )

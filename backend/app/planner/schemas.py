@@ -154,6 +154,8 @@ class PlanSlotMealOut(BaseModel):
     avg_rating: float | None = None
     image_url: str | None = None
     image_source: str | None = None
+    image_attribution_url: str | None = None
+    image_attribution_label: str | None = None
 
 
 class SlotDealBadgeOut(BaseModel):

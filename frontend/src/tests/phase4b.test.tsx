@@ -54,7 +54,9 @@ function plannerMeal(
     enrichment_status: 'ready',
     recipe_summary: 'A simple dinner.',
     image_url: imageUrl,
-    image_source: imageUrl ? 'pixabay' : null,
+    image_source: imageUrl ? 'recipe_source' : null,
+    image_attribution_url: imageUrl ? 'https://www.budgetbytes.com/taco-night' : null,
+    image_attribution_label: imageUrl ? 'budgetbytes.com' : null,
   } as Schemas['PlanSlotMealOut']
 }
 
@@ -205,7 +207,9 @@ describe('phase 4b meal photography', () => {
     const user = userEvent.setup()
     const detail = mealDetail({
       image_url: '/api/v1/meals/meal-tacos/image?v=101',
-      image_source: 'pixabay',
+      image_source: 'recipe_reference',
+      image_attribution_url: 'https://www.skinnytaste.com/tacos',
+      image_attribution_label: 'skinnytaste.com',
     } as Partial<Schemas['MealDetailOut']>)
     const calls = mockApi({
       ...baseRoutes(null),
@@ -215,7 +219,9 @@ describe('phase 4b meal photography', () => {
         status: 200,
         body: mealDetail({
           image_url: '/api/v1/meals/meal-tacos/image?v=202',
-          image_source: 'pixabay',
+          image_source: 'recipe_reference',
+          image_attribution_url: 'https://www.skinnytaste.com/tacos',
+          image_attribution_label: 'skinnytaste.com',
         } as Partial<Schemas['MealDetailOut']>),
       }),
     })
@@ -227,6 +233,101 @@ describe('phase 4b meal photography', () => {
     await user.click(screen.getByRole('button', { name: /Try another photo/ }))
     await waitFor(() =>
       expect(calls.some((call) => call.route === 'POST /api/v1/meals/meal-tacos/refresh-image')).toBe(true),
+    )
+  })
+
+  it('renders Photo · domain attribution for recipe_source photos on This Week cards', async () => {
+    const withPhoto = makePlan(plannerMeal('meal-tacos', 'Taco Night', '/api/v1/meals/meal-tacos/image?v=101'))
+    mockApi(baseRoutes(withPhoto))
+    renderApp()
+
+    const monday = await screen.findByRole('article', { name: 'Monday dinner' })
+    const pill = within(monday).getByRole('link', { name: 'Photo · budgetbytes.com' })
+    expect(pill).toHaveAttribute('href', 'https://www.budgetbytes.com/taco-night')
+    expect(pill).toHaveAttribute('target', '_blank')
+    expect(pill).toHaveAttribute('rel', expect.stringContaining('noopener'))
+  })
+
+  it('renders Similar dish · domain attribution for recipe_reference photos and none for uploads', async () => {
+    const detail = mealDetail({
+      image_url: '/api/v1/meals/meal-tacos/image?v=101',
+      image_source: 'recipe_reference',
+      image_attribution_url: 'https://www.skinnytaste.com/tacos',
+      image_attribution_label: 'skinnytaste.com',
+    } as Partial<Schemas['MealDetailOut']>)
+    mockApi({
+      ...baseRoutes(null),
+      'GET /api/v1/meals/meal-tacos': () => ({ status: 200, body: detail }),
+      'GET /api/v1/meals/meal-tacos/feedback': () => ({ status: 200, body: [] }),
+    })
+    const { unmount } = renderApp('/meals/meal-tacos')
+
+    const pill = await screen.findByRole('link', { name: 'Similar dish · skinnytaste.com' })
+    expect(pill).toHaveAttribute('href', 'https://www.skinnytaste.com/tacos')
+    expect(pill).toHaveAttribute('target', '_blank')
+    expect(pill).toHaveAttribute('rel', expect.stringContaining('noopener'))
+    unmount()
+
+    const uploadDetail = mealDetail({
+      image_url: '/api/v1/meals/meal-tacos/image?v=303',
+      image_source: 'upload',
+      image_attribution_url: null,
+      image_attribution_label: null,
+    } as Partial<Schemas['MealDetailOut']>)
+    mockApi({
+      ...baseRoutes(null),
+      'GET /api/v1/meals/meal-tacos': () => ({ status: 200, body: uploadDetail }),
+      'GET /api/v1/meals/meal-tacos/feedback': () => ({ status: 200, body: [] }),
+    })
+    renderApp('/meals/meal-tacos')
+    await screen.findByRole('img', { name: 'Taco Night' })
+    expect(screen.queryByRole('link', { name: /Photo ·/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Similar dish ·/ })).not.toBeInTheDocument()
+  })
+
+  it('renders no attribution link for non-http attribution URLs', async () => {
+    const detail = mealDetail({
+      image_url: '/api/v1/meals/meal-tacos/image?v=101',
+      image_source: 'recipe_source',
+      image_attribution_url: 'javascript:alert(1)',
+      image_attribution_label: 'evil.example.com',
+    } as Partial<Schemas['MealDetailOut']>)
+    mockApi({
+      ...baseRoutes(null),
+      'GET /api/v1/meals/meal-tacos': () => ({ status: 200, body: detail }),
+      'GET /api/v1/meals/meal-tacos/feedback': () => ({ status: 200, body: [] }),
+    })
+    renderApp('/meals/meal-tacos')
+    await screen.findByRole('img', { name: 'Taco Night' })
+    expect(screen.queryByRole('link', { name: /evil\.example\.com/ })).not.toBeInTheDocument()
+  })
+
+  it('shows the legacy stock-photo banner on /meals and wires cleanup actions', async () => {
+    const user = userEvent.setup()
+    const legacyMeal = mealDetail({
+      id: 'meal-legacy',
+      image_url: '/api/v1/meals/meal-legacy/image?v=1',
+      image_source: 'pixabay',
+    } as Partial<Schemas['MealDetailOut']>)
+    const calls = mockApi({
+      ...baseRoutes(null),
+      'GET /api/v1/meals': () => ({ status: 200, body: [legacyMeal] }),
+      'POST /api/v1/meals/photos/clear-stock': () => ({ status: 200, body: { cleared_count: 1 } }),
+      'POST /api/v1/meals/photos/refresh': () => ({
+        status: 200,
+        body: { queued_count: 1, cleared_legacy_count: 1 },
+      }),
+    })
+    renderApp('/meals')
+
+    await screen.findByText(/Legacy stock photos are still cached on 1 meal/)
+    await user.click(screen.getByRole('button', { name: 'Replace with recipe photos' }))
+    await waitFor(() =>
+      expect(calls.some((call) => call.route === 'POST /api/v1/meals/photos/refresh')).toBe(true),
+    )
+    await user.click(screen.getByRole('button', { name: 'Clear stock photos' }))
+    await waitFor(() =>
+      expect(calls.some((call) => call.route === 'POST /api/v1/meals/photos/clear-stock')).toBe(true),
     )
   })
 

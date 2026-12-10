@@ -644,6 +644,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/meals/photos/clear-stock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Clear Stock Photos */
+        post: operations["clear_stock_photos_api_v1_meals_photos_clear_stock_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/meals/photos/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Bulk Refresh Photos */
+        post: operations["bulk_refresh_photos_api_v1_meals_photos_refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/meals/retry-failed": {
         parameters: {
             query?: never;
@@ -1191,6 +1225,27 @@ export interface components {
              * Format: binary
              */
             file: string;
+        };
+        /** BulkPhotoRefreshRequest */
+        BulkPhotoRefreshRequest: {
+            /**
+             * Scope
+             * @default missing_or_legacy
+             * @enum {string}
+             */
+            scope: "missing_or_legacy" | "all_non_upload";
+        };
+        /** BulkPhotoRefreshResponse */
+        BulkPhotoRefreshResponse: {
+            /** Cleared Legacy Count */
+            cleared_legacy_count: number;
+            /** Queued Count */
+            queued_count: number;
+        };
+        /** ClearStockPhotosResponse */
+        ClearStockPhotosResponse: {
+            /** Cleared Count */
+            cleared_count: number;
         };
         /** CompanionTokenCreateRequest */
         CompanionTokenCreateRequest: {
@@ -1985,6 +2040,10 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Image Attribution Label */
+            image_attribution_label?: string | null;
+            /** Image Attribution Url */
+            image_attribution_url?: string | null;
             /** Image Source */
             image_source?: string | null;
             /** Image Url */
@@ -2293,6 +2352,10 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Image Attribution Label */
+            image_attribution_label?: string | null;
+            /** Image Attribution Url */
+            image_attribution_url?: string | null;
             /** Image Source */
             image_source?: string | null;
             /** Image Url */
@@ -2477,6 +2540,10 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Image Attribution Label */
+            image_attribution_label?: string | null;
+            /** Image Attribution Url */
+            image_attribution_url?: string | null;
             /** Image Source */
             image_source?: string | null;
             /** Image Url */
@@ -4871,6 +4938,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MealDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    clear_stock_photos_api_v1_meals_photos_clear_stock_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClearStockPhotosResponse"];
+                };
+            };
+        };
+    };
+    bulk_refresh_photos_api_v1_meals_photos_refresh_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkPhotoRefreshRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkPhotoRefreshResponse"];
                 };
             };
             /** @description Validation Error */
