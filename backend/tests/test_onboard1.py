@@ -333,6 +333,9 @@ def test_pantry_normalizer_varieties_and_slash_aliases() -> None:
     assert not matches_pantry_on_hand("unsalted butter", {"salted butter"})
     assert matches_pantry_on_hand("unsalted butter", {"butter"})
     assert not matches_pantry_on_hand("salted butter", {"unsalted butter"})
+    # ...but a generic recipe ingredient is covered by a specific pantry variety.
+    assert matches_pantry_on_hand("butter", {"salted butter"})
+    assert matches_pantry_on_hand("butter", {"unsalted butter"})
     # Slash-combined pantry presets cover each alternative ingredient.
     assert matches_pantry_on_hand("canola oil", {"vegetable / canola oil"})
     assert matches_pantry_on_hand("vegetable oil", {"vegetable / canola oil"})

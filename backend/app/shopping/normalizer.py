@@ -23,9 +23,8 @@ _MODIFIER_TOKENS = {
     "freshly",
     "ground",
     "cracked",
-    # "unsalted" strips (plain butter substitutes fine) but "salted" stays
-    # variety-significant, so pantry salted butter never hides needed unsalted butter.
     "unsalted",
+    "salted",
     "all",
     "purpose",
     "unbleached",
@@ -121,6 +120,22 @@ def _keys_and_raws(canonical: str) -> tuple[set[str], set[str]]:
     return keys, raws
 
 
+_ANTONYM_PAIRS = (("salted", "unsalted"),)
+
+
+def _variety_conflict(a: str, b: str) -> bool:
+    """True when the two canonicals carry opposing variety tokens (one says
+    "salted", the other "unsalted"). A generic ingredient ("butter") never
+    conflicts with a specific pantry variety ("salted butter"), and matching
+    varieties never conflict."""
+    tokens_a = set(_canonicalize(a).split())
+    tokens_b = set(_canonicalize(b).split())
+    for first, second in _ANTONYM_PAIRS:
+        if (first in tokens_a and second in tokens_b) or (second in tokens_a and first in tokens_b):
+            return True
+    return False
+
+
 def matches_pantry_on_hand(ingredient_canonical: str, pantry_canonicals: set[str]) -> bool:
     """True when a recipe ingredient matches an always-on-hand pantry staple.
 
@@ -133,9 +148,9 @@ def matches_pantry_on_hand(ingredient_canonical: str, pantry_canonicals: set[str
     """
     if not pantry_canonicals:
         return False
-    pantry_keys: set[str] = set()
+    ingredient_keys, _ingredient_raws = _keys_and_raws(ingredient_canonical)
     for name in pantry_canonicals:
         keys, _raws = _keys_and_raws(name)
-        pantry_keys.update(keys)
-    ingredient_keys, _ingredient_raws = _keys_and_raws(ingredient_canonical)
-    return bool(ingredient_keys & pantry_keys)
+        if ingredient_keys & keys and not _variety_conflict(ingredient_canonical, name):
+            return True
+    return False
