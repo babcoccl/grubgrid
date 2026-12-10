@@ -283,7 +283,10 @@ async def add_staple_to_list(
         category=staple.category,
         store_id=staple.default_store_id,
         deal_badge=None,
-        source_type="staple",
+        # An explicit add-to-list for an always-on-hand pantry item is a one-off
+        # restock request: manual rows survive list regeneration, while "staple"
+        # rows are rebuilt only for buy-regularly staples and would be lost.
+        source_type="manual" if staple.stock_mode == "always_on_hand" else "staple",
         quantity=float(staple.default_quantity) if staple.default_quantity is not None else None,
         unit=staple.default_unit,
     )
