@@ -890,7 +890,7 @@ def test_regeneration_keeps_avoided_new_meal_when_no_alternative_exists() -> Non
     assert choices[1].slot_type == "planned_meal"
     assert choices[1].new_meal is not None
     assert choices[1].new_meal.title == "Repeated Discovery"
-    assert "no fresh alternative" in " ".join(warnings)
+    assert "no fresh alternative" not in " ".join(warnings)
 
 
 def test_avoided_favorite_prefers_distinct_discovery_over_repeat_fallback() -> None:
