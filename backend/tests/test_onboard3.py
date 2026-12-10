@@ -292,6 +292,32 @@ def _profile_for_planner() -> HouseholdProfile:
     return HouseholdProfile(deterministic=facts, llm_brief=brief)
 
 
+def test_planner_search_themes_never_leak_private_profile_details() -> None:
+    profile = _profile_for_planner()
+    profile.deterministic.hard_allergies = ["peanut"]
+    profile.llm_brief.search_query_themes = [
+        "Emma peanut friendly dinner",
+        "easy italian baked chicken dinner",
+    ]
+    context = PlannerContext(
+        household=Household(id=uuid.uuid4(), name="Planner House", settings_json={}),
+        week_start_date=date(2026, 12, 6),
+        deals=[],
+        eligible_favorites=[],
+        ingredient_names={},
+        component_names={},
+        allergies=[],
+        dislikes=[],
+        profile=profile,
+    )
+
+    queries = _search_queries(context, desired_new=1, rng=random.Random(1))  # noqa: S311
+
+    assert queries[0] == "easy italian baked chicken dinner recipe"
+    assert all("emma" not in query.lower() for query in queries)
+    assert all("peanut" not in query.lower() for query in queries)
+
+
 def test_planner_stage_two_and_weekly_prompt_use_household_profile() -> None:
     profile = _profile_for_planner()
     context = PlannerContext(

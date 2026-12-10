@@ -553,6 +553,33 @@ def _preferred_discovery_appliance(
     return None
 
 
+def _search_words(text: str) -> set[str]:
+    return set(re.findall(r"[a-z0-9]+", text.lower()))
+
+
+def _private_search_tokens(context: PlannerContext) -> set[str]:
+    if context.profile is None:
+        return set()
+    facts = context.profile.deterministic
+    tokens: set[str] = set()
+    for person in facts.people:
+        tokens.update(word for word in _search_words(person.name) if len(word) >= 2)
+    sensitive_text = [
+        *facts.hard_allergies,
+        *facts.household_dislikes,
+        facts.household_name,
+        facts.dietary_notes or "",
+    ]
+    for text in sensitive_text:
+        tokens.update(word for word in _search_words(text) if len(word) >= 3)
+    return tokens
+
+
+def _safe_search_themes(context: PlannerContext, themes: list[str]) -> list[str]:
+    private_tokens = _private_search_tokens(context)
+    return [theme for theme in themes if not (_search_words(theme) & private_tokens)]
+
+
 def _search_queries(
     context: PlannerContext,
     desired_new: int,
@@ -566,6 +593,7 @@ def _search_queries(
     appliance = _preferred_discovery_appliance(context, planned_days) if desired_new > 0 else None
     cuisines = context.profile.deterministic.preferred_cuisines if context.profile else []
     themes = context.profile.llm_brief.search_query_themes if context.profile else []
+    themes = _safe_search_themes(context, themes)
     cuisine: str | None = None
     search_theme: str | None = None
     if cuisines:
