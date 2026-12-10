@@ -36,6 +36,7 @@ from app.core.security import COMPANION_TOKEN_PREFIX, decode_session_token, hash
 from app.households.models import CompanionToken, HouseholdMember, User
 
 DbSession = Annotated[AsyncSession, Depends(get_db)]
+_test_storage_provider = StubStorageProvider()
 
 
 def default_meal_enrichment_fixture() -> dict[str, object]:
@@ -166,7 +167,7 @@ def get_image_provider() -> ImageProvider:
 def get_storage_provider() -> StorageProvider:
     settings = get_settings()
     if settings.app_env == "test":
-        return StubStorageProvider()
+        return _test_storage_provider
     return LocalStorageAdapter(settings.storage_local_path)
 
 

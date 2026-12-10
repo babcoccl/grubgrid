@@ -1,4 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
+import { ThumbsDown, ThumbsUp } from 'lucide-react'
 import { useState } from 'react'
 
 import { api, errorMessage, type Schemas } from '../api/client'
@@ -24,11 +25,13 @@ export function FeedbackBar({
   slotId,
   latestRating,
   onSaved,
+  variant = 'full',
 }: {
   mealId: string
   slotId?: string
   latestRating?: string | null
   onSaved?: (result: Schemas['MealFeedbackCreateResponse']) => void
+  variant?: 'full' | 'compact'
 }) {
   const [noteOpen, setNoteOpen] = useState(false)
   const [notes, setNotes] = useState('')
@@ -39,6 +42,7 @@ export function FeedbackBar({
   const people = useQuery({
     queryKey: ['household-people'],
     queryFn: async () => (await api.GET('/api/v1/households/people')).data ?? [],
+    enabled: variant === 'full',
   })
   const activePeople = (people.data ?? []).filter((person) => person.is_active)
 
@@ -79,35 +83,90 @@ export function FeedbackBar({
 
   return (
     <div className="space-y-1.5" aria-label="Meal feedback">
-      <div className="flex flex-wrap items-center gap-1.5">
-        {RATINGS.map(({ value, label }) => (
+      {variant === 'compact' ? (
+        <div className="flex flex-wrap items-center gap-1.5">
           <button
-            key={value}
             type="button"
-            aria-pressed={saved === value}
-            className={`min-h-8 rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
-              saved === value
-                ? value === 'never_again'
-                  ? 'bg-red-600 text-white'
-                  : 'bg-emerald-600 text-white'
+            aria-label="Thumbs up"
+            title="Loved it"
+            aria-pressed={saved === 'loved'}
+            className={`inline-flex min-h-9 min-w-9 items-center justify-center rounded-full transition-colors ${
+              saved === 'loved'
+                ? 'bg-emerald-600 text-white'
                 : 'bg-stone-100 text-stone-700 hover:bg-stone-200 dark:bg-stone-800 dark:text-stone-300 dark:hover:bg-stone-700'
             }`}
             disabled={submit.isPending}
-            onClick={() => submit.mutate(value)}
+            onClick={() => submit.mutate('loved')}
           >
-            {label}
+            <ThumbsUp className="size-4" aria-hidden="true" />
           </button>
-        ))}
-        <button
-          type="button"
-          className="muted px-1 text-xs underline"
-          aria-expanded={noteOpen}
-          onClick={() => setNoteOpen((value) => !value)}
-        >
-          Add note
-        </button>
-      </div>
-      {activePeople.length > 0 && (
+          <button
+            type="button"
+            aria-label="Thumbs down"
+            title="Skip next time"
+            aria-pressed={saved === 'skip_for_now' || saved === 'never_again'}
+            className={`inline-flex min-h-9 min-w-9 items-center justify-center rounded-full transition-colors ${
+              saved === 'skip_for_now' || saved === 'never_again'
+                ? saved === 'never_again'
+                  ? 'bg-red-600 text-white'
+                  : 'bg-amber-500 text-white'
+                : 'bg-stone-100 text-stone-700 hover:bg-stone-200 dark:bg-stone-800 dark:text-stone-300 dark:hover:bg-stone-700'
+            }`}
+            disabled={submit.isPending}
+            onClick={() => submit.mutate('skip_for_now')}
+          >
+            <ThumbsDown className="size-4" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="muted px-1 text-xs underline"
+            aria-expanded={noteOpen}
+            onClick={() => setNoteOpen((value) => !value)}
+          >
+            Add note
+          </button>
+          {saved === 'skip_for_now' && !blocked && (
+            <button
+              type="button"
+              className="text-xs font-medium text-red-600 hover:underline dark:text-red-400"
+              disabled={submit.isPending}
+              onClick={() => submit.mutate('never_again')}
+            >
+              Block forever
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {RATINGS.map(({ value, label }) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={saved === value}
+              className={`min-h-8 rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
+                saved === value
+                  ? value === 'never_again'
+                    ? 'bg-red-600 text-white'
+                    : 'bg-emerald-600 text-white'
+                  : 'bg-stone-100 text-stone-700 hover:bg-stone-200 dark:bg-stone-800 dark:text-stone-300 dark:hover:bg-stone-700'
+              }`}
+              disabled={submit.isPending}
+              onClick={() => submit.mutate(value)}
+            >
+              {label}
+            </button>
+          ))}
+          <button
+            type="button"
+            className="muted px-1 text-xs underline"
+            aria-expanded={noteOpen}
+            onClick={() => setNoteOpen((value) => !value)}
+          >
+            Add note
+          </button>
+        </div>
+      )}
+      {variant === 'full' && activePeople.length > 0 && (
         <div className="space-y-1" aria-label="Per-person reactions (optional)">
           {activePeople.map((person) => (
             <div key={person.id} className="flex flex-wrap items-center gap-1.5">

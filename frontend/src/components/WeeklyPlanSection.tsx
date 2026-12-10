@@ -984,6 +984,7 @@ function DinnerSlotCard({
             slotId={slot.id}
             latestRating={slot.latest_feedback?.rating ?? null}
             onSaved={onFeedbackSaved}
+            variant="compact"
           />
         </div>
       )}

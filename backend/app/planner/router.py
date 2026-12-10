@@ -3,9 +3,14 @@ from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, status
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.adapters.images.base import ImageProvider
+from app.adapters.recipes.base import RecipeFetcher
+from app.adapters.search.base import SearchProvider
+from app.adapters.storage.base import StorageProvider
+from app.core.config import get_settings
 from app.core.deps import (
     AuthContext,
     CurrentContext,
@@ -19,7 +24,8 @@ from app.core.deps import (
 )
 from app.deals.service import current_week_start
 from app.households.models import Household
-from app.meals.router import schedule_enrichment
+from app.meals.models import Meal
+from app.meals.router import schedule_enrichment, schedule_media_backfill
 from app.planner import service
 from app.planner.engine import generate_plan, get_existing_plan, reroll_slot
 from app.planner.models import MealPlan, MealPlanSlot
@@ -36,6 +42,51 @@ from app.planner.schemas import (
 )
 
 planner_router = APIRouter(prefix="/meal-plans", tags=["planner"])
+
+
+async def _schedule_placed_favorite_backfill(
+    db: AsyncSession,
+    ctx: AuthContext,
+    meal_ids: list[uuid.UUID],
+    pending_enrichment: list[tuple[uuid.UUID, bool, str | None]],
+    background_tasks: BackgroundTasks,
+    session_factory: async_sessionmaker[AsyncSession],
+    recipe_fetcher: RecipeFetcher,
+    image_provider: ImageProvider,
+    storage: StorageProvider,
+    search_provider: SearchProvider,
+) -> None:
+    pending_ids = {meal_id for meal_id, _skip, _image_url in pending_enrichment}
+    candidate_ids = list(
+        dict.fromkeys(meal_id for meal_id in meal_ids if meal_id not in pending_ids)
+    )
+    if not candidate_ids:
+        return
+    missing_media = [func.coalesce(func.jsonb_array_length(Meal.reference_recipes), 0) == 0]
+    if get_settings().allow_recipe_image_import:
+        missing_media.append(Meal.image_storage_key.is_(None))
+    backfill_ids = list(
+        (
+            await db.scalars(
+                select(Meal.id).where(
+                    Meal.household_id == ctx.household_id,
+                    Meal.id.in_(candidate_ids),
+                    Meal.status == "active",
+                    or_(*missing_media),
+                )
+            )
+        ).all()
+    )
+    schedule_media_backfill(
+        background_tasks,
+        backfill_ids,
+        ctx.household_id,
+        session_factory,
+        recipe_fetcher,
+        image_provider,
+        storage,
+        search_provider,
+    )
 
 
 @planner_router.get("/current")
@@ -91,6 +142,30 @@ async def generate(
             storage=storage,
             scraped_image_url=scraped_image_url,
         )
+    placed_meal_ids = list(
+        (
+            await db.scalars(
+                select(MealPlanSlot.meal_id).where(
+                    MealPlanSlot.household_id == ctx.household_id,
+                    MealPlanSlot.meal_plan_id == plan.id,
+                    MealPlanSlot.slot_type == "planned_meal",
+                    MealPlanSlot.meal_id.is_not(None),
+                )
+            )
+        ).all()
+    )
+    await _schedule_placed_favorite_backfill(
+        db,
+        ctx,
+        [meal_id for meal_id in placed_meal_ids if meal_id is not None],
+        pending_enrichment,
+        background_tasks,
+        session_factory,
+        recipe_fetcher,
+        image_provider,
+        storage,
+        search_provider,
+    )
     return await service.hydrate_plan(db, ctx, plan)
 
 
@@ -149,7 +224,7 @@ async def reroll(
     plan, slot = await _plan_and_slot(db, ctx, plan_id, slot_id, for_update=False)
     if plan.status == "completed":
         raise HTTPException(status.HTTP_409_CONFLICT, "Completed plans cannot be rerolled")
-    _, pending_enrichment = await reroll_slot(
+    updated_slot, pending_enrichment = await reroll_slot(
         db, ctx, llm, search_provider, recipe_fetcher, plan, slot, data
     )
     for meal_id, skip_url_fetch, scraped_image_url in pending_enrichment:
@@ -165,6 +240,19 @@ async def reroll(
             image_provider=image_provider,
             storage=storage,
             scraped_image_url=scraped_image_url,
+        )
+    if updated_slot.meal_id is not None:
+        await _schedule_placed_favorite_backfill(
+            db,
+            ctx,
+            [updated_slot.meal_id],
+            pending_enrichment,
+            background_tasks,
+            session_factory,
+            recipe_fetcher,
+            image_provider,
+            storage,
+            search_provider,
         )
     return await _hydrated_slot(db, ctx, plan_id, slot_id)
 
