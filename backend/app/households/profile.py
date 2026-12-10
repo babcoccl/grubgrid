@@ -16,6 +16,7 @@ from app.households.models import (
     HouseholdPerson,
     HouseholdStore,
 )
+from app.households.service import _default_day_type
 from app.meals.models import Meal
 from app.staples.models import PantryStaple
 
@@ -112,10 +113,7 @@ async def compile_deterministic_facts(
         (
             await db.scalars(
                 select(HouseholdDaySchedule)
-                .where(
-                    HouseholdDaySchedule.household_id == household_id,
-                    HouseholdDaySchedule.default_slot_type == "planned_meal",
-                )
+                .where(HouseholdDaySchedule.household_id == household_id)
                 .order_by(HouseholdDaySchedule.day_of_week)
             )
         ).all()
@@ -164,6 +162,22 @@ async def compile_deterministic_facts(
                 if allergy not in hard_allergies:
                     hard_allergies.append(allergy)
 
+    schedules_by_day = {row.day_of_week: row for row in schedules}
+    dinner_nights: list[ProfileDinnerNightFact] = []
+    for day in range(7):
+        row = schedules_by_day.get(day)
+        slot_type = row.default_slot_type if row is not None else _default_day_type(day)
+        if slot_type != "planned_meal":
+            continue
+        dinner_nights.append(
+            ProfileDinnerNightFact(
+                day_of_week=day,
+                day_name=DAY_NAMES[day],
+                max_active_minutes=row.max_active_minutes if row is not None else None,
+                schedule_label=row.schedule_label if row is not None else None,
+            )
+        )
+
     return HouseholdProfileFacts(
         household_name=household.name,
         adults_count=sum(1 for person in people if person.role == "adult"),
@@ -183,15 +197,7 @@ async def compile_deterministic_facts(
         household_dislikes=_strings(list(household.dislikes or [])),
         dietary_notes=household.dietary_notes,
         appliances=_strings(list(household.appliances or [])),
-        dinner_nights=[
-            ProfileDinnerNightFact(
-                day_of_week=row.day_of_week,
-                day_name=DAY_NAMES[row.day_of_week],
-                max_active_minutes=row.max_active_minutes,
-                schedule_label=row.schedule_label,
-            )
-            for row in schedules
-        ],
+        dinner_nights=dinner_nights,
         preferred_cuisines=household.preferred_cuisines,
         preferred_recipe_sites=household.preferred_recipe_sites,
         pantry_on_hand=[str(name) for name in pantry_rows],

@@ -179,7 +179,16 @@ async def test_household_profile_generation_exact_facts_and_persistence(
             "day_name": "Monday",
             "max_active_minutes": 30,
             "schedule_label": "Soccer night",
-        }
+        },
+        *[
+            {
+                "day_of_week": day,
+                "day_name": day_name,
+                "max_active_minutes": None,
+                "schedule_label": None,
+            }
+            for day, day_name in enumerate(["Tuesday", "Wednesday", "Thursday", "Friday"], start=2)
+        ],
     ]
     assert facts["preferred_cuisines"] == ["italian", "mexican"]
     assert facts["preferred_recipe_sites"] == ["budgetbytes.com"]
@@ -206,6 +215,31 @@ async def test_household_profile_llm_failure_falls_back_and_never_500s(
     assert body["llm_brief"]["cooking_persona"]
     assert body["llm_brief"]["weeknight_strategy"]
     assert 3 <= len(body["llm_brief"]["search_query_themes"]) <= 6
+    assert [day["day_of_week"] for day in body["deterministic"]["dinner_nights"]] == [1, 2, 3, 4, 5]
+
+    resp = await client.put(
+        "/api/v1/households/schedule",
+        json={
+            "days": [
+                {
+                    "day_of_week": 1,
+                    "default_slot_type": "skip",
+                    "max_active_minutes": None,
+                    "preferred_appliances": [],
+                    "allow_pre_prep": True,
+                    "schedule_label": None,
+                }
+            ]
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    resp = await client.get("/api/v1/households/profile")
+    assert [day["day_of_week"] for day in resp.json()["deterministic"]["dinner_nights"]] == [
+        2,
+        3,
+        4,
+        5,
+    ]
 
 
 async def test_household_profile_deterministic_facts_refresh_immediately(
