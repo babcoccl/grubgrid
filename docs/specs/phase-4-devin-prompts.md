@@ -2,15 +2,16 @@
 
 > **Repository:** `babcoccl/grubgrid`  
 > **Prerequisites:** Merge **`UX3-B`** and **`UX3-C`** to `main` first (`main` at Alembic `0016`).  
-> **Execution Order:** Run **sequentially** so Alembic migrations stay strictly linear (`0016` → `0017` → `0018` → `0019` → `0020` → `0021`) and each PR merges cleanly to `main` before launching the next session.
+> **Execution Order:** Run **sequentially** so Alembic migrations stay strictly linear (`0016` → `0017` → `0018` → `0019` [`PHASE-4B2`] → `0020` → `0021` → `0022`) and each PR merges cleanly to `main` before launching the next session.
 
 | Order | Spec ID | Spec File | Branch | Model Mode | Migration |
 |---|---|---|---|---|---|
 | **1** | `PHASE-4A` | `docs/specs/phase-4a-daily-breakfast-and-school-lunch-cards.md` | `feat/phase-4a-daily-breakfast-and-school-lunch-cards` | **Lite** | `0017_daily_breakfast_and_lunch_overrides.py` |
 | **2** | `PHASE-4B` | `docs/specs/phase-4b-pixabay-meal-photography.md` | `feat/phase-4b-pixabay-meal-photography` | **Lite** | `0018_meal_image_cache_fields.py` |
-| **3** | `PHASE-4C` | `docs/specs/phase-4c-receipt-and-order-scanner.md` | `feat/phase-4c-receipt-and-order-scanner` | **Higher** | `0019_receipt_imports_and_price_history.py` |
-| **4** | `PHASE-4D` | `docs/specs/phase-4d-school-lunch-calendar-import.md` | `feat/phase-4d-school-lunch-calendar-import` | **Higher** | `0020_school_lunch_menus.py` |
-| **5** | `PHASE-4E` | `docs/specs/phase-4e-dakboard-and-open-smart-boards.md` | `feat/phase-4e-dakboard-and-open-smart-boards` | **Lite** | `0021_household_feed_tokens.py` |
+| **2b** | `PHASE-4B2` | `docs/specs/phase-4b2-recipe-link-photos-and-attribution.md` *(prompt in `phase-4b2-devin-prompt.md`)* | `feat/phase-4b2-recipe-link-photos` | **Lite** | `0019_meal_image_attribution.py` |
+| **3** | `PHASE-4C` | `docs/specs/phase-4c-receipt-and-order-scanner.md` *(deferred to Phase 5)* | `feat/phase-4c-receipt-and-order-scanner` | **Higher** | `0020_receipt_imports_and_price_history.py` |
+| **4** | `PHASE-4D` | `docs/specs/phase-4d-school-lunch-calendar-import.md` *(deferred to Phase 5)* | `feat/phase-4d-school-lunch-calendar-import` | **Higher** | `0021_school_lunch_menus.py` |
+| **5** | `PHASE-4E` | `docs/specs/phase-4e-dakboard-and-open-smart-boards.md` *(deferred to Phase 5)* | `feat/phase-4e-dakboard-and-open-smart-boards` | **Lite** | `0022_household_feed_tokens.py` |
 
 ---
 
@@ -118,7 +119,7 @@ Before writing any code, read:
 3. `docs/adr/0012-selective-retailer-integrations-and-product-memory.md` and `docs/adr/0015-phase-4-daily-cards-imagery-vision-and-dakboard.md`
 
 ## Strict Git & Delivery Rules
-1. Start from the latest `main` branch (AFTER `PHASE-4B` is merged!) and create a new feature branch named:
+1. Start from the latest `main` branch (AFTER `PHASE-4B2` is merged!) and create a new feature branch named:
    `feat/phase-4c-receipt-and-order-scanner`
 2. NEVER commit directly to `main`.
 3. Implement ONLY what is specified in `docs/specs/phase-4c-receipt-and-order-scanner.md`. Do not implement Phase 4D or 4E.
@@ -132,7 +133,7 @@ Inspect `git diff main...HEAD` line by line and verify:
 - [ ] `OpenAILLMAdapter.complete_vision_json()` sends standard OpenAI multimodal `image_url` data URIs, sets `max_retries=0`, and falls back from `json_schema` to `json_object` cleanly.
 - [ ] Uploads strictly enforce `<= 10 MB`, max 4 PDF pages, Pillow EXIF stripping, and clean `400`/`413` errors on malformed/oversized inputs.
 - [ ] `POST /api/v1/receipts/{id}/apply` enforces `household_id` scoping and enriches `household_product_links.product_label` & `last_seen_price` WITHOUT wiping any existing `product_url`.
-- [ ] Alembic `0019_receipt_imports_and_price_history.py` upgrades and downgrades cleanly (`0018` <-> `0019`).
+- [ ] Alembic `0020_receipt_imports_and_price_history.py` upgrades and downgrades cleanly (`0019` <-> `0020`).
 - [ ] No secrets, hardcoded credentials, personal data, or leftover debug artifacts exist in the diff.
 
 ## Pull Request Output
@@ -174,7 +175,7 @@ Inspect `git diff main...HEAD` line by line and verify:
 - [ ] Every acceptance criterion in `docs/specs/phase-4d-school-lunch-calendar-import.md` is satisfied and tested.
 - [ ] `school_lunch_menus` queries strictly enforce `household_id` scoping; `PUT /bulk` upserts idempotently on `(household_id, school_label, menu_date)`.
 - [ ] `hydrate_plan()` loads the week's `cafeteria_menus` in one batched query and surfaces them cleanly inside `PHASE-4A`'s quiet `Lunches` footer (including `No School` badges) without overcrowding Dinner cards.
-- [ ] Alembic `0020_school_lunch_menus.py` upgrades and downgrades cleanly (`0019` <-> `0020`).
+- [ ] Alembic `0021_school_lunch_menus.py` upgrades and downgrades cleanly (`0020` <-> `0021`).
 - [ ] No secrets, hardcoded credentials, personal data, or leftover debug artifacts exist in the diff.
 
 ## Pull Request Output
@@ -216,7 +217,7 @@ Inspect `git diff main...HEAD` line by line and verify:
 - [ ] Every acceptance criterion in `docs/specs/phase-4e-dakboard-and-open-smart-boards.md` is satisfied and tested.
 - [ ] `sgf_` feed tokens store ONLY SHA-256 hashes, revoke immediately, NEVER authenticate against any non-feed `/api/v1/*` endpoint (`401`), and expose zero emails/PII.
 - [ ] `/api/v1/feeds/{token}/meals.ics` produces valid RFC 5545 iCal with CRLF `\r\n` line endings and escaped text; `?format=dakboard` returns clean flat `{title, value, subtitle}` JSON array; `/kiosk` works framelessly in `dark`/`light`/`transparent` themes for DAKboard iFrame blocks.
-- [ ] Alembic `0021_household_feed_tokens.py` upgrades and downgrades cleanly (`0020` <-> `0021`).
+- [ ] Alembic `0022_household_feed_tokens.py` upgrades and downgrades cleanly (`0021` <-> `0022`).
 - [ ] No secrets, hardcoded credentials, personal data, or leftover debug artifacts exist in the diff.
 
 ## Pull Request Output

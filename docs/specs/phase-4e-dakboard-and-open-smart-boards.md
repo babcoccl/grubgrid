@@ -4,7 +4,7 @@
 > **Status:** Ready for Devin.ai *(run after `PHASE-4D` merges to `main`)*  
 > **Target Branch:** `feat/phase-4e-dakboard-and-open-smart-boards`  
 > **Recommended Devin Model:** Lite *(revocable read-only feed tokens mirroring Phase 2A's `companion_tokens`, pure RFC 5545 `.ics` serializer, DAKboard JSON formatter, and frameless Kiosk route)*  
-> **Prerequisites:** `PHASE-4D` merged (`main` at Alembic `0020`)  
+> **Prerequisites:** `PHASE-4D` merged (`main` at Alembic `0021`)  
 > **Reference Docs:** `AGENTS.md`, `docs/02-architecture-and-data-model.md`, `docs/adr/0010-warm-kitchen-design-system-and-store-emblems.md`, `docs/adr/0011-companion-extension-and-safety-engine.md`, `docs/adr/0015-phase-4-daily-cards-imagery-vision-and-dakboard.md`
 
 ---
@@ -35,8 +35,8 @@ Put SupperGrid's weekly family plan onto the kitchen wall—optimized first for 
 
 ## 2. Database Migration (`backend/`)
 
-### Alembic Migration `0021_household_feed_tokens.py`
-- `revision = "0021"`, `down_revision = "0020"`.
+### Alembic Migration `0022_household_feed_tokens.py`
+- `revision = "0022"`, `down_revision = "0021"`.
 - Register `HouseholdFeedToken` in `backend/alembic/env.py`.
 - `upgrade()`:
   - Create table **`household_feed_tokens`** (multi-tenant `TenantMixin`, `Base` in `backend/app/feeds/models.py`):
@@ -120,7 +120,7 @@ All tests MUST run **100% offline**.
 2. **RFC 5545 `.ics` & DAKboard JSON Validation:**
    - `.ics` output contains `BEGIN:VCALENDAR`, `END:VCALENDAR`, CRLF `\r\n` line endings, valid `DTSTART;VALUE=DATE:` / `DTEND;VALUE=DATE:`, properly escaped commas/semicolons/newlines, and dinner/breakfast/lunch events.
    - `?format=dakboard` returns a valid JSON array of objects with `title`, `value`, and `subtitle` keys.
-3. **Alembic Migration `0021`:** Upgrades and downgrades cleanly (`0020` <-> `0021`).
+3. **Alembic Migration `0022`:** Upgrades and downgrades cleanly (`0021` <-> `0022`).
 
 ### Frontend (`vitest`, `tsc --noEmit`, `lint`, `build`)
 - `KioskPage` test: renders frameless Tonight's Dinner spotlight + weekly grid using `token` query param without requiring an authenticated session, supports `theme=dark|light|transparent`, and shows friendly error state on missing/invalid token.

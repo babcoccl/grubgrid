@@ -4,7 +4,7 @@
 > **Status:** Ready for Devin.ai *(run after `PHASE-4C` merges to `main`)*  
 > **Target Branch:** `feat/phase-4d-school-lunch-calendar-import`  
 > **Recommended Devin Model:** Higher *(visual monthly calendar grid OCR/date mapping via Vision-LLM, PDF/image handling, per-day hydration into Phase 4A's lunch footer, and review/edit UI)*  
-> **Prerequisites:** `PHASE-4C` merged (`main` at Alembic `0019`)  
+> **Prerequisites:** `PHASE-4C` merged (`main` at Alembic `0020`)  
 > **Reference Docs:** `AGENTS.md`, `docs/adr/0013-phase-3-personalization-and-digital-cart-transparency.md`, `docs/adr/0015-phase-4-daily-cards-imagery-vision-and-dakboard.md`, `docs/specs/phase-4a-daily-breakfast-and-school-lunch-cards.md`
 
 ---
@@ -29,8 +29,8 @@ Let parents upload a school's monthly lunch calendar **PDF or image** (straight 
 
 ## 2. Database Migration (`backend/`)
 
-### Alembic Migration `0020_school_lunch_menus.py`
-- `revision = "0020"`, `down_revision = "0019"`.
+### Alembic Migration `0021_school_lunch_menus.py`
+- `revision = "0021"`, `down_revision = "0020"`.
 - Register `SchoolLunchMenu` in `backend/alembic/env.py`.
 - `upgrade()`:
   - Create table **`school_lunch_menus`** (multi-tenant `TenantMixin`, `TimestampMixin` in `backend/app/routines/models.py` or `backend/app/school_menus/models.py`):
@@ -103,7 +103,7 @@ All tests MUST run **100% offline** (zero live Vision-LLM calls in `pytest`).
    - `POST /api/v1/school-menus/parse` parses a generated test PNG (with `StubLLMProvider` + `LLM_VISION_MODEL`), a test PDF, and pasted text into `SchoolMenuImportPreviewOut`.
    - `PUT /api/v1/school-menus/bulk` upserts idempotently on `(household_id, school_label, menu_date)` and enforces `household_id` tenant isolation (`GET` / `DELETE` never leak across households).
 2. **Plan Hydration:** `GET /api/v1/meal-plans/current` hydrates `slot.cafeteria_menus` for every day of the week matching `school_lunch_menus` (and stays empty when none exist).
-3. **Alembic Migration `0020`:** Upgrades and downgrades cleanly (`0019` <-> `0020`).
+3. **Alembic Migration `0021`:** Upgrades and downgrades cleanly (`0020` <-> `0021`).
 
 ### Frontend (`vitest`, `tsc --noEmit`, `lint`, `build`)
 - `SchoolMenuImporter` test: uploads/parses text/file into editable preview rows and saves via `PUT /api/v1/school-menus/bulk`.

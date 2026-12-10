@@ -1,10 +1,10 @@
 # Spec: Phase 4C — Vision-LLM Receipt & Order-Confirmation Scanner → Household Product Memory
 
 > **Spec ID:** `PHASE-4C`  
-> **Status:** Ready for Devin.ai *(run after `PHASE-4B` merges to `main`)*  
+> **Status:** Deferred to Phase 5 *(run after `PHASE-4B2` merges to `main`)*  
 > **Target Branch:** `feat/phase-4c-receipt-and-order-scanner`  
 > **Recommended Devin Model:** Higher *(multimodal `complete_vision_json` adapter support, PDF/image ingestion security, receipt normalization into `household_product_links`, and review-before-commit UX)*  
-> **Prerequisites:** `PHASE-4B` merged (`main` at Alembic `0018`)  
+> **Prerequisites:** `PHASE-4B2` merged (`main` at Alembic `0019`)  
 > **Reference Docs:** `AGENTS.md`, `docs/adr/0012-selective-retailer-integrations-and-product-memory.md`, `docs/adr/0015-phase-4-daily-cards-imagery-vision-and-dakboard.md`
 
 ---
@@ -32,8 +32,8 @@ Passively build **Household Product Memory** (`household_product_links`) and lig
 
 ## 2. Database Migration (`backend/`)
 
-### Alembic Migration `0019_receipt_imports_and_price_history.py`
-- `revision = "0019"`, `down_revision = "0018"`.
+### Alembic Migration `0020_receipt_imports_and_price_history.py`
+- `revision = "0020"`, `down_revision = "0019"`.
 - Register all new SQLAlchemy models in `backend/alembic/env.py`.
 - `upgrade()`:
   1. Create table **`receipt_imports`** (multi-tenant `TenantMixin`, `TimestampMixin` in `backend/app/receipts/models.py`):
@@ -139,7 +139,7 @@ All tests MUST run **100% offline** (zero live Vision-LLM calls in `pytest`).
    - `POST /api/v1/receipts/{id}/apply` upserts `household_product_links` with `product_label` & `last_seen_price` WITHOUT wiping an existing `product_url` on that same `(household_id, canonical_name, store_id)`.
    - Subsequent `POST /api/v1/shopping-lists/generate` attaches the receipt-learned `preferred_product_label`.
    - Cross-tenant `GET / POST /apply / DELETE` return `404`.
-4. **Alembic Migration `0019`:** Upgrades and downgrades cleanly (`0018` <-> `0019`).
+4. **Alembic Migration `0020`:** Upgrades and downgrades cleanly (`0019` <-> `0020`).
 
 ### Frontend (`vitest`, `tsc --noEmit`, `lint`, `build`)
 - `ReceiptScannerModal` / `SettingsPage` test: pastes order text, renders extracted review checklist, submits selected items to `/apply`, and shows saved product memory entry with price.
