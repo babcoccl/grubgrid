@@ -4,7 +4,11 @@ import uuid
 from httpx import AsyncClient
 from sqlalchemy import select
 
-from app.adapters.llm.coordinator import interactive_llm_priority, shutdown_llm_coordinator
+from app.adapters.llm.coordinator import (
+    background_enrichment_slot,
+    interactive_llm_priority,
+    shutdown_llm_coordinator,
+)
 from app.adapters.llm.stub import StubLLMProvider
 from app.adapters.recipes.base import RecipeFetchError, ScrapedRecipe
 from app.adapters.recipes.stub import StubRecipeFetcher
@@ -716,6 +720,34 @@ async def test_interactive_priority_holds_background_enrichment(
         assert llm_provider.calls == []
     await task
     assert len(llm_provider.calls) == 1
+
+
+async def test_interactive_priority_cancels_queued_background_slot() -> None:
+    household_id = uuid.uuid4()
+    first_started = asyncio.Event()
+    release = asyncio.Event()
+    second_outcomes: list[bool] = []
+
+    async def first() -> None:
+        async with background_enrichment_slot(household_id, uuid.uuid4()) as should_run:
+            if should_run:
+                first_started.set()
+                await release.wait()
+
+    async def second() -> None:
+        async with background_enrichment_slot(household_id, uuid.uuid4()) as should_run:
+            second_outcomes.append(should_run)
+
+    first_task = asyncio.create_task(first())
+    await asyncio.wait_for(first_started.wait(), timeout=1)
+    second_task = asyncio.create_task(second())
+    await asyncio.sleep(0)
+    async with interactive_llm_priority(household_id):
+        pass
+    release.set()
+    await asyncio.gather(first_task, second_task)
+
+    assert second_outcomes == [False]
 
 
 async def test_coordinator_shutdown_cancels_queued_enrichment(
