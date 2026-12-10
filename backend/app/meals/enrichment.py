@@ -549,14 +549,14 @@ async def _enrich_meal_task(
                 meal.prep_minutes = result.prep_minutes
             if not preserve_clipped_metadata or meal.cook_minutes is None:
                 meal.cook_minutes = result.cook_minutes
-            result_total_minutes = (
+            total_minutes = (
                 None
-                if result.prep_minutes is None and result.cook_minutes is None
-                else (result.prep_minutes or 0) + (result.cook_minutes or 0)
+                if meal.prep_minutes is None and meal.cook_minutes is None
+                else (meal.prep_minutes or 0) + (meal.cook_minutes or 0)
             )
             meal.pre_prep_notes = sanitize_pre_prep_notes(
                 result.pre_prep_notes,
-                total_minutes=result_total_minutes,
+                total_minutes=total_minutes,
                 cooking_methods=result.tags.cooking_methods,
             )
             meal.kid_variation_notes = result.kid_variation_notes
