@@ -362,6 +362,22 @@ describe('meal feedback', () => {
         body: { week_start_date: weekStart, plan },
       }),
       'GET /api/v1/households/invites': () => ({ status: 200, body: [] }),
+      'GET /api/v1/households/people': () => ({
+        status: 200,
+        body: [
+          {
+            id: 'person-1',
+            name: 'Ada',
+            allergies: [],
+            allergy_confidence: {},
+            dislikes: [],
+            is_active: true,
+            block_household_plan: false,
+            created_at: '2030-01-01T00:00:00Z',
+            updated_at: '2030-01-01T00:00:00Z',
+          },
+        ],
+      }),
       'POST /api/v1/meals/meal-1/feedback': (body) => {
         const data = body as { rating: string; notes: string | null }
         return {
@@ -389,7 +405,12 @@ describe('meal feedback', () => {
     // Build Shopping List link visible for locked plan
     expect(screen.getAllByRole('link', { name: /Shopping List/ }).length).toBeGreaterThan(0)
 
-    await user.click(screen.getByRole('button', { name: 'Loved' }))
+    const feedback = screen.getByLabelText('Meal feedback')
+    expect(within(feedback).queryByLabelText('Per-person reactions (optional)')).not.toBeInTheDocument()
+    expect(within(feedback).queryByText('Ada')).not.toBeInTheDocument()
+    expect(calls.some((call) => call.route === 'GET /api/v1/households/people')).toBe(false)
+
+    await user.click(within(feedback).getByRole('button', { name: 'Thumbs up' }))
     await waitFor(() =>
       expect(
         calls.some(
@@ -401,10 +422,30 @@ describe('meal feedback', () => {
       ).toBe(true),
     )
 
-    // Never Again with a note shows the blocked notice
-    await user.click(screen.getByRole('button', { name: 'Add note' }))
+    await user.click(within(feedback).getByRole('button', { name: 'Thumbs down' }))
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (call) =>
+            call.route === 'POST /api/v1/meals/meal-1/feedback' &&
+            (call.body as { rating?: string }).rating === 'skip_for_now',
+        ),
+      ).toBe(true),
+    )
+
+    await user.click(within(feedback).getByRole('button', { name: 'Add note' }))
     await user.type(screen.getByLabelText('Feedback note'), 'kids hated it')
-    await user.click(screen.getByRole('button', { name: 'Never Again' }))
+    await user.click(within(feedback).getByRole('button', { name: 'Block forever' }))
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (call) =>
+            call.route === 'POST /api/v1/meals/meal-1/feedback' &&
+            (call.body as { rating?: string }).rating === 'never_again' &&
+            (call.body as { notes?: string }).notes === 'kids hated it',
+        ),
+      ).toBe(true),
+    )
     expect(await screen.findByText('Blocked from future plans')).toBeInTheDocument()
   })
 

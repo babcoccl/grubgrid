@@ -1,10 +1,25 @@
 import asyncio
 import logging
 from urllib.parse import urlparse, urlunparse
+from weakref import WeakKeyDictionary
 
 from app.adapters.search.base import SearchProvider, SearchResult
+from app.core.config import get_settings
 
 logger = logging.getLogger(__name__)
+
+_search_semaphores: WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore] = (
+    WeakKeyDictionary()
+)
+
+
+def _search_semaphore() -> asyncio.Semaphore:
+    loop = asyncio.get_running_loop()
+    semaphore = _search_semaphores.get(loop)
+    if semaphore is None:
+        semaphore = asyncio.Semaphore(2)
+        _search_semaphores[loop] = semaphore
+    return semaphore
 
 
 def _normalized_url(url: str) -> str | None:
@@ -54,8 +69,16 @@ def _clean_results(
 
 
 async def _search(search_provider: SearchProvider, query: str) -> list[SearchResult]:
-    async with asyncio.timeout(4.0):
-        return await search_provider.search(query, max_results=6)
+    for attempt in range(2):
+        try:
+            async with _search_semaphore(), asyncio.timeout(8.0):
+                return await search_provider.search(query, max_results=6)
+        except TimeoutError:
+            if attempt == 1:
+                return []
+            if get_settings().app_env != "test":
+                await asyncio.sleep(0.5)
+    return []
 
 
 async def find_reference_recipes(

@@ -25,7 +25,7 @@ from app.deals.models import StoreDeal
 from app.deals.service import current_week_start
 from app.households.models import Household, HouseholdDaySchedule
 from app.meals.enrichment import PRE_PREP_PROMPT_RULE
-from app.meals.models import Meal
+from app.meals.models import MEAL_SOURCE_URL_MAX_LENGTH, Meal
 from app.meals.pre_prep import sanitize_pre_prep_notes
 from app.meals.safety import (
     apply_safety_metadata,
@@ -1349,6 +1349,8 @@ def _sanitize_new_meal(
     discovery: DiscoveryContext,
     warnings: list[str],
 ) -> SlimProposedNewMeal | None:
+    if new_meal.source_url and len(new_meal.source_url) > MEAL_SOURCE_URL_MAX_LENGTH:
+        return None
     scraped = discovery.scraped.get(new_meal.source_url or "")
     assessment = _assess_discovered_meal_safety(
         context,
@@ -1434,6 +1436,64 @@ def _scraped_new_meal(
             )
         except ValueError:
             continue
+    return None
+
+
+def _sanitized_scraped_new_meal(
+    context: PlannerContext,
+    discovery: DiscoveryContext,
+    used_meal_ids: set[uuid.UUID],
+    excluded_titles: set[str],
+    excluded_urls: set[str],
+    warnings: list[str],
+) -> SlimProposedNewMeal | None:
+    titles = set(excluded_titles)
+    urls = {_canonical_url_key(url) for url in excluded_urls}
+    while True:
+        candidate = _scraped_new_meal(context, discovery, used_meal_ids, titles, urls)
+        if candidate is None:
+            return None
+        sanitized = _sanitize_new_meal(candidate, context, discovery, warnings)
+        if sanitized is not None:
+            return sanitized
+        titles.add(canonicalize(candidate.title))
+        if candidate.source_url:
+            urls.add(_canonical_url_key(candidate.source_url))
+
+
+def _sanitized_discovery_result_new_meal(
+    context: PlannerContext,
+    discovery: DiscoveryContext,
+    used_title_keys: set[str],
+    used_source_urls: set[str],
+    warnings: list[str],
+) -> SlimProposedNewMeal | None:
+    for result in discovery.results:
+        title_key = canonicalize(result.title)
+        url_key = _canonical_url_key(result.url)
+        if (
+            not result.title.strip()
+            or title_key in used_title_keys
+            or url_key in used_source_urls
+            or _is_non_dinner_candidate(result.title, result.url)
+        ):
+            continue
+        try:
+            candidate = SlimProposedNewMeal.model_validate(
+                {
+                    "title": result.title[:200],
+                    "brief_description": (result.snippet or result.title)[:500],
+                    "source_url": result.url,
+                }
+            )
+        except ValueError:
+            continue
+        sanitized = _sanitize_new_meal(candidate, context, discovery, warnings)
+        if sanitized is not None:
+            # discovery.results are trusted search candidates; this URL is not LLM-hallucinated.
+            if sanitized.source_url is None:
+                sanitized.source_url = result.url
+            return sanitized
     return None
 
 
@@ -1643,6 +1703,9 @@ def _resolve_weekly_choices(
     avoid_entries: Sequence[AvoidEntry] | None = None,
 ) -> tuple[dict[int, ResolvedChoice], list[str], int, int]:
     warnings: list[str] = []
+    has_hard_allergies = bool(context.allergies) or any(
+        person.block_household_plan and person.allergies for person in context.people
+    )
     avoided_meal_ids = {
         meal_id for meal_id, _title, _url in avoid_entries or [] if meal_id is not None
     }
@@ -1676,8 +1739,6 @@ def _resolve_weekly_choices(
         custom_pre_prep_notes: str | None = None
         reasoning_badge: str | None = None
         matched_ids: list[str] = []
-        existing_choice_rejected = False
-        new_choice_rejected = False
         rejected_new_meal: SlimProposedNewMeal | None = None
         if proposal is not None:
             custom_kid_notes = (
@@ -1700,7 +1761,6 @@ def _resolve_weekly_choices(
                 ):
                     meal_id = candidate_id
                 else:
-                    existing_choice_rejected = candidate is not None
                     logger.info(
                         "Rejected an invalid, duplicate, or recently shown meal choice "
                         "from the planner (household_id=%s day=%s)",
@@ -1723,7 +1783,6 @@ def _resolve_weekly_choices(
                     new_meal = sanitized
                     used_title_keys.add(title_key)
                 elif sanitized is not None:
-                    new_choice_rejected = True
                     if title_key in avoided_title_keys or sanitized_url_key in avoided_source_urls:
                         rejected_new_meal = sanitized
                         logger.info(
@@ -1741,22 +1800,21 @@ def _resolve_weekly_choices(
                 avoided_title_keys | used_title_keys,
                 avoided_source_urls | used_source_urls,
             )
-            if fallback is None and (existing_choice_rejected or new_choice_rejected):
-                scraped_new = _scraped_new_meal(
+            if fallback is None:
+                new_meal = _sanitized_scraped_new_meal(
                     context,
                     discovery,
                     used_meal_ids,
                     avoided_title_keys | used_title_keys,
                     avoided_source_urls | used_source_urls,
+                    warnings,
                 )
-                if scraped_new is not None:
-                    new_meal = _sanitize_new_meal(scraped_new, context, discovery, warnings)
-                    if new_meal is not None:
-                        used_title_keys.add(canonicalize(new_meal.title))
-                        custom_kid_notes = None
-                        custom_pre_prep_notes = None
-                        matched_ids = []
-                        reasoning_badge = "Recipe from the web"
+                if new_meal is not None:
+                    used_title_keys.add(canonicalize(new_meal.title))
+                    custom_kid_notes = None
+                    custom_pre_prep_notes = None
+                    matched_ids = []
+                    reasoning_badge = "Recipe from the web"
             if fallback is None and meal_id is None and new_meal is None:
                 fallback = _unused_favorite(
                     context,
@@ -1785,8 +1843,41 @@ def _resolve_weekly_choices(
                     context.household.id,
                     day,
                 )
-            elif meal_id is None and new_meal is None:
-                warnings.append("Not enough safe meals were available to fill every dinner night")
+            if meal_id is None and new_meal is None:
+                new_meal = _sanitized_scraped_new_meal(
+                    context,
+                    discovery,
+                    used_meal_ids,
+                    set(used_title_keys),
+                    set(used_source_urls),
+                    warnings,
+                )
+                if new_meal is not None:
+                    used_title_keys.add(canonicalize(new_meal.title))
+                    custom_kid_notes = None
+                    custom_pre_prep_notes = None
+                    matched_ids = []
+                    reasoning_badge = "Recipe from the web"
+            if meal_id is None and new_meal is None:
+                new_meal = _sanitized_discovery_result_new_meal(
+                    context,
+                    discovery,
+                    used_title_keys,
+                    used_source_urls,
+                    warnings,
+                )
+                if new_meal is not None:
+                    used_title_keys.add(canonicalize(new_meal.title))
+                    custom_kid_notes = None
+                    custom_pre_prep_notes = None
+                    matched_ids = []
+                    reasoning_badge = "Recipe from the web"
+            if meal_id is None and new_meal is None:
+                warnings.append(
+                    "Not enough safe meals were available to fill every dinner night"
+                    if has_hard_allergies
+                    else "Could not find enough distinct meals to fill every dinner night."
+                )
 
         selected_title: str | None = None
         selected_tags: dict[str, Any] = {}

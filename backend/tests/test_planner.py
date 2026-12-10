@@ -1844,3 +1844,138 @@ async def test_generate_and_manual_assignment_track_distinct_planned_meals(
             meal = await session.get(Meal, uuid.UUID(favorite["id"]))
             assert meal is not None
             assert meal.times_planned == 1
+
+
+def _harden4_discovery(
+    title: str,
+    url: str,
+    *,
+    ingredients: list[str] | None = None,
+    extra_result: SearchResult | None = None,
+) -> DiscoveryContext:
+    results = [SearchResult(title=title, url=url, snippet=f"{title} with rice and vegetables.")]
+    if extra_result is not None:
+        results.append(extra_result)
+    return DiscoveryContext(
+        results=results,
+        scraped={
+            url: ScrapedRecipe(
+                url=url,
+                title=title,
+                raw_ingredients=ingredients or ["1 lb chicken", "2 cups rice"],
+                instructions="Cook and serve.",
+                prep_minutes=10,
+                cook_minutes=25,
+            )
+        },
+        allowed_urls={url},
+    )
+
+
+@pytest.mark.parametrize("omit_slot", [True, False])
+def test_stage4_web_fallback_fills_omitted_or_unknown_llm_day(omit_slot: bool) -> None:
+    context = _unit_context(uuid.uuid4())
+    url = "https://recipes.example.com/friday-web-dinner"
+    discovery = _harden4_discovery("Friday Web Dinner", url)
+    slots = [] if omit_slot else [_slot(1, existing_meal_id=str(uuid.uuid4()))]
+    draft = SlimPlannedWeekDraft.model_validate({"slots": slots})
+
+    choices, warnings, _favorites, _new_count = _resolve_weekly_choices(
+        draft, context, discovery, [1]
+    )
+
+    assert choices[1].slot_type == "planned_meal"
+    assert choices[1].new_meal is not None
+    assert choices[1].new_meal.title == "Friday Web Dinner"
+    assert "Could not find enough distinct meals" not in " ".join(warnings)
+
+
+def test_stage4_relaxes_avoid_for_scraped_web_before_skipping() -> None:
+    context = _unit_context(uuid.uuid4())
+    url = "https://recipes.example.com/recent-web-dinner"
+    discovery = _harden4_discovery("Recent Web Dinner", url)
+    draft = SlimPlannedWeekDraft.model_validate({"slots": []})
+
+    choices, _warnings, _favorites, _new_count = _resolve_weekly_choices(
+        draft,
+        context,
+        discovery,
+        [1],
+        avoid_entries=[(None, "Recent Web Dinner", url)],
+    )
+
+    assert choices[1].slot_type == "planned_meal"
+    assert choices[1].new_meal is not None
+    assert choices[1].new_meal.title == "Recent Web Dinner"
+
+
+def test_stage4_relaxed_web_still_enforces_hard_allergens_and_uses_safe_result() -> None:
+    context = _unit_context(uuid.uuid4(), allergies=["peanuts"])
+    peanut_url = "https://recipes.example.com/peanut-dinner"
+    safe_url = "https://recipes.example.com/safe-dinner"
+    discovery = _harden4_discovery(
+        "Peanut Dinner",
+        peanut_url,
+        ingredients=["1 cup peanut butter", "2 cups rice"],
+        extra_result=SearchResult(
+            title="Safe Rice Dinner",
+            url=safe_url,
+            snippet="Chicken and rice with vegetables.",
+        ),
+    )
+    draft = SlimPlannedWeekDraft.model_validate({"slots": []})
+
+    choices, warnings, _favorites, _new_count = _resolve_weekly_choices(
+        draft,
+        context,
+        discovery,
+        [1],
+        avoid_entries=[(None, "Peanut Dinner", peanut_url)],
+    )
+
+    assert choices[1].slot_type == "planned_meal"
+    assert choices[1].new_meal is not None
+    assert choices[1].new_meal.title == "Safe Rice Dinner"
+    assert choices[1].new_meal.source_url == safe_url
+    assert "conflicts with household allergies" in " ".join(warnings)
+
+
+def test_stage4_discovery_fallback_skips_overlong_recipe_urls() -> None:
+    context = _unit_context(uuid.uuid4())
+    long_url = "https://recipes.example.com/" + "x" * 1000
+    safe_url = "https://recipes.example.com/safe-dinner"
+    discovery = DiscoveryContext(
+        results=[
+            SearchResult(title="Long URL Dinner", url=long_url, snippet="Chicken and rice."),
+            SearchResult(title="Safe Rice Dinner", url=safe_url, snippet="Chicken and rice."),
+        ],
+        scraped={},
+        allowed_urls={long_url, safe_url},
+    )
+    draft = SlimPlannedWeekDraft.model_validate({"slots": []})
+
+    choices, _warnings, _favorites, _new_count = _resolve_weekly_choices(
+        draft, context, discovery, [1]
+    )
+
+    assert choices[1].slot_type == "planned_meal"
+    assert choices[1].new_meal is not None
+    assert choices[1].new_meal.source_url == safe_url
+
+
+def test_stage4_warning_copy_matches_hard_allergy_configuration() -> None:
+    empty = DiscoveryContext(results=[], scraped={}, allowed_urls=set())
+    draft = SlimPlannedWeekDraft.model_validate({"slots": []})
+
+    no_allergy_context = _unit_context(uuid.uuid4())
+    _choices, warnings, _favorites, _new_count = _resolve_weekly_choices(
+        draft, no_allergy_context, empty, [1]
+    )
+    assert "Could not find enough distinct meals to fill every dinner night." in warnings
+    assert "safe" not in " ".join(warnings).lower()
+
+    allergy_context = _unit_context(uuid.uuid4(), allergies=["peanuts"])
+    _choices, allergy_warnings, _favorites, _new_count = _resolve_weekly_choices(
+        draft, allergy_context, empty, [1]
+    )
+    assert "Not enough safe meals were available to fill every dinner night" in allergy_warnings

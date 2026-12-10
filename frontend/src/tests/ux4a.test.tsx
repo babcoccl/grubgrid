@@ -173,7 +173,8 @@ describe('ux4a card hierarchy and resilience', () => {
 
     const monday = await screen.findByRole('article', { name: 'Monday dinner' })
     const footer = within(monday).getByLabelText('Breakfast and school lunch')
-    const feedback = within(monday).getByText('Loved', { exact: false })
+    const feedback = within(monday).getByLabelText('Meal feedback')
+    expect(within(feedback).getByRole('button', { name: 'Thumbs up' })).toBeInTheDocument()
     expect(footer.compareDocumentPosition(feedback) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     // FeedbackBar is the last interactive section in the card
     expect(feedback.closest('div')?.parentElement?.lastElementChild?.contains(feedback)).toBe(true)

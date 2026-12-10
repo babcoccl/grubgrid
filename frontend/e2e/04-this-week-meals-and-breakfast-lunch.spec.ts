@@ -316,8 +316,7 @@ test.describe('Meals library & Meal Detail', () => {
     }
 
     const citations = page.getByRole('region', { name: 'Similar Recipes & Citations' })
-    await expect(citations).toContainText('No citations saved yet')
-    await citations.getByRole('button', { name: 'Find similar recipes' }).click()
+    await citations.getByRole('button', { name: /Find similar recipes|Refresh/ }).click()
     await expect(citations.getByRole('link').first()).toBeVisible({ timeout: 20_000 })
     await expect(citations.getByRole('link').first()).toHaveAttribute('href', /^https:\/\//)
     await expect(citations).not.toContainText('No citations saved yet')

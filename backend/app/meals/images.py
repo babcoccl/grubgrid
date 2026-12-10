@@ -93,7 +93,7 @@ async def fetch_recipe_link_photo(
     image_provider: ImageProvider,
     scraped_image_url: str | None = None,
     exclude_source_ids: set[str] | None = None,
-    per_page_timeout: float = 4.0,
+    per_page_timeout: float = 3.5,
 ) -> ResolvedRecipePhoto | None:
     """Resolve a linked recipe thumbnail without touching the database.
 

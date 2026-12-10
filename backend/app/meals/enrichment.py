@@ -553,7 +553,7 @@ async def _enrich_meal_task(
                     recipe_fetcher=recipe_fetcher,
                     image_provider=image_provider,
                 ),
-                timeout=settings.image_download_timeout_seconds,
+                timeout=max(settings.image_download_timeout_seconds, 12.0),
             )
         except Exception as exc:
             logger.info(

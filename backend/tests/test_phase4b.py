@@ -706,7 +706,7 @@ async def test_bulk_refresh_photos_replaces_legacy_and_missing(
         assert resp.status_code == 200, resp.text
         body = resp.json()
         assert body["cleared_legacy_count"] == 1
-        assert body["queued_count"] == 2  # legacy + missing (upload excluded)
+        assert body["queued_count"] == 3  # legacy + missing + upload missing references
 
         # Background task completes within the request lifecycle (ASGI transport).
         legacy_body = (await client_a.get(f"/api/v1/meals/{legacy}")).json()
@@ -718,6 +718,7 @@ async def test_bulk_refresh_photos_replaces_legacy_and_missing(
 
         upload_body = (await client_a.get(f"/api/v1/meals/{upload}")).json()
         assert upload_body["image_source"] == "upload"
+        assert upload_body["reference_recipes"]
 
         other_body = (await client_b.get(f"/api/v1/meals/{other_house}")).json()
         assert other_body["image_source"] == "pixabay"

@@ -4,7 +4,7 @@ import uuid
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Response, UploadFile, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.adapters.images.base import ImageProvider
@@ -30,6 +30,7 @@ from app.meals.clipper import format_clipped_recipe
 from app.meals.enrichment import enrich_meal_task
 from app.meals.images import (
     MAX_UPLOAD_BYTES,
+    ResolvedRecipePhoto,
     apply_resolved_recipe_photo,
     cache_uploaded_image,
     delete_meal_image,
@@ -325,16 +326,64 @@ async def find_meal_references(
     search_provider: SearchProviderDep,
     image_provider: ImageProviderDep,
     storage: StorageProviderDep,
+    recipe_fetcher: RecipeFetcherDep,
 ) -> MealDetailOut:
     meal = await service.get_meal(db, ctx, meal_id)
     household = await db.scalar(select(Household).where(Household.id == ctx.household_id))
-    meal.reference_recipes = await find_reference_recipes(
+    references = await find_reference_recipes(
         search_provider,
         title=meal.title,
         exclude_url=meal.source_url,
         preferred_sites=household.preferred_recipe_sites if household is not None else [],
         limit=3,
     )
+    settings = get_settings()
+    photo: ResolvedRecipePhoto | None = None
+    if (
+        settings.allow_recipe_image_import
+        and meal.image_storage_key is None
+        and meal.image_source != "upload"
+        and references
+    ):
+        try:
+            photo = await asyncio.wait_for(
+                fetch_recipe_link_photo(
+                    title=meal.title,
+                    source_url=meal.source_url,
+                    reference_recipes=list(references),
+                    recipe_fetcher=recipe_fetcher,
+                    image_provider=image_provider,
+                ),
+                timeout=max(settings.image_download_timeout_seconds, 12.0),
+            )
+        except Exception as exc:
+            logger.info(
+                "Reference photo auto-fetch failed for meal %s: %s: %s",
+                meal_id,
+                type(exc).__name__,
+                exc,
+            )
+    if photo is not None:
+        with db.no_autoflush:
+            locked = await db.scalar(
+                select(Meal)
+                .where(Meal.id == meal_id, Meal.household_id == ctx.household_id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+        if locked is not None:
+            meal = locked
+    meal.reference_recipes = references
+    if photo is not None and meal.image_storage_key is None and meal.image_source != "upload":
+        try:
+            await apply_resolved_recipe_photo(storage, meal, photo)
+        except Exception as exc:
+            logger.info(
+                "Reference photo caching failed for meal %s: %s: %s",
+                meal_id,
+                type(exc).__name__,
+                exc,
+            )
     await db.commit()
     await db.refresh(meal)
     return await service.detail_out(db, meal)
@@ -448,6 +497,8 @@ async def refresh_meal_image(
         exclude_source_ids=exclude,
     )
     if photo is None:
+        if meal.reference_recipes:
+            await db.commit()
         detail = (
             "No other linked recipe photos were found for this meal."
             if meal.image_storage_key
@@ -492,7 +543,7 @@ async def _bulk_refresh_photos_task(
     search_provider: SearchProvider | None,
     scope: str,
 ) -> None:
-    semaphore = asyncio.Semaphore(3)
+    semaphore = asyncio.Semaphore(2)
 
     async def process(meal_id: uuid.UUID) -> None:
         async with semaphore:
@@ -504,9 +555,7 @@ async def _bulk_refresh_photos_task(
                             Meal.household_id == household_id,
                         )
                     )
-                    if meal is None or meal.image_source == "upload":
-                        return
-                    if scope == "missing_or_legacy" and meal.image_storage_key is not None:
+                    if meal is None:
                         return
                     if not meal.reference_recipes and search_provider is not None:
                         household = await session.scalar(
@@ -524,6 +573,15 @@ async def _bulk_refresh_photos_task(
                         if references:
                             meal.reference_recipes = references[:5]
                             await session.commit()
+                    should_fetch_photo = (
+                        meal.image_source != "upload"
+                        and get_settings().allow_recipe_image_import
+                        and not (
+                            scope == "missing_or_legacy" and meal.image_storage_key is not None
+                        )
+                    )
+                    if not should_fetch_photo:
+                        return
                     photo = await fetch_recipe_link_photo(
                         title=meal.title,
                         source_url=meal.source_url,
@@ -555,6 +613,31 @@ async def _bulk_refresh_photos_task(
     await asyncio.gather(*(process(meal_id) for meal_id in meal_ids))
 
 
+def schedule_media_backfill(
+    background_tasks: BackgroundTasks,
+    meal_ids: list[uuid.UUID],
+    household_id: uuid.UUID,
+    session_factory: async_sessionmaker[AsyncSession],
+    recipe_fetcher: RecipeFetcher,
+    image_provider: ImageProvider,
+    storage: StorageProvider,
+    search_provider: SearchProvider | None,
+) -> None:
+    if not meal_ids:
+        return
+    background_tasks.add_task(
+        _bulk_refresh_photos_task,
+        meal_ids,
+        household_id,
+        session_factory,
+        recipe_fetcher,
+        image_provider,
+        storage,
+        search_provider,
+        "missing_or_legacy",
+    )
+
+
 @meals_router.post("/photos/refresh")
 async def bulk_refresh_photos(
     data: BulkPhotoRefreshRequest,
@@ -575,10 +658,15 @@ async def bulk_refresh_photos(
     query = select(Meal).where(
         Meal.household_id == ctx.household_id,
         Meal.status.in_(["active", "candidate"]),
-        (Meal.image_source.is_(None)) | (Meal.image_source != "upload"),
     )
     if data.scope == "missing_or_legacy":
-        query = query.where((Meal.image_storage_key.is_(None)) | (Meal.image_source == "pixabay"))
+        query = query.where(
+            (Meal.image_storage_key.is_(None))
+            | (Meal.image_source == "pixabay")
+            | (func.coalesce(func.jsonb_array_length(Meal.reference_recipes), 0) == 0)
+        )
+    else:
+        query = query.where((Meal.image_source.is_(None)) | (Meal.image_source != "upload"))
     meals = list((await db.scalars(query.order_by(Meal.updated_at.desc()).limit(50))).all())
     # Clear legacy stock photos synchronously so they disappear immediately.
     cleared_legacy_count = 0
