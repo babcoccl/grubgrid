@@ -1609,6 +1609,7 @@ def _resolve_weekly_choices(
         reasoning_badge: str | None = None
         matched_ids: list[str] = []
         avoided_choice_rejected = False
+        rejected_new_meal: SlimProposedNewMeal | None = None
         if proposal is not None:
             custom_kid_notes = (
                 proposal.custom_kid_notes if context.household.enable_kid_forks else None
@@ -1642,6 +1643,7 @@ def _resolve_weekly_choices(
                     used_new_titles.add(title_key)
                 elif sanitized is not None and title_key in avoided_title_keys:
                     avoided_choice_rejected = True
+                    rejected_new_meal = sanitized
                     warnings.append("Rejected a recently shown new meal choice from the planner")
 
         if meal_id is None and new_meal is None:
@@ -1673,6 +1675,17 @@ def _resolve_weekly_choices(
                 custom_pre_prep_notes = None
                 matched_ids = []
                 reasoning_badge = "Reliable family favorite"
+            elif (
+                meal_id is None
+                and new_meal is None
+                and rejected_new_meal is not None
+                and canonicalize(rejected_new_meal.title) not in used_new_titles
+            ):
+                new_meal = rejected_new_meal
+                used_new_titles.add(canonicalize(new_meal.title))
+                warnings.append(
+                    "Kept a recently shown new meal because no fresh alternative was available"
+                )
             elif meal_id is None and new_meal is None:
                 warnings.append("Not enough safe meals were available to fill every dinner night")
 

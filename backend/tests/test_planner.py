@@ -19,12 +19,13 @@ from app.planner.engine import (
     _discovery_prompt_lines,
     _is_non_dinner_candidate,
     _merge_avoid_entries,
+    _resolve_weekly_choices,
     _search_queries,
     _with_allergy_swap_fallback,
     clear_discovery_cache,
     discover_recipes,
 )
-from app.planner.schemas import SlimSingleSlotProposal
+from app.planner.schemas import SlimPlannedWeekDraft, SlimSingleSlotProposal
 from app.safety.allergens import AllergenAssessment, AllergenHit, PersonAllergenAlert
 from tests.conftest import TestSession
 
@@ -805,6 +806,25 @@ async def test_regeneration_replaces_avoided_repeat_choice(
     second_slot = next(slot for slot in second["slots"] if slot["day_of_week"] == 1)
     assert first_slot["meal_id"] == repeated["id"]
     assert second_slot["meal_id"] == alternative["id"]
+
+
+def test_regeneration_keeps_avoided_new_meal_when_no_alternative_exists() -> None:
+    context = _unit_context(uuid.uuid4())
+    repeated_new = _new_meal("Repeated Discovery", url="https://recipes.example.com/repeated")
+    draft = SlimPlannedWeekDraft.model_validate({"slots": [_slot(1, new_meal=repeated_new)]})
+
+    choices, warnings, _favorites, _new_count = _resolve_weekly_choices(
+        draft,
+        context,
+        DiscoveryContext(results=[], scraped={}, allowed_urls=set()),
+        [1],
+        avoid_entries=[(uuid.uuid4(), "Repeated Discovery")],
+    )
+
+    assert choices[1].slot_type == "planned_meal"
+    assert choices[1].new_meal is not None
+    assert choices[1].new_meal.title == "Repeated Discovery"
+    assert "no fresh alternative" in " ".join(warnings)
 
 
 async def test_regeneration_replaces_avoided_new_meal_title(
