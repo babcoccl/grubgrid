@@ -59,7 +59,7 @@ def _title_from_url(url: str) -> str | None:
         parsed = urlparse(url)
     except ValueError:
         return None
-    generic = {"index", "recipe", "recipes", "home", "default", "view"}
+    generic = {"index", "recipe", "recipes", "home", "default", "view", "print"}
     for segment in reversed([part for part in parsed.path.split("/") if part]):
         slug = re.sub(r"\.(?:html?|php|aspx?)$", "", segment, flags=re.IGNORECASE)
         words = re.sub(r"[-_+]+", " ", slug).strip()
@@ -77,7 +77,7 @@ def _usable_fallback_title(title: str | None) -> str | None:
     if title is None:
         return None
     cleaned = title.strip()
-    generic = {"index", "recipe", "recipes", "home", "default", "view", "untitled meal"}
+    generic = {"index", "recipe", "recipes", "home", "default", "view", "print", "untitled meal"}
     if not cleaned or cleaned.isdigit() or cleaned.lower() in generic:
         return None
     if cleaned.startswith(("http://", "https://")):

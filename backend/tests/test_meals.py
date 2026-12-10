@@ -255,7 +255,7 @@ async def test_blocked_recipe_url_without_title_has_friendly_error(
     await _register(client, "fetch-no-title@example.com")
     recipe_fetcher.error = RecipeFetchError("Recipe fetch failed with status 403", status_code=403)
     resp = await client.post(
-        "/api/v1/meals", json={"source_url": "https://recipes.example.com/recipes/12345/"}
+        "/api/v1/meals", json={"source_url": "https://recipes.example.com/recipes/12345/print"}
     )
     assert resp.status_code == 201
     detail = (await client.get(f"/api/v1/meals/{resp.json()['id']}")).json()
