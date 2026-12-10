@@ -12,12 +12,16 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.adapters.images.base import ImageProvider
 from app.adapters.llm.base import LLMProvider
 from app.adapters.llm.coordinator import background_enrichment_slot
 from app.adapters.recipes.base import RecipeFetcher, RecipeFetchError, ScrapedRecipe
 from app.adapters.search.base import SearchProvider
+from app.adapters.storage.base import StorageProvider
+from app.core.config import get_settings
 from app.households.models import Household
 from app.households.schemas import validate_url_template
+from app.meals.images import apply_resolved_recipe_photo, fetch_recipe_link_photo
 from app.meals.models import Meal, MealComponent, MealIngredient
 from app.meals.pre_prep import sanitize_pre_prep_notes
 from app.meals.references import find_reference_recipes
@@ -413,7 +417,17 @@ async def _enrich_meal_task(
     recipe_fetcher: RecipeFetcher,
     skip_url_fetch: bool = False,
     search_provider: SearchProvider | None = None,
+    image_provider: ImageProvider | None = None,
+    storage: StorageProvider | None = None,
+    scraped_image_url: str | None = None,
 ) -> None:
+    if image_provider is None or storage is None:
+        from app.core.deps import get_image_provider, get_storage_provider
+
+        if image_provider is None:
+            image_provider = get_image_provider()
+        if storage is None:
+            storage = get_storage_provider()
     async with session_factory() as session:
         meal = await _get_meal(session, meal_id, household_id, for_update=True)
         if meal is None or meal.enrichment_status != "pending":
@@ -436,6 +450,7 @@ async def _enrich_meal_task(
         source_type = meal.source_type
         initial_recipe_state = await _recipe_state(session, meal)
         initial_reference_recipes = list(meal.reference_recipes or [])
+        initial_image_storage_key = meal.image_storage_key
         household = await session.get(Household, household_id)
         preferred_recipe_sites = (
             list(household.preferred_recipe_sites) if household is not None else []
@@ -515,6 +530,38 @@ async def _enrich_meal_task(
     except Exception as exc:
         await _mark_failed(session_factory, meal_id, household_id, exc)
         return
+
+    # Fetch and process the linked recipe photo BEFORE acquiring the final
+    # FOR UPDATE commit lock so no database lock is held across external HTTP I/O.
+    resolved_photo = None
+    settings = get_settings()
+    if settings.allow_recipe_image_import and initial_image_storage_key is None:
+        # Never re-fetch a page we already scraped this run purely for its image:
+        # the HTML is unchanged seconds later, so fall back to references. Likewise
+        # never re-fetch a clipped page (skip_url_fetch) just for a photo.
+        effective_scraped_image_url = (scraped.image_url if scraped else None) or scraped_image_url
+        photo_source_url = source_url
+        if not effective_scraped_image_url and (scraped is not None or skip_url_fetch):
+            photo_source_url = None
+        try:
+            resolved_photo = await asyncio.wait_for(
+                fetch_recipe_link_photo(
+                    title=result.title or title or "",
+                    source_url=photo_source_url,
+                    reference_recipes=reference_recipes or initial_reference_recipes,
+                    scraped_image_url=effective_scraped_image_url,
+                    recipe_fetcher=recipe_fetcher,
+                    image_provider=image_provider,
+                ),
+                timeout=settings.image_download_timeout_seconds,
+            )
+        except Exception as exc:
+            logger.info(
+                "Meal image fetch skipped/failed for meal %s: %s: %s",
+                meal_id,
+                type(exc).__name__,
+                exc,
+            )
 
     async with session_factory() as session:
         try:
@@ -597,14 +644,20 @@ async def _enrich_meal_task(
             meal.allergen_flags = result.allergen_flags
             if reference_recipes and not meal.reference_recipes:
                 meal.reference_recipes = reference_recipes[:5]
+            if resolved_photo is not None and meal.image_storage_key is None:
+                try:
+                    await apply_resolved_recipe_photo(storage, meal, resolved_photo)
+                except Exception as exc:
+                    logger.info(
+                        "Meal image storage failed for meal %s: %s: %s",
+                        meal_id,
+                        type(exc).__name__,
+                        exc,
+                    )
             meal.enrichment_status = "ready"
             meal.enrichment_error = None
             await refresh_meal_safety(session, meal)
             await session.commit()
-            if meal.image_storage_key is None:
-                await _maybe_cache_meal_image(meal, session)
-                if meal.image_storage_key is not None:
-                    await session.commit()
         except Exception as exc:
             await session.rollback()
             meal = await _get_meal(session, meal_id, household_id)
@@ -612,50 +665,6 @@ async def _enrich_meal_task(
                 meal.enrichment_status = "failed"
                 meal.enrichment_error = _sanitized_error(exc)
                 await session.commit()
-
-
-async def _maybe_cache_meal_image(meal: Meal, session: AsyncSession) -> None:
-    """Best-effort Pixabay photo fetch at the end of enrichment.
-
-    Never raises: image failures must NEVER fail meal enrichment.
-    """
-    try:
-        from app.core.config import get_settings
-        from app.core.deps import get_image_provider, get_storage_provider
-
-        settings = get_settings()
-        if not settings.pixabay_configured:
-            return
-        image_provider = get_image_provider()
-        storage = get_storage_provider()
-        from app.meals.images import cache_provider_image
-
-        await asyncio.wait_for(
-            cache_provider_image(image_provider, storage, meal),
-            timeout=settings.image_download_timeout_seconds,
-        )
-        if meal.image_storage_key is not None:
-            # A photo uploaded by the user during the lookup must win over the stock photo:
-            # restore the database state so the follow-up commit cannot clobber it.
-            row = (
-                await session.execute(
-                    select(
-                        Meal.image_storage_key,
-                        Meal.image_content_type,
-                        Meal.image_source,
-                        Meal.image_source_id,
-                    ).where(Meal.id == meal.id, Meal.household_id == meal.household_id)
-                )
-            ).one_or_none()
-            if row is not None and row.image_storage_key is not None:
-                (
-                    meal.image_storage_key,
-                    meal.image_content_type,
-                    meal.image_source,
-                    meal.image_source_id,
-                ) = row
-    except Exception:
-        logger.info("Meal image fetch skipped/failed for meal %s", meal.id)
 
 
 async def enrich_meal_task(
@@ -666,6 +675,9 @@ async def enrich_meal_task(
     recipe_fetcher: RecipeFetcher,
     skip_url_fetch: bool = False,
     search_provider: SearchProvider | None = None,
+    image_provider: ImageProvider | None = None,
+    storage: StorageProvider | None = None,
+    scraped_image_url: str | None = None,
 ) -> None:
     try:
         while True:
@@ -684,6 +696,9 @@ async def enrich_meal_task(
                     recipe_fetcher,
                     skip_url_fetch,
                     search_provider,
+                    image_provider,
+                    storage,
+                    scraped_image_url,
                 )
                 return
     except Exception as exc:

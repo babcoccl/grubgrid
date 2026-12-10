@@ -16,7 +16,7 @@ from app.adapters.flyers.base import FlyerProvider
 from app.adapters.flyers.flipp_adapter import FlippFlyerAdapter
 from app.adapters.flyers.stub import StubFlyerProvider
 from app.adapters.images.base import ImageProvider
-from app.adapters.images.pixabay import PixabayImageAdapter
+from app.adapters.images.recipe_link import RecipeLinkImageAdapter
 from app.adapters.images.stub import StubImageProvider
 from app.adapters.llm.base import LLMProvider
 from app.adapters.llm.openai_adapter import OpenAILLMAdapter
@@ -158,15 +158,9 @@ def get_search_provider() -> SearchProvider:
 
 def get_image_provider() -> ImageProvider:
     settings = get_settings()
-    if (
-        settings.app_env == "test"
-        or settings.image_provider == "stub"
-        or not settings.pixabay_api_key
-    ):
-        return StubImageProvider(configured=settings.pixabay_configured)
-    return PixabayImageAdapter(
-        api_key=settings.pixabay_api_key, timeout=settings.image_download_timeout_seconds
-    )
+    if settings.app_env == "test" or settings.image_provider == "stub":
+        return StubImageProvider()
+    return RecipeLinkImageAdapter(timeout=settings.image_download_timeout_seconds)
 
 
 def get_storage_provider() -> StorageProvider:

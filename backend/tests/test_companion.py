@@ -207,14 +207,16 @@ async def test_clip_extracts_json_ld_enriches_without_url_fetch(
     assert body["cook_minutes"] == 75
     assert "Season the chicken." in body["raw_input"]
     assert "Bake until tender." in body["raw_input"]
-    assert recipe_fetcher.fetched_urls == []
+    # The clipped source page itself is never re-fetched (the clip captured the
+    # recipe); linked reference pages may still be fetched for photo thumbnails.
+    assert source_url not in recipe_fetcher.fetched_urls
 
     detail = (await client.get(f"/api/v1/meals/{body['id']}")).json()
     assert detail["enrichment_status"] == "ready"
     assert detail["title"] == "Cozy Chicken Rice"
     assert detail["prep_minutes"] == 20
     assert detail["cook_minutes"] == 75
-    assert recipe_fetcher.fetched_urls == []
+    assert source_url not in recipe_fetcher.fetched_urls
     async with TestSession() as db:
         meal = await db.scalar(select(Meal).where(Meal.id == uuid.UUID(body["id"])))
     assert meal is not None
@@ -227,7 +229,7 @@ async def test_clip_extracts_json_ld_enriches_without_url_fetch(
     assert detail["title"] == "Cozy Chicken Rice"
     assert detail["prep_minutes"] == 20
     assert detail["cook_minutes"] == 75
-    assert recipe_fetcher.fetched_urls == []
+    assert source_url not in recipe_fetcher.fetched_urls
 
 
 async def test_clip_extracted_text_fallback_and_content_validation(client: AsyncClient) -> None:

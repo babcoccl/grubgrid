@@ -88,7 +88,13 @@ async def test_create_recipe_url_meal_fetches_and_enriches(
     )
     resp = await client.post("/api/v1/meals", json={"source_url": url})
     assert resp.status_code == 201, resp.text
-    assert recipe_fetcher.fetched_urls == [url]
+    # The recipe page is scraped exactly once; any further fetches are linked
+    # reference pages for photo thumbnails.
+    assert recipe_fetcher.fetched_urls.count(url) == 1
+    assert all(
+        fetched == url or fetched.startswith("https://recipes.example.com/")
+        for fetched in recipe_fetcher.fetched_urls
+    )
     body = resp.json()
     assert body["source_type"] == "recipe_url"
     assert body["title"] == "Chicken Rice"  # provisional title before background enrichment
@@ -346,7 +352,9 @@ async def test_enrich_with_pasted_text_and_title_only_skip_url_fetch(
     assert detail["enrichment_status"] == "ready"
     assert detail["source_url"] == source_url
     assert detail["raw_input"] == "Chicken tacos\n1 lb chicken\n8 tortillas\nBake and serve."
-    assert recipe_fetcher.fetched_urls == []
+    # The meal's own source page is never fetched for pasted-text enrichment;
+    # linked reference pages may still be fetched for photo thumbnails.
+    assert source_url not in recipe_fetcher.fetched_urls
 
     resp = await client.post(
         "/api/v1/meals", json={"title": "Cheese burgers", "auto_enrich": False}
@@ -357,7 +365,11 @@ async def test_enrich_with_pasted_text_and_title_only_skip_url_fetch(
     assert resp.status_code == 202, resp.text
     detail = (await client.get(f"/api/v1/meals/{title_meal_id}")).json()
     assert detail["enrichment_status"] == "ready"
-    assert recipe_fetcher.fetched_urls == []
+    # Title-only enrichment never fetches a recipe page for the meal itself;
+    # only linked reference pages may be fetched for photo thumbnails.
+    assert all(
+        url.startswith("https://recipes.example.com/") for url in recipe_fetcher.fetched_urls
+    )
 
 
 async def test_long_pasted_recipe_can_be_resaved_during_edit(client: AsyncClient) -> None:
@@ -434,7 +446,10 @@ async def test_retry_failed_preserves_pasted_text_fallback(
     assert resp.status_code == 202, resp.text
     detail = (await client.get(f"/api/v1/meals/{meal_id}")).json()
     assert detail["enrichment_status"] == "ready"
-    assert recipe_fetcher.fetched_urls == []
+    # Only linked reference pages may be fetched (for photo thumbnails).
+    assert all(
+        url.startswith("https://recipes.example.com/") for url in recipe_fetcher.fetched_urls
+    )
 
 
 async def test_patch_updates_scalars_and_replaces_children(client: AsyncClient) -> None:

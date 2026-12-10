@@ -64,6 +64,8 @@ class Meal(TenantMixin, TimestampMixin, Base):
     image_content_type: Mapped[str | None] = mapped_column(String(64))
     image_source: Mapped[str | None] = mapped_column(String(32))
     image_source_id: Mapped[str | None] = mapped_column(String(64))
+    image_attribution_url: Mapped[str | None] = mapped_column(String(1000))
+    image_attribution_label: Mapped[str | None] = mapped_column(String(160))
 
 
 class MealComponent(TenantMixin, Base):

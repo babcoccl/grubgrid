@@ -145,6 +145,52 @@
         "title": "Body_upload_meal_image_api_v1_meals__meal_id__upload_image_post",
         "type": "object"
       },
+      "BulkPhotoRefreshRequest": {
+        "properties": {
+          "scope": {
+            "default": "missing_or_legacy",
+            "enum": [
+              "missing_or_legacy",
+              "all_non_upload"
+            ],
+            "title": "Scope",
+            "type": "string"
+          }
+        },
+        "title": "BulkPhotoRefreshRequest",
+        "type": "object"
+      },
+      "BulkPhotoRefreshResponse": {
+        "properties": {
+          "cleared_legacy_count": {
+            "title": "Cleared Legacy Count",
+            "type": "integer"
+          },
+          "queued_count": {
+            "title": "Queued Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "queued_count",
+          "cleared_legacy_count"
+        ],
+        "title": "BulkPhotoRefreshResponse",
+        "type": "object"
+      },
+      "ClearStockPhotosResponse": {
+        "properties": {
+          "cleared_count": {
+            "title": "Cleared Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cleared_count"
+        ],
+        "title": "ClearStockPhotosResponse",
+        "type": "object"
+      },
       "CompanionTokenCreateRequest": {
         "properties": {
           "label": {
@@ -2504,6 +2550,28 @@
             "title": "Id",
             "type": "string"
           },
+          "image_attribution_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Attribution Label"
+          },
+          "image_attribution_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Attribution Url"
+          },
           "image_source": {
             "anyOf": [
               {
@@ -3472,6 +3540,28 @@
             "title": "Id",
             "type": "string"
           },
+          "image_attribution_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Attribution Label"
+          },
+          "image_attribution_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Attribution Url"
+          },
           "image_source": {
             "anyOf": [
               {
@@ -4107,6 +4197,28 @@
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "image_attribution_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Attribution Label"
+          },
+          "image_attribution_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Attribution Url"
           },
           "image_source": {
             "anyOf": [
@@ -9055,6 +9167,68 @@
           }
         },
         "summary": "Clip Meal",
+        "tags": [
+          "meals"
+        ]
+      }
+    },
+    "/api/v1/meals/photos/clear-stock": {
+      "post": {
+        "operationId": "clear_stock_photos_api_v1_meals_photos_clear_stock_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClearStockPhotosResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Clear Stock Photos",
+        "tags": [
+          "meals"
+        ]
+      }
+    },
+    "/api/v1/meals/photos/refresh": {
+      "post": {
+        "operationId": "bulk_refresh_photos_api_v1_meals_photos_refresh_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkPhotoRefreshRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkPhotoRefreshResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Bulk Refresh Photos",
         "tags": [
           "meals"
         ]

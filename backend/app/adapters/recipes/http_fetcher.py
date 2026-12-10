@@ -130,12 +130,44 @@ def _safe_call(scraper: Any, name: str) -> Any:
         return None
 
 
+def _extract_scraper_image(value: Any) -> str | None:
+    """Normalize recipe-scrapers image() output (str, list, or dict with url)."""
+    if isinstance(value, str) and value.strip():
+        return value.strip()
+    if isinstance(value, dict):
+        url = value.get("url")
+        if isinstance(url, str) and url.strip():
+            return url.strip()
+    if isinstance(value, (list, tuple)):
+        for item in value:
+            extracted = _extract_scraper_image(item)
+            if extracted:
+                return extracted
+    return None
+
+
+def _validate_image_url(raw_image: str | None, final_url: str) -> str | None:
+    if not raw_image:
+        return None
+    try:
+        resolved = urljoin(final_url, raw_image.strip())
+        parsed = urlparse(resolved)
+    except ValueError:
+        return None
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        return None
+    if len(resolved) > 2000:
+        return None
+    return resolved
+
+
 def parse_recipe_html(html: str, final_url: str) -> ScrapedRecipe:
     title: str | None = None
     ingredients: list[str] = []
     instructions: str | None = None
     prep_minutes = cook_minutes = total_minutes = None
     yields: str | None = None
+    raw_image: str | None = None
 
     try:
         scraper = scrape_html(html, org_url=final_url, wild_mode=True)
@@ -148,16 +180,32 @@ def parse_recipe_html(html: str, final_url: str) -> ScrapedRecipe:
         total_minutes = _minutes(_safe_call(scraper, "total_time"))
         yields_value = _safe_call(scraper, "yields")
         yields = str(yields_value) if yields_value else None
+        raw_image = _extract_scraper_image(_safe_call(scraper, "image"))
     except Exception:
         ingredients = []
 
     fallback_text = None
+    soup = None
     if not title or not ingredients:
         soup = BeautifulSoup(html, "html.parser")
         for tag in soup(["script", "style", "nav", "footer", "header"]):
             tag.decompose()
         lines = [line.strip() for line in soup.get_text("\n").splitlines()]
         fallback_text = "\n".join(line for line in lines if line)[:4000]
+
+    if not raw_image:
+        if soup is None:
+            soup = BeautifulSoup(html, "html.parser")
+        meta = (
+            soup.find("meta", attrs={"property": "og:image"})
+            or soup.find("meta", attrs={"name": "og:image"})
+            or soup.find("meta", attrs={"name": "twitter:image"})
+        )
+        if meta is not None:
+            content = meta.get("content")
+            if isinstance(content, str) and content.strip():
+                raw_image = content.strip()
+    image_url = _validate_image_url(raw_image, final_url)
 
     return ScrapedRecipe(
         url=final_url,
@@ -169,6 +217,7 @@ def parse_recipe_html(html: str, final_url: str) -> ScrapedRecipe:
         total_minutes=total_minutes,
         yields=yields,
         fallback_text=fallback_text,
+        image_url=image_url,
     )
 
 

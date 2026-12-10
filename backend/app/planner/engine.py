@@ -1987,7 +1987,7 @@ async def _generate_plan_impl(
     search_provider: SearchProvider,
     recipe_fetcher: RecipeFetcher,
     data: MealPlanGenerateRequest,
-) -> tuple[MealPlan, list[tuple[uuid.UUID, bool]]]:
+) -> tuple[MealPlan, list[tuple[uuid.UUID, bool, str | None]]]:
     total_started = time.perf_counter()
     household = await db.scalar(select(Household).where(Household.id == ctx.household_id))
     if household is None:
@@ -2136,7 +2136,7 @@ async def _generate_plan_impl(
     }
 
     planned_ids: set[uuid.UUID] = set()
-    pending_enrichment: list[tuple[uuid.UUID, bool]] = []
+    pending_enrichment: list[tuple[uuid.UUID, bool, str | None]] = []
     slot_rows: list[dict[str, Any]] = []
     for day in range(7):
         slot_type = slot_types.get(day, "skip")
@@ -2155,7 +2155,14 @@ async def _generate_plan_impl(
             if choice.new_meal is not None:
                 meal = await _persist_candidate_meal(db, ctx, choice.new_meal, discovery)
                 meal_id = meal.id
-                pending_enrichment.append((meal.id, meal.enrichment_skip_url_fetch))
+                scraped = discovery.scraped.get(choice.new_meal.source_url or "")
+                pending_enrichment.append(
+                    (
+                        meal.id,
+                        meal.enrichment_skip_url_fetch,
+                        scraped.image_url if scraped is not None else None,
+                    )
+                )
             else:
                 meal_id = choice.meal_id
         if slot_type != "planned_meal":
@@ -2254,7 +2261,7 @@ async def generate_plan(
     search_provider: SearchProvider,
     recipe_fetcher: RecipeFetcher,
     data: MealPlanGenerateRequest,
-) -> tuple[MealPlan, list[tuple[uuid.UUID, bool]]]:
+) -> tuple[MealPlan, list[tuple[uuid.UUID, bool, str | None]]]:
     async with interactive_llm_priority(ctx.household_id):
         return await _generate_plan_impl(db, ctx, llm, search_provider, recipe_fetcher, data)
 
@@ -2319,7 +2326,7 @@ async def _reroll_slot_impl(
     plan: MealPlan,
     slot: MealPlanSlot,
     data: SlotRerollRequest,
-) -> tuple[MealPlanSlot, list[tuple[uuid.UUID, bool]]]:
+) -> tuple[MealPlanSlot, list[tuple[uuid.UUID, bool, str | None]]]:
     total_started = time.perf_counter()
     stage1_started = time.perf_counter()
     planner_rng = random.SystemRandom()
@@ -2505,11 +2512,18 @@ async def _reroll_slot_impl(
             )
 
     previous_meal_id = slot.meal_id
-    pending_enrichment: list[tuple[uuid.UUID, bool]] = []
+    pending_enrichment: list[tuple[uuid.UUID, bool, str | None]] = []
     if new_meal is not None:
         meal = await _persist_candidate_meal(db, ctx, new_meal, discovery)
         meal_id = meal.id
-        pending_enrichment.append((meal.id, meal.enrichment_skip_url_fetch))
+        scraped = discovery.scraped.get(new_meal.source_url or "")
+        pending_enrichment.append(
+            (
+                meal.id,
+                meal.enrichment_skip_url_fetch,
+                scraped.image_url if scraped is not None else None,
+            )
+        )
     slot.slot_type = "planned_meal"
     slot.meal_id = meal_id
     if proposal_accepted:
@@ -2616,7 +2630,7 @@ async def reroll_slot(
     plan: MealPlan,
     slot: MealPlanSlot,
     data: SlotRerollRequest,
-) -> tuple[MealPlanSlot, list[tuple[uuid.UUID, bool]]]:
+) -> tuple[MealPlanSlot, list[tuple[uuid.UUID, bool, str | None]]]:
     async with interactive_llm_priority(ctx.household_id):
         return await _reroll_slot_impl(
             db, ctx, llm, search_provider, recipe_fetcher, plan, slot, data

@@ -395,6 +395,8 @@ def summary_out(
             else None
         ),
         image_source=meal.image_source,
+        image_attribution_url=meal.image_attribution_url if meal.image_storage_key else None,
+        image_attribution_label=meal.image_attribution_label if meal.image_storage_key else None,
         created_at=meal.created_at,
         updated_at=meal.updated_at,
     )
