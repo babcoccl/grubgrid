@@ -149,8 +149,8 @@ def _extract_scraper_image(value: Any) -> str | None:
 def _validate_image_url(raw_image: str | None, final_url: str) -> str | None:
     if not raw_image:
         return None
-    resolved = urljoin(final_url, raw_image.strip())
     try:
+        resolved = urljoin(final_url, raw_image.strip())
         parsed = urlparse(resolved)
     except ValueError:
         return None
