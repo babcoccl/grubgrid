@@ -1434,6 +1434,14 @@ def _choice_assessment(
     )
 
 
+def _natural_join(values: list[str]) -> str:
+    if len(values) == 1:
+        return values[0]
+    if len(values) == 2:
+        return " and ".join(values)
+    return f"{', '.join(values[:-1])}, and {values[-1]}"
+
+
 def _with_allergy_swap_fallback(
     assessment: AllergenAssessment | None,
     note: str | None,
@@ -1465,19 +1473,23 @@ def _with_allergy_swap_fallback(
         if not ingredients_by_allergen:
             allergen = alert.matched_allergens[0] if alert.matched_allergens else "allergen"
             ingredients_by_allergen[allergen] = [allergen]
-        person_additions = []
-        for allergen, ingredients in ingredients_by_allergen.items():
-            if len(ingredients) == 1:
-                ingredient_text = ingredients[0]
-            elif len(ingredients) == 2:
-                ingredient_text = " and ".join(ingredients)
-            else:
-                ingredient_text = f"{', '.join(ingredients[:-1])}, and {ingredients[-1]}"
-            person_additions.append(
-                f"Allergy swap for {alert.person_name}: make a {allergen}-free portion "
-                f"(omit or swap {ingredient_text})."
-            )
-        addition = " ".join(person_additions)
+        allergens = list(ingredients_by_allergen)
+        all_ingredients: list[str] = []
+        for ingredients in ingredients_by_allergen.values():
+            for ingredient in ingredients:
+                if canonicalize(ingredient) not in {
+                    canonicalize(value) for value in all_ingredients
+                }:
+                    all_ingredients.append(ingredient)
+        ingredient_text = _natural_join(all_ingredients)
+        if len(allergens) == 1:
+            portion_text = f"a {allergens[0]}-free portion"
+        else:
+            portion_text = f"one portion free of {_natural_join(allergens)}"
+        addition = (
+            f"Allergy swap for {alert.person_name}: make {portion_text} "
+            f"(omit or swap {ingredient_text})."
+        )
         additions.append(addition)
         current_note = f"{current_note} {addition}" if current_note else addition
     if not additions:
