@@ -1,0 +1,186 @@
+# Onboarding v2 & Household Profile Sprint (`ONBOARD-1` – `ONBOARD-4`) — Sequential Devin.ai Launch Sheet
+
+> **Repository:** `babcoccl/grubgrid`  
+> **Prerequisites:** Merge **`HARDEN-4`** to `main` first (`main` at Alembic `0019`).  
+> **Execution Order:** Run **sequentially** (`ONBOARD-1` → `ONBOARD-2` → `ONBOARD-3` → `ONBOARD-4`) so Alembic migrations stay strictly linear (`0019` → `0020` → `0021` → `0022`) and each PR merges cleanly to `main` before launching the next session.
+
+| Order | Spec ID | Spec File | Branch | Model Mode | Migration |
+|---|---|---|---|---|---|
+| **1** | `ONBOARD-1` | `docs/specs/onboard-1-pantry-inventory-and-starter-staples.md` | `feat/onboard-1-pantry-inventory-and-starter-staples` | **Lite** | `0020_staple_stock_mode.py` |
+| **2** | `ONBOARD-2` | `docs/specs/onboard-2-local-store-discovery-and-logos.md` | `feat/onboard-2-local-store-discovery-and-logos` | **Lite** | `0021_store_logo_url.py` |
+| **3** | `ONBOARD-3` | `docs/specs/onboard-3-cuisines-and-household-profile-json.md` | `feat/onboard-3-cuisines-and-household-profile-json` | **Higher** | `0022_household_profile_json.py` |
+| **4** | `ONBOARD-4` | `docs/specs/onboard-4-onboarding-v2-wizard-and-launch-screen.md` | `feat/onboard-4-onboarding-v2-wizard-and-launch` | **Lite** | *None* |
+
+---
+
+## Prompt 1 — Launch `ONBOARD-1` (Run After `HARDEN-4` Is Merged to `main`)
+
+```markdown
+Repository: babcoccl/grubgrid
+Spec ID: ONBOARD-1
+Model Mode: Lite
+Skills to use when appropriate: caveman, caveman-compress, rtk, ponytail
+
+## Task
+Implement Spec ID `ONBOARD-1` defined in:
+- Spec: `docs/specs/onboard-1-pantry-inventory-and-starter-staples.md`
+
+Before writing any code, read:
+1. `AGENTS.md` (repository guardrails, multi-tenancy invariants, and required quality gates)
+2. `docs/adr/0017-household-profile-contract-pantry-inventory-and-onboarding-v2.md`
+3. `docs/specs/onboard-1-pantry-inventory-and-starter-staples.md` (authoritative scope and acceptance criteria)
+
+## Strict Execution & Delivery Rules
+1. Start from the latest `main` branch (AFTER `HARDEN-4` is merged, at Alembic `0019`) and create a new branch named:
+   `feat/onboard-1-pantry-inventory-and-starter-staples`
+2. NEVER commit or push directly to `main`.
+3. Implement ONLY `ONBOARD-1` (do NOT redesign `OnboardingPage.tsx`, do NOT touch store logos or `HouseholdProfile`).
+4. Create Alembic `0020_staple_stock_mode.py` (`down_revision = "0019"`) adding `stock_mode` (`'buy_regularly' | 'always_on_hand'`, default `'buy_regularly'`) to `pantry_staples`, and verify `alembic upgrade head`, `alembic downgrade -1`, and `alembic upgrade head` cleanly.
+5. Expand `STARTER_PACK` (~42 `always_on_hand` + ~22 `buy_regularly`, all unique `canonical_name`s), auto-mark pantry-matched recipe ingredients as `status = "already_have"` + `in_pantry = True` during `POST /api/v1/shopping-lists/generate` (without overwriting explicit user `"needed"` overrides on refresh, and excluding `always_on_hand` from auto-added buy rows!), add two tabs (`Buy Regularly` / `Always in Pantry` + starter quick-pick) to `StaplesPage.tsx`, and add the quiet `In pantry` badge on `ShoppingPage.tsx`.
+6. Export `frontend/src/api/openapi.json` and run `npm run gen:api-types`.
+7. Keep all tests 100% offline and pass EVERY quality gate in `AGENTS.md` (backend, frontend, extension, and `scripts/run_e2e.sh` 31/31 green).
+
+## Mandatory Self-Review Before Opening PR
+Inspect `git diff main...HEAD` line by line and verify:
+- [ ] Every DB query filters strictly by `household_id` from `AuthContext`; Household B's pantry staples never affect Household A.
+- [ ] Pantry matching normalizes common cooking modifiers (`extra virgin olive oil` -> `olive oil`, `kosher salt` -> `salt`) without substring false positives (`oil` never matches `boiled egg`).
+- [ ] Existing `OnboardingPage.tsx` and all 31/31 Playwright E2E tests stay green.
+- [ ] Alembic `0020` upgrades and downgrades cleanly (`0019` <-> `0020`); OpenAPI types are synced; zero secrets/personal data committed.
+
+## Pull Request Output
+1. Push branch `feat/onboard-1-pantry-inventory-and-starter-staples` and open a Pull Request targeting `main`.
+2. **DO NOT merge the Pull Request into `main`.** Leave it open for human review and approval.
+3. Include in the PR description: acceptance criteria summary, migration verification, and all quality gate results.
+```
+
+---
+
+## Prompt 2 — Launch `ONBOARD-2` (Run After `ONBOARD-1` Is Merged to `main`)
+
+```markdown
+Repository: babcoccl/grubgrid
+Spec ID: ONBOARD-2
+Model Mode: Lite
+Skills to use when appropriate: caveman, caveman-compress, rtk, ponytail
+
+## Task
+Implement Spec ID `ONBOARD-2` defined in:
+- Spec: `docs/specs/onboard-2-local-store-discovery-and-logos.md`
+
+Before writing any code, read:
+1. `AGENTS.md` (repository guardrails, multi-tenancy invariants, adapter boundaries, and required quality gates)
+2. `docs/adr/0017-household-profile-contract-pantry-inventory-and-onboarding-v2.md`
+3. `docs/specs/onboard-2-local-store-discovery-and-logos.md` (authoritative scope and acceptance criteria)
+
+## Strict Execution & Delivery Rules
+1. Start from the latest `main` branch (AFTER `ONBOARD-1` is merged, at Alembic `0020`) and create a new branch named:
+   `feat/onboard-2-local-store-discovery-and-logos`
+2. NEVER commit or push directly to `main`.
+3. Implement ONLY `ONBOARD-2` (do NOT redesign `OnboardingPage.tsx` or implement `HouseholdProfile`).
+4. Create Alembic `0021_store_logo_url.py` (`down_revision = "0020"`) adding nullable `logo_url` (`String(512)`) to `household_stores`, and verify upgrade/downgrade round-trip cleanly.
+5. Extend `FlyerProvider` (`FlippFlyerAdapter` + `StubFlyerProvider`) with `discover_stores(zip_code)` (grocery/supermarket filtering, deduplication, 1h per-ZIP TTL cache, graceful fallback to `STORE_PRESETS`), generalize `fetch_weekly_deals()` to match any discovered chain name, add `GET /api/v1/households/stores/discover?zip_code=...`, wire `ALLOW_THIRD_PARTY_STORE_LOGOS` (default `true`, forwarded in `infra/docker-compose.synology.yml` and `.env.example`, exposed on `AuthSessionResponse` and stripping `logo_url` when `false`).
+6. Replace hand-authored brand-imitation SVGs in `frontend/src/components/StoreEmblem.tsx` with real `logoUrl` `<img />` rendering + clean neutral initial-badge fallback, wire `logoUrl` across store views (and ZIP discovery in `SettingsPage.tsx`), and update `frontend/src/tests/design_system.test.tsx`.
+7. Export `frontend/src/api/openapi.json`, run `npm run gen:api-types`, keep all tests 100% offline, and pass every quality gate in `AGENTS.md` (including `scripts/run_e2e.sh` 31/31 green).
+
+## Mandatory Self-Review Before Opening PR
+Inspect `git diff main...HEAD` line by line and verify:
+- [ ] All external Flipp calls stay strictly behind `FlyerProvider`; zero live Flipp calls in pytest or E2E.
+- [ ] `ALLOW_THIRD_PARTY_STORE_LOGOS=false` strips `logo_url` at the API layer and renders neutral initial badges cleanly.
+- [ ] Every store CRUD query enforces `household_id == ctx.household_id`; `logo_url` only accepts safe `http(s)://` URLs.
+- [ ] Alembic `0021` upgrades/downgrades cleanly (`0020` <-> `0021`); OpenAPI types synced; all CI & 31/31 E2E gates pass.
+
+## Pull Request Output
+1. Push branch `feat/onboard-2-local-store-discovery-and-logos` and open a Pull Request targeting `main`.
+2. **DO NOT merge the Pull Request into `main`.** Leave it open for human review and approval.
+3. Include in the PR description: acceptance criteria summary, migration verification, and all quality gate results.
+```
+
+---
+
+## Prompt 3 — Launch `ONBOARD-3` (Run After `ONBOARD-2` Is Merged to `main`)
+
+```markdown
+Repository: babcoccl/grubgrid
+Spec ID: ONBOARD-3
+Model Mode: Higher
+Skills to use when appropriate: caveman, caveman-compress, rtk, ponytail
+
+## Task
+Implement Spec ID `ONBOARD-3` defined in:
+- Spec: `docs/specs/onboard-3-cuisines-and-household-profile-json.md`
+
+Before writing any code, read:
+1. `AGENTS.md` (repository guardrails, multi-tenancy invariants, adapter boundaries, and required quality gates)
+2. `docs/adr/0017-household-profile-contract-pantry-inventory-and-onboarding-v2.md`
+3. `docs/specs/onboard-3-cuisines-and-household-profile-json.md` (authoritative scope and acceptance criteria)
+
+## Strict Execution & Delivery Rules
+1. Start from the latest `main` branch (AFTER `ONBOARD-2` is merged, at Alembic `0021`) and create a new branch named:
+   `feat/onboard-3-cuisines-and-household-profile-json`
+2. NEVER commit or push directly to `main`.
+3. Implement ONLY `ONBOARD-3` (do NOT rebuild `OnboardingPage.tsx` yet — `ONBOARD-4` wires the new wizard onto these APIs!).
+4. Create Alembic `0022_household_profile_json.py` (`down_revision = "0021"`) adding `profile_json` (`JSONB`) and `profile_updated_at` (`DateTime`) to `households`, and verify upgrade/downgrade round-trip cleanly.
+5. Implement curated `CUISINE_CATALOG` (`GET /api/v1/households/cuisines`, `preferred_cuisines` in `settings_json`), the hybrid `HouseholdProfile` Pydantic contract (`deterministic` code-compiled facts + `llm_brief` synthesized via `LLMProvider` with deterministic fallback on LLM error!), `GET /api/v1/households/profile`, `POST /api/v1/households/profile/generate` (wrapped in `interactive_llm_priority`), register `"HouseholdProfileBrief"` in both `backend/app/core/deps.py` (`default_llm_fixtures`) and `backend/tests/conftest.py`, integrate `HouseholdProfile` + `preferred_cuisines` cleanly into Stage 2/3 of `backend/app/planner/engine.py` WITHOUT weakening any deterministic safety/allergen/appliance guards, and add Preferred Cuisines + Household Profile viewer/Rebuild card on `SettingsPage.tsx`.
+6. Export `frontend/src/api/openapi.json`, run `npm run gen:api-types`, keep all tests 100% offline, and pass EVERY quality gate in `AGENTS.md` (including `scripts/run_e2e.sh` 31/31 green!).
+
+## Mandatory Self-Review Before Opening PR
+Inspect `git diff main...HEAD` line by line and verify:
+- [ ] Every DB query in `profile.py` and `households/` filters strictly by `household_id` from `AuthContext`.
+- [ ] `load_fresh_household_profile()` always refreshes `deterministic` facts directly from canonical DB tables so allergies/people/appliances can never go stale, and all Stage 1 / Stage 4 hard allergen exclusions remain 100% enforced.
+- [ ] `POST /profile/generate` degrades gracefully (`brief_source="fallback"`) when the LLM fails or times out (never 500!).
+- [ ] `"HouseholdProfileBrief"` fixture is registered in both `deps.py` and `conftest.py`.
+- [ ] Settings Household Profile JSON viewer has zero `390px` horizontal overflow; Alembic `0022` upgrades/downgrades cleanly (`0021` <-> `0022`); all CI & 31/31 E2E gates pass.
+
+## Pull Request Output
+1. Push branch `feat/onboard-3-cuisines-and-household-profile-json` and open a Pull Request targeting `main`.
+2. **DO NOT merge the Pull Request into `main`.** Leave it open for human review and approval.
+3. Include in the PR description: HouseholdProfile schema summary, planner prompt integration notes, migration verification, and all quality gate results.
+```
+
+---
+
+## Prompt 4 — Launch `ONBOARD-4` (Run After `ONBOARD-3` Is Merged to `main`)
+
+```markdown
+Repository: babcoccl/grubgrid
+Spec ID: ONBOARD-4
+Model Mode: Lite
+Skills to use when appropriate: caveman, caveman-compress, rtk, ponytail
+
+## Task
+Implement Spec ID `ONBOARD-4` defined in:
+- Spec: `docs/specs/onboard-4-onboarding-v2-wizard-and-launch-screen.md`
+
+Before writing any code, read:
+1. `AGENTS.md` (repository guardrails and required quality gates)
+2. `docs/adr/0017-household-profile-contract-pantry-inventory-and-onboarding-v2.md`
+3. `docs/specs/onboard-4-onboarding-v2-wizard-and-launch-screen.md` (authoritative scope, 5-step UX, animated launch sequence, and acceptance criteria)
+
+## Strict Execution & Delivery Rules
+1. Start from the latest `main` branch (AFTER `ONBOARD-3` is merged, at Alembic `0022`) and create a new branch named:
+   `feat/onboard-4-onboarding-v2-wizard-and-launch`
+2. NEVER commit or push directly to `main`.
+3. **Frontend & E2E only:** Zero backend edits and zero Alembic migrations.
+4. Rebuild `/onboarding` (`OnboardingPage.tsx` + clean modular sub-components under `frontend/src/components/onboarding/`) into the new 5-step flow:
+   - Step 1: Define Household (family member count/rows with Adult vs Kid pre-filling user as Adult #1, optional appliances chip grid, default dinner nights Mon–Fri)
+   - Step 2: Allergies & Preferences (required allergy gate with fast `No known allergies` + per-member allergies with optional kitchen-wide block toggle + optional per-member likes/dislikes)
+   - Step 3: Favorite Meals *(Optional)* (preferred cuisine chips, food-blog root domains, recipe URLs to scrape, manual favorite meal descriptions)
+   - Step 4: Staples *(Optional)* (`Always in my pantry` pre-seeded categorized chips with 1-click `Select all standard basics` + `Buy regularly` weekly staples)
+   - Step 5: Stores (ZIP discovery via `/api/v1/households/stores/discover` showing real store logos + capability badges + custom store entry)
+   - Launch Screen: Transparent animated progress screen running `POST /profile/generate` -> `POST /deals/refresh` (best-effort) -> `POST /meal-plans/generate` -> live enrichment polling (`X of N recipes ready` with dish titles ticking green!) -> `POST /shopping-lists/generate` -> navigate to `/` (with a clean `Continue to This Week now` escape valve so users are never stuck!).
+5. Update `frontend/src/tests/onboarding_and_staples.test.tsx` and `frontend/e2e/01-onboarding-and-auth.spec.ts` to cover all 5 steps + animated launch landing with a populated sample week AND shopping list.
+6. Run EVERY quality gate in `AGENTS.md` (backend, frontend, extension, and `scripts/run_e2e.sh` twice back-to-back verifying all 31/31 Playwright E2E tests pass cleanly with zero `390px` mobile horizontal overflow!).
+
+## Mandatory Self-Review Before Opening PR
+Inspect `git diff main...HEAD` line by line and verify:
+- [ ] Zero backend changes and zero Alembic migrations.
+- [ ] All toggle chips expose `aria-pressed`; animations respect `prefers-reduced-motion`; zero horizontal scroll at `390px` across all 5 steps and the launch screen.
+- [ ] Re-visiting or reloading `/onboarding` hydrates existing household data cleanly without duplicating people or stores.
+- [ ] Launch screen handles partial failures (e.g., deals error or slow enrichment) gracefully via the `Continue to This Week now` button without crashing.
+- [ ] All Vitest tests and all 31/31 Playwright E2E tests (`scripts/run_e2e.sh`) pass twice back-to-back with zero flakes; zero secrets/artifacts committed.
+
+## Pull Request Output
+1. Push branch `feat/onboard-4-onboarding-v2-wizard-and-launch` and open a Pull Request targeting `main`.
+2. **DO NOT merge the Pull Request into `main`.** Leave it open for human review and approval.
+3. Include in the PR description: walkthrough of the 5-step onboarding wizard & animated launch sequence, mobile `390px` check, and all quality gate + E2E results.
+```

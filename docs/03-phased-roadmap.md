@@ -1,6 +1,6 @@
 # SupperGrid — Phased Delivery Roadmap & Devin.ai Execution Strategy
 
-> **Status:** Approved Baseline v2 (Updated Post-Hardening — ADR-0016)  
+> **Status:** Approved Baseline v2 (Updated Post-Hardening — ADR-0017)  
 > **Last Updated:** 2026-12-10
 
 ---
@@ -80,8 +80,12 @@ flowchart LR
   - `HARDEN-1` (Completed): Hard-allergen slot enforcement, interactive-priority LLM coordinator + orphaned enrichment cancellation, native `json_schema` prompt trim, per-person allergy swap fallback & kid-note dedup, multi-week variety memory, `<30m` pre-prep suppression, shopping near-duplicate dedup polish, automatic blocked-URL title fallback, and dinner course filtering.
   - `HARDEN-2` (Completed): Direct new-user `/onboarding` entry, `blocked_allergen` picker filtering, `390px` mobile overflow fixes across all 7 routes, `aria-pressed` Settings chips, blocked-site notice UI, mobile touch targets, and unlocking all 31/31 Playwright E2E specs to green.
   - `HARDEN-3` (Completed): Moved internal planner auto-repair messages out of `generation_summary.warnings` to `logger.info`, added configurable `LLM_ENRICHMENT_CONCURRENCY` (with eager parallel task spawning), and added opt-in `LLM_DISABLE_THINKING`.
-  - `HARDEN-4` (Ready): Stage 4 dropped-night web fallback & non-allergy warning copy fix, resilient SearXNG reference search & favorite auto-backfill on This Week + 1-click reference→photo chaining, and compact Thumbs Up / Thumbs Down weekly cards (removing per-person reaction rows from weekly cards).
-  - *Next:* Ship `HARDEN-4`, then run the Onboarding Wizard UX Refinement sprint before resuming Phase 5 nice-to-have integrations.
+  - `HARDEN-4` (In-Flight): Stage 4 dropped-night web fallback & non-allergy warning copy fix, resilient SearXNG reference search & favorite auto-backfill on This Week + 1-click reference→photo chaining, and compact Thumbs Up / Thumbs Down weekly cards (removing per-person reaction rows from weekly cards).
+- **Onboarding v2 & Household Profile Sprint (`ONBOARD-1`–`ONBOARD-4`, `ADR-0017` — Specs Ready):**
+  - `ONBOARD-1` (`0020`): Separate `always_on_hand` pantry inventory (auto-checked `"Already Have It"` + `"In pantry"` badge on shopping lists) vs. `buy_regularly` recurring staples + ~64 pre-seeded starter items + two-tab `/staples` UI.
+  - `ONBOARD-2` (`0021`): ZIP-based local grocery chain discovery & real store logos via Flipp (`FlyerProvider.discover_stores`, generalized deal lookup, `ALLOW_THIRD_PARTY_STORE_LOGOS` SaaS toggle, retiring generated brand SVGs in `StoreEmblem.tsx`).
+  - `ONBOARD-3` (`0022`): Curated `preferred_cuisines` + Hybrid **`HouseholdProfile` JSON contract** (code-owned deterministic safety/facts + LLM-synthesized planning brief), wired into Stage 2/3 planning and inspectable/rebuildable in Settings.
+  - `ONBOARD-4` *(no migration)*: Reconfigured 5-step Onboarding Wizard (Define Household → Allergies & Preferences → Favorite Meals → Staples → Stores) + live animated Launch Screen (Profile → Deals → Sample Week → Live Recipe Enrichment → Populated Shopping List).
 
 ### Phase 5: Nice-to-Have External Integrations & Smart Boards *(Deferred Until Core Is Hardened — Specs Already Drafted)*
 *Goal: Layer high-convenience passive inputs and wall displays onto the hardened core app.*
@@ -99,7 +103,7 @@ flowchart LR
 - Infrastructure-as-Code (Terraform/CDK) deployment to AWS (S3/CloudFront, ECS Fargate or App Runner, RDS PostgreSQL, S3 object storage).
 - Self-serve signup, email verification, password reset, legal/allergy disclaimers, usage quotas/rate limiting, and optional subscription billing (Stripe).
 - Commercial/compliant weekly flyer data sourcing strategy & multi-region store catalog.
-- **Copyright-Safe SaaS Meal Imagery (`ADR-0016`):** Set `ALLOW_RECIPE_IMAGE_IMPORT=false` and plug an AI food-photography adapter (OpenAI-compatible `/v1/images/generations`, cached once per meal in S3 `StorageProvider`) behind `ImageProvider` so public multi-tenant SaaS has zero third-party blog photo copyright exposure.
+- **Copyright-Safe SaaS Meal Imagery & Store Logos (`ADR-0016`, `ADR-0017`):** Set `ALLOW_RECIPE_IMAGE_IMPORT=false` (plugging an AI food-photography adapter behind `ImageProvider`) and `ALLOW_THIRD_PARTY_STORE_LOGOS=false` (switching to clean neutral monogram store badges) before opening public multi-tenant SaaS.
 
 ---
 
