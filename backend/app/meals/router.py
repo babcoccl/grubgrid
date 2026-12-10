@@ -1,3 +1,4 @@
+import asyncio
 import uuid
 from typing import Annotated, Literal
 
@@ -55,6 +56,13 @@ from app.shopping.schemas import (
 
 meals_router = APIRouter(prefix="/meals", tags=["meals"])
 
+_enrichment_tasks: set[asyncio.Task[None]] = set()
+
+
+async def _await_enrichment_task(task: asyncio.Task[None]) -> None:
+    if not task.done():
+        await asyncio.wait({task})
+
 
 def schedule_enrichment(
     background_tasks: BackgroundTasks,
@@ -68,16 +76,24 @@ def schedule_enrichment(
 ) -> None:
     if not register_enrichment(household_id, meal_id):
         return
-    background_tasks.add_task(
-        enrich_meal_task,
-        meal_id,
-        household_id,
-        session_factory,
-        llm,
-        recipe_fetcher,
-        skip_url_fetch,
-        search_provider,
+    # Starlette awaits BackgroundTasks one at a time, so the enrichment coroutine is
+    # spawned eagerly here: multiple meals scheduled in one response enrich in parallel
+    # (bounded by the coordinator semaphore) while the background task only awaits
+    # completion, keeping response lifecycle semantics deterministic.
+    task = asyncio.create_task(
+        enrich_meal_task(
+            meal_id,
+            household_id,
+            session_factory,
+            llm,
+            recipe_fetcher,
+            skip_url_fetch,
+            search_provider,
+        )
     )
+    _enrichment_tasks.add(task)
+    task.add_done_callback(_enrichment_tasks.discard)
+    background_tasks.add_task(_await_enrichment_task, task)
 
 
 @meals_router.get("")
