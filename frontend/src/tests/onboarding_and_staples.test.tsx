@@ -471,13 +471,14 @@ describe('onboarding flow', () => {
     await user.click(screen.getByRole('checkbox', { name: /Keep out of all family meals/ }))
     await user.type(screen.getByLabelText('Likes'), 'tacos, salmon')
     await user.type(screen.getByLabelText('Dislikes'), 'mushrooms')
+    await user.type(screen.getByLabelText('Custom allergen for Alex'), 'mustard')
     await user.type(screen.getByLabelText(/Kitchen-wide dietary note/), 'vegetarian Mondays')
     await user.click(screen.getByRole('button', { name: /Confirm & Continue/ }))
 
     await screen.findByRole('heading', { name: /Favorite meals & recipe inspiration/ })
     const personPatch = calls.find((call) => call.route === 'PATCH /api/v1/households/people/p1')
     expect(personPatch?.body).toMatchObject({
-      allergies: ['peanuts'],
+      allergies: ['peanuts', 'mustard'],
       block_household_plan: true,
       likes: ['tacos', 'salmon'],
       dislikes: ['mushrooms'],

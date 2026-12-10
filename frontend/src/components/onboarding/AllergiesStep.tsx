@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { api, errorMessage } from '../../api/client'
 import { useAuth } from '../../auth/AuthContext'
-import { FDA_TOP_9, chipClass, commaList, personFromApi, toggleValue, type WizardPerson } from './wizardUtils'
+import { FDA_TOP_9, chipClass, commaList, personFromApi, toggleValue, unique, type WizardPerson } from './wizardUtils'
 
 export function AllergiesStep({ onBack, onDone }: { onBack: () => void; onDone: () => void }) {
   const { session, refreshSession } = useAuth()
@@ -46,10 +46,11 @@ export function AllergiesStep({ onBack, onDone }: { onBack: () => void; onDone: 
     for (const [index, person] of members.entries()) {
       if (!person.id) continue
       const key = personKey(person, index)
+      const pendingCustomAllergies = commaList(customAllergies[key] ?? '')
       const { error } = await api.PATCH('/api/v1/households/people/{person_id}', {
         params: { path: { person_id: person.id } },
         body: {
-          allergies: clearAllergies ? [] : person.allergies,
+          allergies: clearAllergies ? [] : unique([...person.allergies, ...pendingCustomAllergies]),
           block_household_plan: clearAllergies ? false : person.block_household_plan,
           likes: commaList(likesText[key] ?? person.likes.join(', ')),
           dislikes: commaList(dislikesText[key] ?? person.dislikes.join(', ')),
