@@ -773,6 +773,196 @@ function AllergiesCard() {
   )
 }
 
+
+function PreferredCuisinesCard() {
+  const { session, refreshSession } = useAuth()
+  const [selected, setSelected] = useState<string[]>(session?.household.preferred_cuisines ?? [])
+  const saving = useRef(false)
+  const catalogQuery = useQuery({
+    queryKey: ['cuisine-catalog'],
+    queryFn: async () => (await api.GET('/api/v1/households/cuisines')).data ?? [],
+    retry: false,
+  })
+
+  const save = useMutation({
+    mutationFn: async (preferred_cuisines: string[]) => {
+      const { error } = await api.PATCH('/api/v1/households/current', {
+        body: { preferred_cuisines },
+      })
+      if (error) throw new Error(errorMessage(error))
+    },
+    onSuccess: refreshSession,
+  })
+
+  const toggle = (slug: string) => {
+    if (saving.current) return
+    saving.current = true
+    const next = selected.includes(slug)
+      ? selected.filter((item) => item !== slug)
+      : [...selected, slug]
+    setSelected(next)
+    save.mutate(next, {
+      onSettled: () => {
+        saving.current = false
+      },
+    })
+  }
+
+  return (
+    <section className="card" aria-labelledby="preferred-cuisines-heading">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 id="preferred-cuisines-heading" className="font-semibold">
+            Preferred Cuisines
+          </h2>
+          <p className="muted mt-1 text-sm">
+            Pick the flavors your household loves so recipe discovery can lean into them.
+          </p>
+        </div>
+        {save.isPending && <span className="muted text-xs">Saving…</span>}
+        {save.isSuccess && !save.isPending && <span className="muted text-xs">Saved.</span>}
+      </div>
+      <div className="mt-4 flex flex-wrap gap-2">
+        {(catalogQuery.data ?? []).map((cuisine) => (
+          <button
+            key={cuisine.slug}
+            type="button"
+            aria-pressed={selected.includes(cuisine.slug)}
+            className={chipClass(selected.includes(cuisine.slug))}
+            disabled={save.isPending}
+            onClick={() => toggle(cuisine.slug)}
+          >
+            {cuisine.label}
+          </button>
+        ))}
+      </div>
+      {catalogQuery.isError && (
+        <p role="alert" className="error-banner mt-3">
+          Unable to load the cuisine catalog.
+        </p>
+      )}
+      {save.error && (
+        <p role="alert" className="error-banner mt-3">
+          {save.error.message}
+        </p>
+      )}
+    </section>
+  )
+}
+
+function HouseholdProfileCard() {
+  const queryClient = useQueryClient()
+  const profileQuery = useQuery({
+    queryKey: ['household-profile'],
+    queryFn: async () => {
+      const { data, error } = await api.GET('/api/v1/households/profile')
+      if (!data) throw new Error(errorMessage(error))
+      return data
+    },
+    retry: false,
+  })
+  const rebuild = useMutation({
+    mutationFn: async () => {
+      const { data, error } = await api.POST('/api/v1/households/profile/generate')
+      if (!data) throw new Error(errorMessage(error))
+      return data
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['household-profile'] })
+    },
+  })
+
+  const profile = profileQuery.data
+  const brief = profile?.llm_brief
+
+  return (
+    <section className="card min-w-0" aria-labelledby="household-profile-heading">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 id="household-profile-heading" className="font-semibold">
+            Household Profile
+          </h2>
+          <p className="muted mt-1 text-sm">
+            The inspectable planning contract built from your household settings and canonical data.
+          </p>
+        </div>
+        <button
+          type="button"
+          className="btn btn-secondary shrink-0"
+          disabled={rebuild.isPending}
+          onClick={() => rebuild.mutate()}
+        >
+          {rebuild.isPending ? 'Rebuilding…' : 'Rebuild Profile'}
+        </button>
+      </div>
+
+      {profileQuery.isPending && <p className="muted mt-4 text-sm">Loading profile…</p>}
+      {profileQuery.isError && (
+        <p role="alert" className="error-banner mt-4">
+          Unable to load the household profile.
+        </p>
+      )}
+      {rebuild.error && (
+        <p role="alert" className="error-banner mt-4">
+          {rebuild.error.message}
+        </p>
+      )}
+      {profile && brief && (
+        <div className="mt-4 min-w-0 space-y-4">
+          <div>
+            <h3 className="text-sm font-semibold">Cooking persona</h3>
+            <p className="mt-1 text-sm text-stone-700 dark:text-stone-300">{brief.cooking_persona}</p>
+          </div>
+          <div>
+            <h3 className="text-sm font-semibold">Weeknight strategy</h3>
+            <p className="mt-1 text-sm text-stone-700 dark:text-stone-300">{brief.weeknight_strategy}</p>
+          </div>
+          {(brief.flavor_directions ?? []).length > 0 && (
+            <div>
+              <h3 className="text-sm font-semibold">Flavor directions</h3>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {(brief.flavor_directions ?? []).map((flavor) => (
+                  <span key={flavor} className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">
+                    {flavor.replaceAll('_', ' ')}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+          {brief.kid_friendly_strategy && (
+            <div>
+              <h3 className="text-sm font-semibold">Kid-friendly strategy</h3>
+              <p className="mt-1 text-sm text-stone-700 dark:text-stone-300">{brief.kid_friendly_strategy}</p>
+            </div>
+          )}
+          {(brief.search_query_themes ?? []).length > 0 && (
+            <div>
+              <h3 className="text-sm font-semibold">Recipe discovery themes</h3>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {(brief.search_query_themes ?? []).map((theme) => (
+                  <span key={theme} className="rounded-full bg-zinc-100 px-2.5 py-1 text-xs font-medium text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+                    {theme}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+          <p className="muted text-xs">
+            Last updated: {profile.updated_at ? new Date(profile.updated_at).toLocaleString() : 'Not generated yet'}
+            {profile.brief_source === 'fallback' ? ' · deterministic fallback brief' : ''}
+          </p>
+          <details className="max-w-full rounded-xl border border-stone-200 p-3 dark:border-stone-800">
+            <summary className="cursor-pointer text-sm font-semibold">View JSON contract</summary>
+            <pre className="mt-3 max-w-full overflow-x-auto rounded-lg bg-stone-950 p-3 text-xs text-stone-100">
+              {JSON.stringify(profile, null, 2)}
+            </pre>
+          </details>
+        </div>
+      )}
+    </section>
+  )
+}
+
 function FavoriteBlogsCard() {
   const { session, refreshSession } = useAuth()
   const [sites, setSites] = useState<string[]>(session?.household.preferred_recipe_sites ?? [])
@@ -1655,7 +1845,9 @@ export function SettingsPage() {
         <WeeklyScheduleCard />
         <PeopleCard />
         <AllergiesCard />
+        <PreferredCuisinesCard />
         <FavoriteBlogsCard />
+        <HouseholdProfileCard />
         <StoresCard />
         <SavedStoreProductsCard />
         <BrowserCompanionCard />

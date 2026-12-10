@@ -1,6 +1,12 @@
 from typing import TypedDict
 
-from app.households.schemas import AppliancePresetOut, CartIntegrationType, StorePresetOut
+from app.households.schemas import (
+    CUISINE_LABELS,
+    AppliancePresetOut,
+    CartIntegrationType,
+    CuisinePresetOut,
+    StorePresetOut,
+)
 
 
 class ChainMetadata(TypedDict, total=False):
@@ -8,6 +14,10 @@ class ChainMetadata(TypedDict, total=False):
     search_url_template: str | None
     note: str
 
+
+CUISINE_CATALOG: list[CuisinePresetOut] = [
+    CuisinePresetOut(slug=slug, label=label) for slug, label in CUISINE_LABELS.items()
+]
 
 APPLIANCE_CATALOG: list[AppliancePresetOut] = [
     AppliancePresetOut(slug="oven", label="Oven", category="essential"),

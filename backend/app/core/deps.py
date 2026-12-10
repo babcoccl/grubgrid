@@ -117,11 +117,35 @@ def default_single_slot_fixture() -> dict[str, object]:
     }
 
 
+def default_household_profile_brief_fixture() -> dict[str, object]:
+    return {
+        "cooking_persona": (
+            "A practical family kitchen balancing familiar favorites "
+            "with a few flavorful weeknight variations."
+        ),
+        "weeknight_strategy": (
+            "Use quick, repeatable dinners with shared ingredients "
+            "and appliance-friendly cooking methods."
+        ),
+        "flavor_directions": ["american", "comfort", "italian"],
+        "kid_friendly_strategy": (
+            "Keep sauces and strong seasonings flexible with a plain portion when helpful."
+        ),
+        "protein_rotation_hints": ["chicken", "ground beef", "beans", "pork"],
+        "search_query_themes": [
+            "easy italian family dinner",
+            "quick comfort food weeknight dinner",
+            "sheet pan family chicken dinner",
+        ],
+    }
+
+
 def default_llm_fixtures() -> dict[str, object]:
     return {
         "MealEnrichmentResult": default_meal_enrichment_fixture(),
         "SlimPlannedWeekDraft": default_planned_week_fixture(),
         "SlimSingleSlotProposal": default_single_slot_fixture(),
+        "HouseholdProfileBrief": default_household_profile_brief_fixture(),
     }
 
 
