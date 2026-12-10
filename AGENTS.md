@@ -60,6 +60,7 @@ npm run typecheck       # tsc --noEmit
 npm run test            # vitest run
 npm run build           # vite build
 ```
+- Browser E2E (Playwright, offline stub adapters, isolated `suppergrid_e2e` database): `scripts/run_e2e.sh` from the repo root (wraps `npm run test:e2e`). Mark real app bugs `test.fixme('<Spec> Finding #N: ...')` and report them under `docs/qa/`.
 
 ### Extension (`extension/`)
 ```bash

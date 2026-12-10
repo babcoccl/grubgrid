@@ -1,0 +1,336 @@
+import type { Page } from '@playwright/test'
+
+import { addMeal, addPerson, expect, seedHousehold, test } from './fixtures'
+
+const FAVORITES = ['Beef Tacos', 'Sheet Pan Chicken', 'Veggie Curry', 'Pasta Bake', 'Fried Rice', 'Turkey Chili']
+
+const dinners = (page: Page) => page.getByRole('region', { name: "This Week's Dinners" })
+const night = (page: Page, day: string) => dinners(page).getByRole('article', { name: `${day} dinner` })
+
+async function seedFavorites(page: Page) {
+  for (const title of FAVORITES) await addMeal(page, title, [`${title.toLowerCase()} base`, 'onion'])
+}
+
+async function planWeek(page: Page) {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Plan My Week' }).click()
+  await expect(page.getByRole('button', { name: 'Regenerate Week' })).toBeVisible({ timeout: 30_000 })
+}
+
+async function openRerollMenu(page: Page, day: string) {
+  await night(page, day).getByRole('button', { name: `More reroll options for ${day}` }).click()
+  return page.getByRole('menu', { name: `Reroll options for ${day}` })
+}
+
+async function refreshShoppingList(page: Page) {
+  await page.goto('/shopping')
+  const refreshed = page.waitForResponse((r) => r.url().includes('/shopping-lists/generate'))
+  await page.getByRole('button', { name: /^(Build List|Refresh from This Week)$/ }).first().click()
+  expect((await refreshed).ok()).toBe(true)
+}
+
+test.describe('This Week', () => {
+  test('generate week: no Lock/Draft UI, Customize expands in place, deals is a plain checkbox', async ({ page }) => {
+    await seedHousehold(page)
+    await seedFavorites(page)
+    await page.goto('/')
+    await expect(page.getByRole('heading', { name: 'No dinner plan for this week yet' })).toBeVisible()
+
+    const customize = page.getByRole('button', { name: 'Customize this week' })
+    await expect(customize).toHaveAttribute('aria-expanded', 'false')
+    await expect(customize).toContainText('5 dinners · Deals on')
+    await customize.click()
+    await expect(customize).toHaveAttribute('aria-expanded', 'true')
+    await expect(page).toHaveURL(/127\.0\.0\.1:4173\/$/)
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    const useDeals = page.getByRole('checkbox', { name: 'Use weekly store deals' })
+    await expect(useDeals).toBeChecked()
+    await useDeals.uncheck()
+    await expect(customize).toContainText('Deals off')
+    await page.getByLabel('Dinners this week').fill('4')
+    await expect(customize).toContainText('4 dinners')
+    await page.getByLabel('Week notes').fill('quick 30-min meal Tuesday')
+    await customize.click()
+    await expect(page.getByLabel('Dinners this week')).toHaveCount(0)
+
+    await page.getByRole('button', { name: 'Plan My Week' }).click()
+    await expect(page.getByRole('button', { name: 'Regenerate Week' })).toBeVisible({ timeout: 30_000 })
+    await expect(dinners(page).getByRole('article').filter({ has: page.getByRole('button', { name: 'Reroll', exact: true }) })).toHaveCount(4)
+
+    await expect(dinners(page).getByRole('button', { name: /lock/i })).toHaveCount(0)
+    await expect(dinners(page).getByText(/\b(Draft|Locked|Lock week|Unlock)\b/)).toHaveCount(0)
+    await expect(dinners(page).getByRole('button', { name: /Edit Night/i })).toHaveCount(0)
+
+    // Week navigation keeps the plan scoped to its own week.
+    await page.getByRole('button', { name: 'Next Week' }).click()
+    await expect(page.getByRole('heading', { name: 'No dinner plan for this week yet' })).toBeVisible()
+    await page.getByRole('button', { name: 'Prev Week' }).click()
+    await expect(page.getByRole('button', { name: 'Regenerate Week' })).toBeVisible()
+  })
+
+  test('+ Favorite pill sits in the header of a New Idea card and upgrades it to Favorite', async ({ page }) => {
+    await seedHousehold(page)
+    await seedFavorites(page)
+    await planWeek(page)
+
+    const idea = dinners(page).getByRole('article').filter({ hasText: 'New Idea' }).first()
+    await expect(idea).toBeVisible()
+    // Background enrichment may still be polishing the brand-new idea; let it settle first.
+    await expect(dinners(page).getByRole('status', { name: 'Preparing recipe details' })).toHaveCount(0, { timeout: 30_000 })
+    const pill = idea.getByRole('button', { name: '+ Favorite' })
+    const title = idea.getByRole('link').first()
+    const pillBox = (await pill.boundingBox())!
+    const titleBox = (await title.boundingBox())!
+    // Compact and above the title, i.e. in the card's top header row.
+    expect(pillBox.y + pillBox.height).toBeLessThanOrEqual(titleBox.y + 1)
+    expect(pillBox.height).toBeLessThan(32)
+    const name = (await title.textContent())!
+
+    await pill.click()
+    const upgraded = dinners(page).getByRole('article').filter({ has: page.getByRole('link', { name, exact: true }) })
+    await expect(upgraded.getByRole('button', { name: '+ Favorite' })).toHaveCount(0)
+    await expect(upgraded).not.toContainText('New Idea')
+    await expect(upgraded.getByText('Favorite', { exact: true })).toBeVisible()
+
+    await page.goto('/meals')
+    await expect(page.getByRole('link', { name, exact: true })).toBeVisible()
+  })
+
+  test('Reroll menu rerolls a night and supports pick-saved, leftovers, eat out and skip', async ({ page }) => {
+    await seedHousehold(page)
+    await seedFavorites(page)
+    await planWeek(page)
+
+    // Plain reroll
+    const rerolled = page.waitForResponse((r) => /\/slots\/[^/]+\/reroll$/.test(r.url()))
+    await night(page, 'Monday').getByRole('button', { name: 'Reroll', exact: true }).click()
+    expect((await rerolled).ok()).toBe(true)
+    await expect(night(page, 'Monday').getByRole('link').first()).toBeVisible()
+
+    // Menu contents
+    const menu = await openRerollMenu(page, 'Monday')
+    for (const item of ['Any idea', 'Family Favorite', 'New Idea', 'On Sale', 'Pick a saved meal…', 'Switch to Leftovers', 'Switch to Eat Out', 'Skip night']) {
+      await expect(menu.getByRole('menuitem', { name: item, exact: true })).toBeVisible()
+    }
+    const targeted = page.waitForResponse((r) => /\/slots\/[^/]+\/reroll$/.test(r.url()))
+    await menu.getByRole('menuitem', { name: 'Family Favorite' }).click()
+    expect((await targeted).ok()).toBe(true)
+    await expect(menu).toHaveCount(0)
+    await expect(night(page, 'Monday').getByText('Favorite', { exact: true })).toBeVisible()
+
+    // Pick a saved meal
+    await (await openRerollMenu(page, 'Tuesday')).getByRole('menuitem', { name: 'Pick a saved meal…' }).click()
+    await page.getByRole('combobox', { name: 'Pick a saved meal for Tuesday' }).selectOption({ label: 'Turkey Chili' })
+    await expect(night(page, 'Tuesday').getByRole('link', { name: 'Turkey Chili' })).toBeVisible()
+
+    // Leftovers / Eat Out / Skip
+    await (await openRerollMenu(page, 'Wednesday')).getByRole('menuitem', { name: 'Switch to Leftovers' }).click()
+    await expect(night(page, 'Wednesday')).toContainText('Leftovers')
+    await expect(night(page, 'Wednesday').getByRole('link')).toHaveCount(0)
+
+    await (await openRerollMenu(page, 'Thursday')).getByRole('menuitem', { name: 'Switch to Eat Out' }).click()
+    await expect(night(page, 'Thursday')).toContainText('Eat Out')
+    await expect(night(page, 'Thursday').getByRole('link')).toHaveCount(0)
+
+    await (await openRerollMenu(page, 'Friday')).getByRole('menuitem', { name: 'Skip night' }).click()
+    await expect(night(page, 'Friday')).toContainText('Unplanned / Skip')
+
+    // A skipped night can be brought back.
+    await page.getByRole('combobox', { name: 'Dinner type for Friday' }).selectOption({ label: 'Dinner' })
+    await expect(night(page, 'Friday').getByRole('button', { name: 'Reroll', exact: true })).toBeVisible()
+
+    await expect(dinners(page).getByRole('button', { name: /Edit Night/i })).toHaveCount(0)
+    await page.reload()
+    await expect(night(page, 'Tuesday').getByRole('link', { name: 'Turkey Chili' })).toBeVisible()
+    await expect(night(page, 'Wednesday')).toContainText('Leftovers')
+  })
+
+  test('inline breakfast ✎: shopping item and prepared meal both flow into the Shopping List', async ({ page }) => {
+    await seedHousehold(page)
+    await seedFavorites(page)
+    await addMeal(page, 'Overnight Oats', ['rolled oats', 'chia seeds'])
+    await planWeek(page)
+
+    const monday = night(page, 'Monday')
+    await monday.getByRole('button', { name: 'Edit breakfast for Monday' }).click()
+    await expect(monday.getByRole('tab', { name: 'Quick Options' })).toHaveAttribute('aria-selected', 'true')
+    await monday.getByLabel('Breakfast options').fill('Cereal, Yogurt')
+    await monday.getByLabel('Add breakfast shopping item').fill('Granola clusters')
+    await monday.getByRole('button', { name: 'Add', exact: true }).click()
+    await expect(monday.getByRole('button', { name: /Granola clusters/ })).toBeVisible()
+    await monday.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(monday.getByLabel('Breakfast and school lunch')).toContainText('Cereal, Yogurt')
+
+    const tuesday = night(page, 'Tuesday')
+    await tuesday.getByRole('button', { name: 'Edit breakfast for Tuesday' }).click()
+    await tuesday.getByRole('tab', { name: 'Prepared Meal' }).click()
+    await tuesday.getByLabel('Prepared breakfast meal').selectOption({ label: 'Overnight Oats' })
+    await tuesday.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(tuesday.getByLabel('Breakfast and school lunch')).toContainText('Overnight Oats')
+
+    await refreshShoppingList(page)
+    await expect(page.getByRole('checkbox', { name: 'Check off Granola clusters' })).toBeVisible()
+    await expect(page.getByRole('checkbox', { name: /Check off rolled oats/i })).toBeVisible()
+    await expect(page.getByRole('checkbox', { name: /Check off chia seeds/i })).toBeVisible()
+  })
+
+  test('inline lunch ✎: Emma main + snack items and Pack ↔ School + snacks ↔ Off drive what lands on the Shopping List', async ({ page }) => {
+    await seedHousehold(page)
+    await addPerson(page, { name: 'Emma', role: 'kid' })
+    await seedFavorites(page)
+    await planWeek(page)
+
+    const monday = night(page, 'Monday')
+    await monday.getByRole('button', { name: 'Edit lunches for Monday' }).click()
+    await monday.getByRole('tab', { name: 'Emma' }).click()
+    await monday.getByLabel('Lunch shopping item').fill('Sandwich bread')
+    await monday.getByLabel('Lunch item role').selectOption({ label: 'Main (Pack)' })
+    await monday.getByRole('button', { name: 'Add', exact: true }).click()
+    await expect(monday.getByRole('button', { name: /Sandwich bread/ })).toBeVisible()
+    await monday.getByLabel('Lunch shopping item').fill('Apples')
+    await monday.getByLabel('Lunch item role').selectOption({ label: 'Snack (Pack & School)' })
+    await monday.getByRole('button', { name: 'Add', exact: true }).click()
+    await expect(monday.getByRole('button', { name: /Apples/ })).toBeVisible()
+
+    const row = (name: string) => page.getByRole('checkbox', { name: `Check off ${name}` })
+    const SCHOOL_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']
+    // The pill updates optimistically, so wait for the server before moving on.
+    const cycle = async (day: string, from: string, to: string) => {
+      const saved = page.waitForResponse((r) => /\/days\/\d\/lunch$/.test(r.url()) && r.request().method() === 'PUT')
+      await night(page, day).getByRole('button', { name: `Emma: ${from}` }).click()
+      expect((await saved).ok()).toBe(true)
+      await expect(night(page, day).getByRole('button', { name: `Emma: ${to}` })).toBeVisible()
+    }
+    const cycleEveryDay = async (from: string, to: string) => {
+      await page.goto('/')
+      for (const day of SCHOOL_DAYS) await cycle(day, from, to)
+    }
+
+    // Packed lunches: main and snack are both needed.
+    await refreshShoppingList(page)
+    await expect(row('Sandwich bread')).toBeVisible()
+    await expect(row('Apples')).toBeVisible()
+    await expect(page.getByText("Routine: Emma's School Lunch").first()).toBeVisible()
+
+    // One day on School + snacks still needs both for the other packed days.
+    await page.goto('/')
+    await cycle('Monday', 'Pack', 'School + snacks')
+    await refreshShoppingList(page)
+    await expect(row('Sandwich bread')).toBeVisible()
+    await expect(row('Apples')).toBeVisible()
+    await page.goto('/')
+    await cycle('Monday', 'School + snacks', 'Off')
+    await cycle('Monday', 'Off', 'Pack')
+
+    // School lunch every day: the packed main drops off, snacks stay.
+    await cycleEveryDay('Pack', 'School + snacks')
+    await refreshShoppingList(page)
+    await expect(row('Apples')).toBeVisible()
+    await expect(row('Sandwich bread')).toHaveCount(0)
+
+    // Off every day: nothing from the lunch routine is bought.
+    await cycleEveryDay('School + snacks', 'Off')
+    await refreshShoppingList(page)
+    await expect(page.getByRole('heading', { name: 'Weekly Shopping List' })).toBeVisible()
+    await expect(row('Apples')).toHaveCount(0)
+    await expect(row('Sandwich bread')).toHaveCount(0)
+  })
+})
+
+test.describe('Meals library & Meal Detail', () => {
+  test('add casual + URL meals, no raw source pills, edit in place, delete with confirm', async ({ page }) => {
+    await seedHousehold(page)
+    await page.goto('/meals')
+    const quickAdd = page.getByRole('region', { name: 'Quick add meal' })
+
+    await quickAdd.getByLabel('Meal description or recipe URL').fill('Beef tacos')
+    await quickAdd.getByRole('button', { name: 'Add Meal' }).click()
+    await expect(page.getByRole('article')).toHaveCount(1)
+
+    await quickAdd.getByLabel('Meal description or recipe URL').fill('https://recipes.example.com/weeknight-chicken')
+    await quickAdd.getByRole('button', { name: 'Add Meal' }).click()
+    await expect(page.getByRole('article')).toHaveCount(2)
+    // Background enrichment settles (stub LLM / stub recipe fetcher).
+    await expect(page.getByRole('status', { name: 'Preparing recipe details' })).toHaveCount(0, { timeout: 30_000 })
+    await expect(page.getByRole('main').getByText(/text[ _]casual|url[ _]import|recipe[ _]url/)).toHaveCount(0)
+
+    await page.getByLabel('Filter by source').selectOption({ label: 'Recipe URL' })
+    await expect(page.getByRole('article')).toHaveCount(1)
+    await page.getByLabel('Filter by source').selectOption({ label: 'Casual' })
+    await expect(page.getByRole('article')).toHaveCount(1)
+    await page.getByLabel('Filter by source').selectOption({ label: 'All types' })
+    await page.getByLabel('Search meals').fill('zzz-no-such-meal')
+    await expect(page.getByRole('article')).toHaveCount(0)
+    await page.getByLabel('Search meals').fill('')
+    await expect(page.getByRole('article')).toHaveCount(2)
+
+    // In-place edit: no route change.
+    const first = page.getByRole('article').first()
+    await first.getByRole('button', { name: 'Edit' }).click()
+    await expect(page).toHaveURL(/\/meals$/)
+    await page.getByLabel('Title').fill('Renamed Family Tacos')
+    await page.getByRole('button', { name: /^Save/ }).first().click()
+    await expect(page.getByRole('link', { name: 'Renamed Family Tacos' })).toBeVisible()
+    await expect(page).toHaveURL(/\/meals$/)
+
+    // Delete: one click to reveal, cancel keeps, confirm removes.
+    const renamed = page.getByRole('article').filter({ has: page.getByRole('link', { name: 'Renamed Family Tacos' }) })
+    await renamed.getByRole('button', { name: 'Delete' }).click()
+    await expect(renamed.getByText('Delete?')).toBeVisible()
+    await renamed.getByRole('button', { name: 'Cancel' }).click()
+    await expect(renamed).toBeVisible()
+    await renamed.getByRole('button', { name: 'Delete' }).click()
+    await renamed.getByRole('button', { name: 'Confirm' }).click()
+    await expect(page.getByRole('link', { name: 'Renamed Family Tacos' })).toHaveCount(0)
+    await expect(page.getByRole('article')).toHaveCount(1)
+    await page.reload()
+    await expect(page.getByRole('article')).toHaveCount(1)
+  })
+
+  test('Meal Detail: plain-text ingredients, similar recipes, Back to This Week, photo or icon fallback', async ({ page }) => {
+    await seedHousehold(page)
+    await addMeal(page, 'Beef Tacos', [
+      { display_name: 'ground beef', quantity: 1, unit: 'lb', category: 'meat' },
+      { display_name: 'taco shells', quantity: 12, category: 'pantry' },
+    ])
+    await planWeek(page)
+
+    await dinners(page).getByRole('link', { name: 'Beef Tacos' }).click()
+    await expect(page).toHaveURL(/\/meals\/[0-9a-f-]+$/)
+    await expect(page.getByRole('heading', { name: 'Beef Tacos', level: 1 })).toBeVisible()
+
+    const ingredients = page.getByRole('region', { name: 'Ingredients' })
+    await expect(ingredients.getByRole('listitem')).toHaveCount(2)
+    await expect(ingredients.getByRole('listitem').first()).toContainText('ground beef')
+    await expect(ingredients.getByRole('checkbox')).toHaveCount(0)
+    await expect(ingredients.getByText(/Meat & Seafood|Pantry/)).toHaveCount(0)
+
+    // Photo or clean icon fallback — never a broken image.
+    const overview = page.getByRole('region', { name: 'Recipe overview' })
+    const brokenImages = await overview.locator('img').evaluateAll((images) =>
+      images.filter((image) => (image as HTMLImageElement).complete && (image as HTMLImageElement).naturalWidth === 0).length,
+    )
+    expect(brokenImages).toBe(0)
+    if ((await overview.locator('img').count()) === 0) {
+      await expect(overview.getByRole('button', { name: 'Find a photo' })).toBeVisible()
+    }
+
+    const citations = page.getByRole('region', { name: 'Similar Recipes & Citations' })
+    await expect(citations).toContainText('No citations saved yet')
+    await citations.getByRole('button', { name: 'Find similar recipes' }).click()
+    await expect(citations.getByRole('link').first()).toBeVisible({ timeout: 20_000 })
+    await expect(citations.getByRole('link').first()).toHaveAttribute('href', /^https:\/\//)
+    await expect(citations).not.toContainText('No citations saved yet')
+
+    const back = page.getByRole('link', { name: 'Back to This Week' })
+    await expect(back).toBeVisible()
+    await back.click()
+    await expect(page).toHaveURL(/127\.0\.0\.1:4173\/$/)
+    await expect(page.getByRole('heading', { name: 'This Week', level: 1 })).toBeVisible()
+
+    // Arriving from the library keeps the library back-link.
+    await page.goto('/meals')
+    await page.getByRole('link', { name: 'Beef Tacos' }).click()
+    await expect(page.getByRole('link', { name: 'Back to Meals' })).toBeVisible()
+  })
+})
