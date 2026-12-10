@@ -1139,6 +1139,36 @@ def test_allergy_swap_fallback_prefers_ingredient_over_meal_title() -> None:
     assert note == ("Allergy swap for Emma: make a milk-free portion (omit or swap 3 tbsp butter).")
 
 
+def test_allergy_swap_fallback_names_all_confirmed_ingredients() -> None:
+    alert = PersonAllergenAlert(
+        person_id="emma",
+        person_name="Emma",
+        role="kid",
+        status="allergen_alert",
+        matched_allergens=["milk"],
+        hits=[
+            AllergenHit(
+                allergen="milk", ingredient="1 cup cream", reason="cream", severity="confirmed"
+            ),
+            AllergenHit(
+                allergen="milk",
+                ingredient="1/2 cup parmesan cheese",
+                reason="cheese",
+                severity="confirmed",
+            ),
+            AllergenHit(
+                allergen="milk", ingredient="2 tbsp butter", reason="butter", severity="confirmed"
+            ),
+        ],
+    )
+    assessment = AllergenAssessment(status="safe", hits=[], detected_top9=[], person_alerts=[alert])
+
+    assert _with_allergy_swap_fallback(assessment, None) == (
+        "Allergy swap for Emma: make a milk-free portion (omit or swap 1 cup cream, "
+        "1/2 cup parmesan cheese, and 2 tbsp butter)."
+    )
+
+
 def test_non_dinner_discovery_filter_keeps_savory_exceptions() -> None:
     assert _is_non_dinner_candidate(
         "Slow Cooker No-Oven Sourdough Bread", "https://recipes.example.com/bread"

@@ -1452,24 +1452,32 @@ def _with_allergy_swap_fallback(
             continue
         confirmed_hits = [value for value in alert.hits if value.severity == "confirmed"]
         excluded_texts = {canonicalize(value) for value in (meal_title, meal_description) if value}
-        hit = next(
-            (
-                value
-                for value in confirmed_hits
-                if canonicalize(value.ingredient) not in excluded_texts
-            ),
-            confirmed_hits[0] if confirmed_hits else None,
-        )
-        allergen = (
-            hit.allergen
-            if hit is not None
-            else (alert.matched_allergens[0] if alert.matched_allergens else "allergen")
-        )
-        ingredient = hit.ingredient if hit is not None else allergen
-        addition = (
-            f"Allergy swap for {alert.person_name}: make a {allergen}-free portion "
-            f"(omit or swap {ingredient})."
-        )
+        usable_hits = [
+            value
+            for value in confirmed_hits
+            if canonicalize(value.ingredient) not in excluded_texts
+        ] or confirmed_hits
+        ingredients_by_allergen: dict[str, list[str]] = {}
+        for hit in usable_hits:
+            ingredients = ingredients_by_allergen.setdefault(hit.allergen, [])
+            if canonicalize(hit.ingredient) not in {canonicalize(value) for value in ingredients}:
+                ingredients.append(hit.ingredient)
+        if not ingredients_by_allergen:
+            allergen = alert.matched_allergens[0] if alert.matched_allergens else "allergen"
+            ingredients_by_allergen[allergen] = [allergen]
+        person_additions = []
+        for allergen, ingredients in ingredients_by_allergen.items():
+            if len(ingredients) == 1:
+                ingredient_text = ingredients[0]
+            elif len(ingredients) == 2:
+                ingredient_text = " and ".join(ingredients)
+            else:
+                ingredient_text = f"{', '.join(ingredients[:-1])}, and {ingredients[-1]}"
+            person_additions.append(
+                f"Allergy swap for {alert.person_name}: make a {allergen}-free portion "
+                f"(omit or swap {ingredient_text})."
+            )
+        addition = " ".join(person_additions)
         additions.append(addition)
         current_note = f"{current_note} {addition}" if current_note else addition
     if not additions:
