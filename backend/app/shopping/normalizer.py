@@ -29,9 +29,6 @@ _MODIFIER_TOKENS = {
     "purpose",
     "unbleached",
     "granulated",
-    "white",
-    "light",
-    "dark",
     "low",
     "sodium",
     "reduced",
@@ -81,8 +78,15 @@ def _aliases(canonical: str) -> list[str]:
     normalized = _canonicalize(canonical)
     aliases = [normalized]
     pieces = [piece.strip() for piece in normalized.split("/") if piece.strip()]
-    for piece in pieces:
-        if piece not in aliases:
+    has_later_multiword = [
+        any(" " in other for other in pieces[index + 1 :]) for index in range(len(pieces))
+    ]
+    for index, piece in enumerate(pieces):
+        # "vegetable / canola oil" compresses "vegetable oil": the leading single
+        # word is a modifier of the shared trailing noun, never a standalone item
+        # (otherwise an unrelated "vegetable / chicken broth" would false-match).
+        compressed_modifier = " " not in piece and has_later_multiword[index]
+        if not compressed_modifier and piece not in aliases:
             aliases.append(piece)
     # Compressed slash names like "vegetable / canola oil" imply "vegetable oil":
     # reattach a single-word first part to the trailing noun of a multi-word part.
@@ -119,17 +123,18 @@ def _keys_and_raws(canonical: str) -> tuple[set[str], set[str]]:
 def matches_pantry_on_hand(ingredient_canonical: str, pantry_canonicals: set[str]) -> bool:
     """True when a recipe ingredient matches an always-on-hand pantry staple.
 
-    A match requires the raw canonical of one side to align with a key of the
-    other, so "olive oil" never matches "boiled egg" and distinct varieties
-    sharing a stripped base never match each other.
+    Either side's keys may intersect: a recipe modifier variant matches its
+    base pantry staple ("kosher salt" -> "salt", "unbleached all-purpose
+    flour" -> "all-purpose flour"), but full canonicals must align after
+    stripping, so "oil" never matches "boiled egg" and variety-significant
+    tokens (white/dark/light) are never stripped, keeping "dark chocolate
+    chips" distinct from "white chocolate chips".
     """
     if not pantry_canonicals:
         return False
     pantry_keys: set[str] = set()
-    pantry_raws: set[str] = set()
     for name in pantry_canonicals:
-        keys, raws = _keys_and_raws(name)
+        keys, _raws = _keys_and_raws(name)
         pantry_keys.update(keys)
-        pantry_raws.update(raws)
-    ingredient_keys, ingredient_raws = _keys_and_raws(ingredient_canonical)
-    return bool((ingredient_keys & pantry_raws) or (ingredient_raws & pantry_keys))
+    ingredient_keys, _ingredient_raws = _keys_and_raws(ingredient_canonical)
+    return bool(ingredient_keys & pantry_keys)

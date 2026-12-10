@@ -320,9 +320,15 @@ def test_pantry_normalizer_varieties_and_slash_aliases() -> None:
     # Distinct varieties sharing a stripped base must never match.
     assert not matches_pantry_on_hand("dark chocolate chips", {"white chocolate chips"})
     assert not matches_pantry_on_hand("brown rice", {"white rice"})
-    # Base form still matches its own variety-modified pantry entry both ways.
-    assert matches_pantry_on_hand("rice", {"white rice"})
+    # Variety tokens are never stripped: conservative misses are acceptable,
+    # false positives are not.
+    assert not matches_pantry_on_hand("rice", {"white rice"})
     assert matches_pantry_on_hand("white rice", {"white rice"})
+    # Modifier variants of the same base product match in both directions.
+    assert matches_pantry_on_hand("unbleached all-purpose flour", {"all-purpose flour"})
+    assert matches_pantry_on_hand("all-purpose flour", {"unbleached all-purpose flour"})
+    # Compressed leading modifiers are not standalone ingredients.
+    assert not matches_pantry_on_hand("vegetable / chicken broth", {"vegetable / canola oil"})
     # Slash-combined pantry presets cover each alternative ingredient.
     assert matches_pantry_on_hand("canola oil", {"vegetable / canola oil"})
     assert matches_pantry_on_hand("vegetable oil", {"vegetable / canola oil"})
