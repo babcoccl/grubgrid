@@ -73,11 +73,13 @@ flowchart LR
 ### Phase 4: Daily Breakfast/Lunch Cards, Meal Photography & Core QA Hardening
 *Goal: Complete the full-day family card experience, add copyright-safe meal photography, and systematically harden the core app (UI settings matrix + live GPU Outpost LLM generation) before layering on nice-to-have external integrations.*
 - **Increment 4A (`PHASE-4A` — Completed):** Quiet 2-line daily Breakfast & per-kid School-Lunch card footer + Shopping List scaling.
-- **Increment 4B (`PHASE-4B` — In Progress):** Free copyright-safe Pixabay `ImageProvider` cached locally via `StorageProvider` (`local` → S3 in Phase 7).
-- **Increment `UX4-A` (Polish & Deploy Resilience):** Global 500 CORS safety + polling backoff/retry banner, unified inline `✎` editors for Breakfast & individualized kid-lunch shopping items, compact `+ Favorite` pill at top of card, and Feedback anchored at the bottommost section.
-- **QA & Hardening Sprint (`QA-1` & `QA-2`):**
-  - Automated Playwright functional/E2E UI testing across the Settings configuration matrix (allergies, Kid Forks toggle, appliances, schedules, stores, breakfast/lunch visibility) to catch regressions and collect UX/functional findings.
-  - Live GPU Outpost LLM hardening & stress benchmark across complex real-world household configurations.
+- **Increment 4B (`PHASE-4B` — Completed):** Free copyright-safe Pixabay `ImageProvider` cached locally via `StorageProvider` (`local` → S3 in Phase 7).
+- **Increment `UX4-A` (Completed):** Global 500 CORS safety + polling backoff/retry banner, unified inline `✎` editors for Breakfast & individualized kid-lunch shopping items, compact `+ Favorite` pill at top of card, and Feedback anchored at the bottommost section.
+- **QA Audit & Hardening Sprint (`QA-1`, `QA-2`, `HARDEN-1`, `HARDEN-2`):**
+  - `QA-1` & `QA-2` (Audits Complete): Offline Playwright Settings-matrix E2E suite (31 scenarios) + GPU Outpost live `Qwen3.6-27B` stress harness & 36-step full-app smoke audit.
+  - `HARDEN-1` (Backend/LLM Hardening): Hard-allergen slot enforcement, interactive-priority LLM coordinator + orphaned enrichment cancellation, native `json_schema` prompt trim, per-person allergy swap fallback & kid-note dedup, multi-week variety memory, `<30m` pre-prep suppression, shopping near-duplicate dedup polish, automatic blocked-URL title fallback, and dinner course filtering.
+  - `HARDEN-2` (Frontend/Mobile/A11y Hardening): Direct new-user `/onboarding` entry, `blocked_allergen` picker filtering, `390px` mobile overflow fixes across all 7 routes, `aria-pressed` Settings chips, blocked-site notice UI, mobile touch targets, and unlocking all 31/31 Playwright E2E specs to green.
+  - *Next after Hardening:* Onboarding Wizard UX Refinement sprint before resuming Phase 5 nice-to-have integrations.
 
 ### Phase 5: Nice-to-Have External Integrations & Smart Boards *(Deferred Until Core Is Hardened — Specs Already Drafted)*
 *Goal: Layer high-convenience passive inputs and wall displays onto the hardened core app.*

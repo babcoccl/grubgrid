@@ -1,0 +1,91 @@
+# Core Hardening Fix Sprint (`HARDEN-1` & `HARDEN-2`) — Sequential Devin.ai Launch Sheet
+
+> **Repository:** `babcoccl/grubgrid`  
+> **Prerequisites:** Merge **`QA-1`** (`test/qa-1-playwright-settings-matrix-e2e`) first, then **`QA-2`** (`test/qa-2-outpost-live-llm-audit`) into `main`.  
+> **Execution Order:** Run **`HARDEN-1`** first (on GPU Outpost), merge it to `main`, then run **`HARDEN-2`** (standard workspace, unlocks all 4 `QA-1` `test.fixme` Playwright E2E tests to **31/31 green**!).
+
+| Order | Spec ID | Spec File | Branch | Model Mode | Outpost Required? |
+|---|---|---|---|---|---|
+| **1** | `HARDEN-1` | `docs/specs/harden-1-backend-planner-and-llm-hardening.md` | `feat/harden-1-backend-planner-and-llm-hardening` | **Higher** | **Yes — attach GPU Outpost!** *(re-run `stress_test_llm.py` to confirm latency/quality improvements)* |
+| **2** | `HARDEN-2` | `docs/specs/harden-2-frontend-mobile-a11y-and-ux-hardening.md` | `feat/harden-2-frontend-mobile-a11y-and-ux-hardening` | **Lite** | No *(100% offline Vitest + Playwright E2E)* |
+
+---
+
+## Prompt 1 — Launch `HARDEN-1` on Your GPU Outpost (Run After `QA-1` & `QA-2` Are Merged to `main`)
+
+```markdown
+Repository: babcoccl/grubgrid
+Spec ID: HARDEN-1
+Model Mode: Higher
+Skills to use when appropriate: caveman, caveman-compress, rtk, ponytail
+
+## Task
+Implement Spec ID `HARDEN-1` defined in:
+- Spec: `docs/specs/harden-1-backend-planner-and-llm-hardening.md`
+
+Before writing any code, read:
+1. `AGENTS.md` (repository guardrails, multi-tenancy invariants, and required quality gates)
+2. `docs/specs/harden-1-backend-planner-and-llm-hardening.md` (authoritative scope and acceptance criteria)
+3. `docs/qa/qa-1-ui-settings-matrix-report.md` (Finding #1) and `docs/qa/qa-2-outpost-llm-and-smoke-report.md` (Findings F-1 through F-7, F-9, F-11, F-14)
+
+## GPU Outpost & Delivery Rules
+1. Start from the latest `main` branch (AFTER `QA-1` and `QA-2` are merged!) and create a new branch named:
+   `feat/harden-1-backend-planner-and-llm-hardening`
+2. NEVER commit directly to `main`.
+3. **Zero Alembic migrations** — stay at Alembic `0018` (`enrichment_notice` is stored in existing `meals.tags` JSONB and projected on response schemas).
+4. Keep `pytest` and CI Playwright `e2e` 100% offline with stub/fixture adapters.
+5. Export updated `frontend/src/api/openapi.json` and run `npm run gen:api-types` in `frontend/` so `enrichment_notice` is synced cleanly.
+6. Use the attached GPU Outpost (`LLM_BASE_URL` / `LLM_MODEL` against an isolated local throwaway DB — NEVER touch production!) to re-run `backend/scripts/stress_test_llm.py --scenarios A,B,C,D,E,F` and verify live improvements in latency, 3-week variety, Emma dairy swap notes, `<30m` pre-prep suppression, step newlines, and lowercase allergen flags.
+7. **STRICT SANITIZATION:** NEVER include personal LAN IPs, GPU hostnames, credentials, or production URLs in any committed file or PR description!
+
+## Mandatory Self-Review Before Opening PR
+Inspect `git diff main...HEAD` line by line and verify:
+- [ ] Every DB query includes `household_id` scoping from `AuthContext` (including `update_slot` safety lookup and orphaned-candidate check in `enrich_meal_task`).
+- [ ] Zero Alembic migrations added; zero edits to `frontend/src/` UI components or `frontend/e2e/` (only generated API types in `frontend/src/api/`).
+- [ ] All backend (`ruff`, `mypy`, `pytest`), frontend (`gen:api-types`, `lint`, `typecheck`, `test`, `build`), extension, and offline `scripts/run_e2e.sh` quality gates pass cleanly.
+- [ ] Zero personal LAN IPs, hostnames, credentials, or temp JSON output files committed.
+
+## Pull Request Output
+1. Push branch `feat/harden-1-backend-planner-and-llm-hardening` and open a Pull Request targeting `main`.
+2. **DO NOT merge the Pull Request into `main`.** Leave it open for human review and approval.
+3. Include in the PR description: summary of fixes mapped to QA finding IDs, sanitized Outpost before-vs-after `stress_test_llm.py` metrics, and all quality gate results.
+```
+
+---
+
+## Prompt 2 — Launch `HARDEN-2` (Run After `HARDEN-1` Is Merged to `main`)
+
+```markdown
+Repository: babcoccl/grubgrid
+Spec ID: HARDEN-2
+Model Mode: Lite
+Skills to use when appropriate: caveman, caveman-compress, rtk, ponytail
+
+## Task
+Implement Spec ID `HARDEN-2` defined in:
+- Spec: `docs/specs/harden-2-frontend-mobile-a11y-and-ux-hardening.md`
+
+Before writing any code, read:
+1. `AGENTS.md` (repository guardrails and required quality gates)
+2. `docs/specs/harden-2-frontend-mobile-a11y-and-ux-hardening.md` (authoritative scope and acceptance criteria)
+3. `docs/qa/qa-1-ui-settings-matrix-report.md` (Findings #1–#4) and `docs/qa/qa-2-outpost-llm-and-smoke-report.md` (Smoke #1, F-8, F-9, F-10, F-12, F-13)
+
+## Strict Execution & Delivery Rules
+1. Start from the latest `main` branch (AFTER `HARDEN-1` is merged!) and create a new branch named:
+   `feat/harden-2-frontend-mobile-a11y-and-ux-hardening`
+2. NEVER commit directly to `main`.
+3. **Frontend & E2E only:** Zero backend edits and zero Alembic migrations.
+4. Flip ALL 4 `test.fixme` tests in `frontend/e2e/` (`QA-1 Findings #1–#4`) back to active `test(` assertions, update `01-onboarding-and-auth.spec.ts` for immediate `/onboarding` redirect after new-household registration, and verify all **31/31** Playwright E2E tests pass twice back-to-back with zero skipped/fixme/flaky tests!
+5. Run all quality gates in `AGENTS.md` (`backend`, `frontend`, `extension`, and `scripts/run_e2e.sh`) cleanly.
+
+## Mandatory Self-Review Before Opening PR
+Inspect `git diff main...HEAD` line by line and verify:
+- [ ] `Pick a saved meal…` hides `blocked_allergen` meals; new registrations redirect directly to `/onboarding`; Settings chips expose `aria-pressed`; `enrichment_notice` and `"Writing full recipe…"` display cleanly; mobile `390px` has zero horizontal scroll across all 7 signed-in pages; mobile tap targets and narrow-desktop lunch editor layout are fixed.
+- [ ] Zero `test.fixme` markers remain in `frontend/e2e/`, and `scripts/run_e2e.sh` passes 31/31 cleanly (including Desktop + Mobile).
+- [ ] Zero backend changes, secrets, personal data, or Playwright report artifacts committed.
+
+## Pull Request Output
+1. Push branch `feat/harden-2-frontend-mobile-a11y-and-ux-hardening` and open a Pull Request targeting `main`.
+2. **DO NOT merge the Pull Request into `main`.** Leave it open for human review and approval.
+3. Include in the PR description: summary of UI/mobile/a11y fixes mapped to QA finding IDs, Playwright E2E pass summary (31/31 active), and all quality gate results.
+```
