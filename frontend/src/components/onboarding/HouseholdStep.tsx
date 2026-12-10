@@ -64,6 +64,7 @@ export function HouseholdStep({ onDone }: { onDone: () => void }) {
 
   const save = useMutation({
     mutationFn: async () => {
+      if (members.some((member) => member.id && !member.name.trim())) throw new Error('Name every saved family member, or remove them first.')
       const cleanMembers = members.filter((member) => member.name.trim())
       if (!cleanMembers.length) throw new Error('Add at least one family member.')
       if (!dinnerDays.length) throw new Error('Pick at least one default dinner night.')

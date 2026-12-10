@@ -442,6 +442,25 @@ describe('onboarding flow', () => {
     })
   })
 
+  it('does not delete an existing person when their name is cleared', async () => {
+    const user = userEvent.setup()
+    const { routes, state } = onboardingApi(baseSession(null))
+    const alex = personOut('p-alex', 'Alex', 'adult', { linked_user_id: 'u1', sort_order: 0 })
+    const emma = personOut('p-emma', 'Emma', 'kid', { sort_order: 1 })
+    state.people = [alex, emma]
+    routes['DELETE /api/v1/households/people/p-alex'] = () => ({ status: 204 })
+    const calls = mockApi(routes)
+    renderApp('/onboarding')
+
+    const alexInput = await screen.findByDisplayValue('Alex')
+    await user.clear(alexInput)
+    await user.click(screen.getByRole('button', { name: 'Next: Allergies' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Name every saved family member, or remove them first.')
+    expect(calls.some((call) => call.route === 'DELETE /api/v1/households/people/p-alex')).toBe(false)
+    expect(calls.some((call) => call.route === 'PUT /api/v1/households/schedule')).toBe(false)
+  })
+
   it('Step 2 confirms no allergies through the fast path', async () => {
     const user = userEvent.setup()
     const { routes } = onboardingApi(baseSession(null))
