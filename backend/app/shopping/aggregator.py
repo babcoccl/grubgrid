@@ -246,7 +246,6 @@ def _split_compound_seasonings(entries: list[IngredientInput]) -> list[Ingredien
                     source_type=entry.source_type,
                     meal_id=entry.meal_id,
                     default_store_id=entry.default_store_id,
-                    preferred_product_url=entry.preferred_product_url,
                     routine_title=entry.routine_title,
                 )
             )

@@ -152,6 +152,8 @@ def test_compound_salt_and_pepper_splits_and_merges() -> None:
                 "pantry",
                 "meal",
                 meal_id,
+                None,
+                "https://www.hannaford.com/product/salt-pepper-blend/1",
             ),
             IngredientInput("salt", "Salt", 1.0, "tsp", "pantry", "meal", uuid.uuid4()),
             IngredientInput(
@@ -163,6 +165,8 @@ def test_compound_salt_and_pepper_splits_and_merges() -> None:
     pepper = next(item for item in items if item.canonical_name == "black pepper")
     assert salt.quantity_display == "2 tsp"
     assert pepper.quantity_display == "3 tsp"
+    assert salt.preferred_product_url is None
+    assert pepper.preferred_product_url is None
     assert meal_id in salt.source_meal_ids
     assert meal_id in pepper.source_meal_ids
 
