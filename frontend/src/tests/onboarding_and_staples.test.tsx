@@ -202,6 +202,37 @@ describe('onboarding flow', () => {
     ).toHaveLength(2)
   })
 
+  it('does not save the hidden Hannaford default when ZIP discovery omits it', async () => {
+    const user = userEvent.setup()
+    const session = baseSession(null, { zip_code: '97201' })
+    const calls = mockApi({
+      ...commonRoutes(session),
+      'GET /api/v1/households/stores/discover': () => ({ status: 200, body: [presets[1]] }),
+      'GET /api/v1/households/store-presets': () => ({ status: 200, body: presets }),
+      'GET /api/v1/households/stores': () => ({ status: 200, body: [] }),
+      'GET /api/v1/staples/starter-pack': () => ({ status: 200, body: starterPack }),
+      'PATCH /api/v1/households/current': () => ({ status: 200, body: session.household }),
+      'POST /api/v1/households/stores/bulk': (body) => ({
+        status: 201,
+        body: {
+          stores: [],
+          created_count: (body as { stores: unknown[] }).stores.length,
+          skipped_count: 0,
+        },
+      }),
+    })
+    renderApp('/onboarding')
+
+    await user.click(await screen.findByRole('button', { name: /Aldi/ }))
+    expect(screen.queryByRole('button', { name: /Hannaford/ })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /Next: Allergies/ }))
+
+    await waitFor(() => expect(calls.some((call) => call.route === 'POST /api/v1/households/stores/bulk')).toBe(true))
+    const bulk = calls.find((call) => call.route === 'POST /api/v1/households/stores/bulk')
+    const stores = (bulk?.body as { stores: { name: string }[] }).stores
+    expect(stores.map((store) => store.name)).toEqual(['Aldi'])
+  })
+
   it('walks through the 5-step wizard and always lands on This Week', async () => {
     const user = userEvent.setup()
     let session = baseSession(null)
