@@ -8,6 +8,7 @@
 |---|---|---|---|---|---|
 | **1** | `HARDEN-1` | `docs/specs/harden-1-backend-planner-and-llm-hardening.md` | `feat/harden-1-backend-planner-and-llm-hardening` | **Higher** | **Yes — attach GPU Outpost!** *(re-run `stress_test_llm.py` to confirm latency/quality improvements)* |
 | **2** | `HARDEN-2` | `docs/specs/harden-2-frontend-mobile-a11y-and-ux-hardening.md` | `feat/harden-2-frontend-mobile-a11y-and-ux-hardening` | **Lite** | No *(100% offline Vitest + Playwright E2E)* |
+| **3** | `HARDEN-3` | `docs/specs/harden-3-planner-warnings-and-llm-throughput.md` | `feat/harden-3-planner-warnings-and-llm-throughput` | **Lite** | No *(100% offline pytest + E2E; tiny backend/config polish)* |
 
 ---
 
@@ -88,4 +89,43 @@ Inspect `git diff main...HEAD` line by line and verify:
 1. Push branch `feat/harden-2-frontend-mobile-a11y-and-ux-hardening` and open a Pull Request targeting `main`.
 2. **DO NOT merge the Pull Request into `main`.** Leave it open for human review and approval.
 3. Include in the PR description: summary of UI/mobile/a11y fixes mapped to QA finding IDs, Playwright E2E pass summary (31/31 active), and all quality gate results.
+```
+
+---
+
+## Prompt 3 — Launch `HARDEN-3` (Run After `HARDEN-2` Is Merged to `main`)
+
+```markdown
+Repository: babcoccl/grubgrid
+Spec ID: HARDEN-3
+Model Mode: Lite
+Skills to use when appropriate: caveman, caveman-compress, rtk, ponytail
+
+## Task
+Implement Spec ID `HARDEN-3` defined in:
+- Spec: `docs/specs/harden-3-planner-warnings-and-llm-throughput.md`
+
+Before writing any code, read:
+1. `AGENTS.md` (repository guardrails and required quality gates)
+2. `docs/specs/harden-3-planner-warnings-and-llm-throughput.md` (authoritative scope and acceptance criteria)
+
+## Strict Execution & Delivery Rules
+1. Start from the latest `main` branch (AFTER `HARDEN-2` is merged!) and create a new branch named:
+   `feat/harden-3-planner-warnings-and-llm-throughput`
+2. NEVER commit directly to `main`.
+3. **Keep scope strictly tight:** Zero Alembic migrations, zero frontend UI changes, and do NOT refactor Stage 4 variety/fallback selection logic in `backend/app/planner/engine.py` — ONLY move the 3 internal repair warning strings to `logger.info(...)`, deduplicate remaining user warnings, add `LLM_ENRICHMENT_CONCURRENCY` (default `1`, range `1..8`), and add opt-in `LLM_DISABLE_THINKING` (default `false`) wired through `Settings`, `LLMCoordinator`, `OpenAILLMAdapter`, `deps.py`, `stress_test_llm.py`, `.env.example`, and `infra/docker-compose.synology.yml`.
+4. Run all quality gates in `AGENTS.md` (`backend`, `frontend`, `extension`, and offline `scripts/run_e2e.sh`) cleanly.
+
+## Mandatory Self-Review Before Opening PR
+Inspect `git diff main...HEAD` line by line and verify:
+- [ ] Internal auto-repair messages (`"Rejected an invalid..."`, `"Rejected a recently shown..."`, `"Kept a recently shown..."`) are logged via `logger.info` and never placed in `generation_summary.warnings`; actionable user warnings remain and are deduplicated.
+- [ ] `LLM_ENRICHMENT_CONCURRENCY` defaults to `1` and supports `1..8` cleanly in `LLMCoordinator` while preserving interactive planner priority gating.
+- [ ] `LLM_DISABLE_THINKING` defaults to `False` (omitting `extra_body` when false, passing `extra_body={"chat_template_kwargs": {"enable_thinking": False}}` on JSON calls when true).
+- [ ] Both variables are forwarded in `infra/docker-compose.synology.yml` and documented in `.env.example`.
+- [ ] Zero migrations, zero frontend UI changes, zero secrets or personal IPs committed, and all CI gates pass (including 31/31 E2E).
+
+## Pull Request Output
+1. Push branch `feat/harden-3-planner-warnings-and-llm-throughput` and open a Pull Request targeting `main`.
+2. **DO NOT merge the Pull Request into `main`.** Leave it open for human review and approval.
+3. Include in the PR description: concise summary of the 3 changes and all quality gate results.
 ```
