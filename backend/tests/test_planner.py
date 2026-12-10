@@ -841,6 +841,16 @@ def test_avoid_merge_keeps_distinct_urls_for_shared_titles() -> None:
     assert merged == [first, second]
 
 
+def test_avoid_merge_dedupes_same_title_and_url_across_meal_records() -> None:
+    shared_url = "https://recipes.example.com/shared"
+    first = (uuid.uuid4(), "Shared Dinner", shared_url)
+    second = (uuid.uuid4(), "Shared Dinner", shared_url)
+
+    merged = _merge_avoid_entries([first, second])
+
+    assert merged == [first]
+
+
 async def test_regeneration_replaces_avoided_repeat_choice(
     client: AsyncClient, llm_provider: StubLLMProvider
 ) -> None:
