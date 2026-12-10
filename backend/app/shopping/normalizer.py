@@ -23,8 +23,9 @@ _MODIFIER_TOKENS = {
     "freshly",
     "ground",
     "cracked",
+    # "unsalted" strips (plain butter substitutes fine) but "salted" stays
+    # variety-significant, so pantry salted butter never hides needed unsalted butter.
     "unsalted",
-    "salted",
     "all",
     "purpose",
     "unbleached",

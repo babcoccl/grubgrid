@@ -329,6 +329,10 @@ def test_pantry_normalizer_varieties_and_slash_aliases() -> None:
     assert matches_pantry_on_hand("all-purpose flour", {"unbleached all-purpose flour"})
     # Compressed leading modifiers are not standalone ingredients.
     assert not matches_pantry_on_hand("vegetable / chicken broth", {"vegetable / canola oil"})
+    # Salted is variety-significant; unsalted butter still matches a plain butter pantry.
+    assert not matches_pantry_on_hand("unsalted butter", {"salted butter"})
+    assert matches_pantry_on_hand("unsalted butter", {"butter"})
+    assert not matches_pantry_on_hand("salted butter", {"unsalted butter"})
     # Slash-combined pantry presets cover each alternative ingredient.
     assert matches_pantry_on_hand("canola oil", {"vegetable / canola oil"})
     assert matches_pantry_on_hand("vegetable oil", {"vegetable / canola oil"})
