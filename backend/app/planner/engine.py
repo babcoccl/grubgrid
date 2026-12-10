@@ -1554,8 +1554,11 @@ def _resolve_weekly_choices(
     context: PlannerContext,
     discovery: DiscoveryContext,
     planned_days: list[int],
+    avoid_entries: Sequence[tuple[uuid.UUID | None, str]] | None = None,
 ) -> tuple[dict[int, ResolvedChoice], list[str], int, int]:
     warnings: list[str] = []
+    avoided_meal_ids = {meal_id for meal_id, _title in avoid_entries or [] if meal_id is not None}
+    avoided_title_keys = {canonicalize(title) for _meal_id, title in avoid_entries or []}
     favorites_count = 0
     new_count = 0
     drafts_by_day: dict[int, SlimPlannedSlotDraft] = {}
@@ -1573,6 +1576,7 @@ def _resolve_weekly_choices(
         custom_pre_prep_notes: str | None = None
         reasoning_badge: str | None = None
         matched_ids: list[str] = []
+        avoided_choice_rejected = False
         if proposal is not None:
             custom_kid_notes = (
                 proposal.custom_kid_notes if context.household.enable_kid_forks else None
@@ -1582,26 +1586,62 @@ def _resolve_weekly_choices(
             matched_ids = _valid_deal_ids(proposal.matched_deal_ids, context, day_of_week=day)
             if proposal.existing_meal_id is not None:
                 candidate_id = proposal.existing_meal_id
-                if candidate_id in context.eligible_by_id and candidate_id not in used_meal_ids:
+                if (
+                    candidate_id in context.eligible_by_id
+                    and candidate_id not in used_meal_ids
+                    and candidate_id not in avoided_meal_ids
+                ):
                     meal_id = candidate_id
                 else:
-                    warnings.append("Rejected an invalid or duplicate meal choice from the planner")
+                    avoided_choice_rejected = candidate_id in avoided_meal_ids
+                    warnings.append(
+                        "Rejected an invalid, duplicate, or recently shown meal choice "
+                        "from the planner"
+                    )
             if meal_id is None and proposal.new_meal is not None:
                 sanitized = _sanitize_new_meal(proposal.new_meal, context, discovery, warnings)
                 title_key = canonicalize(sanitized.title) if sanitized is not None else ""
-                if sanitized is not None and title_key not in used_new_titles:
+                if (
+                    sanitized is not None
+                    and title_key not in used_new_titles
+                    and title_key not in avoided_title_keys
+                ):
                     new_meal = sanitized
                     used_new_titles.add(title_key)
+                elif sanitized is not None and title_key in avoided_title_keys:
+                    avoided_choice_rejected = True
+                    warnings.append("Rejected a recently shown new meal choice from the planner")
 
         if meal_id is None and new_meal is None:
-            fallback = _unused_favorite(context, used_meal_ids)
+            if avoided_choice_rejected:
+                scraped_new = _scraped_new_meal(
+                    context,
+                    discovery,
+                    used_meal_ids,
+                    avoided_title_keys | used_new_titles,
+                )
+                if scraped_new is not None:
+                    new_meal = _sanitize_new_meal(scraped_new, context, discovery, warnings)
+                    if new_meal is not None:
+                        used_new_titles.add(canonicalize(new_meal.title))
+                        custom_kid_notes = None
+                        custom_pre_prep_notes = None
+                        matched_ids = []
+                        reasoning_badge = "Recipe from the web"
+            fallback = (
+                None
+                if meal_id is not None or new_meal is not None
+                else _unused_favorite(context, used_meal_ids, avoided_meal_ids)
+            )
+            if fallback is None and meal_id is None and new_meal is None:
+                fallback = _unused_favorite(context, used_meal_ids)
             if fallback is not None:
                 meal_id = fallback.id
                 custom_kid_notes = None
                 custom_pre_prep_notes = None
                 matched_ids = []
                 reasoning_badge = "Reliable family favorite"
-            else:
+            elif meal_id is None and new_meal is None:
                 warnings.append("Not enough safe meals were available to fill every dinner night")
 
         selected_title: str | None = None
@@ -1888,7 +1928,7 @@ async def _generate_plan_impl(
     )
     stage3_ms = round((time.perf_counter() - stage3_started) * 1000)
     choices, warnings, favorites_count, new_count = _resolve_weekly_choices(
-        draft, context, discovery, planned_days
+        draft, context, discovery, planned_days, avoid_entries
     )
 
     stage4_started = time.perf_counter()

@@ -423,7 +423,7 @@ async def _weekly(
     )
     if draft:
         choices, warnings, _favorites_count, _new_count = _resolve_weekly_choices(
-            draft, context, discovery, planned_days
+            draft, context, discovery, planned_days, current_meals
         )
         resolved_slots = []
         for slot in draft.slots:

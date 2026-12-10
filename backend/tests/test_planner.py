@@ -772,6 +772,26 @@ async def test_multi_week_regeneration_avoid_list_keeps_prior_titles(
     assert third_prompt.index("[RECENTLY PLANNED OR SHOWN") < third_prompt.index("Week One Meal")
 
 
+async def test_regeneration_replaces_avoided_repeat_choice(
+    client: AsyncClient, llm_provider: StubLLMProvider
+) -> None:
+    await _register(client, "avoided-repeat@example.com", dinners=1)
+    repeated = await _add_meal(client, "Repeated Chicken")
+    alternative = await _add_meal(client, "Alternative Chicken")
+    llm_provider.set_json_fixture(
+        "SlimPlannedWeekDraft",
+        {"slots": [_slot(1, existing_meal_id=repeated["id"])]},
+    )
+
+    first = await _generate(client, {"dinners_count": 1})
+    second = await _generate(client, {"dinners_count": 1})
+
+    first_slot = next(slot for slot in first["slots"] if slot["day_of_week"] == 1)
+    second_slot = next(slot for slot in second["slots"] if slot["day_of_week"] == 1)
+    assert first_slot["meal_id"] == repeated["id"]
+    assert second_slot["meal_id"] == alternative["id"]
+
+
 async def test_lock_unlock_is_idempotent_and_regeneration_is_always_editable(
     client: AsyncClient, llm_provider: StubLLMProvider
 ) -> None:
