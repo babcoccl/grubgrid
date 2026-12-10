@@ -96,10 +96,21 @@ export function OnboardingLaunchScreen({ zip }: { zip: string }) {
         if (exited.current) return
 
         updateStage('plan', 'active')
-        const { data: plan, error: planError } = await api.POST('/api/v1/meal-plans/generate', { body: { avoid_current_plan: false, replace_locked: true, use_deals: true } })
-        if (planError || !plan) throw new Error(errorMessage(planError, 'Could not generate your sample week.'))
+        const { data: existingWeek, error: existingWeekError } = await api.GET('/api/v1/meal-plans/current')
         if (exited.current) return
-        updateStage('plan', 'done')
+        if (existingWeekError) throw new Error(errorMessage(existingWeekError, 'Could not check whether this week already has a plan.'))
+
+        let plan: Schemas['MealPlanOut']
+        if (existingWeek?.plan) {
+          plan = existingWeek.plan
+          updateStage('plan', 'done', 'This week already has a plan; preserving your saved dinners instead of replacing them.')
+        } else {
+          const { data: generatedPlan, error: planError } = await api.POST('/api/v1/meal-plans/generate', { body: { avoid_current_plan: false, replace_locked: true, use_deals: true } })
+          if (planError || !generatedPlan) throw new Error(errorMessage(planError, 'Could not generate your sample week.'))
+          plan = generatedPlan
+          updateStage('plan', 'done')
+        }
+        if (exited.current) return
         updateStage('recipes', 'active')
 
         let mealPlan: Schemas['MealPlanOut'] = plan

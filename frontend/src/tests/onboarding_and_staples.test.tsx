@@ -704,6 +704,23 @@ describe('onboarding flow', () => {
     expect(calls.some((call) => call.route === 'GET /api/v1/meal-plans/current')).toBe(true)
   })
 
+  it('launch preserves an existing current week instead of regenerating it', async () => {
+    const user = userEvent.setup()
+    const { routes, state } = onboardingApi(baseSession(null))
+    state.plan = launchPlan()
+    const calls = mockApi(routes)
+    renderApp('/onboarding')
+    await reachStoresStep(user)
+    await user.type(screen.getByLabelText('ZIP code'), '04101')
+    await user.click(screen.getByRole('button', { name: 'Find local stores' }))
+    await user.click(await screen.findByRole('button', { name: /Aldi/ }))
+    await user.click(screen.getByRole('button', { name: 'Finish & Build My First Week' }))
+
+    expect(await screen.findByRole('heading', { name: 'This Week' })).toBeInTheDocument()
+    expect(calls.some((call) => call.route === 'POST /api/v1/meal-plans/generate')).toBe(false)
+    expect(calls.some((call) => call.route === 'POST /api/v1/shopping-lists/generate')).toBe(true)
+  })
+
   it('does not start sample planning after Continue to This Week now', async () => {
     const user = userEvent.setup()
     const { routes } = onboardingApi(baseSession(null))
