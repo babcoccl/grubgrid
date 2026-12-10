@@ -314,3 +314,52 @@ async def test_pantry_tenant_isolation(client_factory) -> None:
             else:
                 assert oil["status"] == "have_at_home"
                 assert oil["in_pantry"] is True
+
+
+def test_pantry_normalizer_varieties_and_slash_aliases() -> None:
+    # Distinct varieties sharing a stripped base must never match.
+    assert not matches_pantry_on_hand("dark chocolate chips", {"white chocolate chips"})
+    assert not matches_pantry_on_hand("brown rice", {"white rice"})
+    # Base form still matches its own variety-modified pantry entry both ways.
+    assert matches_pantry_on_hand("rice", {"white rice"})
+    assert matches_pantry_on_hand("white rice", {"white rice"})
+    # Slash-combined pantry presets cover each alternative ingredient.
+    assert matches_pantry_on_hand("canola oil", {"vegetable / canola oil"})
+    assert matches_pantry_on_hand("vegetable oil", {"vegetable / canola oil"})
+    assert matches_pantry_on_hand("panko", {"breadcrumbs / panko"})
+    assert matches_pantry_on_hand("breadcrumbs", {"breadcrumbs / panko"})
+    # ...without bleeding into unrelated ingredients.
+    assert not matches_pantry_on_hand("sesame oil", {"vegetable / canola oil"})
+    assert not matches_pantry_on_hand("vegetable broth", {"vegetable / canola oil"})
+
+
+async def test_pantry_restock_survives_regeneration(client: AsyncClient) -> None:
+    await _register(client, "pantry-restock@example.com")
+    resp = await client.post(
+        "/api/v1/staples",
+        json={
+            "display_name": "Olive oil",
+            "stock_mode": "always_on_hand",
+            "cadence": "as_needed",
+        },
+    )
+    assert resp.status_code == 201, resp.text
+    staple = resp.json()
+
+    # One-off restock: explicit add-to-list for the pantry staple.
+    resp = await client.post(f"/api/v1/staples/{staple['id']}/add-to-list")
+    assert resp.status_code == 200, resp.text
+
+    resp = await client.get("/api/v1/shopping-lists/current")
+    assert resp.status_code == 200
+    shopping = resp.json()["shopping_list"]
+    assert shopping is not None
+    oil = next(item for item in shopping["items"] if item["canonical_name"] == "olive oil")
+
+    # Regeneration must not drop the explicit restock request.
+    resp = await client.post("/api/v1/shopping-lists/generate", json={"allow_staples_only": True})
+    assert resp.status_code == 201, resp.text
+    items = [item for item in resp.json()["items"] if item["canonical_name"] == "olive oil"]
+    assert len(items) == 1
+    assert items[0]["source_type"] == "manual"
+    assert items[0]["status"] == oil["status"]

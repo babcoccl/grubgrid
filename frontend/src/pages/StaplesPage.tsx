@@ -203,6 +203,7 @@ type StapleFormDraft = {
   default_quantity: string
   default_unit: string
   category: NonNullable<StapleUpdate['category']>
+  stock_mode: StockMode
   default_store_id: string
   store_dirty: boolean
   preferred_product_url: string
@@ -217,6 +218,7 @@ function blankStapleDraft(staple: Staple): StapleFormDraft {
     default_quantity: staple.default_quantity?.toString() ?? '',
     default_unit: staple.default_unit ?? '',
     category: staple.category as NonNullable<StapleUpdate['category']>,
+    stock_mode: staple.stock_mode as StockMode,
     default_store_id: staple.default_store_id ?? '',
     store_dirty: false,
     preferred_product_url: staple.preferred_product_url ?? '',
@@ -253,6 +255,7 @@ function InlineEditStapleForm({
           display_name: form.display_name,
           default_unit: form.default_unit || null,
           category: form.category,
+          stock_mode: form.stock_mode,
           clear_preferred_product_url: form.product_url_dirty && !form.preferred_product_url.trim(),
           ...(form.product_url_dirty && form.preferred_product_url.trim()
             ? { preferred_product_url: form.preferred_product_url.trim() }
@@ -320,6 +323,17 @@ function InlineEditStapleForm({
               {categoryLabel(category)}
             </option>
           ))}
+        </select>
+      </label>
+      <label className="text-sm font-medium">
+        Stock mode
+        <select
+          className="input mt-1"
+          value={form.stock_mode}
+          onChange={(e) => setForm({ ...form, stock_mode: e.target.value as StockMode })}
+        >
+          <option value="buy_regularly">Buy regularly</option>
+          <option value="always_on_hand">Always in pantry</option>
         </select>
       </label>
       <label className="text-sm font-medium">
