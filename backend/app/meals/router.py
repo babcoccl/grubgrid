@@ -537,6 +537,7 @@ async def _bulk_refresh_photos_task(
                         select(Meal)
                         .where(Meal.id == meal_id, Meal.household_id == household_id)
                         .with_for_update()
+                        .execution_options(populate_existing=True)
                     )
                     if locked is None or locked.image_source == "upload":
                         await session.rollback()
