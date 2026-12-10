@@ -356,6 +356,27 @@ def test_planner_search_themes_never_leak_private_profile_details() -> None:
     assert all("family kitchen" not in query.lower() for query in queries)
 
 
+def test_planner_single_generic_household_name_does_not_block_themes() -> None:
+    profile = _profile_for_planner()
+    profile.deterministic.household_name = "Family"
+    profile.llm_brief.search_query_themes = ["easy family weeknight dinner"]
+    context = PlannerContext(
+        household=Household(id=uuid.uuid4(), name="Planner House", settings_json={}),
+        week_start_date=date(2026, 12, 6),
+        deals=[],
+        eligible_favorites=[],
+        ingredient_names={},
+        component_names={},
+        allergies=[],
+        dislikes=[],
+        profile=profile,
+    )
+
+    queries = _search_queries(context, desired_new=1, rng=random.Random(1))  # noqa: S311
+
+    assert queries[0] == "italian easy family weeknight dinner recipe"
+
+
 def test_planner_family_household_name_does_not_block_family_themes() -> None:
     profile = _profile_for_planner()
     profile.deterministic.household_name = "The Smith Family"

@@ -594,8 +594,10 @@ def _private_search_phrases(context: PlannerContext) -> list[str]:
     if context.profile is None:
         return []
     facts = context.profile.deterministic
+    household_name_words = _normalized_search_text(facts.household_name).split()
+    household_phrases = [facts.household_name] if len(household_name_words) > 1 else []
     return [
-        facts.household_name,
+        *household_phrases,
         facts.dietary_notes or "",
         *facts.hard_allergies,
         *facts.household_dislikes,
