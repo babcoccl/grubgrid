@@ -70,6 +70,7 @@ const starterPack: Schemas['StaplePresetOut'][] = [
     category: 'dairy',
     staple_group: 'school_lunch',
     cadence: 'weekly',
+    stock_mode: 'buy_regularly',
   },
   {
     display_name: 'Milk',
@@ -78,6 +79,7 @@ const starterPack: Schemas['StaplePresetOut'][] = [
     category: 'dairy',
     staple_group: 'breakfast',
     cadence: 'weekly',
+    stock_mode: 'buy_regularly',
   },
 ]
 
@@ -108,6 +110,7 @@ function stapleOut(overrides: Partial<Schemas['StapleOut']>): Schemas['StapleOut
     category: 'dairy',
     staple_group: 'breakfast',
     cadence: 'weekly',
+    stock_mode: 'buy_regularly',
     default_store_id: null,
     is_active: true,
     preferred_product_url: null,
@@ -505,6 +508,114 @@ describe('staples page', () => {
     const saveCall = [...calls].reverse().find((call) => call.route === 'PATCH /api/v1/staples/st1')
     expect(saveCall?.body).not.toHaveProperty('default_store_id')
     expect(saveCall?.body).toMatchObject({ clear_default_store: false })
+  })
+
+
+
+  it('switches between Buy Regularly and Always in Pantry tabs and quick-picks pantry basics', async () => {
+    const user = userEvent.setup()
+    const pantryPack: Schemas['StaplePresetOut'][] = [
+      ...starterPack,
+      {
+        display_name: 'Olive oil',
+        default_quantity: 1,
+        default_unit: 'bottle',
+        category: 'pantry',
+        staple_group: 'oils_vinegars',
+        cadence: 'as_needed',
+        stock_mode: 'always_on_hand',
+      },
+      {
+        display_name: 'Salt',
+        default_quantity: 1,
+        default_unit: 'container',
+        category: 'pantry',
+        staple_group: 'spices',
+        cadence: 'as_needed',
+        stock_mode: 'always_on_hand',
+      },
+    ]
+    let staples: Schemas['StapleOut'][] = [
+      stapleOut({}),
+      stapleOut({
+        id: 'st-oil',
+        canonical_name: 'olive oil',
+        display_name: 'Olive oil',
+        stock_mode: 'always_on_hand',
+        cadence: 'as_needed',
+        category: 'pantry',
+      }),
+    ]
+    const calls = mockApi({
+      ...commonRoutes(baseSession('2030-01-01T00:00:00Z')),
+      'GET /api/v1/staples': () => ({ status: 200, body: staples }),
+      'GET /api/v1/staples/starter-pack': () => ({ status: 200, body: pantryPack }),
+      'GET /api/v1/households/stores': () => ({ status: 200, body: [] }),
+      'POST /api/v1/staples': (body) => {
+        const request = body as { display_name: string; stock_mode: string; cadence: string }
+        staples = [
+          ...staples,
+          stapleOut({
+            id: 'st-new',
+            display_name: request.display_name,
+            canonical_name: request.display_name.toLowerCase(),
+            stock_mode: request.stock_mode as Schemas['StapleOut']['stock_mode'],
+            cadence: request.cadence,
+          }),
+        ]
+        return { status: 201, body: staples.at(-1) }
+      },
+      'POST /api/v1/staples/bulk': (body) => {
+        const items = (body as { items: { display_name: string; stock_mode: string }[] }).items
+        staples = [
+          ...staples,
+          ...items.map((item, index) =>
+            stapleOut({
+              id: `st-bulk-${index}`,
+              display_name: item.display_name,
+              canonical_name: item.display_name.toLowerCase(),
+              stock_mode: item.stock_mode as Schemas['StapleOut']['stock_mode'],
+              cadence: 'as_needed',
+              category: 'pantry',
+            }),
+          ),
+        ]
+        return { status: 201, body: { created: staples, skipped_count: 0 } }
+      },
+    })
+    renderApp('/staples')
+
+    // Default tab: Buy Regularly shows Milk, hides Olive oil.
+    expect(await screen.findByText('Milk')).toBeInTheDocument()
+    expect(screen.queryByText('Olive oil')).not.toBeInTheDocument()
+
+    // Switch to the pantry tab.
+    await user.click(screen.getByRole('tab', { name: 'Always in Pantry' }))
+    expect(await screen.findByText('Olive oil')).toBeInTheDocument()
+    expect(screen.queryByText('Milk')).not.toBeInTheDocument()
+    expect(screen.getByText(/Auto-marked/)).toBeInTheDocument()
+
+    // Quick add on pantry tab defaults to always_on_hand + as_needed.
+    await user.type(screen.getByLabelText('Staple name'), 'Cumin')
+    await user.click(screen.getByRole('button', { name: /^Add$/ }))
+    await waitFor(() => expect(calls.some((c) => c.route === 'POST /api/v1/staples')).toBe(true))
+    const createCall = calls.find((c) => c.route === 'POST /api/v1/staples')
+    expect(createCall?.body).toMatchObject({ stock_mode: 'always_on_hand', cadence: 'as_needed' })
+    expect(await screen.findByText('Cumin')).toBeInTheDocument()
+
+    // Quick-pick pantry basics: select all, bulk add.
+    await user.click(screen.getByRole('button', { name: /Quick-pick pantry basics/ }))
+    await user.click(await screen.findByRole('button', { name: 'Select all basics' }))
+    await user.click(screen.getByRole('button', { name: /Add \d+ selected staples/ }))
+    await waitFor(() => expect(calls.some((c) => c.route === 'POST /api/v1/staples/bulk')).toBe(true))
+    const bulkCall = calls.find((c) => c.route === 'POST /api/v1/staples/bulk')
+    const bulkItems = (bulkCall?.body as { items: { display_name: string; stock_mode: string }[] }).items
+    // Olive oil is already tracked, so only Salt is new; all are always_on_hand.
+    expect(bulkItems.length).toBeGreaterThan(0)
+    expect(bulkItems.every((item) => item.stock_mode === 'always_on_hand')).toBe(true)
+    expect(bulkItems.map((item) => item.display_name)).toContain('Salt')
+    expect(bulkItems.map((item) => item.display_name)).not.toContain('Olive oil')
+    expect(bulkItems.map((item) => item.display_name)).not.toContain('Milk')
   })
 
 })

@@ -28,6 +28,7 @@ class ShoppingListItemOut(BaseModel):
     source_routine_titles: list[str] = Field(default_factory=list)
     deal_badge: str | None
     status: Status
+    in_pantry: bool = False
     preferred_product_url: str | None
     preferred_product_label: str | None = None
     sort_order: int

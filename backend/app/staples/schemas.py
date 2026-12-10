@@ -8,8 +8,18 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 from app.households.schemas import validate_url_template
 
 Category = Literal["produce", "meat", "dairy", "pantry", "frozen", "bakery", "household", "other"]
-StapleGroup = Literal["school_lunch", "breakfast", "pantry_core", "household"]
+StapleGroup = Literal[
+    "school_lunch",
+    "breakfast",
+    "pantry_core",
+    "household",
+    "oils_vinegars",
+    "spices",
+    "condiments",
+    "baking_dry",
+]
 Cadence = Literal["weekly", "biweekly", "as_needed"]
+StockMode = Literal["buy_regularly", "always_on_hand"]
 
 UrlField = _Ann[str | None, AfterValidator(validate_url_template)]
 
@@ -25,6 +35,7 @@ class StaplePresetOut(BaseModel):
     category: Category
     staple_group: StapleGroup
     cadence: Cadence
+    stock_mode: StockMode = "buy_regularly"
 
 
 class StapleCreateRequest(BaseModel):
@@ -34,6 +45,7 @@ class StapleCreateRequest(BaseModel):
     category: Category = "other"
     staple_group: StapleGroup = "pantry_core"
     cadence: Cadence = "weekly"
+    stock_mode: StockMode = "buy_regularly"
     default_store_id: uuid.UUID | None = None
     is_active: bool = True
     preferred_product_url: UrlField = None
@@ -51,6 +63,7 @@ class StapleUpdateRequest(BaseModel):
     category: Category | None = None
     staple_group: StapleGroup | None = None
     cadence: Cadence | None = None
+    stock_mode: StockMode | None = None
     default_store_id: uuid.UUID | None = None
     clear_default_store: bool = False
     is_active: bool | None = None
@@ -70,6 +83,7 @@ class StapleOut(BaseModel):
     category: str
     staple_group: str
     cadence: str
+    stock_mode: str
     default_store_id: uuid.UUID | None
     is_active: bool
     preferred_product_url: str | None

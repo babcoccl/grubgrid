@@ -265,6 +265,7 @@ describe('weekly deals page', () => {
                       source_routine_titles: [],
                       deal_badge: 'Hannaford $1.99/lb',
                       status: 'needed',
+                      in_pantry: false,
                       preferred_product_url: null,
                       preferred_product_label: null,
                       sort_order: 0,

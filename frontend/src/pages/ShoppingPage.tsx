@@ -176,6 +176,11 @@ function ItemRow({
               </span>
             )}
             {item.deal_badge && <span className="badge-deal">{item.deal_badge}</span>}
+            {item.in_pantry && (
+              <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300">
+                In pantry
+              </span>
+            )}
           </div>
           <p className="muted mt-0.5 truncate text-xs">{provenance(item)}</p>
         </div>
@@ -339,6 +344,11 @@ function DismissedDrawer({
           {items.map((item) => (
             <li key={item.id} className="flex items-center gap-2 py-2" data-testid={`dismissed-${item.canonical_name}`}>
               <span className="muted flex-1 text-sm line-through">{item.display_name}</span>
+              {item.in_pantry && (
+                <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300">
+                  In pantry
+                </span>
+              )}
               <button
                 type="button"
                 className="btn btn-secondary px-2 py-1 text-xs"

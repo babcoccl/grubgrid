@@ -5581,6 +5581,11 @@
             "title": "Id",
             "type": "string"
           },
+          "in_pantry": {
+            "default": false,
+            "title": "In Pantry",
+            "type": "boolean"
+          },
           "is_primary_curbside": {
             "title": "Is Primary Curbside",
             "type": "boolean"
@@ -6158,9 +6163,22 @@
               "school_lunch",
               "breakfast",
               "pantry_core",
-              "household"
+              "household",
+              "oils_vinegars",
+              "spices",
+              "condiments",
+              "baking_dry"
             ],
             "title": "Staple Group",
+            "type": "string"
+          },
+          "stock_mode": {
+            "default": "buy_regularly",
+            "enum": [
+              "buy_regularly",
+              "always_on_hand"
+            ],
+            "title": "Stock Mode",
             "type": "string"
           }
         },
@@ -6262,6 +6280,10 @@
             "title": "Staple Group",
             "type": "string"
           },
+          "stock_mode": {
+            "title": "Stock Mode",
+            "type": "string"
+          },
           "updated_at": {
             "format": "date-time",
             "title": "Updated At",
@@ -6277,6 +6299,7 @@
           "category",
           "staple_group",
           "cadence",
+          "stock_mode",
           "default_store_id",
           "is_active",
           "preferred_product_url",
@@ -6343,9 +6366,22 @@
               "school_lunch",
               "breakfast",
               "pantry_core",
-              "household"
+              "household",
+              "oils_vinegars",
+              "spices",
+              "condiments",
+              "baking_dry"
             ],
             "title": "Staple Group",
+            "type": "string"
+          },
+          "stock_mode": {
+            "default": "buy_regularly",
+            "enum": [
+              "buy_regularly",
+              "always_on_hand"
+            ],
+            "title": "Stock Mode",
             "type": "string"
           }
         },
@@ -6499,7 +6535,11 @@
                   "school_lunch",
                   "breakfast",
                   "pantry_core",
-                  "household"
+                  "household",
+                  "oils_vinegars",
+                  "spices",
+                  "condiments",
+                  "baking_dry"
                 ],
                 "type": "string"
               },
@@ -6508,6 +6548,21 @@
               }
             ],
             "title": "Staple Group"
+          },
+          "stock_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "buy_regularly",
+                  "always_on_hand"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stock Mode"
           }
         },
         "title": "StapleUpdateRequest",
@@ -10780,7 +10835,11 @@
                     "school_lunch",
                     "breakfast",
                     "pantry_core",
-                    "household"
+                    "household",
+                    "oils_vinegars",
+                    "spices",
+                    "condiments",
+                    "baking_dry"
                   ],
                   "type": "string"
                 },
@@ -10816,6 +10875,26 @@
               "default": false,
               "title": "Active Only",
               "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "stock_mode",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "buy_regularly",
+                    "always_on_hand"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Stock Mode"
             }
           },
           {
@@ -10951,6 +11030,28 @@
     "/api/v1/staples/starter-pack": {
       "get": {
         "operationId": "starter_pack_api_v1_staples_starter_pack_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "stock_mode",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "buy_regularly",
+                    "always_on_hand"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Stock Mode"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -10965,6 +11066,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "Starter Pack",

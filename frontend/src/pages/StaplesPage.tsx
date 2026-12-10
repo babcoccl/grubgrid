@@ -21,6 +21,15 @@ const GROUPS = [
   { value: 'household', label: 'Household' },
 ] as const
 
+const PANTRY_GROUPS = [
+  { value: 'oils_vinegars', label: 'Oils & Vinegars' },
+  { value: 'spices', label: 'Spices & Seasonings' },
+  { value: 'condiments', label: 'Sauces & Condiments' },
+  { value: 'baking_dry', label: 'Baking & Dry Goods' },
+] as const
+
+type StockMode = 'buy_regularly' | 'always_on_hand'
+
 type GroupMode = 'store' | 'category'
 
 function useStapleMutations() {
@@ -65,13 +74,27 @@ function useStapleMutations() {
   return { addToList, deactivate, assignStore, remove }
 }
 
-function StarterPackDrawer({ existing, onClose }: { existing: Set<string>; onClose: () => void }) {
+function StarterPackDrawer({
+  existing,
+  stockMode,
+  onClose,
+}: {
+  existing: Set<string>
+  stockMode: StockMode
+  onClose: () => void
+}) {
   const queryClient = useQueryClient()
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const starterPack = useQuery({
-    queryKey: ['starter-pack'],
-    queryFn: async () => (await api.GET('/api/v1/staples/starter-pack')).data ?? [],
+    queryKey: ['starter-pack', stockMode],
+    queryFn: async () =>
+      (
+        await api.GET('/api/v1/staples/starter-pack', {
+          params: { query: { stock_mode: stockMode } },
+        })
+      ).data ?? [],
   })
+  const groups = stockMode === 'always_on_hand' ? PANTRY_GROUPS : GROUPS
   const addSelected = useMutation({
     mutationFn: async () => {
       const items = (starterPack.data ?? [])
@@ -83,6 +106,7 @@ function StarterPackDrawer({ existing, onClose }: { existing: Set<string>; onClo
           category: item.category,
           staple_group: item.staple_group,
           cadence: item.cadence,
+          stock_mode: item.stock_mode,
           is_active: true,
         }))
       if (!items.length) return
@@ -95,20 +119,31 @@ function StarterPackDrawer({ existing, onClose }: { existing: Set<string>; onClo
     },
   })
 
+  const selectAll = () =>
+    setSelected(
+      new Set(
+        (starterPack.data ?? [])
+          .filter((item) => item.stock_mode === stockMode && !existing.has(item.display_name.toLowerCase()))
+          .map((item) => item.display_name),
+      ),
+    )
+
   return (
     <div className="mt-4 rounded-2xl border border-stone-200 bg-stone-50 p-4 dark:border-stone-800 dark:bg-stone-950/50" role="dialog" aria-label="Starter pack">
       <div className="mb-3 flex items-center justify-between">
-        <h2 className="font-semibold">Quick-Pick Starter Staples</h2>
+        <h2 className="font-semibold">
+          {stockMode === 'always_on_hand' ? 'Quick-Pick Pantry Basics' : 'Quick-Pick Starter Staples'}
+        </h2>
         <button type="button" onClick={onClose} aria-label="Close starter pack" className="btn px-2">
           <X className="size-4" aria-hidden="true" />
         </button>
       </div>
-      {GROUPS.map((group) => (
+      {groups.map((group) => (
         <div key={group.value} className="mb-4">
           <h3 className="mb-2 text-sm font-medium">{group.label}</h3>
           <div className="flex flex-wrap gap-2">
             {(starterPack.data ?? [])
-              .filter((item: StaplePreset) => item.staple_group === group.value)
+              .filter((item: StaplePreset) => item.staple_group === group.value && item.stock_mode === stockMode)
               .map((item) => {
                 const added = existing.has(item.display_name.toLowerCase())
                 const isSelected = selected.has(item.display_name)
@@ -146,14 +181,19 @@ function StarterPackDrawer({ existing, onClose }: { existing: Set<string>; onClo
           {addSelected.error.message}
         </p>
       )}
-      <button
-        type="button"
-        className="btn btn-primary"
-        disabled={addSelected.isPending || !selected.size}
-        onClick={() => addSelected.mutate()}
-      >
-        Add {selected.size ? `${selected.size} ` : ''}selected staples
-      </button>
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          className="btn btn-primary"
+          disabled={addSelected.isPending || !selected.size}
+          onClick={() => addSelected.mutate()}
+        >
+          Add {selected.size ? `${selected.size} ` : ''}selected staples
+        </button>
+        <button type="button" className="btn btn-secondary" onClick={selectAll}>
+          {stockMode === 'always_on_hand' ? 'Select all basics' : 'Select all'}
+        </button>
+      </div>
     </div>
   )
 }
@@ -163,6 +203,7 @@ type StapleFormDraft = {
   default_quantity: string
   default_unit: string
   category: NonNullable<StapleUpdate['category']>
+  stock_mode: StockMode
   default_store_id: string
   store_dirty: boolean
   preferred_product_url: string
@@ -177,6 +218,7 @@ function blankStapleDraft(staple: Staple): StapleFormDraft {
     default_quantity: staple.default_quantity?.toString() ?? '',
     default_unit: staple.default_unit ?? '',
     category: staple.category as NonNullable<StapleUpdate['category']>,
+    stock_mode: staple.stock_mode as StockMode,
     default_store_id: staple.default_store_id ?? '',
     store_dirty: false,
     preferred_product_url: staple.preferred_product_url ?? '',
@@ -213,6 +255,7 @@ function InlineEditStapleForm({
           display_name: form.display_name,
           default_unit: form.default_unit || null,
           category: form.category,
+          stock_mode: form.stock_mode,
           clear_preferred_product_url: form.product_url_dirty && !form.preferred_product_url.trim(),
           ...(form.product_url_dirty && form.preferred_product_url.trim()
             ? { preferred_product_url: form.preferred_product_url.trim() }
@@ -280,6 +323,17 @@ function InlineEditStapleForm({
               {categoryLabel(category)}
             </option>
           ))}
+        </select>
+      </label>
+      <label className="text-sm font-medium">
+        Stock mode
+        <select
+          className="input mt-1"
+          value={form.stock_mode}
+          onChange={(e) => setForm({ ...form, stock_mode: e.target.value as StockMode })}
+        >
+          <option value="buy_regularly">Buy regularly</option>
+          <option value="always_on_hand">Always in pantry</option>
         </select>
       </label>
       <label className="text-sm font-medium">
@@ -432,6 +486,7 @@ export function StaplesPage() {
   const editDrafts = useRef(new Map<string, StapleFormDraft>())
   const [groupMode, setGroupMode] = useState<GroupMode>('category')
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set())
+  const [stockMode, setStockMode] = useState<StockMode>('buy_regularly')
 
   const [quickName, setQuickName] = useState('')
   const [quickStore, setQuickStore] = useState('')
@@ -452,7 +507,8 @@ export function StaplesPage() {
         body: {
           display_name: quickName.trim(),
           staple_group: 'pantry_core',
-          cadence: 'weekly',
+          cadence: stockMode === 'always_on_hand' ? 'as_needed' : 'weekly',
+          stock_mode: stockMode,
           default_store_id: quickStore || null,
           is_active: true,
           category: 'other',
@@ -476,13 +532,14 @@ export function StaplesPage() {
 
   const filtered = useMemo(() => {
     return (staples.data ?? []).filter((staple) => {
+      if (staple.stock_mode !== stockMode) return false
       if (storeFilter === 'unassigned' && staple.default_store_id !== null) return false
       if (storeFilter !== 'all' && storeFilter !== 'unassigned' && staple.default_store_id !== storeFilter) return false
       if (activeOnly && !staple.is_active) return false
       if (search && !staple.display_name.toLowerCase().includes(search.toLowerCase())) return false
       return true
     })
-  }, [staples.data, storeFilter, activeOnly, search])
+  }, [staples.data, storeFilter, activeOnly, search, stockMode])
 
   const existingCanonicals = useMemo(
     () => new Set((staples.data ?? []).map((s) => s.canonical_name)),
@@ -573,6 +630,34 @@ export function StaplesPage() {
         <RoutinesManager />
       ) : (
         <>
+      <div className="mb-4 inline-flex rounded-full border border-stone-200 bg-white p-1 dark:border-stone-800 dark:bg-stone-900" role="tablist" aria-label="Stock mode">
+        {([
+          ['buy_regularly', 'Buy Regularly'],
+          ['always_on_hand', 'Always in Pantry'],
+        ] as const).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            role="tab"
+            aria-selected={stockMode === value}
+            className={`rounded-full px-4 py-1.5 text-sm font-semibold ${
+              stockMode === value
+                ? 'bg-emerald-600 text-white'
+                : 'text-stone-600 hover:bg-stone-100 dark:text-stone-400 dark:hover:bg-stone-800'
+            }`}
+            onClick={() => setStockMode(value)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {stockMode === 'always_on_hand' && (
+        <p className="muted mb-4 text-sm">
+          Auto-marked &lsquo;Already Have It&rsquo; on your weekly shopping list so oils and spices don&rsquo;t clutter your cart.
+        </p>
+      )}
+
       <section className="card" aria-label="Quick add">
         <form onSubmit={submitQuickAdd} className="flex flex-wrap items-center gap-2">
           <input
@@ -611,10 +696,10 @@ export function StaplesPage() {
           onClick={() => setShowStarterPack((prev) => !prev)}
         >
           <Sparkles className="size-4" aria-hidden="true" />
-          Quick-Pick Starter Staples
+          {stockMode === 'always_on_hand' ? 'Quick-pick pantry basics' : 'Quick-Pick Starter Staples'}
         </button>
         {showStarterPack && (
-          <StarterPackDrawer existing={existingCanonicals} onClose={() => setShowStarterPack(false)} />
+          <StarterPackDrawer existing={existingCanonicals} stockMode={stockMode} onClose={() => setShowStarterPack(false)} />
         )}
       </section>
 
@@ -718,7 +803,11 @@ export function StaplesPage() {
           </p>
           {!(staples.data ?? []).length && (
             <>
-              <p className="muted text-sm">Start with the starter pack — common family staples in one tap.</p>
+              <p className="muted text-sm">
+                {stockMode === 'always_on_hand'
+                  ? 'Start with the pantry basics — oils, spices, and condiments in one tap.'
+                  : 'Start with the starter pack — common family staples in one tap.'}
+              </p>
               <button type="button" className="btn btn-primary mt-1" onClick={() => setShowStarterPack(true)}>
                 <Sparkles className="size-4" aria-hidden="true" />
                 Open Starter Pack
