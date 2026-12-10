@@ -4,8 +4,13 @@ import uuid
 from httpx import AsyncClient
 from sqlalchemy import select
 
+from app.adapters.llm.coordinator import (
+    background_enrichment_slot,
+    interactive_llm_priority,
+    shutdown_llm_coordinator,
+)
 from app.adapters.llm.stub import StubLLMProvider
-from app.adapters.recipes.base import ScrapedRecipe
+from app.adapters.recipes.base import RecipeFetchError, ScrapedRecipe
 from app.adapters.recipes.stub import StubRecipeFetcher
 from app.meals.enrichment import enrich_meal_task
 from app.meals.models import Meal, MealComponent, MealIngredient
@@ -229,18 +234,68 @@ async def test_enrichment_failure_and_manual_retry(
     assert detail["enrichment_error"] is None
 
 
-async def test_recipe_fetch_failure_marks_meal_failed(
+async def test_blocked_recipe_url_falls_back_to_title_enrichment(
+    client: AsyncClient, llm_provider: StubLLMProvider, recipe_fetcher: StubRecipeFetcher
+) -> None:
+    await _register(client, "fetch-fallback@example.com")
+    source_url = "https://recipes.example.com/recipes/honey-garlic-salmon/"
+    recipe_fetcher.error = RecipeFetchError("Recipe fetch failed with status 403", status_code=403)
+    resp = await client.post("/api/v1/meals", json={"source_url": source_url})
+    assert resp.status_code == 201
+    detail = (await client.get(f"/api/v1/meals/{resp.json()['id']}")).json()
+    assert detail["enrichment_status"] == "ready"
+    assert detail["source_url"] == source_url
+    assert detail["enrichment_notice"] == "This site was blocked — generated meal based on title."
+    assert "Honey Garlic Salmon" in llm_provider.calls[-1]["user_prompt"]
+
+
+async def test_blocked_recipe_url_without_title_has_friendly_error(
     client: AsyncClient, recipe_fetcher: StubRecipeFetcher
 ) -> None:
-    await _register(client, "fetch-failure@example.com")
-    recipe_fetcher.error = RuntimeError("blocked recipe host")
+    await _register(client, "fetch-no-title@example.com")
+    recipe_fetcher.error = RecipeFetchError("Recipe fetch failed with status 403", status_code=403)
     resp = await client.post(
-        "/api/v1/meals", json={"source_url": "https://recipes.example.com/private"}
+        "/api/v1/meals", json={"source_url": "https://recipes.example.com/recipes/12345/print"}
     )
     assert resp.status_code == 201
     detail = (await client.get(f"/api/v1/meals/{resp.json()['id']}")).json()
     assert detail["enrichment_status"] == "failed"
-    assert "blocked recipe host" in detail["enrichment_error"]
+    assert detail["enrichment_error"] == (
+        "This recipe site blocked automatic import. Use Enrich from Title or "
+        "Paste Recipe Text to finish this meal."
+    )
+
+
+async def test_enrichment_normalizes_flags_steps_and_to_taste_units(
+    client: AsyncClient, llm_provider: StubLLMProvider
+) -> None:
+    await _register(client, "normalize-enrich@example.com")
+    fixture = meal_enrichment_fixture()
+    fixture["allergen_flags"] = ["Gluten", "DAIRY", "gluten"]
+    fixture["components"][0]["instructions"] = "1. Preheat oven. 2. Toss potatoes. 3. Bake 25 min."
+    fixture["ingredients"].append(
+        {
+            "display_name": "Olive oil",
+            "quantity": None,
+            "unit": None,
+            "category": "pantry",
+            "is_optional": False,
+            "for_kid_variation": False,
+        }
+    )
+    llm_provider.set_json_fixture("MealEnrichmentResult", fixture)
+    resp = await client.post("/api/v1/meals", json={"raw_input": "Tacos"})
+    assert resp.status_code == 201
+    detail = (await client.get(f"/api/v1/meals/{resp.json()['id']}")).json()
+    assert detail["allergen_flags"] == ["gluten", "dairy"]
+    main = next(component for component in detail["components"] if component["role"] == "main")
+    assert main["instructions"] == "1. Preheat oven.\n2. Toss potatoes.\n3. Bake 25 min."
+    oil = next(
+        ingredient
+        for ingredient in detail["ingredients"]
+        if ingredient["display_name"] == "Olive oil"
+    )
+    assert oil["unit"] == "to taste"
 
 
 async def test_ai_discovered_meal_enriches_from_saved_brief_when_refetch_fails(
@@ -597,7 +652,7 @@ async def test_feedback_during_enrichment_does_not_discard_completed_recipe(
     assert detail["avg_rating"] == 5.0
 
 
-async def test_duplicate_enrichment_tasks_do_not_mark_success_failed(
+async def test_duplicate_enrichment_tasks_are_deduplicated(
     client: AsyncClient, llm_provider: StubLLMProvider, recipe_fetcher: StubRecipeFetcher
 ) -> None:
     await _register(client, "duplicate-enrich@example.com")
@@ -613,32 +668,177 @@ async def test_duplicate_enrichment_tasks_do_not_mark_success_failed(
         household_id = meal.household_id
 
     started_count = 0
-    both_started = asyncio.Event()
+    first_started = asyncio.Event()
     release = asyncio.Event()
     original_complete_json = llm_provider.complete_json
 
     async def blocking_complete_json(**kwargs):
         nonlocal started_count
         started_count += 1
-        if started_count == 2:
-            both_started.set()
+        first_started.set()
         await release.wait()
         return await original_complete_json(**kwargs)
 
     llm_provider.complete_json = blocking_complete_json
-    tasks = [
-        asyncio.create_task(
-            enrich_meal_task(meal_id, household_id, TestSession, llm_provider, recipe_fetcher)
-        )
-        for _ in range(2)
-    ]
-    await asyncio.wait_for(both_started.wait(), timeout=1)
+    first = asyncio.create_task(
+        enrich_meal_task(meal_id, household_id, TestSession, llm_provider, recipe_fetcher)
+    )
+    await asyncio.wait_for(first_started.wait(), timeout=1)
+    second = asyncio.create_task(
+        enrich_meal_task(meal_id, household_id, TestSession, llm_provider, recipe_fetcher)
+    )
     release.set()
-    await asyncio.gather(*tasks)
+    await asyncio.gather(first, second)
 
     detail = (await client.get(f"/api/v1/meals/{meal_id}")).json()
     assert detail["enrichment_status"] == "ready"
     assert detail["enrichment_error"] is None
+    assert started_count == 1
+
+
+async def test_interactive_priority_holds_background_enrichment(
+    client: AsyncClient, llm_provider: StubLLMProvider, recipe_fetcher: StubRecipeFetcher
+) -> None:
+    await _register(client, "priority-enrich@example.com")
+    resp = await client.post(
+        "/api/v1/meals", json={"title": "Priority meal", "raw_input": "Tacos", "auto_enrich": False}
+    )
+    meal_id = uuid.UUID(resp.json()["id"])
+    async with TestSession() as session:
+        meal = await session.get(Meal, meal_id)
+        assert meal is not None
+        meal.enrichment_status = "pending"
+        await session.commit()
+        household_id = meal.household_id
+
+    llm_provider.calls.clear()
+    async with interactive_llm_priority(household_id):
+        task = asyncio.create_task(
+            enrich_meal_task(meal_id, household_id, TestSession, llm_provider, recipe_fetcher)
+        )
+        await asyncio.sleep(0)
+        assert llm_provider.calls == []
+    await task
+    assert len(llm_provider.calls) == 1
+
+
+async def test_interactive_priority_cancels_queued_background_slot() -> None:
+    household_id = uuid.uuid4()
+    first_started = asyncio.Event()
+    release = asyncio.Event()
+    second_outcomes: list[bool] = []
+
+    async def first() -> None:
+        async with background_enrichment_slot(household_id, uuid.uuid4()) as should_run:
+            if should_run:
+                first_started.set()
+                await release.wait()
+
+    async def second() -> None:
+        async with background_enrichment_slot(household_id, uuid.uuid4()) as should_run:
+            second_outcomes.append(should_run)
+
+    first_task = asyncio.create_task(first())
+    await asyncio.wait_for(first_started.wait(), timeout=1)
+    second_task = asyncio.create_task(second())
+    await asyncio.sleep(0)
+    async with interactive_llm_priority(household_id):
+        pass
+    release.set()
+    await asyncio.gather(first_task, second_task)
+
+    assert second_outcomes == [False]
+
+
+async def test_cancelled_linked_enrichment_requeues_after_interactive_priority(
+    client: AsyncClient, llm_provider: StubLLMProvider, recipe_fetcher: StubRecipeFetcher
+) -> None:
+    await _register(client, "cancel-requeue-enrich@example.com")
+    resp = await client.post(
+        "/api/v1/meals", json={"title": "Still planned", "raw_input": "Tacos", "auto_enrich": False}
+    )
+    meal_id = uuid.UUID(resp.json()["id"])
+    async with TestSession() as session:
+        meal = await session.get(Meal, meal_id)
+        assert meal is not None
+        meal.enrichment_status = "pending"
+        await session.commit()
+        household_id = meal.household_id
+
+    first_started = asyncio.Event()
+    release_first = asyncio.Event()
+
+    async def occupy_background_slot() -> None:
+        async with background_enrichment_slot(household_id, uuid.uuid4()) as decision:
+            if decision:
+                first_started.set()
+                await release_first.wait()
+
+    first_task = asyncio.create_task(occupy_background_slot())
+    await asyncio.wait_for(first_started.wait(), timeout=1)
+    llm_provider.calls.clear()
+    enrichment_task = asyncio.create_task(
+        enrich_meal_task(meal_id, household_id, TestSession, llm_provider, recipe_fetcher)
+    )
+    await asyncio.sleep(0.05)
+    async with interactive_llm_priority(household_id):
+        pass
+    release_first.set()
+    await asyncio.gather(first_task, enrichment_task)
+
+    assert len(llm_provider.calls) == 1
+    detail = (await client.get(f"/api/v1/meals/{meal_id}")).json()
+    assert detail["enrichment_status"] == "ready"
+
+
+async def test_coordinator_shutdown_cancels_queued_enrichment(
+    client: AsyncClient, llm_provider: StubLLMProvider, recipe_fetcher: StubRecipeFetcher
+) -> None:
+    await _register(client, "shutdown-enrich@example.com")
+    resp = await client.post(
+        "/api/v1/meals", json={"title": "Shutdown meal", "raw_input": "Tacos", "auto_enrich": False}
+    )
+    meal_id = uuid.UUID(resp.json()["id"])
+    async with TestSession() as session:
+        meal = await session.get(Meal, meal_id)
+        assert meal is not None
+        meal.enrichment_status = "pending"
+        await session.commit()
+        household_id = meal.household_id
+
+    llm_provider.calls.clear()
+    async with interactive_llm_priority(household_id):
+        task = asyncio.create_task(
+            enrich_meal_task(meal_id, household_id, TestSession, llm_provider, recipe_fetcher)
+        )
+        await asyncio.sleep(0)
+        await shutdown_llm_coordinator()
+        assert task.done()
+    assert llm_provider.calls == []
+
+
+async def test_orphaned_candidate_enrichment_skips_llm(
+    client: AsyncClient, llm_provider: StubLLMProvider, recipe_fetcher: StubRecipeFetcher
+) -> None:
+    await _register(client, "orphan-enrich@example.com")
+    resp = await client.post(
+        "/api/v1/meals", json={"title": "Orphan candidate", "auto_enrich": False}
+    )
+    meal_id = uuid.UUID(resp.json()["id"])
+    async with TestSession() as session:
+        meal = await session.get(Meal, meal_id)
+        assert meal is not None
+        meal.status = "candidate"
+        meal.enrichment_status = "pending"
+        await session.commit()
+        household_id = meal.household_id
+
+    llm_provider.calls.clear()
+    await enrich_meal_task(meal_id, household_id, TestSession, llm_provider, recipe_fetcher)
+
+    assert llm_provider.calls == []
+    detail = (await client.get(f"/api/v1/meals/{meal_id}")).json()
+    assert detail["enrichment_status"] == "pending"
 
 
 async def test_enrichment_initial_read_error_is_contained_and_marked_failed(

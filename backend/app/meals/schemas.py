@@ -230,6 +230,7 @@ class MealSummaryOut(BaseModel):
     status: str
     enrichment_status: str
     enrichment_error: str | None
+    enrichment_notice: str | None = None
     ingredient_count: int
     component_count: int
     last_planned_at: datetime | None

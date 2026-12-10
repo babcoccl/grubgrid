@@ -82,7 +82,7 @@ async def _generate_plan(client: AsyncClient, meal_ids: list[str]) -> dict:
 
     provider = app.dependency_overrides.get(get_llm_provider, get_llm_provider)()
     provider.set_json_fixture("SlimPlannedWeekDraft", fixture)
-    resp = await client.post("/api/v1/meal-plans/generate", json={})
+    resp = await client.post("/api/v1/meal-plans/generate", json={"dinners_count": len(meal_ids)})
     assert resp.status_code == 201, resp.text
     return resp.json()
 
@@ -120,6 +120,55 @@ def test_aggregator_sums_compatible_units() -> None:
     assert salt.quantity == 3.0
     assert salt.unit is None
     assert salt.quantity_display == "3"
+
+
+def test_hardened_unit_aliases_and_dozen_count_merge() -> None:
+    assert normalize_unit("whole") == "count"
+    assert normalize_unit("pieces") == "count"
+    items = aggregate_items(
+        [
+            IngredientInput("eggs", "Eggs", 2.0, "whole", "dairy", "meal", uuid.uuid4()),
+            IngredientInput("eggs", "Eggs", 1.0, "dozen", "dairy", "staple"),
+        ]
+    )
+    assert len(items) == 1
+    assert items[0].quantity_display == "14 count"
+    assert items[0].quantity == 14.0
+    assert items[0].unit == "count"
+
+    standalone = aggregate_items([IngredientInput("eggs", "Eggs", 1.0, "dozen", "dairy", "staple")])
+    assert standalone[0].quantity_display == "1 dozen"
+
+
+def test_compound_salt_and_pepper_splits_and_merges() -> None:
+    meal_id = uuid.uuid4()
+    items = aggregate_items(
+        [
+            IngredientInput(
+                "salt and black pepper",
+                "Salt and black pepper",
+                1.0,
+                "tsp",
+                "pantry",
+                "meal",
+                meal_id,
+                None,
+                "https://www.hannaford.com/product/salt-pepper-blend/1",
+            ),
+            IngredientInput("salt", "Salt", 1.0, "tsp", "pantry", "meal", uuid.uuid4()),
+            IngredientInput(
+                "black pepper", "Black Pepper", 2.0, "tsp", "pantry", "meal", uuid.uuid4()
+            ),
+        ]
+    )
+    salt = next(item for item in items if item.canonical_name == "salt")
+    pepper = next(item for item in items if item.canonical_name == "black pepper")
+    assert salt.quantity_display == "2 tsp"
+    assert pepper.quantity_display == "3 tsp"
+    assert salt.preferred_product_url is None
+    assert pepper.preferred_product_url is None
+    assert meal_id in salt.source_meal_ids
+    assert meal_id in pepper.source_meal_ids
 
 
 def test_aggregator_preserves_incompatible_units() -> None:
@@ -336,7 +385,7 @@ async def test_generate_merges_meals_staples_deals_and_stores(client: AsyncClien
     store = await _add_hannaford(client)
     beef_ing = {"display_name": "Ground beef", "quantity": 1.0, "unit": "lb", "category": "meat"}
     meal = await _add_meal(client, "Tacos", [beef_ing])
-    await _add_meal(
+    chili = await _add_meal(
         client,
         "Chili",
         [{"display_name": "Ground beef", "quantity": 1.5, "unit": "lbs", "category": "meat"}],
@@ -362,7 +411,7 @@ async def test_generate_merges_meals_staples_deals_and_stores(client: AsyncClien
     )
     assert resp.status_code == 201, resp.text
 
-    plan = await _generate_plan(client, [meal["id"]])
+    plan = await _generate_plan(client, [meal["id"], chili["id"]])
     assert plan["id"]
 
     resp = await client.post("/api/v1/shopping-lists/generate", json={})

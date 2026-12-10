@@ -1,15 +1,20 @@
+from __future__ import annotations
+
 import asyncio
 import logging
+import re
 import uuid
 from collections.abc import Callable
 from typing import Literal
+from urllib.parse import urlparse
 
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.adapters.llm.base import LLMProvider
-from app.adapters.recipes.base import RecipeFetcher, ScrapedRecipe
+from app.adapters.llm.coordinator import background_enrichment_slot
+from app.adapters.recipes.base import RecipeFetcher, RecipeFetchError, ScrapedRecipe
 from app.adapters.search.base import SearchProvider
 from app.households.models import Household
 from app.households.schemas import validate_url_template
@@ -29,6 +34,7 @@ from app.meals.schemas import (
     PrepStyle,
 )
 from app.meals.service import valid_recipe_summary_text
+from app.planner.models import MealPlanSlot
 from app.safety.allergens import AllergenHit, assess_meal_safety
 from app.staples.schemas import Category, canonicalize
 
@@ -41,9 +47,86 @@ PRE_PREP_PROMPT_RULE = (
     "chopping vegetables in the morning, or loading a slow cooker or Instant Pot "
     "earlier in the day). NEVER put active in-the-moment cooking steps like "
     "preheating the oven, patting meat dry, boiling water, or seasoning right "
-    "before cooking into `pre_prep_notes`. If a meal does not genuinely benefit "
-    "from ahead-of-time prep, set `pre_prep_notes` to null."
+    "before cooking into `pre_prep_notes`. Do NOT add `pre_prep_notes` for quick "
+    "meals under 30 minutes total time unless they require marinating, thawing, "
+    "or a slow cooker. If a meal does not genuinely benefit from ahead-of-time "
+    "prep, set `pre_prep_notes` to null."
 )
+
+
+def _title_from_url(url: str) -> str | None:
+    try:
+        parsed = urlparse(url)
+    except ValueError:
+        return None
+    generic = {"index", "recipe", "recipes", "home", "default", "view", "print"}
+    for segment in reversed([part for part in parsed.path.split("/") if part]):
+        slug = re.sub(r"\.(?:html?|php|aspx?)$", "", segment, flags=re.IGNORECASE)
+        words = re.sub(r"[-_+]+", " ", slug).strip()
+        compact = " ".join(words.split())
+        compact = re.sub(r"(?:\s+recipe)+$", "", compact, flags=re.IGNORECASE).strip()
+        if not compact or compact.lower() in generic or compact.isdigit():
+            continue
+        if not re.search(r"[A-Za-z]", compact):
+            continue
+        return compact.title()[:200]
+    return None
+
+
+def _usable_fallback_title(title: str | None) -> str | None:
+    if title is None:
+        return None
+    cleaned = title.strip()
+    generic = {"index", "recipe", "recipes", "home", "default", "view", "print", "untitled meal"}
+    if not cleaned or cleaned.isdigit() or cleaned.lower() in generic:
+        return None
+    if cleaned.startswith(("http://", "https://")):
+        return None
+    if re.fullmatch(r"(?:www\.)?[a-z0-9.-]+\.[a-z]{2,}(?:/\S*)?", cleaned, re.IGNORECASE):
+        return None
+    return cleaned
+
+
+def _normalize_instruction_steps(text: str | None) -> str | None:
+    if text is None:
+        return None
+    normalized = text.strip()
+    if not normalized:
+        return None
+    lines = []
+    for line in normalized.splitlines():
+        if re.search(r"\b1\.\s+", line) and re.search(r"\b2\.\s+", line):
+            line = re.sub(r"(?<!\n)\s+(?=\d+\.\s+)", "\n", line)
+        lines.append(line)
+    return "\n".join(lines)
+
+
+def _normalize_allergen_flags(values: list[str]) -> list[str]:
+    normalized: list[str] = []
+    for value in values:
+        flag = " ".join(value.strip().lower().split())
+        if flag and flag not in normalized:
+            normalized.append(flag)
+    return normalized
+
+
+_SEASONING_OR_GARNISH = re.compile(
+    r"\b(?:salt|pepper|oil|cooking spray|herbs?|parsley|cilantro)\b", re.IGNORECASE
+)
+
+
+def _normalize_enrichment_result(result: MealEnrichmentResult) -> MealEnrichmentResult:
+    result.allergen_flags = _normalize_allergen_flags(result.allergen_flags)
+    for component in result.components:
+        component.instructions = _normalize_instruction_steps(component.instructions)
+    for ingredient in result.ingredients:
+        if (
+            ingredient.quantity is None
+            and ingredient.unit is None
+            and _SEASONING_OR_GARNISH.search(ingredient.display_name)
+        ):
+            ingredient.unit = "to taste"
+    return result
 
 
 class EnrichedComponent(BaseModel):
@@ -83,7 +166,36 @@ class MealEnrichmentResult(BaseModel):
 
 
 def _sanitized_error(exc: Exception) -> str:
+    if _is_blocked_fetch_error(exc) or "automatic import" in str(exc):
+        return (
+            "This recipe site blocked automatic import. Use Enrich from Title or "
+            "Paste Recipe Text to finish this meal."
+        )
     return " ".join(str(exc).split())[:500] or exc.__class__.__name__
+
+
+def _is_blocked_fetch_error(exc: Exception) -> bool:
+    status_code = getattr(exc, "status_code", None)
+    return bool(
+        (isinstance(exc, RecipeFetchError) and status_code in {401, 402, 403, 429})
+        or re.search(r"status\s+(401|402|403|429)\b", str(exc), re.IGNORECASE)
+    )
+
+
+async def _set_enrichment_notice(
+    session_factory: SessionFactory,
+    meal_id: uuid.UUID,
+    household_id: uuid.UUID,
+    notice: str,
+) -> None:
+    async with session_factory() as notice_session:
+        meal = await _get_meal(notice_session, meal_id, household_id)
+        if meal is None:
+            return
+        tags = dict(meal.tags or {})
+        tags["enrichment_notice"] = notice
+        meal.tags = tags
+        await notice_session.commit()
 
 
 def _enrichment_user_prompt(
@@ -201,6 +313,26 @@ async def _get_meal(
     return await session.scalar(stmt)
 
 
+async def _enrichment_is_obsolete(
+    session_factory: SessionFactory, meal_id: uuid.UUID, household_id: uuid.UUID
+) -> bool:
+    async with session_factory() as session:
+        meal = await _get_meal(session, meal_id, household_id)
+        if meal is None or meal.enrichment_status != "pending":
+            return True
+        if meal.status != "candidate":
+            return False
+        linked_slot_id = await session.scalar(
+            select(MealPlanSlot.id)
+            .where(
+                MealPlanSlot.household_id == household_id,
+                MealPlanSlot.meal_id == meal.id,
+            )
+            .limit(1)
+        )
+        return linked_slot_id is None
+
+
 async def _mark_failed(
     session_factory: SessionFactory, meal_id: uuid.UUID, household_id: uuid.UUID, exc: Exception
 ) -> None:
@@ -246,7 +378,7 @@ async def _recipe_state(session: AsyncSession, meal: Meal) -> tuple[object, ...]
         meal.cook_minutes,
         meal.pre_prep_notes,
         meal.kid_variation_notes,
-        meal.tags or {},
+        {key: value for key, value in (meal.tags or {}).items() if key != "enrichment_notice"},
         list(meal.allergen_flags or []),
         tuple(
             (
@@ -286,6 +418,18 @@ async def _enrich_meal_task(
         meal = await _get_meal(session, meal_id, household_id, for_update=True)
         if meal is None or meal.enrichment_status != "pending":
             return
+        if meal.status == "candidate":
+            linked_slot_id = await session.scalar(
+                select(MealPlanSlot.id)
+                .where(
+                    MealPlanSlot.household_id == household_id,
+                    MealPlanSlot.meal_id == meal.id,
+                )
+                .limit(1)
+            )
+            if linked_slot_id is None:
+                logger.info("Skipping enrichment for orphaned candidate meal %s", meal_id)
+                return
         title = meal.title
         raw_input = meal.raw_input
         source_url = meal.source_url
@@ -302,18 +446,37 @@ async def _enrich_meal_task(
             and (meal.raw_input or "").startswith("Clipped recipe:")
         )
 
+    blocked_title_fallback = False
     try:
         scraped = None
         if source_url and not skip_url_fetch:
             try:
                 scraped = await recipe_fetcher.fetch(source_url)
-            except Exception:
-                if source_type != "ai_discovered" or not raw_input:
-                    raise
-                logger.info(
-                    "Recipe refetch failed for AI-discovered meal %s; enriching from saved brief",
-                    meal_id,
+            except Exception as fetch_exc:
+                fallback_title = _usable_fallback_title(title) or (
+                    _title_from_url(source_url) if source_url else None
                 )
+                if fallback_title is not None:
+                    blocked_title_fallback = True
+                    title = fallback_title
+                    raw_input = raw_input or fallback_title
+                    await _set_enrichment_notice(
+                        session_factory,
+                        meal_id,
+                        household_id,
+                        "This site was blocked — generating meal based on title…",
+                    )
+                    logger.info(
+                        "Recipe fetch failed for meal %s; enriching from title fallback",
+                        meal_id,
+                    )
+                elif source_type == "ai_discovered" and raw_input:
+                    logger.info(
+                        "Recipe refetch failed for AI-discovered meal %s; enriching from brief",
+                        meal_id,
+                    )
+                else:
+                    raise fetch_exc
 
         scraped_text = ""
         if scraped is not None:
@@ -339,6 +502,7 @@ async def _enrich_meal_task(
             response_model=MealEnrichmentResult,
             max_tokens=3000,
         )
+        result = _normalize_enrichment_result(result)
         reference_recipes: list[dict[str, str | None]] = []
         if search_provider is not None and not initial_reference_recipes:
             reference_recipes = await find_reference_recipes(
@@ -405,7 +569,16 @@ async def _enrich_meal_task(
                 meal.prep_minutes = result.prep_minutes
             if not preserve_clipped_metadata or meal.cook_minutes is None:
                 meal.cook_minutes = result.cook_minutes
-            meal.pre_prep_notes = sanitize_pre_prep_notes(result.pre_prep_notes)
+            total_minutes = (
+                None
+                if meal.prep_minutes is None and meal.cook_minutes is None
+                else (meal.prep_minutes or 0) + (meal.cook_minutes or 0)
+            )
+            meal.pre_prep_notes = sanitize_pre_prep_notes(
+                result.pre_prep_notes,
+                total_minutes=total_minutes,
+                cooking_methods=result.tags.cooking_methods,
+            )
             meal.kid_variation_notes = result.kid_variation_notes
             existing_tags = meal.tags if isinstance(meal.tags, dict) else {}
             tag_data = result.tags.model_dump()
@@ -414,6 +587,12 @@ async def _enrich_meal_task(
             )
             if summary:
                 tag_data["summary"] = summary
+            if blocked_title_fallback:
+                tag_data["enrichment_notice"] = (
+                    "This site was blocked — generated meal based on title."
+                )
+            elif scraped is not None or skip_url_fetch:
+                tag_data.pop("enrichment_notice", None)
             meal.tags = tag_data
             meal.allergen_flags = result.allergen_flags
             if reference_recipes and not meal.reference_recipes:
@@ -489,15 +668,24 @@ async def enrich_meal_task(
     search_provider: SearchProvider | None = None,
 ) -> None:
     try:
-        await _enrich_meal_task(
-            meal_id,
-            household_id,
-            session_factory,
-            llm,
-            recipe_fetcher,
-            skip_url_fetch,
-            search_provider,
-        )
+        while True:
+            async with background_enrichment_slot(household_id, meal_id) as decision:
+                if decision.reason == "duplicate":
+                    return
+                if not decision:
+                    if await _enrichment_is_obsolete(session_factory, meal_id, household_id):
+                        return
+                    continue
+                await _enrich_meal_task(
+                    meal_id,
+                    household_id,
+                    session_factory,
+                    llm,
+                    recipe_fetcher,
+                    skip_url_fetch,
+                    search_provider,
+                )
+                return
     except Exception as exc:
         try:
             await _mark_failed(session_factory, meal_id, household_id, exc)

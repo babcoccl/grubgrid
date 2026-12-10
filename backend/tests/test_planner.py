@@ -2,6 +2,7 @@ import uuid
 from datetime import date, timedelta
 from types import SimpleNamespace
 
+import pytest
 from httpx import AsyncClient
 
 from app.adapters.llm import LLMOutputError, StubLLMProvider
@@ -12,13 +13,23 @@ from app.households.models import Household
 from app.meals.models import Meal
 from app.planner.engine import (
     PLANNER_SYSTEM_PROMPT,
+    WEEKLY_LINEUP_MAX_TOKENS,
     DiscoveryContext,
     PlannerContext,
+    _canonical_url_key,
     _discovery_prompt_lines,
+    _is_non_dinner_candidate,
+    _merge_avoid_entries,
+    _resolve_weekly_choices,
     _search_queries,
+    _selectable_favorite_count,
+    _with_allergy_swap_fallback,
     clear_discovery_cache,
+    desired_new_count,
     discover_recipes,
 )
+from app.planner.schemas import SlimPlannedWeekDraft, SlimSingleSlotProposal
+from app.safety.allergens import AllergenAssessment, AllergenHit, PersonAllergenAlert
 from tests.conftest import TestSession
 
 
@@ -687,6 +698,653 @@ async def test_manual_slot_edit_assigns_clears_and_switches_type(client: AsyncCl
     assert resp.json()["meal_id"] == favorite["id"]
 
 
+async def test_manual_slot_edit_rejects_hard_allergen_meal(client: AsyncClient) -> None:
+    await _register(client, "hard-allergen-edit@example.com", allergies=["peanut"], dinners=1)
+    hard_meal = await _add_meal(client, "Peanut noodles", ingredients=["Peanut butter"])
+    safe_meal = await _add_meal(client, "Safe chicken", ingredients=["Chicken"])
+    plan = await _generate(client, {"dinners_count": 1})
+    slot = plan["slots"][0]
+    original_meal_id = slot["meal_id"]
+
+    resp = await client.patch(
+        f"/api/v1/meal-plans/{plan['id']}/slots/{slot['id']}",
+        json={"meal_id": hard_meal["id"]},
+    )
+    assert resp.status_code == 400
+    assert resp.json()["detail"] == (
+        "This meal conflicts with a household allergen and cannot be planned."
+    )
+    unchanged = await client.get("/api/v1/meal-plans/current")
+    unchanged_slot = unchanged.json()["plan"]["slots"][0]
+    assert unchanged_slot["meal_id"] == original_meal_id
+
+    resp = await client.patch(
+        f"/api/v1/meal-plans/{plan['id']}/slots/{slot['id']}",
+        json={"meal_id": safe_meal["id"]},
+    )
+    assert resp.status_code == 200, resp.text
+
+
+async def test_manual_slot_edit_allows_non_blocking_person_allergen(client: AsyncClient) -> None:
+    await _register(client, "soft-allergen-edit@example.com", allergies=[], dinners=1)
+    resp = await client.post(
+        "/api/v1/households/people",
+        json={"name": "Emma", "role": "kid", "allergies": ["milk"], "block_household_plan": False},
+    )
+    assert resp.status_code == 201, resp.text
+    dairy_meal = await _add_meal(client, "Cheesy pasta", ingredients=["Cheddar cheese"])
+    plan = await _generate(client, {"dinners_count": 1})
+    slot = plan["slots"][0]
+
+    resp = await client.patch(
+        f"/api/v1/meal-plans/{plan['id']}/slots/{slot['id']}",
+        json={"meal_id": dairy_meal["id"]},
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["meal_id"] == dairy_meal["id"]
+
+
+async def test_multi_week_regeneration_avoid_list_keeps_prior_titles(
+    client: AsyncClient, llm_provider: StubLLMProvider
+) -> None:
+    await _register(client, "multiweek-variety@example.com", dinners=1)
+
+    def weekly_fixture(title: str, url: str) -> dict:
+        return {"slots": [_slot(1, new_meal=_new_meal(title, url=url))]}
+
+    llm_provider.set_json_fixture(
+        "SlimPlannedWeekDraft", weekly_fixture("Week One Meal", "https://recipes.example.com/w1")
+    )
+    first = await _generate(client, {"dinners_count": 1})
+    first_slot = next(slot for slot in first["slots"] if slot["day_of_week"] == 1)
+    assert first_slot["meal"]["title"] == "Week One Meal"
+    llm_provider.set_json_fixture(
+        "SlimPlannedWeekDraft", weekly_fixture("Week Two Meal", "https://recipes.example.com/w2")
+    )
+    await _generate(client, {"dinners_count": 1})
+    second_prompt = [
+        call["user_prompt"] for call in llm_provider.calls if "[WEEK NOTES]" in call["user_prompt"]
+    ][-1]
+    assert "Week One Meal" in second_prompt
+
+    llm_provider.set_json_fixture(
+        "SlimPlannedWeekDraft", weekly_fixture("Week Three Meal", "https://recipes.example.com/w3")
+    )
+    await _generate(client, {"dinners_count": 1})
+    third_prompt = [
+        call["user_prompt"] for call in llm_provider.calls if "[WEEK NOTES]" in call["user_prompt"]
+    ][-1]
+    assert "Week One Meal" in third_prompt
+    assert "Week Two Meal" in third_prompt
+    assert third_prompt.index("[RECENTLY PLANNED OR SHOWN") < third_prompt.index("Week One Meal")
+
+
+async def test_selectable_favorite_count_excludes_duplicate_titles_and_urls() -> None:
+    shared_url = "https://recipes.example.com/shared"
+
+    def favorite(title: str, source_url: str | None = None) -> Meal:
+        return Meal(
+            id=uuid.uuid4(),
+            household_id=uuid.uuid4(),
+            title=title,
+            source_url=source_url,
+            tags={},
+            allergen_flags=[],
+        )
+
+    meals = [
+        favorite("First", shared_url),
+        favorite("Second", shared_url),
+        favorite("First", "https://recipes.example.com/other"),
+        favorite("Third"),
+    ]
+
+    assert _selectable_favorite_count(meals) == 2
+    duplicate_pair_count = _selectable_favorite_count(meals[:2])
+    assert duplicate_pair_count == 1
+    assert desired_new_count(2, 0.0, duplicate_pair_count) == 1
+
+
+def test_canonical_url_key_preserves_case_sensitive_path_and_query() -> None:
+    assert _canonical_url_key("HTTPS://RECIPES.EXAMPLE.com/Dinner") == _canonical_url_key(
+        "https://recipes.example.com/Dinner"
+    )
+    assert _canonical_url_key("https://recipes.example.com/Dinner") != _canonical_url_key(
+        "https://recipes.example.com/dinner"
+    )
+    assert _canonical_url_key("https://recipes.example.com/dinner?A=1") != _canonical_url_key(
+        "https://recipes.example.com/dinner?a=1"
+    )
+    assert _canonical_url_key("https://recipes.example.com/dinner/") == _canonical_url_key(
+        "https://recipes.example.com/dinner"
+    )
+    assert _canonical_url_key("https://recipes.example.com/dinner;v=1") != _canonical_url_key(
+        "https://recipes.example.com/dinner;v=2"
+    )
+
+
+def test_avoid_merge_keeps_regeneration_ring_within_cap() -> None:
+    current = [(uuid.uuid4(), f"Current {index}", None) for index in range(5)]
+    ring = [(uuid.uuid4(), f"Ring {index}", None) for index in range(5)]
+    recent = [(uuid.uuid4(), f"Recent {index}", None) for index in range(10)]
+
+    merged = _merge_avoid_entries(current, ring, recent)
+
+    assert len(merged) == 15
+    assert [title for _meal_id, title, _url in merged].count("Ring 0") == 1
+    assert {title for _meal_id, title, _url in merged} >= {f"Ring {index}" for index in range(5)}
+
+
+def test_avoid_merge_keeps_distinct_urls_for_shared_titles() -> None:
+    first = (uuid.uuid4(), "Shared Dinner", "https://recipes.example.com/one")
+    second = (uuid.uuid4(), "Shared Dinner", "https://recipes.example.com/two")
+
+    merged = _merge_avoid_entries([first, second])
+
+    assert merged == [first, second]
+
+
+def test_avoid_merge_dedupes_same_title_and_url_across_meal_records() -> None:
+    shared_url = "https://recipes.example.com/shared"
+    first = (uuid.uuid4(), "Shared Dinner", shared_url)
+    second = (uuid.uuid4(), "Shared Dinner", shared_url)
+
+    merged = _merge_avoid_entries([first, second])
+
+    assert merged == [first]
+
+
+async def test_regeneration_replaces_avoided_repeat_choice(
+    client: AsyncClient, llm_provider: StubLLMProvider
+) -> None:
+    await _register(client, "avoided-repeat@example.com", dinners=1)
+    repeated = await _add_meal(client, "Repeated Chicken")
+    alternative = await _add_meal(client, "Alternative Chicken")
+    llm_provider.set_json_fixture(
+        "SlimPlannedWeekDraft",
+        {"slots": [_slot(1, existing_meal_id=repeated["id"])]},
+    )
+
+    first = await _generate(client, {"dinners_count": 1})
+    second = await _generate(client, {"dinners_count": 1})
+
+    first_slot = next(slot for slot in first["slots"] if slot["day_of_week"] == 1)
+    second_slot = next(slot for slot in second["slots"] if slot["day_of_week"] == 1)
+    assert first_slot["meal_id"] == repeated["id"]
+    assert second_slot["meal_id"] == alternative["id"]
+
+
+def test_regeneration_keeps_avoided_new_meal_when_no_alternative_exists() -> None:
+    context = _unit_context(uuid.uuid4())
+    repeated_new = _new_meal("Repeated Discovery", url="https://recipes.example.com/repeated")
+    draft = SlimPlannedWeekDraft.model_validate({"slots": [_slot(1, new_meal=repeated_new)]})
+
+    choices, warnings, _favorites, _new_count = _resolve_weekly_choices(
+        draft,
+        context,
+        DiscoveryContext(results=[], scraped={}, allowed_urls=set()),
+        [1],
+        avoid_entries=[(uuid.uuid4(), "Repeated Discovery", None)],
+    )
+
+    assert choices[1].slot_type == "planned_meal"
+    assert choices[1].new_meal is not None
+    assert choices[1].new_meal.title == "Repeated Discovery"
+    assert "no fresh alternative" in " ".join(warnings)
+
+
+def test_avoided_favorite_prefers_distinct_discovery_over_repeat_fallback() -> None:
+    context = _unit_context(uuid.uuid4())
+    repeated = Meal(
+        id=uuid.uuid4(),
+        household_id=uuid.uuid4(),
+        title="Repeated Favorite",
+        tags={},
+        allergen_flags=[],
+    )
+    context.eligible_favorites.append(repeated)
+    distinct_url = "https://recipes.example.com/fresh-web"
+    discovery = DiscoveryContext(
+        results=[
+            SearchResult(
+                title="Fresh Web Dinner",
+                url=distinct_url,
+                snippet="Chicken and rice with vegetables.",
+            )
+        ],
+        scraped={
+            distinct_url: ScrapedRecipe(
+                url=distinct_url,
+                title="Fresh Web Dinner",
+                raw_ingredients=["1 lb chicken", "2 cups rice"],
+                instructions="Cook and serve.",
+                prep_minutes=10,
+                cook_minutes=25,
+            )
+        },
+        allowed_urls={distinct_url},
+    )
+    draft = SlimPlannedWeekDraft.model_validate(
+        {"slots": [_slot(1, existing_meal_id=str(repeated.id))]}
+    )
+
+    choices, _warnings, _favorites, _new_count = _resolve_weekly_choices(
+        draft,
+        context,
+        discovery,
+        [1],
+        avoid_entries=[(repeated.id, "Repeated Favorite", None)],
+    )
+
+    assert choices[1].slot_type == "planned_meal"
+    assert choices[1].meal_id is None
+    assert choices[1].new_meal is not None
+    assert choices[1].new_meal.title == "Fresh Web Dinner"
+
+
+def test_avoided_favorite_title_uses_alternative_favorite() -> None:
+    context = _unit_context(uuid.uuid4())
+    repeated = Meal(
+        id=uuid.uuid4(),
+        household_id=uuid.uuid4(),
+        title="Repeated Favorite",
+        tags={},
+        allergen_flags=[],
+    )
+    alternative = Meal(
+        id=uuid.uuid4(),
+        household_id=uuid.uuid4(),
+        title="Alternative Favorite",
+        tags={},
+        allergen_flags=[],
+    )
+    context.eligible_favorites.extend([repeated, alternative])
+    draft = SlimPlannedWeekDraft.model_validate(
+        {"slots": [_slot(1, existing_meal_id=str(repeated.id))]}
+    )
+
+    choices, _warnings, _favorites, _new_count = _resolve_weekly_choices(
+        draft,
+        context,
+        DiscoveryContext(results=[], scraped={}, allowed_urls=set()),
+        [1],
+        avoid_entries=[(uuid.uuid4(), "Repeated Favorite", None)],
+    )
+
+    assert choices[1].meal_id == alternative.id
+
+
+def test_web_fallback_collision_reassigns_later_slot_without_duplicate() -> None:
+    context = _unit_context(uuid.uuid4())
+    repeated = Meal(
+        id=uuid.uuid4(),
+        household_id=uuid.uuid4(),
+        title="Repeated Favorite",
+        tags={},
+        allergen_flags=[],
+    )
+    context.eligible_favorites.append(repeated)
+    repeated_new = _new_meal("Repeated Favorite", url="https://recipes.example.com/repeated")
+    later_new = _new_meal("Later Web Dinner", url="https://recipes.example.com/later-web")
+    later_url = "https://recipes.example.com/later-web"
+    safe_url = "https://recipes.example.com/safe-web"
+    discovery = DiscoveryContext(
+        results=[
+            SearchResult(title="Later Web Dinner", url=later_url, snippet="A future collision."),
+            SearchResult(title="Safe Web Dinner", url=safe_url, snippet="Chicken and rice."),
+        ],
+        scraped={
+            later_url: ScrapedRecipe(
+                url=later_url,
+                title="Later Web Dinner",
+                raw_ingredients=["1 lb chicken", "2 cups rice"],
+                instructions="Cook and serve.",
+                prep_minutes=10,
+                cook_minutes=25,
+            ),
+            safe_url: ScrapedRecipe(
+                url=safe_url,
+                title="Safe Web Dinner",
+                raw_ingredients=["1 lb chicken", "2 cups rice"],
+                instructions="Cook and serve.",
+                prep_minutes=10,
+                cook_minutes=25,
+            ),
+        },
+        allowed_urls={later_url, safe_url},
+    )
+    draft = SlimPlannedWeekDraft.model_validate(
+        {
+            "slots": [
+                _slot(1, existing_meal_id=str(repeated.id)),
+                _slot(2, new_meal=repeated_new),
+                _slot(3, new_meal=later_new),
+            ]
+        }
+    )
+
+    choices, _warnings, _favorites, _new_count = _resolve_weekly_choices(
+        draft, context, discovery, [1, 2, 3]
+    )
+
+    assert choices[2].new_meal is not None
+    assert choices[2].new_meal.title == "Later Web Dinner"
+    assert choices[3].new_meal is not None
+    assert choices[3].new_meal.title == "Safe Web Dinner"
+
+
+def test_duplicate_favorite_title_uses_distinct_alternative() -> None:
+    context = _unit_context(uuid.uuid4())
+
+    def favorite(title: str) -> Meal:
+        return Meal(
+            id=uuid.uuid4(),
+            household_id=uuid.uuid4(),
+            title=title,
+            tags={},
+            allergen_flags=[],
+        )
+
+    first = favorite("Shared Title")
+    duplicate = favorite("Shared Title")
+    alternative = favorite("Alternative Favorite")
+    context.eligible_favorites.extend([first, duplicate, alternative])
+    draft = SlimPlannedWeekDraft.model_validate(
+        {
+            "slots": [
+                _slot(1, existing_meal_id=str(first.id)),
+                _slot(2, existing_meal_id=str(duplicate.id)),
+            ]
+        }
+    )
+
+    choices, _warnings, _favorites, _new_count = _resolve_weekly_choices(
+        draft,
+        context,
+        DiscoveryContext(results=[], scraped={}, allowed_urls=set()),
+        [1, 2],
+    )
+
+    assert choices[1].meal_id == first.id
+    assert choices[2].meal_id == alternative.id
+
+
+def test_duplicate_favorite_title_uses_web_when_no_distinct_favorite() -> None:
+    context = _unit_context(uuid.uuid4())
+
+    def favorite(title: str) -> Meal:
+        return Meal(
+            id=uuid.uuid4(),
+            household_id=uuid.uuid4(),
+            title=title,
+            tags={},
+            allergen_flags=[],
+        )
+
+    first = favorite("Shared Title")
+    duplicate = favorite("Shared Title")
+    context.eligible_favorites.extend([first, duplicate])
+    fresh_url = "https://recipes.example.com/fresh-web"
+    discovery = DiscoveryContext(
+        results=[
+            SearchResult(
+                title="Fresh Web Dinner",
+                url=fresh_url,
+                snippet="Chicken and rice with vegetables.",
+            )
+        ],
+        scraped={
+            fresh_url: ScrapedRecipe(
+                url=fresh_url,
+                title="Fresh Web Dinner",
+                raw_ingredients=["1 lb chicken", "2 cups rice"],
+                instructions="Cook and serve.",
+                prep_minutes=10,
+                cook_minutes=25,
+            )
+        },
+        allowed_urls={fresh_url},
+    )
+    draft = SlimPlannedWeekDraft.model_validate(
+        {
+            "slots": [
+                _slot(1, existing_meal_id=str(first.id)),
+                _slot(2, existing_meal_id=str(duplicate.id)),
+            ]
+        }
+    )
+
+    choices, _warnings, _favorites, _new_count = _resolve_weekly_choices(
+        draft, context, discovery, [1, 2]
+    )
+
+    assert choices[1].meal_id == first.id
+    assert choices[2].meal_id is None
+    assert choices[2].new_meal is not None
+    assert choices[2].new_meal.title == "Fresh Web Dinner"
+
+
+def test_scraped_fallback_skips_avoided_source_url_when_renamed() -> None:
+    context = _unit_context(uuid.uuid4())
+    repeated_url = "https://recipes.example.com/repeated-source"
+    distinct_url = "https://recipes.example.com/distinct-source"
+    repeated = Meal(
+        id=uuid.uuid4(),
+        household_id=uuid.uuid4(),
+        title="Repeated Favorite",
+        source_url=repeated_url,
+        tags={},
+        allergen_flags=[],
+    )
+    context.eligible_favorites.append(repeated)
+    discovery = DiscoveryContext(
+        results=[
+            SearchResult(
+                title="Renamed Favorite",
+                url=repeated_url,
+                snippet="The same recipe under another title.",
+            ),
+            SearchResult(
+                title="Distinct Web Dinner",
+                url=distinct_url,
+                snippet="A genuinely different chicken dinner.",
+            ),
+        ],
+        scraped={
+            repeated_url: ScrapedRecipe(
+                url=repeated_url,
+                title="Renamed Favorite",
+                raw_ingredients=["1 lb chicken", "2 cups rice"],
+                instructions="Cook and serve.",
+                prep_minutes=10,
+                cook_minutes=25,
+            ),
+            distinct_url: ScrapedRecipe(
+                url=distinct_url,
+                title="Distinct Web Dinner",
+                raw_ingredients=["1 lb chicken", "2 cups rice"],
+                instructions="Cook and serve.",
+                prep_minutes=10,
+                cook_minutes=25,
+            ),
+        },
+        allowed_urls={repeated_url, distinct_url},
+    )
+    draft = SlimPlannedWeekDraft.model_validate(
+        {"slots": [_slot(1, existing_meal_id=str(repeated.id))]}
+    )
+
+    choices, _warnings, _favorites, _new_count = _resolve_weekly_choices(
+        draft,
+        context,
+        discovery,
+        [1],
+        avoid_entries=[(repeated.id, "Repeated Favorite", repeated_url)],
+    )
+
+    assert choices[1].meal_id is None
+    assert choices[1].new_meal is not None
+    assert choices[1].new_meal.title == "Distinct Web Dinner"
+    assert choices[1].new_meal.source_url == distinct_url
+
+
+def test_planner_new_meal_rejects_avoided_source_url_when_renamed() -> None:
+    context = _unit_context(uuid.uuid4())
+    repeated_url = "https://recipes.example.com/repeated-source"
+    distinct_url = "https://recipes.example.com/distinct-source"
+    repeated = Meal(
+        id=uuid.uuid4(),
+        household_id=uuid.uuid4(),
+        title="Repeated Favorite",
+        source_url=repeated_url,
+        tags={},
+        allergen_flags=[],
+    )
+    context.eligible_favorites.append(repeated)
+    renamed_new = _new_meal("Renamed Favorite", url=repeated_url)
+    discovery = DiscoveryContext(
+        results=[
+            SearchResult(title="Renamed Favorite", url=repeated_url, snippet="Repeated recipe."),
+            SearchResult(title="Distinct Web Dinner", url=distinct_url, snippet="Fresh dinner."),
+        ],
+        scraped={
+            repeated_url: ScrapedRecipe(
+                url=repeated_url,
+                title="Renamed Favorite",
+                raw_ingredients=["1 lb chicken", "2 cups rice"],
+                instructions="Cook and serve.",
+                prep_minutes=10,
+                cook_minutes=25,
+            ),
+            distinct_url: ScrapedRecipe(
+                url=distinct_url,
+                title="Distinct Web Dinner",
+                raw_ingredients=["1 lb chicken", "2 cups rice"],
+                instructions="Cook and serve.",
+                prep_minutes=10,
+                cook_minutes=25,
+            ),
+        },
+        allowed_urls={repeated_url, distinct_url},
+    )
+    draft = SlimPlannedWeekDraft.model_validate({"slots": [_slot(1, new_meal=renamed_new)]})
+
+    choices, _warnings, _favorites, _new_count = _resolve_weekly_choices(
+        draft,
+        context,
+        discovery,
+        [1],
+        avoid_entries=[(repeated.id, "Repeated Favorite", repeated_url)],
+    )
+
+    assert choices[1].new_meal is not None
+    assert choices[1].new_meal.title == "Distinct Web Dinner"
+    assert choices[1].new_meal.source_url == distinct_url
+
+
+def test_regeneration_does_not_repeat_favorite_title_when_restoring_new_meal() -> None:
+    context = _unit_context(uuid.uuid4())
+    favorite = Meal(
+        id=uuid.uuid4(),
+        household_id=uuid.uuid4(),
+        title="Repeated Discovery",
+        tags={},
+        allergen_flags=[],
+    )
+    context.eligible_favorites.append(favorite)
+    repeated_new = _new_meal("Repeated Discovery", url="https://recipes.example.com/repeated")
+    draft = SlimPlannedWeekDraft.model_validate(
+        {
+            "slots": [
+                _slot(1, existing_meal_id=str(favorite.id)),
+                _slot(2, new_meal=repeated_new),
+            ]
+        }
+    )
+
+    choices, _warnings, _favorites, _new_count = _resolve_weekly_choices(
+        draft,
+        context,
+        DiscoveryContext(results=[], scraped={}, allowed_urls=set()),
+        [1, 2],
+        avoid_entries=[(uuid.uuid4(), "Repeated Discovery", None)],
+    )
+
+    assert choices[1].meal_id == favorite.id
+    assert choices[2].slot_type == "skip"
+    assert choices[2].new_meal is None
+
+
+def test_duplicate_new_meal_title_falls_back_to_distinct_discovery_recipe() -> None:
+    context = _unit_context(uuid.uuid4())
+    favorite = Meal(
+        id=uuid.uuid4(),
+        household_id=uuid.uuid4(),
+        title="Repeated Discovery",
+        tags={},
+        allergen_flags=[],
+    )
+    context.eligible_favorites.append(favorite)
+    repeated_new = _new_meal("Repeated Discovery", url="https://recipes.example.com/repeated")
+    distinct_url = "https://recipes.example.com/distinct"
+    discovery = DiscoveryContext(
+        results=[
+            SearchResult(
+                title="Distinct Dinner",
+                url=distinct_url,
+                snippet="Chicken and rice with vegetables.",
+            )
+        ],
+        scraped={
+            distinct_url: ScrapedRecipe(
+                url=distinct_url,
+                title="Distinct Dinner",
+                raw_ingredients=["1 lb chicken", "2 cups rice"],
+                instructions="Cook and serve.",
+                prep_minutes=10,
+                cook_minutes=25,
+            )
+        },
+        allowed_urls={distinct_url},
+    )
+    draft = SlimPlannedWeekDraft.model_validate(
+        {
+            "slots": [
+                _slot(1, existing_meal_id=str(favorite.id)),
+                _slot(2, new_meal=repeated_new),
+            ]
+        }
+    )
+
+    choices, _warnings, _favorites, _new_count = _resolve_weekly_choices(
+        draft, context, discovery, [1, 2]
+    )
+
+    assert choices[1].meal_id == favorite.id
+    assert choices[2].slot_type == "planned_meal"
+    assert choices[2].new_meal is not None
+    assert choices[2].new_meal.title == "Distinct Dinner"
+
+
+async def test_regeneration_replaces_avoided_new_meal_title(
+    client: AsyncClient, llm_provider: StubLLMProvider
+) -> None:
+    await _register(client, "avoided-new-title@example.com", dinners=1)
+    alternative = await _add_meal(client, "Alternative Favorite")
+    repeated_new = _new_meal("Repeated Discovery", url="https://recipes.example.com/repeated")
+    llm_provider.set_json_fixture(
+        "SlimPlannedWeekDraft", {"slots": [_slot(1, new_meal=repeated_new)]}
+    )
+
+    first = await _generate(client, {"dinners_count": 1})
+    second = await _generate(client, {"dinners_count": 1})
+
+    first_slot = next(slot for slot in first["slots"] if slot["day_of_week"] == 1)
+    second_slot = next(slot for slot in second["slots"] if slot["day_of_week"] == 1)
+    assert first_slot["meal"]["title"] == "Repeated Discovery"
+    assert second_slot["meal_id"] == alternative["id"]
+
+
 async def test_lock_unlock_is_idempotent_and_regeneration_is_always_editable(
     client: AsyncClient, llm_provider: StubLLMProvider
 ) -> None:
@@ -726,10 +1384,10 @@ async def test_lock_unlock_is_idempotent_and_regeneration_is_always_editable(
     regeneration_prompts = [
         call["user_prompt"]
         for call in llm_provider.calls
-        if "[CURRENTLY ON THIS WEEK — CHOOSE FRESH ALTERNATIVES]" in call["user_prompt"]
+        if "[RECENTLY PLANNED OR SHOWN — CHOOSE FRESH ALTERNATIVES]" in call["user_prompt"]
     ]
     assert regeneration_prompts
-    assert favorites[0]["id"] in regeneration_prompts[-1]
+    assert "Family Favorite 0" in regeneration_prompts[-1]
 
     async with TestSession() as session:
         for favorite in favorites[:3]:
@@ -926,6 +1584,162 @@ async def test_reroll_accepts_new_meal_when_existing_id_is_invalid(
     assert resp.json()["slot_type"] == "planned_meal"
 
 
+def test_allergy_swap_fallback_ignores_unknown_and_ambiguous_warnings() -> None:
+    warning_alert = PersonAllergenAlert(
+        person_id="emma",
+        person_name="Emma",
+        role="kid",
+        status="warning",
+        matched_allergens=["milk"],
+        hits=[
+            AllergenHit(
+                allergen="unknown",
+                ingredient="No ingredient list yet",
+                reason="No ingredient list yet",
+                severity="warning",
+            )
+        ],
+    )
+    assessment = AllergenAssessment(
+        status="warning", hits=[], detected_top9=[], person_alerts=[warning_alert]
+    )
+
+    assert _with_allergy_swap_fallback(assessment, None) is None
+
+    warning_alert.hits = [
+        AllergenHit(
+            allergen="ambiguous",
+            ingredient="noodles",
+            reason="verify ingredients",
+            severity="warning",
+        )
+    ]
+    assert _with_allergy_swap_fallback(assessment, "Cook plain pasta.") == "Cook plain pasta."
+
+
+def test_allergy_swap_fallback_prefers_ingredient_over_meal_title() -> None:
+    title = "Garlic Butter Salmon and Broccoli"
+    alert = PersonAllergenAlert(
+        person_id="emma",
+        person_name="Emma",
+        role="kid",
+        status="allergen_alert",
+        matched_allergens=["milk"],
+        hits=[
+            AllergenHit(
+                allergen="milk",
+                ingredient=title,
+                reason="butter in title",
+                severity="confirmed",
+            ),
+            AllergenHit(
+                allergen="milk",
+                ingredient="Skillet salmon in a quick garlic butter sauce.",
+                reason="butter in description",
+                severity="confirmed",
+            ),
+            AllergenHit(
+                allergen="milk",
+                ingredient="3 tbsp butter",
+                reason="butter ingredient",
+                severity="confirmed",
+            ),
+        ],
+    )
+    assessment = AllergenAssessment(status="safe", hits=[], detected_top9=[], person_alerts=[alert])
+
+    note = _with_allergy_swap_fallback(
+        assessment,
+        None,
+        meal_title=title,
+        meal_description="Skillet salmon in a quick garlic butter sauce.",
+    )
+
+    assert note == ("Allergy swap for Emma: make a milk-free portion (omit or swap 3 tbsp butter).")
+
+
+def test_allergy_swap_fallback_names_all_confirmed_ingredients() -> None:
+    alert = PersonAllergenAlert(
+        person_id="emma",
+        person_name="Emma",
+        role="kid",
+        status="allergen_alert",
+        matched_allergens=["milk"],
+        hits=[
+            AllergenHit(
+                allergen="milk", ingredient="1 cup cream", reason="cream", severity="confirmed"
+            ),
+            AllergenHit(
+                allergen="milk",
+                ingredient="1/2 cup parmesan cheese",
+                reason="cheese",
+                severity="confirmed",
+            ),
+            AllergenHit(
+                allergen="milk", ingredient="2 tbsp butter", reason="butter", severity="confirmed"
+            ),
+        ],
+    )
+    assessment = AllergenAssessment(status="safe", hits=[], detected_top9=[], person_alerts=[alert])
+
+    assert _with_allergy_swap_fallback(assessment, None) == (
+        "Allergy swap for Emma: make a milk-free portion (omit or swap 1 cup cream, "
+        "1/2 cup parmesan cheese, and 2 tbsp butter)."
+    )
+
+
+def test_allergy_swap_fallback_combines_multiple_allergens_into_one_portion() -> None:
+    alert = PersonAllergenAlert(
+        person_id="emma",
+        person_name="Emma",
+        role="kid",
+        status="allergen_alert",
+        matched_allergens=["milk", "wheat"],
+        hits=[
+            AllergenHit(
+                allergen="milk", ingredient="1 cup cream", reason="cream", severity="confirmed"
+            ),
+            AllergenHit(
+                allergen="wheat", ingredient="2 tbsp flour", reason="flour", severity="confirmed"
+            ),
+        ],
+    )
+    assessment = AllergenAssessment(status="safe", hits=[], detected_top9=[], person_alerts=[alert])
+
+    assert _with_allergy_swap_fallback(assessment, None) == (
+        "Allergy swap for Emma: make one portion free of milk and wheat "
+        "(omit or swap 1 cup cream and 2 tbsp flour)."
+    )
+
+
+def test_non_dinner_discovery_filter_keeps_savory_exceptions() -> None:
+    assert _is_non_dinner_candidate(
+        "Slow Cooker No-Oven Sourdough Bread", "https://recipes.example.com/bread"
+    )
+    assert not _is_non_dinner_candidate(
+        "Chicken Pot Pie", "https://recipes.example.com/chicken-pot-pie"
+    )
+    assert not _is_non_dinner_candidate(
+        "Flatbread Pizza", "https://recipes.example.com/flatbread-pizza"
+    )
+    assert WEEKLY_LINEUP_MAX_TOKENS == 1050
+
+
+def test_slim_proposal_caps_matched_deal_ids() -> None:
+    payload = {
+        "existing_meal_id": str(uuid.uuid4()),
+        "new_meal": None,
+        "custom_kid_notes": None,
+        "custom_pre_prep_notes": None,
+        "reasoning_badge": "Good fit",
+        "matched_deal_ids": [str(uuid.uuid4()) for _ in range(4)],
+    }
+    with pytest.raises(ValueError, match="at most 3"):
+        SlimSingleSlotProposal.model_validate(payload)
+    payload["matched_deal_ids"] = payload["matched_deal_ids"][:3]
+    assert len(SlimSingleSlotProposal.model_validate(payload).matched_deal_ids) == 3
+
+
 def test_discovery_prompt_is_slim_and_lineup_prompt_avoids_recipe_detail() -> None:
     instructions = "  Preheat oven to 425°F.\n\nBake chicken for 25 minutes.  " + "x" * 650
     url = "https://recipes.example.com/safe-chicken"
@@ -1021,7 +1835,7 @@ async def test_generate_and_manual_assignment_track_distinct_planned_meals(
     )
     assert feedback.status_code == 201, feedback.text
 
-    regenerated = await _generate(client)
+    regenerated = await _generate(client, {"avoid_current_plan": False})
     kept_after = next(slot for slot in regenerated["slots"] if slot["day_of_week"] == 2)
     assert kept_after["id"] == kept["id"]
     assert kept_after["latest_feedback"]["rating"] == "loved"

@@ -115,6 +115,7 @@ def test_merge_key_positive_merges() -> None:
         ["Olive oil", "Extra-virgin olive oil", "Extra virgin olive oil"],
         ["Baby potatoes", "Baby potato", "Fresh baby potatoes"],
         ["Garlic cloves", "Garlic clove"],
+        ["Onion (Diced)", "Yellow Onion, Diced"],
     ]
     for group in groups:
         keys = {grocery_merge_key(name) for name in group}
@@ -185,8 +186,9 @@ async def test_staple_and_recipe_egg_merge_to_single_item(client: AsyncClient) -
     assert egg["store_id"] == hannaford["id"]
     assert egg["preferred_product_url"] == egg_url
     assert egg["source_meal_ids"]
-    assert "1 dozen" in egg["quantity_display"]
-    assert "2 count" in egg["quantity_display"]
+    assert egg["quantity_display"] == "14 count"
+    assert egg["quantity"] == 14.0
+    assert egg["unit"] == "count"
     assert "as needed" not in egg["quantity_display"]
 
 

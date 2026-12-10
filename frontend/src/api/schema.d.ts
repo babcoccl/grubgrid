@@ -1976,6 +1976,8 @@ export interface components {
             created_at: string;
             /** Enrichment Error */
             enrichment_error: string | null;
+            /** Enrichment Notice */
+            enrichment_notice?: string | null;
             /** Enrichment Status */
             enrichment_status: string;
             /**
@@ -2282,6 +2284,8 @@ export interface components {
             created_at: string;
             /** Enrichment Error */
             enrichment_error: string | null;
+            /** Enrichment Notice */
+            enrichment_notice?: string | null;
             /** Enrichment Status */
             enrichment_status: string;
             /**
@@ -2464,6 +2468,8 @@ export interface components {
             avg_rating?: number | null;
             /** Cook Minutes */
             cook_minutes: number | null;
+            /** Enrichment Notice */
+            enrichment_notice?: string | null;
             /** Enrichment Status */
             enrichment_status: string;
             /**

@@ -55,6 +55,21 @@ def test_sanitize_pre_prep_notes_strips_active_cooking_and_preserves_ahead_prep(
         sanitize_pre_prep_notes("Dice tomatoes in the morning\nPreheat oven to 400°F")
         == "Dice tomatoes in the morning"
     )
+    assert sanitize_pre_prep_notes("Chop veggies in the morning.", total_minutes=25) is None
+    assert (
+        sanitize_pre_prep_notes("Chop veggies in the morning.", total_minutes=40)
+        == "Chop veggies in the morning."
+    )
+    assert (
+        sanitize_pre_prep_notes("Marinate chicken overnight.", total_minutes=20)
+        == "Marinate chicken overnight."
+    )
+    assert (
+        sanitize_pre_prep_notes(
+            "Chop veggies in the morning.", total_minutes=20, cooking_methods=["slow_cooker"]
+        )
+        == "Chop veggies in the morning."
+    )
 
 
 def _meal(title: str = "Sheet-Pan Chicken", **overrides: object) -> Meal:

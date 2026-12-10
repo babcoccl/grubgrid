@@ -23,7 +23,7 @@ def _normalized_url(url: str) -> str:
     scheme = parsed.scheme.lower()
     netloc = parsed.netloc.lower()
     path = parsed.path.rstrip("/") or "/"
-    return urlunparse((scheme, netloc, path, "", parsed.query, ""))
+    return urlunparse((scheme, netloc, path, parsed.params, parsed.query, ""))
 
 
 def _blocked_domain(url: str) -> bool:

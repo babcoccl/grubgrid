@@ -17,6 +17,7 @@ import time
 import uuid
 from datetime import date
 from itertools import combinations
+from types import SimpleNamespace
 from typing import Any
 from urllib.parse import urlparse
 
@@ -27,7 +28,11 @@ from app.adapters.recipes.base import ScrapedRecipe
 from app.adapters.search.base import SearchResult
 from app.deals.models import StoreDeal
 from app.households.models import Household
-from app.meals.enrichment import MealEnrichmentResult, _enrichment_user_prompt
+from app.meals.enrichment import (
+    MealEnrichmentResult,
+    _enrichment_user_prompt,
+    _normalize_enrichment_result,
+)
 from app.meals.models import Meal
 from app.meals.schemas import normalize_cooking_method
 from app.planner.engine import (
@@ -38,6 +43,7 @@ from app.planner.engine import (
     PlannerContext,
     _planner_system_prompt,
     _reroll_prompt,
+    _resolve_weekly_choices,
     _weekly_prompt,
     desired_new_count,
     meal_active_minutes,
@@ -228,6 +234,24 @@ def _discovery() -> DiscoveryContext:
     return DiscoveryContext(results=results, scraped=scraped, allowed_urls=set(scraped))
 
 
+def _favorite_ingredient_names(favorites: list[Meal]) -> dict[uuid.UUID, list[str]]:
+    ingredients = {
+        "Taco Night": ["ground beef", "flour tortillas", "cheddar cheese", "lettuce"],
+        "Spaghetti and Meatballs": ["spaghetti", "beef meatballs", "marinara sauce"],
+        "Sheet Pan Chicken Fajitas": ["chicken breast", "bell peppers", "onion", "tortillas"],
+        "Baked Mac and Cheese": ["macaroni", "cheddar cheese", "milk", "butter"],
+        "Slow Cooker Pulled Pork": ["pork shoulder", "barbecue sauce", "buns"],
+        "Chicken Alfredo": ["chicken breast", "fettuccine", "cream", "parmesan cheese"],
+        "Beef and Mushroom Stroganoff": ["beef", "mushrooms", "egg noodles", "sour cream"],
+        "Baked Salmon with Rice": ["salmon fillets", "rice", "broccoli"],
+        "Air Fryer Chicken Tenders": ["chicken tenders", "breadcrumbs"],
+        "Instant Pot Chili": ["ground beef", "beans", "tomatoes", "chili powder"],
+        "Cheese Quesadillas": ["flour tortillas", "cheddar cheese"],
+        "Turkey Burgers": ["ground turkey", "burger buns", "lettuce"],
+    }
+    return {meal.id: ingredients.get(meal.title, [meal.title]) for meal in favorites}
+
+
 def _context(
     *,
     enable_kid_forks: bool = True,
@@ -238,6 +262,7 @@ def _context(
     day_schedules: dict[int, DayScheduleConfig] | None = None,
 ) -> PlannerContext:
     appliances = appliances or ALL_APPLIANCES
+    favorites = _favorites()
     return PlannerContext(
         household=Household(
             name="Stress Test Household",
@@ -249,8 +274,8 @@ def _context(
         ),
         week_start_date=date(2026, 1, 4),
         deals=_deals(),
-        eligible_favorites=_favorites(),
-        ingredient_names={},
+        eligible_favorites=favorites,
+        ingredient_names=_favorite_ingredient_names(favorites),
         component_names={},
         allergies=allergies or [],
         dislikes=dislikes or [],
@@ -304,7 +329,8 @@ async def _call(
 
 def _slot_view(slot: Any, context: PlannerContext) -> dict[str, Any]:
     """Flatten a slim slot/proposal into the text and tags the checks need."""
-    favorite = context.eligible_by_id.get(slot.existing_meal_id) if slot.existing_meal_id else None
+    existing_meal_id = getattr(slot, "existing_meal_id", None) or getattr(slot, "meal_id", None)
+    favorite = context.eligible_by_id.get(existing_meal_id) if existing_meal_id else None
     new = slot.new_meal
     scraped_tags: dict[str, Any] = {}
     if favorite is not None:
@@ -362,7 +388,7 @@ def _lineup_checks(views: list[dict[str, Any]], planned_days: list[int]) -> dict
         "pre_prep_on_quick_meals": [
             view["title"]
             for view in views
-            if view["custom_pre_prep_notes"] and (view["total_minutes"] or 99) <= 30
+            if view["custom_pre_prep_notes"] and (view["total_minutes"] or 99) < 30
         ],
         "kid_note_count": sum(bool(view["custom_kid_notes"]) for view in views),
     }
@@ -382,13 +408,14 @@ async def _weekly(
     current_meals: list[tuple[uuid.UUID, str]] | None = None,
 ) -> tuple[dict[str, Any], list[dict[str, Any]], SlimPlannedWeekDraft | None]:
     desired_new = desired_new_count(len(planned_days), new_ratio, len(context.eligible_favorites))
+    discovery = _discovery()
     metrics, draft = await _call(
         adapter,
         label,
         system_prompt=_planner_system_prompt(context),
         user_prompt=_weekly_prompt(
             context,
-            _discovery(),
+            discovery,
             planned_days=planned_days,
             desired_new=desired_new,
             notes=None,
@@ -398,12 +425,28 @@ async def _weekly(
         max_tokens=WEEKLY_LINEUP_MAX_TOKENS,
         temperature=PLANNER_TEMPERATURE,
     )
-    views = [_slot_view(slot, context) for slot in draft.slots] if draft else []
+    if draft:
+        choices, warnings, _favorites_count, _new_count = _resolve_weekly_choices(
+            draft, context, discovery, planned_days, current_meals
+        )
+        resolved_slots = []
+        for slot in draft.slots:
+            choice = choices.get(slot.day_of_week)
+            resolved_slots.append(
+                SimpleNamespace(**choice.__dict__, day_of_week=slot.day_of_week)
+                if choice is not None
+                else slot
+            )
+        views = [_slot_view(slot, context) for slot in resolved_slots]
+    else:
+        warnings = []
+        views = []
     metrics.update(
         target_seconds=WEEKLY_TARGET_SECONDS,
         within_target=metrics["seconds"] < WEEKLY_TARGET_SECONDS,
         desired_new=desired_new,
         checks=_lineup_checks(views, planned_days) if draft else None,
+        resolution_warnings=warnings if draft else None,
         slots=_public(views),
     )
     return metrics, views, draft
@@ -414,18 +457,22 @@ async def scenario_a(adapter: OpenAILLMAdapter) -> dict[str, Any]:
     context = _context()
     runs: list[dict[str, Any]] = []
     lineups: list[set[str]] = []
-    current: list[tuple[uuid.UUID, str]] | None = None
+    avoid: list[tuple[uuid.UUID, str]] = []
     for run in (1, 2, 3):
         metrics, views, draft = await _weekly(
-            adapter, f"A_run{run}", context, [1, 2, 3, 4, 5], current_meals=current
+            adapter, f"A_run{run}", context, [1, 2, 3, 4, 5], current_meals=avoid or None
         )
         runs.append(metrics)
         lineups.append({view["title"].lower() for view in views})
         if draft:
-            # The app passes (meal_id, title) of the meals currently on the week.
-            current = [
+            # Mirror HARDEN-1: avoid the current week plus recent prior-generation entries.
+            latest = [
                 (slot.existing_meal_id or uuid.uuid4(), view["title"])
                 for slot, view in zip(draft.slots, views, strict=True)
+            ]
+            latest_titles = {title.lower() for _meal_id, title in latest}
+            avoid = (latest + [entry for entry in avoid if entry[1].lower() not in latest_titles])[
+                :15
             ]
     overlaps = {
         f"run{a + 1}_vs_run{b + 1}": sorted(lineups[a] & lineups[b])
@@ -458,6 +505,12 @@ async def scenario_b(adapter: OpenAILLMAdapter) -> dict[str, Any]:
         "dairy_meals": [view["title"] for view in dairy],
         "dairy_meals_with_emma_swap_note": [
             view["title"] for view in dairy if MILK_SWAP.search(view["custom_kid_notes"] or "")
+        ],
+        "emma_swap_notes_naming_meal_title": [
+            view["title"]
+            for view in dairy
+            if view["custom_kid_notes"]
+            and view["title"].lower() in view["custom_kid_notes"].lower()
         ],
     }
     return {"runs": [metrics]}
@@ -566,6 +619,13 @@ def _enrichment_checks(result: MealEnrichmentResult) -> dict[str, Any]:
         "ingredients_in_other_category": sum(i.category == "other" for i in result.ingredients),
         "pre_prep_with_active_cooking": bool(ACTIVE_COOKING.search(result.pre_prep_notes or "")),
         "has_kid_variation_notes": bool(result.kid_variation_notes),
+        "numbered_steps_are_line_split": not any(
+            re.search(r"\b1\.\s+", line) and re.search(r"\b2\.\s+", line)
+            for line in instructions.splitlines()
+        ),
+        "allergen_flags_lowercase_deduped": result.allergen_flags
+        == list(dict.fromkeys(flag.lower() for flag in result.allergen_flags)),
+        "to_taste_unit_count": sum(item.unit == "to taste" for item in result.ingredients),
     }
 
 
@@ -610,6 +670,8 @@ async def scenario_f(adapter: OpenAILLMAdapter) -> dict[str, Any]:
             response_model=MealEnrichmentResult,
             max_tokens=3000,
         )
+        if result is not None:
+            result = _normalize_enrichment_result(result)
         metrics["checks"] = _enrichment_checks(result) if result else None
         metrics["output"] = json.loads(URL.sub("<url>", result.model_dump_json())) if result else {}
         runs.append(metrics)

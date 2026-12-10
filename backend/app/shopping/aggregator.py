@@ -139,6 +139,8 @@ def grocery_merge_key(name: str) -> str:
         kept = words
     result = " ".join(_singularize_word(word) for word in kept)
     result = re.sub(r"\s+", " ", result).strip()
+    if result == "yellow onion":
+        result = "onion"
     if not result:
         return " ".join(name.strip().lower().split())
     return result
@@ -162,7 +164,9 @@ UNIT_ALIASES = {
     **dict.fromkeys(("bunch", "bunches"), "bunch"),
     **dict.fromkeys(("head", "heads"), "head"),
     **dict.fromkeys(("bottle", "bottles"), "bottle"),
-    **dict.fromkeys(("count", "ct", "ea", "each"), "count"),
+    **dict.fromkeys(
+        ("count", "ct", "ea", "each", "whole", "piece", "pieces", "pc", "pcs"), "count"
+    ),
 }
 
 
@@ -217,9 +221,40 @@ def _representative(values: list[IngredientInput]) -> IngredientInput:
     return min(values, key=rank)
 
 
+def _split_compound_seasonings(entries: list[IngredientInput]) -> list[IngredientInput]:
+    compounds = {
+        "salt and pepper",
+        "salt & pepper",
+        "salt and black pepper",
+        "salt & black pepper",
+        "kosher salt and black pepper",
+    }
+    expanded: list[IngredientInput] = []
+    for entry in entries:
+        base = " ".join((entry.canonical_name or entry.display_name).strip().lower().split())
+        if base not in compounds:
+            expanded.append(entry)
+            continue
+        for display_name, canonical_name in (("Salt", "salt"), ("Black pepper", "black pepper")):
+            expanded.append(
+                IngredientInput(
+                    canonical_name=canonical_name,
+                    display_name=display_name,
+                    quantity=entry.quantity,
+                    unit=entry.unit,
+                    category="pantry",
+                    source_type=entry.source_type,
+                    meal_id=entry.meal_id,
+                    default_store_id=entry.default_store_id,
+                    routine_title=entry.routine_title,
+                )
+            )
+    return expanded
+
+
 def aggregate_items(entries: list[IngredientInput]) -> list[AggregatedItem]:
     grouped: dict[str, list[IngredientInput]] = defaultdict(list)
-    for entry in entries:
+    for entry in _split_compound_seasonings(entries):
         merge_key = grocery_merge_key(entry.canonical_name or entry.display_name)
         grouped[merge_key].append(entry)
     result: list[AggregatedItem] = []
@@ -233,6 +268,8 @@ def aggregate_items(entries: list[IngredientInput]) -> list[AggregatedItem]:
                 buckets[bucket_unit] += Decimal(str(value.quantity))
             else:
                 buckets[bucket_unit] += Decimal(0)
+        if buckets.get("dozen") and buckets.get("count"):
+            buckets["count"] += buckets.pop("dozen") * 12
         nonempty_units = [unit for unit, amount in buckets.items() if amount != 0]
         has_unquantified = any(value.quantity is None for value in values)
         all_same = len(set(buckets)) <= 1 and not has_unquantified

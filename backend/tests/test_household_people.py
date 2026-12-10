@@ -254,6 +254,31 @@ async def test_planner_does_not_exclude_non_blocking_person_allergen(
     assert taco_slots, "Tacos must remain plannable with non-blocking person allergen"
     assert taco_slots[0]["safety"]["status"] == "safe"
     assert any(alert["person_name"] == "Emma" for alert in taco_slots[0]["safety"]["person_alerts"])
+    for slot in taco_slots:
+        assert slot["custom_kid_notes"] is not None
+        assert "Allergy swap for Emma" in slot["custom_kid_notes"]
+        assert "milk-free portion" in slot["custom_kid_notes"]
+        assert "cheddar cheese" in slot["custom_kid_notes"].lower()
+
+
+async def test_planner_deduplicates_generic_custom_kid_notes_within_week(
+    client: AsyncClient, llm_provider: StubLLMProvider
+) -> None:
+    await _register(client, "kid-note-dedupe@example.com")
+    first = await _add_meal(client, "Saucy pasta", ingredients=["Pasta"])
+    second = await _add_meal(client, "Chicken rice", ingredients=["Chicken", "Rice"])
+    slots = []
+    for day, meal in ((1, first), (2, second)):
+        slot = _slot(day, existing_meal_id=meal["id"])
+        slot["custom_kid_notes"] = "Serve a plain portion for kids."
+        slots.append(slot)
+    llm_provider.set_json_fixture("SlimPlannedWeekDraft", {"slots": slots})
+
+    plan = await _generate(client, {"dinners_count": 2})
+    notes = [slot["custom_kid_notes"] for slot in plan["slots"][:2]]
+
+    assert notes.count("Serve a plain portion for kids.") == 1
+    assert len({note for note in notes if note}) == len([note for note in notes if note])
 
 
 async def test_planner_hard_blocks_when_person_blocking(

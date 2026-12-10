@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.adapters.llm.base import LLMProvider
+from app.adapters.llm.coordinator import register_enrichment
 from app.adapters.recipes.base import RecipeFetcher
 from app.adapters.search.base import SearchProvider
 from app.core.config import get_settings
@@ -65,6 +66,8 @@ def schedule_enrichment(
     skip_url_fetch: bool = False,
     search_provider: SearchProvider | None = None,
 ) -> None:
+    if not register_enrichment(household_id, meal_id):
+        return
     background_tasks.add_task(
         enrich_meal_task,
         meal_id,
