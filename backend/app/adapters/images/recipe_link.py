@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from urllib.parse import urljoin
 
@@ -23,6 +24,13 @@ class RecipeLinkImageAdapter:
         self._timeout = timeout
 
     async def download_image(self, url: str) -> tuple[bytes, str]:
+        # Total wall-clock budget: httpx read timeouts are per-socket-read, so a
+        # trickling server could otherwise hold the connection (and the caller's
+        # database resources) open far beyond the configured timeout.
+        async with asyncio.timeout(self._timeout):
+            return await self._download(url)
+
+    async def _download(self, url: str) -> tuple[bytes, str]:
         current_url = await validate_public_http_url(url)
         async with httpx.AsyncClient(
             timeout=httpx.Timeout(self._timeout),
