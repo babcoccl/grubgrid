@@ -616,8 +616,7 @@ def _safe_search_themes(context: PlannerContext, themes: list[str]) -> list[str]
 
 def _themed_search_query(theme: str, cuisine: str | None, cuisine_options: list[str]) -> str:
     themed = theme if "recipe" in theme else f"{theme} recipe"
-    themed_lower = themed.lower()
-    if any(option.replace("_", " ") in themed_lower for option in cuisine_options):
+    if any(_contains_search_phrase(themed, option) for option in cuisine_options):
         return themed
     if cuisine:
         return f"{cuisine} {themed}"
