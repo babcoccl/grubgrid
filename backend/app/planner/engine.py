@@ -1228,8 +1228,9 @@ PLANNER_SYSTEM_PROMPT = (
     "concise practical brief_description under 120 characters. When creating a new_meal, "
     "strongly prefer a real recipe from WEB-DISCOVERED RECIPE CANDIDATES and preserve "
     "its exact source_url. Set new_meal.source_url only to an exact candidate URL, "
-    "otherwise null. Keep reasoning_badge crisp under 80 characters. Use matched_deal_ids "
-    "only from the supplied weekly deals. " + PRE_PREP_PROMPT_RULE + " In this planner JSON "
+    "otherwise null. Keep reasoning_badge crisp under 80 characters. Use at most one "
+    "matched_deal_id per slot, only from the supplied weekly deals. Return compact JSON "
+    "without indentation. " + PRE_PREP_PROMPT_RULE + " In this planner JSON "
     "schema, custom_pre_prep_notes is the field that stores pre_prep_notes."
 )
 
