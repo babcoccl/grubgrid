@@ -908,6 +908,70 @@ def test_avoided_favorite_title_uses_alternative_favorite() -> None:
     assert choices[1].meal_id == alternative.id
 
 
+def test_discovery_fallback_does_not_use_later_favorite_title() -> None:
+    context = _unit_context(uuid.uuid4())
+    repeated = Meal(
+        id=uuid.uuid4(),
+        household_id=uuid.uuid4(),
+        title="Repeated Favorite",
+        tags={},
+        allergen_flags=[],
+    )
+    later = Meal(
+        id=uuid.uuid4(),
+        household_id=uuid.uuid4(),
+        title="Later Favorite",
+        tags={},
+        allergen_flags=[],
+    )
+    context.eligible_favorites.extend([repeated, later])
+    repeated_new = _new_meal("Repeated Favorite", url="https://recipes.example.com/repeated")
+    later_url = "https://recipes.example.com/later-title"
+    safe_url = "https://recipes.example.com/safe-web"
+    discovery = DiscoveryContext(
+        results=[
+            SearchResult(title="Later Favorite", url=later_url, snippet="A future collision."),
+            SearchResult(title="Safe Web Dinner", url=safe_url, snippet="Chicken and rice."),
+        ],
+        scraped={
+            later_url: ScrapedRecipe(
+                url=later_url,
+                title="Later Favorite",
+                raw_ingredients=["1 lb chicken", "2 cups rice"],
+                instructions="Cook and serve.",
+                prep_minutes=10,
+                cook_minutes=25,
+            ),
+            safe_url: ScrapedRecipe(
+                url=safe_url,
+                title="Safe Web Dinner",
+                raw_ingredients=["1 lb chicken", "2 cups rice"],
+                instructions="Cook and serve.",
+                prep_minutes=10,
+                cook_minutes=25,
+            ),
+        },
+        allowed_urls={later_url, safe_url},
+    )
+    draft = SlimPlannedWeekDraft.model_validate(
+        {
+            "slots": [
+                _slot(1, existing_meal_id=str(repeated.id)),
+                _slot(2, new_meal=repeated_new),
+                _slot(3, existing_meal_id=str(later.id)),
+            ]
+        }
+    )
+
+    choices, _warnings, _favorites, _new_count = _resolve_weekly_choices(
+        draft, context, discovery, [1, 2, 3]
+    )
+
+    assert choices[2].new_meal is not None
+    assert choices[2].new_meal.title == "Safe Web Dinner"
+    assert choices[3].meal_id == later.id
+
+
 def test_regeneration_does_not_repeat_favorite_title_when_restoring_new_meal() -> None:
     context = _unit_context(uuid.uuid4())
     favorite = Meal(
