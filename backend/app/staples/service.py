@@ -54,9 +54,12 @@ async def list_staples(
     group: str | None = None,
     store_id: uuid.UUID | None = None,
     active_only: bool = False,
+    stock_mode: str | None = None,
     q: str | None = None,
 ) -> Sequence[PantryStaple]:
     stmt = select(PantryStaple).where(PantryStaple.household_id == ctx.household_id)
+    if stock_mode is not None:
+        stmt = stmt.where(PantryStaple.stock_mode == stock_mode)
     if group is not None:
         stmt = stmt.where(PantryStaple.staple_group == group)
     if store_id is not None:
@@ -85,6 +88,7 @@ def _apply_create(store: PantryStaple, data: StapleCreateRequest) -> None:
     store.category = data.category
     store.staple_group = data.staple_group
     store.cadence = data.cadence
+    store.stock_mode = data.stock_mode
     store.default_store_id = data.default_store_id
     store.is_active = data.is_active
     store.preferred_product_url = data.preferred_product_url
@@ -189,6 +193,8 @@ async def update_staple(
         staple.staple_group = data.staple_group
     if data.cadence is not None:
         staple.cadence = data.cadence
+    if data.stock_mode is not None:
+        staple.stock_mode = data.stock_mode
     if data.clear_default_store:
         staple.default_store_id = None
     elif "default_store_id" in fields:

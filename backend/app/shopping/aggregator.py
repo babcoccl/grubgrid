@@ -207,6 +207,7 @@ class AggregatedItem:
     quantity_display: str | None
     category: str
     source_type: str
+    purely_meal_sourced: bool = True
     source_meal_ids: list[Any] = field(default_factory=list)
     source_routine_titles: list[str] = field(default_factory=list)
     default_store_id: Any = None
@@ -328,6 +329,7 @@ def aggregate_items(entries: list[IngredientInput]) -> list[AggregatedItem]:
                 quantity_display=quantity_display,
                 category=next((v.category for v in values if v.category), "other"),
                 source_type=source_type,
+                purely_meal_sourced=all(value.source_type == "meal" for value in values),
                 source_meal_ids=meal_ids,
                 source_routine_titles=routine_titles,
                 default_store_id=explicit_store,

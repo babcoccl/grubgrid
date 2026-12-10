@@ -70,6 +70,7 @@ function item(partial: Partial<Schemas['ShoppingListItemOut']>): Schemas['Shoppi
     source_meal_titles: [],
     deal_badge: null,
     status: 'needed',
+    in_pantry: false,
     preferred_product_url: null,
     preferred_product_label: null,
     sort_order: 0,

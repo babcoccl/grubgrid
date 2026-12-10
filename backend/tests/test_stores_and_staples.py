@@ -263,8 +263,17 @@ async def test_starter_pack(client: AsyncClient) -> None:
     resp = await client.get("/api/v1/staples/starter-pack")
     assert resp.status_code == 200
     groups = {item["staple_group"] for item in resp.json()}
-    assert groups == {"school_lunch", "breakfast", "pantry_core", "household"}
-    assert len(resp.json()) >= 20
+    assert groups == {
+        "school_lunch",
+        "breakfast",
+        "pantry_core",
+        "household",
+        "oils_vinegars",
+        "spices",
+        "condiments",
+        "baking_dry",
+    }
+    assert len(resp.json()) >= 55
 
 
 async def test_staple_crud(client: AsyncClient) -> None:

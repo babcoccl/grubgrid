@@ -14,14 +14,20 @@ from app.staples.schemas import (
     StapleOut,
     StaplePresetOut,
     StapleUpdateRequest,
+    StockMode,
 )
 
 staples_router = APIRouter(prefix="/staples", tags=["staples"])
 
 
 @staples_router.get("/starter-pack")
-async def starter_pack(ctx: CurrentContext) -> list[StaplePresetOut]:
-    return STARTER_PACK
+async def starter_pack(
+    ctx: CurrentContext,
+    stock_mode: StockMode | None = None,
+) -> list[StaplePresetOut]:
+    if stock_mode is None:
+        return STARTER_PACK
+    return [preset for preset in STARTER_PACK if preset.stock_mode == stock_mode]
 
 
 @staples_router.get("")
@@ -31,10 +37,11 @@ async def list_staples(
     group: StapleGroup | None = None,
     store_id: uuid.UUID | None = None,
     active_only: bool = False,
+    stock_mode: StockMode | None = None,
     q: Annotated[str | None, Query(max_length=160)] = None,
 ) -> list[StapleOut]:
     staples = await service.list_staples(
-        db, ctx, group=group, store_id=store_id, active_only=active_only, q=q
+        db, ctx, group=group, store_id=store_id, active_only=active_only, stock_mode=stock_mode, q=q
     )
     return [StapleOut.model_validate(staple) for staple in staples]
 

@@ -2995,6 +2995,11 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /**
+             * In Pantry
+             * @default false
+             */
+            in_pantry: boolean;
             /** Is Primary Curbside */
             is_primary_curbside: boolean;
             /** Preferred Product Label */
@@ -3173,7 +3178,13 @@ export interface components {
              * @default pantry_core
              * @enum {string}
              */
-            staple_group: "school_lunch" | "breakfast" | "pantry_core" | "household";
+            staple_group: "school_lunch" | "breakfast" | "pantry_core" | "household" | "oils_vinegars" | "spices" | "condiments" | "baking_dry";
+            /**
+             * Stock Mode
+             * @default buy_regularly
+             * @enum {string}
+             */
+            stock_mode: "buy_regularly" | "always_on_hand";
         };
         /** StapleOut */
         StapleOut: {
@@ -3209,6 +3220,8 @@ export interface components {
             preferred_product_url: string | null;
             /** Staple Group */
             staple_group: string;
+            /** Stock Mode */
+            stock_mode: string;
             /**
              * Updated At
              * Format: date-time
@@ -3237,7 +3250,13 @@ export interface components {
              * Staple Group
              * @enum {string}
              */
-            staple_group: "school_lunch" | "breakfast" | "pantry_core" | "household";
+            staple_group: "school_lunch" | "breakfast" | "pantry_core" | "household" | "oils_vinegars" | "spices" | "condiments" | "baking_dry";
+            /**
+             * Stock Mode
+             * @default buy_regularly
+             * @enum {string}
+             */
+            stock_mode: "buy_regularly" | "always_on_hand";
         };
         /** StapleUpdateRequest */
         StapleUpdateRequest: {
@@ -3270,7 +3289,9 @@ export interface components {
             /** Preferred Product Url */
             preferred_product_url?: string | null;
             /** Staple Group */
-            staple_group?: ("school_lunch" | "breakfast" | "pantry_core" | "household") | null;
+            staple_group?: ("school_lunch" | "breakfast" | "pantry_core" | "household" | "oils_vinegars" | "spices" | "condiments" | "baking_dry") | null;
+            /** Stock Mode */
+            stock_mode?: ("buy_regularly" | "always_on_hand") | null;
         };
         /** StoreBulkCreateRequest */
         StoreBulkCreateRequest: {
@@ -6028,9 +6049,10 @@ export interface operations {
     list_staples_api_v1_staples_get: {
         parameters: {
             query?: {
-                group?: ("school_lunch" | "breakfast" | "pantry_core" | "household") | null;
+                group?: ("school_lunch" | "breakfast" | "pantry_core" | "household" | "oils_vinegars" | "spices" | "condiments" | "baking_dry") | null;
                 store_id?: string | null;
                 active_only?: boolean;
+                stock_mode?: ("buy_regularly" | "always_on_hand") | null;
                 q?: string | null;
             };
             header?: never;
@@ -6127,7 +6149,9 @@ export interface operations {
     };
     starter_pack_api_v1_staples_starter_pack_get: {
         parameters: {
-            query?: never;
+            query?: {
+                stock_mode?: ("buy_regularly" | "always_on_hand") | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -6141,6 +6165,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StaplePresetOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

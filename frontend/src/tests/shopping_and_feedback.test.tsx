@@ -70,6 +70,7 @@ function item(partial: Partial<Schemas['ShoppingListItemOut']>): Schemas['Shoppi
     source_meal_titles: [],
     deal_badge: null,
     status: 'needed',
+    in_pantry: false,
     preferred_product_url: null,
     sort_order: 0,
     ...partial,
@@ -557,6 +558,50 @@ describe('meal feedback', () => {
       ),
     ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Refresh from This Week' })).toBeDisabled()
+  })
+
+
+  it('renders the quiet In pantry badge on pantry-matched items', async () => {
+    const user = userEvent.setup()
+    const oil = item({
+      id: 'item-oil',
+      canonical_name: 'extra virgin olive oil',
+      display_name: 'Extra virgin olive oil',
+      status: 'have_at_home',
+      in_pantry: true,
+    })
+    const chicken = item({
+      id: 'item-chicken',
+      canonical_name: 'chicken breast',
+      display_name: 'Chicken breast',
+      category: 'meat',
+      status: 'needed',
+      in_pantry: false,
+    })
+    mockApi({
+      'GET /api/v1/auth/me': () => ({ status: 200, body: session() }),
+      'GET /api/v1/households/stores': () => ({ status: 200, body: [hannaford] }),
+      'GET /api/v1/shopping-lists/current': () => ({
+        status: 200,
+        body: { week_start_date: weekStart, shopping_list: makeList([oil, chicken]) },
+      }),
+      'GET /api/v1/meal-plans/current': () => ({
+        status: 200,
+        body: { week_start_date: weekStart, plan: { id: 'plan-1' } },
+      }),
+    })
+    renderApp('/shopping')
+
+    // Pantry-matched item lives in the Already at home drawer with its badge.
+    await user.click(await screen.findByRole('button', { name: /Already at home/ }))
+    const oilRow = (await screen.findByTestId('dismissed-extra virgin olive oil')).closest('li')
+    expect(oilRow).not.toBeNull()
+    expect(within(oilRow!).getByText('In pantry')).toBeInTheDocument()
+
+    // Non-pantry items never show the badge.
+    const chickenRow = screen.getByTestId('item-chicken breast').closest('li')
+    expect(chickenRow).not.toBeNull()
+    expect(within(chickenRow!).queryByText('In pantry')).not.toBeInTheDocument()
   })
 
 })

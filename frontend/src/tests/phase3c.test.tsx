@@ -205,6 +205,7 @@ describe('phase 3c shopping provenance', () => {
       source_routine_titles: ['Weekday Cereal'],
       deal_badge: null,
       status: 'needed',
+      in_pantry: false,
       preferred_product_url: null,
       preferred_product_label: null,
       sort_order: 0,

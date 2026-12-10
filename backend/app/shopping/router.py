@@ -34,6 +34,7 @@ from app.shopping.aggregator import (
 )
 from app.shopping.current_list import lock_shopping_list_week
 from app.shopping.models import HouseholdProductLink, ShoppingList, ShoppingListItem
+from app.shopping.normalizer import matches_pantry_on_hand
 from app.shopping.product_links import (
     clear_product_link_dependents,
     upsert_household_product_link,
@@ -250,6 +251,17 @@ async def _hydrate(db: AsyncSession, ctx: AuthContext, shopping: ShoppingList) -
             )
         ).all()
     }
+    pantry_on_hand = set(
+        (
+            await db.scalars(
+                select(PantryStaple.canonical_name).where(
+                    PantryStaple.household_id == ctx.household_id,
+                    PantryStaple.is_active.is_(True),
+                    PantryStaple.stock_mode == "always_on_hand",
+                )
+            )
+        ).all()
+    )
     meal_ids = {uuid.UUID(str(mid)) for row in rows for mid in (row.source_meal_ids or [])}
     meals = (
         {
@@ -307,6 +319,7 @@ async def _hydrate(db: AsyncSession, ctx: AuthContext, shopping: ShoppingList) -
                 source_routine_titles=[str(title) for title in row.source_routine_titles or []],
                 deal_badge=row.deal_badge,
                 status=row.status,
+                in_pantry=matches_pantry_on_hand(row.canonical_name, pantry_on_hand),
                 preferred_product_url=row.preferred_product_url,
                 preferred_product_label=row.preferred_product_label,
                 sort_order=row.sort_order,
@@ -572,12 +585,24 @@ async def generate(
             if data.include_optional_ingredients or not ingredient.is_optional
             for _ in range(slot_counts.get(meal.id, 1))
         )
+    pantry_on_hand = set(
+        (
+            await db.scalars(
+                select(PantryStaple.canonical_name).where(
+                    PantryStaple.household_id == ctx.household_id,
+                    PantryStaple.is_active.is_(True),
+                    PantryStaple.stock_mode == "always_on_hand",
+                )
+            )
+        ).all()
+    )
     if data.include_staples:
         staples = (
             await db.scalars(
                 select(PantryStaple).where(
                     PantryStaple.household_id == ctx.household_id,
                     PantryStaple.is_active.is_(True),
+                    PantryStaple.stock_mode == "buy_regularly",
                     PantryStaple.cadence.in_(data.staple_cadences),
                 )
             )
@@ -877,6 +902,12 @@ async def generate(
                 old_status = "needed"
         else:
             old_status, store_id = "needed", auto_store_id
+            if item.purely_meal_sourced and matches_pantry_on_hand(
+                item.canonical_name, pantry_on_hand
+            ):
+                # Pantry staple already on hand: auto-check on first creation only.
+                # A user flip back to "needed" is preserved via `preserved` above.
+                old_status = "have_at_home"
             preserved_store_id = store_id
         if store_id != preserved_store_id:
             # Re-routed to a different vendor: the previous row's saved product
