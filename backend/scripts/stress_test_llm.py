@@ -232,6 +232,24 @@ def _discovery() -> DiscoveryContext:
     return DiscoveryContext(results=results, scraped=scraped, allowed_urls=set(scraped))
 
 
+def _favorite_ingredient_names(favorites: list[Meal]) -> dict[uuid.UUID, list[str]]:
+    ingredients = {
+        "Taco Night": ["ground beef", "flour tortillas", "cheddar cheese", "lettuce"],
+        "Spaghetti and Meatballs": ["spaghetti", "beef meatballs", "marinara sauce"],
+        "Sheet Pan Chicken Fajitas": ["chicken breast", "bell peppers", "onion", "tortillas"],
+        "Baked Mac and Cheese": ["macaroni", "cheddar cheese", "milk", "butter"],
+        "Slow Cooker Pulled Pork": ["pork shoulder", "barbecue sauce", "buns"],
+        "Chicken Alfredo": ["chicken breast", "fettuccine", "cream", "parmesan cheese"],
+        "Beef and Mushroom Stroganoff": ["beef", "mushrooms", "egg noodles", "sour cream"],
+        "Baked Salmon with Rice": ["salmon fillets", "rice", "broccoli"],
+        "Air Fryer Chicken Tenders": ["chicken tenders", "breadcrumbs"],
+        "Instant Pot Chili": ["ground beef", "beans", "tomatoes", "chili powder"],
+        "Cheese Quesadillas": ["flour tortillas", "cheddar cheese"],
+        "Turkey Burgers": ["ground turkey", "burger buns", "lettuce"],
+    }
+    return {meal.id: ingredients.get(meal.title, [meal.title]) for meal in favorites}
+
+
 def _context(
     *,
     enable_kid_forks: bool = True,
@@ -242,6 +260,7 @@ def _context(
     day_schedules: dict[int, DayScheduleConfig] | None = None,
 ) -> PlannerContext:
     appliances = appliances or ALL_APPLIANCES
+    favorites = _favorites()
     return PlannerContext(
         household=Household(
             name="Stress Test Household",
@@ -253,8 +272,8 @@ def _context(
         ),
         week_start_date=date(2026, 1, 4),
         deals=_deals(),
-        eligible_favorites=_favorites(),
-        ingredient_names={},
+        eligible_favorites=favorites,
+        ingredient_names=_favorite_ingredient_names(favorites),
         component_names={},
         allergies=allergies or [],
         dislikes=dislikes or [],

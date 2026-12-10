@@ -18,9 +18,11 @@ from app.planner.engine import (
     _discovery_prompt_lines,
     _is_non_dinner_candidate,
     _search_queries,
+    _with_allergy_swap_fallback,
     clear_discovery_cache,
     discover_recipes,
 )
+from app.safety.allergens import AllergenAssessment, AllergenHit, PersonAllergenAlert
 from tests.conftest import TestSession
 
 
@@ -1007,6 +1009,39 @@ async def test_reroll_accepts_new_meal_when_existing_id_is_invalid(
     assert resp.status_code == 200, resp.text
     assert resp.json()["meal"]["title"] == "Independent New Recipe"
     assert resp.json()["slot_type"] == "planned_meal"
+
+
+def test_allergy_swap_fallback_ignores_unknown_and_ambiguous_warnings() -> None:
+    warning_alert = PersonAllergenAlert(
+        person_id="emma",
+        person_name="Emma",
+        role="kid",
+        status="warning",
+        matched_allergens=["milk"],
+        hits=[
+            AllergenHit(
+                allergen="unknown",
+                ingredient="No ingredient list yet",
+                reason="No ingredient list yet",
+                severity="warning",
+            )
+        ],
+    )
+    assessment = AllergenAssessment(
+        status="warning", hits=[], detected_top9=[], person_alerts=[warning_alert]
+    )
+
+    assert _with_allergy_swap_fallback(assessment, None) is None
+
+    warning_alert.hits = [
+        AllergenHit(
+            allergen="ambiguous",
+            ingredient="noodles",
+            reason="verify ingredients",
+            severity="warning",
+        )
+    ]
+    assert _with_allergy_swap_fallback(assessment, "Cook plain pasta.") == "Cook plain pasta."
 
 
 def test_non_dinner_discovery_filter_keeps_savory_exceptions() -> None:

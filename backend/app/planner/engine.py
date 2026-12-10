@@ -1441,9 +1441,11 @@ def _with_allergy_swap_fallback(
     additions: list[str] = []
     current_note = note or ""
     for alert in assessment.person_alerts:
+        if alert.status != "allergen_alert":
+            continue
         if alert.person_name.lower() in current_note.lower():
             continue
-        hit = alert.hits[0] if alert.hits else None
+        hit = next((value for value in alert.hits if value.severity == "confirmed"), None)
         allergen = (
             hit.allergen
             if hit is not None
