@@ -1635,7 +1635,7 @@ def _resolve_weekly_choices(
         custom_pre_prep_notes: str | None = None
         reasoning_badge: str | None = None
         matched_ids: list[str] = []
-        existing_avoided_choice_rejected = False
+        existing_choice_rejected = False
         new_choice_rejected = False
         rejected_new_meal: SlimProposedNewMeal | None = None
         if proposal is not None:
@@ -1657,9 +1657,13 @@ def _resolve_weekly_choices(
                 ):
                     meal_id = candidate_id
                 else:
-                    existing_avoided_choice_rejected = candidate is not None and (
+                    existing_choice_rejected = candidate is not None and (
                         candidate_id in avoided_meal_ids
                         or canonicalize(candidate.title) in avoided_title_keys
+                        or (
+                            candidate_id not in used_meal_ids
+                            and canonicalize(candidate.title) in used_title_keys
+                        )
                     )
                     warnings.append(
                         "Rejected an invalid, duplicate, or recently shown meal choice "
@@ -1684,7 +1688,13 @@ def _resolve_weekly_choices(
                         )
 
         if meal_id is None and new_meal is None:
-            if existing_avoided_choice_rejected or new_choice_rejected:
+            fallback = _unused_favorite(
+                context,
+                used_meal_ids,
+                avoided_meal_ids,
+                avoided_title_keys | used_title_keys,
+            )
+            if fallback is None and (existing_choice_rejected or new_choice_rejected):
                 scraped_new = _scraped_new_meal(
                     context,
                     discovery,
@@ -1701,16 +1711,6 @@ def _resolve_weekly_choices(
                         custom_pre_prep_notes = None
                         matched_ids = []
                         reasoning_badge = "Recipe from the web"
-            fallback = (
-                None
-                if meal_id is not None or new_meal is not None
-                else _unused_favorite(
-                    context,
-                    used_meal_ids,
-                    avoided_meal_ids,
-                    avoided_title_keys | used_title_keys,
-                )
-            )
             if fallback is None and meal_id is None and new_meal is None:
                 fallback = _unused_favorite(
                     context, used_meal_ids, excluded_title_keys=used_title_keys

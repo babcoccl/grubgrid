@@ -1008,6 +1008,61 @@ def test_duplicate_favorite_title_uses_distinct_alternative() -> None:
     assert choices[2].meal_id == alternative.id
 
 
+def test_duplicate_favorite_title_uses_web_when_no_distinct_favorite() -> None:
+    context = _unit_context(uuid.uuid4())
+
+    def favorite(title: str) -> Meal:
+        return Meal(
+            id=uuid.uuid4(),
+            household_id=uuid.uuid4(),
+            title=title,
+            tags={},
+            allergen_flags=[],
+        )
+
+    first = favorite("Shared Title")
+    duplicate = favorite("Shared Title")
+    context.eligible_favorites.extend([first, duplicate])
+    fresh_url = "https://recipes.example.com/fresh-web"
+    discovery = DiscoveryContext(
+        results=[
+            SearchResult(
+                title="Fresh Web Dinner",
+                url=fresh_url,
+                snippet="Chicken and rice with vegetables.",
+            )
+        ],
+        scraped={
+            fresh_url: ScrapedRecipe(
+                url=fresh_url,
+                title="Fresh Web Dinner",
+                raw_ingredients=["1 lb chicken", "2 cups rice"],
+                instructions="Cook and serve.",
+                prep_minutes=10,
+                cook_minutes=25,
+            )
+        },
+        allowed_urls={fresh_url},
+    )
+    draft = SlimPlannedWeekDraft.model_validate(
+        {
+            "slots": [
+                _slot(1, existing_meal_id=str(first.id)),
+                _slot(2, existing_meal_id=str(duplicate.id)),
+            ]
+        }
+    )
+
+    choices, _warnings, _favorites, _new_count = _resolve_weekly_choices(
+        draft, context, discovery, [1, 2]
+    )
+
+    assert choices[1].meal_id == first.id
+    assert choices[2].meal_id is None
+    assert choices[2].new_meal is not None
+    assert choices[2].new_meal.title == "Fresh Web Dinner"
+
+
 def test_regeneration_does_not_repeat_favorite_title_when_restoring_new_meal() -> None:
     context = _unit_context(uuid.uuid4())
     favorite = Meal(
