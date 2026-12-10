@@ -585,9 +585,12 @@ def _safe_search_themes(context: PlannerContext, themes: list[str]) -> list[str]
     return [theme for theme in themes if not (_search_words(theme) & private_tokens)]
 
 
-def _themed_search_query(theme: str, cuisine: str | None) -> str:
+def _themed_search_query(theme: str, cuisine: str | None, cuisine_options: list[str]) -> str:
     themed = theme if "recipe" in theme else f"{theme} recipe"
-    if cuisine and cuisine not in themed.lower():
+    themed_lower = themed.lower()
+    if any(option.replace("_", " ") in themed_lower for option in cuisine_options):
+        return themed
+    if cuisine:
         return f"{cuisine} {themed}"
     return themed
 
@@ -622,7 +625,7 @@ def _search_queries(
             else f"easy family{cuisine_part} weeknight dinner {ingredient}"
         )
         second = (
-            _themed_search_query(search_theme, cuisine)
+            _themed_search_query(search_theme, cuisine, cuisines)
             if search_theme
             else f"easy family{cuisine_part} weeknight dinner {ingredient} recipe"
         )
@@ -635,7 +638,7 @@ def _search_queries(
         for ingredient in ingredients[:2]
     ]
     if search_theme and desired_new > 0:
-        themed = _themed_search_query(search_theme, cuisine)
+        themed = _themed_search_query(search_theme, cuisine, cuisines)
         if themed not in queries:
             queries.insert(0, themed)
     tags = context.eligible_favorites[0].tags if context.eligible_favorites else {}

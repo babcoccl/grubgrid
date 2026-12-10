@@ -397,6 +397,28 @@ def test_planner_theme_fallback_retains_favorite_protein() -> None:
     assert "chicken" not in queries[1]
 
 
+def test_planner_theme_does_not_blend_two_preferred_cuisines() -> None:
+    profile = _profile_for_planner()
+    profile.deterministic.preferred_cuisines = ["mexican", "italian"]
+    profile.llm_brief.search_query_themes = ["easy italian baked dinner"]
+    context = PlannerContext(
+        household=Household(id=uuid.uuid4(), name="Planner House", settings_json={}),
+        week_start_date=date(2026, 12, 6),
+        deals=[],
+        eligible_favorites=[],
+        ingredient_names={},
+        component_names={},
+        allergies=[],
+        dislikes=[],
+        profile=profile,
+    )
+
+    queries = _search_queries(context, desired_new=1)
+
+    assert queries[0] == "easy italian baked dinner recipe"
+    assert "mexican" not in queries[0]
+
+
 def test_planner_theme_queries_retain_preferred_cuisine_for_sale_rerolls() -> None:
     profile = _profile_for_planner()
     profile.llm_brief.search_query_themes = ["quick family dinner"]
