@@ -245,6 +245,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/households/cuisines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Cuisine Catalog */
+        get: operations["cuisine_catalog_api_v1_households_cuisines_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/households/current": {
         parameters: {
             query?: never;
@@ -332,6 +349,40 @@ export interface paths {
         head?: never;
         /** Update Person */
         patch: operations["update_person_api_v1_households_people__person_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/households/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Household Profile */
+        get: operations["get_household_profile_api_v1_households_profile_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/households/profile/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Generate Profile */
+        post: operations["generate_profile_api_v1_households_profile_generate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/households/schedule": {
@@ -1314,6 +1365,13 @@ export interface components {
             /** User Display Name */
             user_display_name: string;
         };
+        /** CuisinePresetOut */
+        CuisinePresetOut: {
+            /** Label */
+            label: string;
+            /** Slug */
+            slug: string;
+        };
         /** CurrentMealPlanResponse */
         CurrentMealPlanResponse: {
             plan: components["schemas"]["MealPlanOut"] | null;
@@ -1705,6 +1763,8 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+            /** Preferred Cuisines */
+            preferred_cuisines?: string[];
             /** Preferred Recipe Sites */
             preferred_recipe_sites?: string[];
             /**
@@ -1819,6 +1879,71 @@ export interface components {
             /** Sort Order */
             sort_order?: number | null;
         };
+        /** HouseholdProfile */
+        HouseholdProfile: {
+            /**
+             * Brief Source
+             * @default llm
+             * @enum {string}
+             */
+            brief_source: "llm" | "fallback";
+            deterministic: components["schemas"]["HouseholdProfileFacts"];
+            llm_brief: components["schemas"]["HouseholdProfileBrief"];
+            /**
+             * Schema Version
+             * @default 1
+             * @constant
+             */
+            schema_version: 1;
+            /** Updated At */
+            updated_at?: string | null;
+        };
+        /** HouseholdProfileBrief */
+        HouseholdProfileBrief: {
+            /** Cooking Persona */
+            cooking_persona: string;
+            /** Flavor Directions */
+            flavor_directions?: string[];
+            /** Kid Friendly Strategy */
+            kid_friendly_strategy?: string | null;
+            /** Protein Rotation Hints */
+            protein_rotation_hints?: string[];
+            /** Search Query Themes */
+            search_query_themes?: string[];
+            /** Weeknight Strategy */
+            weeknight_strategy: string;
+        };
+        /** HouseholdProfileFacts */
+        HouseholdProfileFacts: {
+            /** Adults Count */
+            adults_count: number;
+            /** Appliances */
+            appliances: string[];
+            /** Dietary Notes */
+            dietary_notes: string | null;
+            /** Dinner Nights */
+            dinner_nights: components["schemas"]["ProfileDinnerNightFact"][];
+            /** Favorite Meal Titles */
+            favorite_meal_titles?: string[];
+            /** Hard Allergies */
+            hard_allergies: string[];
+            /** Household Dislikes */
+            household_dislikes: string[];
+            /** Household Name */
+            household_name: string;
+            /** Kids Count */
+            kids_count: number;
+            /** Pantry On Hand */
+            pantry_on_hand?: string[];
+            /** People */
+            people: components["schemas"]["ProfilePersonFact"][];
+            /** Preferred Cuisines */
+            preferred_cuisines: string[];
+            /** Preferred Recipe Sites */
+            preferred_recipe_sites: string[];
+            /** Stores */
+            stores: string[];
+        };
         /** HouseholdUpdateRequest */
         HouseholdUpdateRequest: {
             /** Allergies */
@@ -1839,6 +1964,8 @@ export interface components {
             enable_kid_forks?: boolean | null;
             /** Name */
             name?: string | null;
+            /** Preferred Cuisines */
+            preferred_cuisines?: string[] | null;
             /** Preferred Recipe Sites */
             preferred_recipe_sites?: string[] | null;
             /** Show Breakfast Lunch On Week */
@@ -2660,6 +2787,32 @@ export interface components {
              * @default true
              */
             sync_staples: boolean;
+        };
+        /** ProfileDinnerNightFact */
+        ProfileDinnerNightFact: {
+            /** Day Name */
+            day_name: string;
+            /** Day Of Week */
+            day_of_week: number;
+            /** Max Active Minutes */
+            max_active_minutes: number | null;
+            /** Schedule Label */
+            schedule_label: string | null;
+        };
+        /** ProfilePersonFact */
+        ProfilePersonFact: {
+            /** Allergies */
+            allergies: string[];
+            /** Block Household Plan */
+            block_household_plan: boolean;
+            /** Dislikes */
+            dislikes: string[];
+            /** Likes */
+            likes: string[];
+            /** Name */
+            name: string;
+            /** Role */
+            role: string;
         };
         /** ReadyResponse */
         ReadyResponse: {
@@ -4061,6 +4214,26 @@ export interface operations {
             };
         };
     };
+    cuisine_catalog_api_v1_households_cuisines_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CuisinePresetOut"][];
+                };
+            };
+        };
+    };
     get_current_household_api_v1_households_current_get: {
         parameters: {
             query?: never;
@@ -4320,6 +4493,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_household_profile_api_v1_households_profile_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HouseholdProfile"];
+                };
+            };
+        };
+    };
+    generate_profile_api_v1_households_profile_generate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HouseholdProfile"];
                 };
             };
         };

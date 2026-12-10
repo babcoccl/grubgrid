@@ -5,24 +5,32 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import select
 
+from app.adapters.llm.coordinator import interactive_llm_priority
 from app.core.config import Settings, get_settings
 from app.core.deps import (
     CurrentContext,
     DbSession,
     FlyerProviderDep,
     InteractiveContext,
+    LLMProviderDep,
     OwnerContext,
 )
 from app.core.security import create_session_token
 from app.households import service
 from app.households.models import Household, HouseholdMember
-from app.households.presets import APPLIANCE_CATALOG, STORE_PRESETS, chain_metadata
+from app.households.presets import APPLIANCE_CATALOG, CUISINE_CATALOG, STORE_PRESETS, chain_metadata
+from app.households.profile import (
+    HouseholdProfile,
+    generate_household_profile,
+    load_fresh_household_profile,
+)
 from app.households.schemas import (
     AppliancePresetOut,
     AuthSessionResponse,
     CompanionTokenCreatedResponse,
     CompanionTokenCreateRequest,
     CompanionTokenOut,
+    CuisinePresetOut,
     DayScheduleOut,
     HouseholdOut,
     HouseholdPersonCreateRequest,
@@ -181,6 +189,24 @@ async def update_current_household(
 @households_router.get("/appliances/catalog")
 async def appliance_catalog(ctx: CurrentContext) -> list[AppliancePresetOut]:
     return APPLIANCE_CATALOG
+
+
+@households_router.get("/cuisines")
+async def cuisine_catalog(ctx: CurrentContext) -> list[CuisinePresetOut]:
+    return CUISINE_CATALOG
+
+
+@households_router.get("/profile")
+async def get_household_profile(ctx: CurrentContext, db: DbSession) -> HouseholdProfile:
+    return await load_fresh_household_profile(db, ctx.household_id)
+
+
+@households_router.post("/profile/generate")
+async def generate_profile(
+    ctx: CurrentContext, db: DbSession, llm: LLMProviderDep
+) -> HouseholdProfile:
+    async with interactive_llm_priority(ctx.household_id):
+        return await generate_household_profile(db, ctx.household_id, llm)
 
 
 @households_router.get("/schedule")
