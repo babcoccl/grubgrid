@@ -276,6 +276,7 @@ function PendingRecipeBody() {
       <div className="flex items-center gap-2 text-sm font-medium text-amber-800 dark:text-amber-300">
         <span className="size-2 animate-pulse rounded-full bg-amber-500" aria-hidden="true" />
         Preparing recipe details…
+        <span className="muted text-xs font-normal">Writing full recipe…</span>
       </div>
       <div className="skeleton-shimmer h-4 w-full" aria-hidden="true" />
       <div className="skeleton-shimmer h-4 w-4/5" aria-hidden="true" />
@@ -459,7 +460,7 @@ function DayBreakfastLunchFooter({
           )}
           <button
             type="button"
-            className="ml-auto shrink-0 rounded p-0.5 text-stone-400 hover:text-emerald-700 dark:hover:text-emerald-400"
+            className="ml-auto -my-1 inline-flex min-h-8 min-w-8 shrink-0 items-center justify-center rounded p-0.5 text-stone-400 hover:text-emerald-700 dark:hover:text-emerald-400"
             aria-label={`Edit breakfast for ${DAY_NAMES[slot.day_of_week]}`}
             aria-expanded={editorOpen}
             disabled={disabled}
@@ -510,7 +511,7 @@ function DayBreakfastLunchFooter({
                   <button key={item.id} type="button" className="rounded-full bg-white px-2 py-0.5 text-xs dark:bg-stone-800" onClick={() => selectedRoutine && updateRoutine.mutate({ routine: selectedRoutine, period: 'breakfast', personId: null, title: 'Weekday Breakfast', items: selectedRoutine.items.filter((current) => current.id !== item.id).map((current) => ({ display_name: current.display_name, quantity: current.quantity, unit: current.unit, category: current.category, default_store_id: current.default_store_id, item_role: current.item_role, per_occurrence: current.per_occurrence })) })}>{item.display_name} ×</button>
                 ))}
               </div>
-              <div className="flex gap-1"><input className="input py-1 text-xs" aria-label="Add breakfast shopping item" placeholder="Add shopping item" value={newItem} onChange={(event) => setNewItem(event.target.value)} /><button type="button" className="btn btn-secondary px-2 py-0.5 text-xs" disabled={!newItem.trim() || updateRoutine.isPending || routinesQuery.isPending} onClick={() => updateRoutine.mutate({ routine: selectedRoutine, period: 'breakfast', personId: null, title: 'Weekday Breakfast', items: [...(selectedRoutine?.items ?? []).map((item) => ({ display_name: item.display_name, quantity: item.quantity, unit: item.unit, category: item.category, default_store_id: item.default_store_id, item_role: item.item_role, per_occurrence: item.per_occurrence })), { display_name: newItem.trim(), category: 'pantry', item_role: 'main', per_occurrence: false }] })}>Add</button></div>
+              <div className="flex flex-wrap gap-1"><input className="input min-w-0 flex-1 py-1 text-xs" aria-label="Add breakfast shopping item" placeholder="Add shopping item" value={newItem} onChange={(event) => setNewItem(event.target.value)} /><button type="button" className="btn btn-secondary px-2 py-0.5 text-xs" disabled={!newItem.trim() || updateRoutine.isPending || routinesQuery.isPending} onClick={() => updateRoutine.mutate({ routine: selectedRoutine, period: 'breakfast', personId: null, title: 'Weekday Breakfast', items: [...(selectedRoutine?.items ?? []).map((item) => ({ display_name: item.display_name, quantity: item.quantity, unit: item.unit, category: item.category, default_store_id: item.default_store_id, item_role: item.item_role, per_occurrence: item.per_occurrence })), { display_name: newItem.trim(), category: 'pantry', item_role: 'main', per_occurrence: false }] })}>Add</button></div>
             </div>
           )}
           {mode === 'prepared_meal' && (
@@ -593,7 +594,7 @@ function DayBreakfastLunchFooter({
               </button>
             )
           })}
-          <button type="button" className="ml-auto rounded p-0.5 text-stone-400 hover:text-emerald-700" aria-label={`Edit lunches for ${DAY_NAMES[slot.day_of_week]}`} aria-expanded={editorOpen && routineEditor !== 'breakfast'} disabled={disabled} onClick={() => { setRoutineEditor(lunches[0]?.person_id ?? 'household'); setEditorOpen((open) => !open) }}>✎</button>
+          <button type="button" className="ml-auto -my-1 inline-flex min-h-8 min-w-8 items-center justify-center rounded p-0.5 text-stone-400 hover:text-emerald-700" aria-label={`Edit lunches for ${DAY_NAMES[slot.day_of_week]}`} aria-expanded={editorOpen && routineEditor !== 'breakfast'} disabled={disabled} onClick={() => { setRoutineEditor(lunches[0]?.person_id ?? 'household'); setEditorOpen((open) => !open) }}>✎</button>
         </div>
       )}
       {editorOpen && routineEditor !== 'breakfast' && (() => {
@@ -612,7 +613,7 @@ function DayBreakfastLunchFooter({
             per_occurrence: item.per_occurrence,
           }))
         return (
-        <div className="mt-2 space-y-2 rounded-lg border border-stone-200 bg-stone-50 p-2 dark:border-stone-700 dark:bg-stone-900/60">
+        <div className="relative z-10 mt-2 space-y-2 rounded-lg border border-stone-200 bg-stone-50 p-2 dark:border-stone-700 dark:bg-stone-900/60">
           <div className="flex flex-wrap gap-1" role="tablist" aria-label="Choose child">
             {lunches.map((lunch) => (
               <button key={lunch.person_id ?? 'household'} type="button" role="tab" aria-selected={routineEditor === (lunch.person_id ?? 'household')} className={`rounded-full px-2 py-0.5 text-xs font-semibold ${routineEditor === (lunch.person_id ?? 'household') ? 'bg-emerald-600 text-white' : 'bg-stone-200 dark:bg-stone-800'}`} onClick={() => setRoutineEditor(lunch.person_id ?? 'household')}>{lunch.person_name}</button>
@@ -629,8 +630,8 @@ function DayBreakfastLunchFooter({
               <button key={item.id} type="button" className="rounded-full bg-white px-2 py-0.5 text-xs dark:bg-stone-800" onClick={() => selectedRoutine && updateRoutine.mutate({ routine: selectedRoutine, period: 'school_lunch', personId, title: routineTitle, items: toPayload(selectedRoutine.items.filter((current) => current.id !== item.id)) })}>{item.display_name} · {item.item_role === 'main' ? 'Main' : 'Snack'} ×</button>
             ))}
           </div>
-          <div className="flex gap-1">
-            <input className="input py-1 text-xs" aria-label="Lunch shopping item" placeholder="Peanut butter, Sandwich bread, Apples" value={newItem} onChange={(event) => setNewItem(event.target.value)} />
+          <div className="flex flex-wrap gap-1">
+            <input className="input min-w-0 flex-1 py-1 text-xs" aria-label="Lunch shopping item" placeholder="Peanut butter, Sandwich bread, Apples" value={newItem} onChange={(event) => setNewItem(event.target.value)} />
             <select className="input w-auto py-1 text-xs" aria-label="Lunch item role" value={newItemRole} onChange={(event) => setNewItemRole(event.target.value as 'main' | 'snack')}>
               <option value="main">Main (Pack)</option>
               <option value="snack">Snack (Pack & School)</option>
@@ -730,19 +731,21 @@ function DinnerSlotCard({
       disabled={disabled}
     >
       <option value="">Pick a saved meal…</option>
-      {meals.map((item) => (
-        <option key={item.id} value={item.id}>
-          {item.title}
-        </option>
-      ))}
+      {meals
+        .filter((item) => item.safety?.status !== 'blocked_allergen')
+        .map((item) => (
+          <option key={item.id} value={item.id}>
+            {item.title}
+          </option>
+        ))}
     </select>
   )
 
   const cardClass = planned
-    ? 'card flex h-full flex-col p-4'
+    ? 'card flex h-full min-w-0 flex-col p-4'
     : compact
-      ? 'flex h-full flex-col rounded-xl border border-dashed border-stone-300 bg-stone-50/80 p-3 dark:border-stone-700 dark:bg-stone-900/50'
-      : 'flex h-full flex-col rounded-2xl border border-dashed border-stone-300 bg-stone-50/80 p-4 dark:border-stone-700 dark:bg-stone-900/50'
+      ? 'flex h-full min-w-0 flex-col rounded-xl border border-dashed border-stone-300 bg-stone-50/80 p-3 dark:border-stone-700 dark:bg-stone-900/50'
+      : 'flex h-full min-w-0 flex-col rounded-2xl border border-dashed border-stone-300 bg-stone-50/80 p-4 dark:border-stone-700 dark:bg-stone-900/50'
 
   return (
     <article className={cardClass} aria-label={`${dayName} dinner`}>
@@ -802,6 +805,14 @@ function DinnerSlotCard({
             </div>
           </div>
 
+          {meal.enrichment_notice && (
+            <p
+              role="status"
+              className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200"
+            >
+              {meal.enrichment_notice}
+            </p>
+          )}
           {meal.enrichment_status === 'failed' && (
             <div className="flex flex-wrap items-center gap-2 rounded-full bg-red-50 px-2.5 py-1 text-xs font-medium text-red-800 dark:bg-red-950/40 dark:text-red-300">
               Recipe details failed
@@ -873,7 +884,7 @@ function DinnerSlotCard({
                     {kidForksEnabled && kidNote && (
                       <button
                         type="button"
-                        className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-200 dark:bg-amber-950/70 dark:text-amber-200 dark:hover:bg-amber-900/70"
+                        className="inline-flex min-h-8 items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-200 dark:bg-amber-950/70 dark:text-amber-200 dark:hover:bg-amber-900/70"
                         title={kidNote}
                         aria-expanded={openNote === 'kid'}
                         onClick={() => setOpenNote((open) => (open === 'kid' ? null : 'kid'))}
@@ -885,7 +896,7 @@ function DinnerSlotCard({
                     {prePrepNote && (
                       <button
                         type="button"
-                        className="inline-flex items-center gap-1 rounded-full bg-stone-100 px-2.5 py-1 text-xs font-semibold text-stone-700 hover:bg-stone-200 dark:bg-stone-800 dark:text-stone-300 dark:hover:bg-stone-700"
+                        className="inline-flex min-h-8 items-center gap-1 rounded-full bg-stone-100 px-2.5 py-1 text-xs font-semibold text-stone-700 hover:bg-stone-200 dark:bg-stone-800 dark:text-stone-300 dark:hover:bg-stone-700"
                         title={prePrepNote}
                         aria-expanded={openNote === 'prep'}
                         onClick={() => setOpenNote((open) => (open === 'prep' ? null : 'prep'))}

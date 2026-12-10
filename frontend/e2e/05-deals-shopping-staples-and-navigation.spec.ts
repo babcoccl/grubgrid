@@ -329,7 +329,10 @@ test.describe('Navigation, Insights & themes', () => {
     await expect(dealsList(page).getByText('Ground beef 80/20').first()).toBeVisible()
     await expectContentFits(page)
 
-    await header.getByRole('button', { name: 'Dark theme' }).click()
+    // Compact single-button theme cycler: system → light → dark.
+    const themeCycle = header.getByRole('button', { name: /^Theme: / })
+    await themeCycle.click()
+    await themeCycle.click()
     await expect(page.locator('html')).toHaveClass(/\bdark\b/)
     await expectContentFits(page)
     await tabs.getByRole('link', { name: 'This Week' }).click()
@@ -337,16 +340,23 @@ test.describe('Navigation, Insights & themes', () => {
     await expectContentFits(page)
   })
 
-  test.fixme('@mobile QA-1 Finding #3: signed-in mobile header is wider than a 390px phone, so every page scrolls sideways', async ({ page }) => {
+  test('@mobile QA-1 Finding #3: signed-in pages never scroll sideways on a 390px phone', async ({ page }) => {
     await seedHousehold(page)
-    for (const path of ['/', '/meals', '/shopping', '/staples', '/settings', '/insights', '/deals']) {
+    const tacos = await addMeal(page, 'Beef Tacos', ['ground beef', 'taco shells'])
+    await addMeal(page, 'Turkey Chili', ['ground turkey', 'yellow onion'])
+    // Populated This Week cards (after planning) must fit too.
+    await page.goto('/')
+    await page.getByRole('button', { name: 'Plan My Week' }).click()
+    await expect(page.getByRole('button', { name: 'Regenerate Week' })).toBeVisible({ timeout: 30_000 })
+    await expectNoHorizontalOverflow(page)
+    for (const path of ['/meals', `/meals/${tacos.id}`, '/shopping', '/staples', '/settings', '/insights', '/deals']) {
       await page.goto(path)
-      await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+      await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible()
       await expectNoHorizontalOverflow(page)
     }
   })
 
-  test.fixme('@mobile QA-1 Finding #4: Meals quick-add example cards are wider than a 390px phone', async ({ page }) => {
+  test('@mobile QA-1 Finding #4: Meals quick-add example cards fit a 390px phone', async ({ page }) => {
     await seedHousehold(page)
     await page.goto('/meals')
     await expect(page.getByRole('region', { name: 'Quick add meal' })).toBeVisible()

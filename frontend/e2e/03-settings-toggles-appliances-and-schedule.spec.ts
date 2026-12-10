@@ -210,7 +210,7 @@ test.describe('Settings matrix — toggles, appliances & schedule', () => {
     await expect(dinners(page).getByRole('article').filter({ has: page.getByRole('button', { name: 'Reroll', exact: true }) })).toHaveCount(3)
   })
 
-  test.fixme('QA-1 Finding #2: Settings selection chips do not expose their selected state (aria-pressed)', async ({ page }) => {
+  test('QA-1 Finding #2: Settings selection chips expose their selected state (aria-pressed)', async ({ page }) => {
     await seedHousehold(page, { allergies: ['peanuts'], settings: { default_new_meal_ratio: 0.6 } })
     await page.goto('/settings')
     // Kitchen Appliances chips already do this correctly; these two chip groups are colour-only.
