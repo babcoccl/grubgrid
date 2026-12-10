@@ -231,7 +231,7 @@ function RerollSplitButton({
         <div
           role="menu"
           aria-label={`Reroll options for ${dayName}`}
-          className="absolute right-0 top-full z-20 mt-1 w-52 rounded-xl border border-stone-200 bg-white p-1 shadow-lg dark:border-stone-700 dark:bg-stone-900"
+          className="absolute left-0 top-full z-20 mt-1 w-52 max-w-[calc(100vw-2rem)] rounded-xl border border-stone-200 bg-white p-1 shadow-lg dark:border-stone-700 dark:bg-stone-900"
         >
           {REROLL_OPTIONS.map((option) => (
             <button
@@ -511,7 +511,7 @@ function DayBreakfastLunchFooter({
                   <button key={item.id} type="button" className="rounded-full bg-white px-2 py-0.5 text-xs dark:bg-stone-800" onClick={() => selectedRoutine && updateRoutine.mutate({ routine: selectedRoutine, period: 'breakfast', personId: null, title: 'Weekday Breakfast', items: selectedRoutine.items.filter((current) => current.id !== item.id).map((current) => ({ display_name: current.display_name, quantity: current.quantity, unit: current.unit, category: current.category, default_store_id: current.default_store_id, item_role: current.item_role, per_occurrence: current.per_occurrence })) })}>{item.display_name} ×</button>
                 ))}
               </div>
-              <div className="flex flex-wrap gap-1"><input className="input min-w-0 flex-1 py-1 text-xs" aria-label="Add breakfast shopping item" placeholder="Add shopping item" value={newItem} onChange={(event) => setNewItem(event.target.value)} /><button type="button" className="btn btn-secondary px-2 py-0.5 text-xs" disabled={!newItem.trim() || updateRoutine.isPending || routinesQuery.isPending} onClick={() => updateRoutine.mutate({ routine: selectedRoutine, period: 'breakfast', personId: null, title: 'Weekday Breakfast', items: [...(selectedRoutine?.items ?? []).map((item) => ({ display_name: item.display_name, quantity: item.quantity, unit: item.unit, category: item.category, default_store_id: item.default_store_id, item_role: item.item_role, per_occurrence: item.per_occurrence })), { display_name: newItem.trim(), category: 'pantry', item_role: 'main', per_occurrence: false }] })}>Add</button></div>
+              <div className="flex flex-wrap gap-1"><input className="input min-w-0 flex-1 basis-40 py-1 text-xs" aria-label="Add breakfast shopping item" placeholder="Add shopping item" value={newItem} onChange={(event) => setNewItem(event.target.value)} /><button type="button" className="btn btn-secondary px-2 py-0.5 text-xs" disabled={!newItem.trim() || updateRoutine.isPending || routinesQuery.isPending} onClick={() => updateRoutine.mutate({ routine: selectedRoutine, period: 'breakfast', personId: null, title: 'Weekday Breakfast', items: [...(selectedRoutine?.items ?? []).map((item) => ({ display_name: item.display_name, quantity: item.quantity, unit: item.unit, category: item.category, default_store_id: item.default_store_id, item_role: item.item_role, per_occurrence: item.per_occurrence })), { display_name: newItem.trim(), category: 'pantry', item_role: 'main', per_occurrence: false }] })}>Add</button></div>
             </div>
           )}
           {mode === 'prepared_meal' && (
@@ -631,7 +631,7 @@ function DayBreakfastLunchFooter({
             ))}
           </div>
           <div className="flex flex-wrap gap-1">
-            <input className="input min-w-0 flex-1 py-1 text-xs" aria-label="Lunch shopping item" placeholder="Peanut butter, Sandwich bread, Apples" value={newItem} onChange={(event) => setNewItem(event.target.value)} />
+            <input className="input min-w-0 flex-1 basis-40 py-1 text-xs" aria-label="Lunch shopping item" placeholder="Peanut butter, Sandwich bread, Apples" value={newItem} onChange={(event) => setNewItem(event.target.value)} />
             <select className="input w-auto py-1 text-xs" aria-label="Lunch item role" value={newItemRole} onChange={(event) => setNewItemRole(event.target.value as 'main' | 'snack')}>
               <option value="main">Main (Pack)</option>
               <option value="snack">Snack (Pack & School)</option>

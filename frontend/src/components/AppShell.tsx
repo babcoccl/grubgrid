@@ -73,7 +73,7 @@ export function AppShell() {
         </div>
       </aside>
 
-      <header className="sticky top-0 z-10 flex min-w-0 max-w-full items-center justify-between gap-1.5 border-b border-stone-200 bg-white/90 px-3 py-2 backdrop-blur md:hidden dark:border-stone-800 dark:bg-stone-900/90">
+      <header className="sticky top-0 z-30 flex min-w-0 max-w-full items-center justify-between gap-1.5 border-b border-stone-200 bg-white/90 px-3 py-2 backdrop-blur md:hidden dark:border-stone-800 dark:bg-stone-900/90">
         <span className="flex min-w-0 items-center gap-1.5 font-semibold">
           <img src="/favicon.svg" alt="" className="size-6 shrink-0" />
           SupperGrid
@@ -117,7 +117,7 @@ export function AppShell() {
 
       <nav
         aria-label="Main mobile"
-        className="fixed inset-x-0 bottom-0 z-10 flex border-t border-stone-200 bg-white pb-[env(safe-area-inset-bottom)] md:hidden dark:border-stone-800 dark:bg-stone-900"
+        className="fixed inset-x-0 bottom-0 z-30 flex border-t border-stone-200 bg-white pb-[env(safe-area-inset-bottom)] md:hidden dark:border-stone-800 dark:bg-stone-900"
       >
         {MOBILE_NAV_ITEMS.map(({ to, label, Icon }) => (
           <NavLink
