@@ -711,6 +711,20 @@ def test_chain_slugify_canonicalizes_sprouts_farmers_market() -> None:
     assert chain_slugify("Sprouts Farmers Market") == "sprouts"
 
 
+def test_parse_flipp_items_matches_common_retailer_suffixes() -> None:
+    from app.adapters.flyers.flipp_adapter import parse_flipp_items
+
+    payload = {
+        "items": [
+            _flipp_item(merchant_name="Walmart Supercenter", name="Milk", flyer_item_id=1),
+            _flipp_item(merchant_name="Costco Wholesale", name="Paper towels", flyer_item_id=2),
+        ]
+    }
+
+    assert len(parse_flipp_items(payload, store_slug="walmart", aliases=["walmart"])) == 1
+    assert len(parse_flipp_items(payload, store_slug="costco", aliases=["costco"])) == 1
+
+
 def test_parse_flipp_items_does_not_merge_similar_grocery_chains() -> None:
     from app.adapters.flyers.flipp_adapter import parse_flipp_items
 

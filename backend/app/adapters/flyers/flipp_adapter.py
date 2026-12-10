@@ -340,6 +340,14 @@ _GENERIC_MERCHANT_TOKENS = {
     "groceries",
     "superstore",
     "superstores",
+    "supercenter",
+    "supercenters",
+    "wholesale",
+    "warehouse",
+    "market",
+    "markets",
+    "club",
+    "super",
 }
 
 
