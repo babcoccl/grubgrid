@@ -972,6 +972,42 @@ def test_discovery_fallback_does_not_use_later_favorite_title() -> None:
     assert choices[3].meal_id == later.id
 
 
+def test_duplicate_favorite_title_uses_distinct_alternative() -> None:
+    context = _unit_context(uuid.uuid4())
+
+    def favorite(title: str) -> Meal:
+        return Meal(
+            id=uuid.uuid4(),
+            household_id=uuid.uuid4(),
+            title=title,
+            tags={},
+            allergen_flags=[],
+        )
+
+    first = favorite("Shared Title")
+    duplicate = favorite("Shared Title")
+    alternative = favorite("Alternative Favorite")
+    context.eligible_favorites.extend([first, duplicate, alternative])
+    draft = SlimPlannedWeekDraft.model_validate(
+        {
+            "slots": [
+                _slot(1, existing_meal_id=str(first.id)),
+                _slot(2, existing_meal_id=str(duplicate.id)),
+            ]
+        }
+    )
+
+    choices, _warnings, _favorites, _new_count = _resolve_weekly_choices(
+        draft,
+        context,
+        DiscoveryContext(results=[], scraped={}, allowed_urls=set()),
+        [1, 2],
+    )
+
+    assert choices[1].meal_id == first.id
+    assert choices[2].meal_id == alternative.id
+
+
 def test_regeneration_does_not_repeat_favorite_title_when_restoring_new_meal() -> None:
     context = _unit_context(uuid.uuid4())
     favorite = Meal(

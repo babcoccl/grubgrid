@@ -1652,6 +1652,7 @@ def _resolve_weekly_choices(
                     candidate is not None
                     and candidate_id not in used_meal_ids
                     and candidate_id not in avoided_meal_ids
+                    and canonicalize(candidate.title) not in used_title_keys
                     and canonicalize(candidate.title) not in avoided_title_keys
                 ):
                     meal_id = candidate_id
@@ -1703,10 +1704,17 @@ def _resolve_weekly_choices(
             fallback = (
                 None
                 if meal_id is not None or new_meal is not None
-                else _unused_favorite(context, used_meal_ids, avoided_meal_ids, avoided_title_keys)
+                else _unused_favorite(
+                    context,
+                    used_meal_ids,
+                    avoided_meal_ids,
+                    avoided_title_keys | used_title_keys,
+                )
             )
             if fallback is None and meal_id is None and new_meal is None:
-                fallback = _unused_favorite(context, used_meal_ids)
+                fallback = _unused_favorite(
+                    context, used_meal_ids, excluded_title_keys=used_title_keys
+                )
             if fallback is not None:
                 meal_id = fallback.id
                 custom_kid_notes = None
