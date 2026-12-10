@@ -130,6 +130,8 @@ async def fetch_recipe_link_photo(
         source_id = recipe_photo_source_id(page_url)
         if source_id in exclude:
             continue
+        if len(page_url) > 1000:
+            continue
         try:
             image_url = scraped_image_url if kind == "recipe_source" else None
             if not image_url:
@@ -145,7 +147,7 @@ async def fetch_recipe_link_photo(
                 source=kind,
                 source_id=source_id,
                 attribution_url=page_url,
-                attribution_label=domain_hint or attribution_domain(page_url),
+                attribution_label=(domain_hint or attribution_domain(page_url))[:160],
             )
         except Exception as exc:
             logger.info(
