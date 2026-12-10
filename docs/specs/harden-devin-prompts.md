@@ -9,6 +9,7 @@
 | **1** | `HARDEN-1` | `docs/specs/harden-1-backend-planner-and-llm-hardening.md` | `feat/harden-1-backend-planner-and-llm-hardening` | **Higher** | **Yes — attach GPU Outpost!** *(re-run `stress_test_llm.py` to confirm latency/quality improvements)* |
 | **2** | `HARDEN-2` | `docs/specs/harden-2-frontend-mobile-a11y-and-ux-hardening.md` | `feat/harden-2-frontend-mobile-a11y-and-ux-hardening` | **Lite** | No *(100% offline Vitest + Playwright E2E)* |
 | **3** | `HARDEN-3` | `docs/specs/harden-3-planner-warnings-and-llm-throughput.md` | `feat/harden-3-planner-warnings-and-llm-throughput` | **Lite** | No *(100% offline pytest + E2E; tiny backend/config polish)* |
+| **4** | `HARDEN-4` | `docs/specs/harden-4-planner-fallback-references-and-compact-cards.md` | `feat/harden-4-planner-fallback-and-compact-cards` | **Lite** | No *(100% offline pytest + vitest + E2E; zero migrations)* |
 
 ---
 
@@ -128,4 +129,46 @@ Inspect `git diff main...HEAD` line by line and verify:
 1. Push branch `feat/harden-3-planner-warnings-and-llm-throughput` and open a Pull Request targeting `main`.
 2. **DO NOT merge the Pull Request into `main`.** Leave it open for human review and approval.
 3. Include in the PR description: concise summary of the 3 changes and all quality gate results.
+```
+
+---
+
+## Prompt 4 — Launch `HARDEN-4` (Run After `PHASE-4B2` Is Merged to `main`)
+
+```markdown
+Repository: babcoccl/grubgrid
+Spec ID: HARDEN-4
+Model Mode: Lite
+Skills to use when appropriate: caveman, caveman-compress, rtk, ponytail
+
+## Task
+Implement Spec ID `HARDEN-4` defined in:
+- Spec: `docs/specs/harden-4-planner-fallback-references-and-compact-cards.md`
+
+Before writing any code, read:
+1. `AGENTS.md` (repository guardrails, multi-tenancy invariants, and required quality gates)
+2. `docs/specs/harden-4-planner-fallback-references-and-compact-cards.md` (authoritative scope and acceptance criteria)
+
+## Strict Execution & Delivery Rules
+1. Start from the latest `main` branch (AFTER `PHASE-4B2` is merged, at Alembic `0019`) and create a new branch named:
+   `feat/harden-4-planner-fallback-and-compact-cards`
+2. NEVER commit or push directly to `main`.
+3. **Zero Alembic migrations** (stay at Alembic `0019`) and **zero breaking OpenAPI schema changes**.
+4. Implement ALL three areas defined in the spec:
+   - **Stage 4 Planner Fallback & Warning Copy (`backend/app/planner/engine.py`):** Remove the `existing_choice_rejected or new_choice_rejected` gate on `_scraped_new_meal(...)`, add relaxed-avoid scraped web fallback + safe `discovery.results` fallback before skipping a dinner night, and only mention `"safe"` in the fallback warning when hard household/blocking allergies are configured.
+   - **Resilient References, 1-Click Photo Chaining & Favorite Auto-Backfill (`backend/app/meals/references.py`, `images.py`, `enrichment.py`, `router.py`, `planner/router.py`):** Raise SearXNG reference search timeout `4s` → `8s` with per-event-loop bounded concurrency (`Semaphore(2)`) and 1 retry on transient `TimeoutError`; use `per_page_timeout=3.5` and `max(image_download_timeout_seconds, 12.0)` total budget during enrichment; auto-fetch a linked photo inside `POST /{meal_id}/find-references` when `image_storage_key is None`; commit newly discovered `reference_recipes` before raising `404` on `POST /{meal_id}/refresh-image`; and auto-schedule background `schedule_media_backfill(...)` for placed `"active"` favorites missing `reference_recipes` or linked photos on `generate` and `reroll` (strictly `household_id`-scoped, never overwriting `"upload"` photos!).
+   - **Compact Thumbs Up / Thumbs Down Weekly Cards (`frontend/src/components/FeedbackBar.tsx`, `WeeklyPlanSection.tsx`):** Add `variant?: 'full' | 'compact'` (default `'full'` on `MealDetailPage.tsx`). On weekly cards (`variant="compact"`), remove all individual household member names and per-person reaction rows completely (disabling the `household-people` query in compact mode) and render a single compact row inside `aria-label="Meal feedback"` with Lucide `ThumbsUp` (`rating: 'loved'`), `ThumbsDown` (`rating: 'skip_for_now'`), quiet `Add note` toggle, and post-thumbs-down inline `Block forever` (`rating: 'never_again'`). Update `shopping_and_feedback.test.tsx` and `ux4a.test.tsx` accordingly.
+5. Keep all tests 100% offline and run EVERY quality gate in `AGENTS.md` (backend, frontend, extension, and `scripts/run_e2e.sh` — confirming all 31/31 Playwright E2E tests pass cleanly!).
+
+## Mandatory Self-Review Before Opening PR
+Inspect `git diff main...HEAD` line by line and verify:
+- [ ] Every DB query and background media backfill strictly filters by `household_id` from `AuthContext`, and user `"upload"` photos are never overwritten.
+- [ ] Stage 4 fills dropped/omitted days from scraped/discovered web recipes (still enforcing hard allergens!), and non-allergy households never see `"Not enough safe meals..."`.
+- [ ] Weekly dinner cards (`WeeklyPlanSection.tsx`) show ONLY compact `Thumbs up` / `Thumbs down` icons (+ optional `Add note` / post-thumbs-down `Block forever`) with zero individual person rows, while `MealDetailPage.tsx` preserves full feedback controls.
+- [ ] Zero Alembic migrations, zero secrets or personal IPs, and all backend (`ruff`, `mypy`, `pytest`), frontend (`lint`, `typecheck`, `test`, `build`), extension, and offline Playwright E2E (`scripts/run_e2e.sh`, 31/31) checks pass cleanly.
+
+## Pull Request Output
+1. Push branch `feat/harden-4-planner-fallback-and-compact-cards` and open a Pull Request targeting `main`.
+2. **DO NOT merge the Pull Request into `main`.** Leave it open for human review and approval.
+3. Include in the PR description: summary of fixes across planner fallback, reference/favorite auto-backfill, and compact card feedback, plus all quality gate results.
 ```
