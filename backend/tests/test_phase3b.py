@@ -219,7 +219,9 @@ async def test_saved_schedule_allocates_slot_types_and_shapes_planner_prompt(
     assert by_day[3]["slot_type"] == "leftovers"
     assert by_day[2]["slot_type"] == "planned_meal"
 
-    prompt = llm_provider.calls[-1]["user_prompt"]
+    prompt = [
+        call["user_prompt"] for call in llm_provider.calls if "[WEEK NOTES]" in call["user_prompt"]
+    ][-1]
     assert "[KITCHEN APPLIANCES OWNED]" in prompt
     assert "slow cooker" in prompt
     assert "[DAY-OF-WEEK TIME BUDGETS & RHYTHM]" in prompt
@@ -235,7 +237,9 @@ async def test_saved_schedule_allocates_slot_types_and_shapes_planner_prompt(
     )
     assert removed.status_code == 200
     await generate(client)
-    prompt_without_slow_cooker = llm_provider.calls[-1]["user_prompt"]
+    prompt_without_slow_cooker = [
+        call["user_prompt"] for call in llm_provider.calls if "[WEEK NOTES]" in call["user_prompt"]
+    ][-1]
     assert "2=Tuesday: max_active_minutes=30, preferred_appliances=none" in (
         prompt_without_slow_cooker
     )

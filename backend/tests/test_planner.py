@@ -792,6 +792,25 @@ async def test_regeneration_replaces_avoided_repeat_choice(
     assert second_slot["meal_id"] == alternative["id"]
 
 
+async def test_regeneration_replaces_avoided_new_meal_title(
+    client: AsyncClient, llm_provider: StubLLMProvider
+) -> None:
+    await _register(client, "avoided-new-title@example.com", dinners=1)
+    alternative = await _add_meal(client, "Alternative Favorite")
+    repeated_new = _new_meal("Repeated Discovery", url="https://recipes.example.com/repeated")
+    llm_provider.set_json_fixture(
+        "SlimPlannedWeekDraft", {"slots": [_slot(1, new_meal=repeated_new)]}
+    )
+
+    first = await _generate(client, {"dinners_count": 1})
+    second = await _generate(client, {"dinners_count": 1})
+
+    first_slot = next(slot for slot in first["slots"] if slot["day_of_week"] == 1)
+    second_slot = next(slot for slot in second["slots"] if slot["day_of_week"] == 1)
+    assert first_slot["meal"]["title"] == "Repeated Discovery"
+    assert second_slot["meal_id"] == alternative["id"]
+
+
 async def test_lock_unlock_is_idempotent_and_regeneration_is_always_editable(
     client: AsyncClient, llm_provider: StubLLMProvider
 ) -> None:
@@ -1172,7 +1191,7 @@ async def test_generate_and_manual_assignment_track_distinct_planned_meals(
     )
     assert feedback.status_code == 201, feedback.text
 
-    regenerated = await _generate(client)
+    regenerated = await _generate(client, {"avoid_current_plan": False})
     kept_after = next(slot for slot in regenerated["slots"] if slot["day_of_week"] == 2)
     assert kept_after["id"] == kept["id"]
     assert kept_after["latest_feedback"]["rating"] == "loved"
