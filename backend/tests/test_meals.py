@@ -1031,3 +1031,11 @@ async def test_household_allergy_updates_reflect_live_on_meals_and_current_plan(
             assert stored is not None
             assert stored.safety_checked_at is not None
             assert "fish" in stored.safety_metadata["detected_top9"]
+
+
+def test_clip_request_still_accepts_recipe_urls_up_to_1000_chars() -> None:
+    from app.meals.schemas import MealClipRequest
+
+    source_url = "https://recipes.example.com/" + "a" * 600
+    request = MealClipRequest(source_url=source_url, page_title="Long recipe")
+    assert request.source_url == source_url

@@ -240,8 +240,6 @@ def validate_url_template(value: str | None) -> str | None:
     trimmed = value.strip()
     if trimmed == "":
         return None
-    if len(trimmed) > 512:
-        raise ValueError("URL must be 512 characters or fewer")
     try:
         parsed = urlparse(trimmed)
         hostname = parsed.hostname
@@ -257,7 +255,15 @@ def validate_url_template(value: str | None) -> str | None:
     return trimmed
 
 
+def validate_logo_url(value: str | None) -> str | None:
+    validated = validate_url_template(value)
+    if validated is not None and len(validated) > 512:
+        raise ValueError("URL must be 512 characters or fewer")
+    return validated
+
+
 UrlField = Annotated[str | None, AfterValidator(validate_url_template)]
+LogoUrlField = Annotated[str | None, AfterValidator(validate_logo_url)]
 CartIntegrationType = Literal["none", "instacart_idp"]
 INSTACART_STORE_SLUGS = {
     "aldi",
@@ -329,7 +335,7 @@ class StoreCreateRequest(BaseModel):
     is_primary_curbside: bool = False
     supports_flyers: bool = True
     search_url_template: UrlField = None
-    logo_url: UrlField = None
+    logo_url: LogoUrlField = None
     sort_order: int = 0
 
     @field_validator("chain_slug")
@@ -353,7 +359,7 @@ class StoreUpdateRequest(BaseModel):
     is_primary_curbside: bool | None = None
     supports_flyers: bool | None = None
     search_url_template: UrlField = None
-    logo_url: UrlField = None
+    logo_url: LogoUrlField = None
     clear_search_url_template: bool = False
     cart_integration_enabled: bool | None = None
     external_retailer_key: str | None = Field(default=None, max_length=120)
