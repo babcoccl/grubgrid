@@ -42,6 +42,7 @@ export function OnboardingLaunchScreen({ zip }: { zip: string }) {
   const [canContinue, setCanContinue] = useState(false)
   const [allSet, setAllSet] = useState(false)
   const started = useRef(false)
+  const exited = useRef(false)
 
   useEffect(() => {
     const timeout = window.setTimeout(() => setCanContinue(true), 25_000)
@@ -64,6 +65,11 @@ export function OnboardingLaunchScreen({ zip }: { zip: string }) {
     navigate('/')
   }
 
+  const continueNow = () => {
+    exited.current = true
+    void finishNavigation()
+  }
+
   useEffect(() => {
     if (started.current) return
     started.current = true
@@ -72,6 +78,7 @@ export function OnboardingLaunchScreen({ zip }: { zip: string }) {
       try {
         updateStage('profile', 'active')
         const { error: profileError } = await api.POST('/api/v1/households/profile/generate')
+        if (exited.current) return
         if (profileError) {
           updateStage('profile', 'warning', 'Profile generation hit a snag; SupperGrid will rebuild it automatically.')
           setNotice('Your household profile had a partial generation issue, but setup can continue.')
@@ -86,16 +93,19 @@ export function OnboardingLaunchScreen({ zip }: { zip: string }) {
             setNotice('Weekly deals could not be scanned yet. Your week will still be planned.')
           } else updateStage('deals', 'done')
         }
+        if (exited.current) return
 
         updateStage('plan', 'active')
         const { data: plan, error: planError } = await api.POST('/api/v1/meal-plans/generate', { body: { avoid_current_plan: false, replace_locked: true, use_deals: true } })
         if (planError || !plan) throw new Error(errorMessage(planError, 'Could not generate your sample week.'))
+        if (exited.current) return
         updateStage('plan', 'done')
         updateStage('recipes', 'active')
 
         let mealPlan: Schemas['MealPlanOut'] = plan
         let finalRecipeCount = 0
         for (;;) {
+          if (exited.current) return
           const { data: current, error: currentError } = await api.GET('/api/v1/meal-plans/current')
           if (!currentError && current?.plan) mealPlan = current.plan
           const plannedMeals = [...new Map(
@@ -119,6 +129,7 @@ export function OnboardingLaunchScreen({ zip }: { zip: string }) {
           await sleep(1500)
         }
 
+        if (exited.current) return
         updateStage('recipes', 'done', `Preparing recipes: ${finalRecipeCount} recipes ready.`)
         updateStage('shopping', 'active')
         const { error: shoppingError } = await api.POST('/api/v1/shopping-lists/generate', { body: { allow_staples_only: false, include_optional_ingredients: true, include_routines: true, include_staples: true } })
@@ -126,7 +137,7 @@ export function OnboardingLaunchScreen({ zip }: { zip: string }) {
         updateStage('shopping', 'done')
         setAllSet(true)
         await sleep(800)
-        await finishNavigation()
+        if (!exited.current) await finishNavigation()
       } catch (error) {
         setNotice(error instanceof Error ? error.message : 'Something went wrong while building your first week.')
         setCanContinue(true)
@@ -180,7 +191,7 @@ export function OnboardingLaunchScreen({ zip }: { zip: string }) {
         {notice && <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">{notice}</div>}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="muted text-xs">{activeIndex >= 0 ? 'This usually takes less than a minute.' : 'Finishing up…'}</span>
-          {canContinue && !allSet && <button type="button" className="btn btn-secondary" onClick={() => void finishNavigation()}>Continue to This Week now</button>}
+          {canContinue && !allSet && <button type="button" className="btn btn-secondary" onClick={continueNow}>Continue to This Week now</button>}
         </div>
       </section>
     </div>

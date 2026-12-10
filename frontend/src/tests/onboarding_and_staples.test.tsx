@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 
@@ -8,7 +8,8 @@ import type { Schemas } from '../api/client'
 import { AuthProvider } from '../auth/AuthContext'
 import { ThemeProvider } from '../theme/ThemeProvider'
 
-type Handler = (body: unknown, url: URL) => { status: number; body?: unknown }
+type HandlerResult = { status: number; body?: unknown }
+type Handler = (body: unknown, url: URL) => HandlerResult | Promise<HandlerResult>
 
 const baseSession = (
   confirmed: string | null = null,
@@ -152,7 +153,7 @@ function mockApi(routes: Record<string, Handler>) {
     if (!handler) throw new Error(`Unmocked API call: ${route}${url.search}`)
     const body = request.method === 'GET' ? undefined : await request.json().catch(() => undefined)
     calls.push({ route, body })
-    const result = handler(body, url)
+    const result = await handler(body, url)
     return new Response(result.body === undefined ? null : JSON.stringify(result.body), {
       status: result.status,
       headers: { 'Content-Type': 'application/json' },
@@ -701,6 +702,37 @@ describe('onboarding flow', () => {
     expect(order.every((index) => index >= 0)).toBe(true)
     expect(order).toEqual([...order].sort((a, b) => a - b))
     expect(calls.some((call) => call.route === 'GET /api/v1/meal-plans/current')).toBe(true)
+  })
+
+  it('does not start sample planning after Continue to This Week now', async () => {
+    const user = userEvent.setup()
+    const { routes } = onboardingApi(baseSession(null))
+    let resolveDeals!: () => void
+    routes['POST /api/v1/deals/refresh'] = () => new Promise<HandlerResult>((resolve) => {
+      resolveDeals = () => resolve({ status: 200, body: { week_start_date: '2030-01-06', refreshed_count: 1, cached_count: 0, deals_stored: 1, warnings: [] } })
+    })
+    const calls = mockApi(routes)
+    renderApp('/onboarding')
+    await reachStoresStep(user)
+    await user.type(screen.getByLabelText('ZIP code'), '04101')
+    await user.click(screen.getByRole('button', { name: 'Find local stores' }))
+    await user.click(await screen.findByRole('button', { name: /Aldi/ }))
+
+    vi.useFakeTimers()
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'Finish & Build My First Week' }))
+      await act(async () => {})
+      expect(screen.getByRole('heading', { name: 'Building your first week' })).toBeInTheDocument()
+      act(() => vi.advanceTimersByTime(25_000))
+
+      fireEvent.click(screen.getByRole('button', { name: 'Continue to This Week now' }))
+      resolveDeals()
+      await act(async () => {})
+
+      expect(calls.some((call) => call.route === 'POST /api/v1/meal-plans/generate')).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('launch screen shows Continue to This Week now when recipe enrichment fails', async () => {
