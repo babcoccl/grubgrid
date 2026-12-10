@@ -4,6 +4,7 @@ export type Person = Schemas['HouseholdPersonOut']
 
 export type WizardPerson = {
   id?: string
+  wizard_key?: string
   linked_user_id?: string | null
   name: string
   role: 'adult' | 'kid'
@@ -27,9 +28,17 @@ export function toggleValue(values: string[], value: string) {
   return values.includes(value) ? values.filter((item) => item !== value) : [...values, value]
 }
 
+let nextWizardPersonKey = 0
+
+export function newWizardPersonKey() {
+  nextWizardPersonKey += 1
+  return `wizard-person-${nextWizardPersonKey}`
+}
+
 export function personFromApi(person: Person): WizardPerson {
   return {
     id: person.id,
+    wizard_key: person.id,
     linked_user_id: person.linked_user_id,
     name: person.name,
     role: person.role === 'adult' ? 'adult' : 'kid',

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { api, errorMessage, type Schemas } from '../../api/client'
 import { useAuth } from '../../auth/AuthContext'
-import { chipClass, personFromApi, type WizardPerson } from './wizardUtils'
+import { chipClass, newWizardPersonKey, personFromApi, type WizardPerson } from './wizardUtils'
 
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const DEFAULT_APPLIANCES = ['oven', 'stovetop', 'sheet_pan', 'microwave']
@@ -51,7 +51,7 @@ export function HouseholdStep({ onDone }: { onDone: () => void }) {
     setMembers(
       existing.length
         ? existing.map(personFromApi)
-        : [{ name: session?.user.display_name ?? '', role: 'adult', linked_user_id: session?.user.id, allergies: [], block_household_plan: false, likes: [], dislikes: [] }],
+        : [{ name: session?.user.display_name ?? '', wizard_key: newWizardPersonKey(), role: 'adult', linked_user_id: session?.user.id, allergies: [], block_household_plan: false, likes: [], dislikes: [] }],
     )
     const planned = scheduleQuery.data.filter((day) => day.default_slot_type === 'planned_meal').map((day) => day.day_of_week)
     // eslint-disable-next-line react-hooks/set-state-in-effect -- server data hydration is intentionally one-shot
@@ -67,6 +67,7 @@ export function HouseholdStep({ onDone }: { onDone: () => void }) {
       if (members.some((member) => member.id && !member.name.trim())) throw new Error('Name every saved family member, or remove them first.')
       const cleanMembers = members.filter((member) => member.name.trim())
       if (!cleanMembers.length) throw new Error('Add at least one family member.')
+      if (cleanMembers.some((member) => member.name.trim().length > 80)) throw new Error('Family member names must be 80 characters or fewer.')
       if (!dinnerDays.length) throw new Error('Pick at least one default dinner night.')
       const existingDays = new Map((scheduleQuery.data ?? []).map((day) => [day.day_of_week, day]))
       const days: Schemas['DayScheduleUpsert'][] = Array.from({ length: 7 }, (_, day) => {
@@ -111,6 +112,12 @@ export function HouseholdStep({ onDone }: { onDone: () => void }) {
           ? await api.PATCH('/api/v1/households/people/{person_id}', { params: { path: { person_id: member.id } }, body })
           : await api.POST('/api/v1/households/people', { body: { ...body, linked_user_id: member.linked_user_id ?? null, notes: null } })
         if (result.error) throw new Error(errorMessage(result.error))
+        if (!member.id && result.data) {
+          const createdId = result.data.id
+          const wizardKey = member.wizard_key
+          setMembers((current) => current.map((item) => (item.wizard_key === wizardKey ? { ...item, id: createdId } : item)))
+          setOriginalIds((current) => (current.includes(createdId) ? current : [...current, createdId]))
+        }
       }
     },
     onSuccess: async () => {
@@ -137,13 +144,13 @@ export function HouseholdStep({ onDone }: { onDone: () => void }) {
               <button
                 type="button"
                 className="btn btn-secondary px-2.5 py-1 text-sm"
-                onClick={() => setMembers((current) => [...current, { name: '', role: 'kid', allergies: [], block_household_plan: false, likes: [], dislikes: [] }])}
+                onClick={() => setMembers((current) => [...current, { name: '', wizard_key: newWizardPersonKey(), role: 'kid', allergies: [], block_household_plan: false, likes: [], dislikes: [] }])}
               >
                 <Plus className="size-4" aria-hidden="true" />Add family member
               </button>
             </div>
             {members.map((member, index) => (
-              <div key={member.id ?? `new-${index}`} className="flex min-w-0 flex-wrap items-center gap-2 rounded-xl border border-stone-200 p-2.5 dark:border-stone-800">
+              <div key={member.wizard_key ?? member.id ?? `new-${index}`} className="flex min-w-0 flex-wrap items-center gap-2 rounded-xl border border-stone-200 p-2.5 dark:border-stone-800">
                 <label className="min-w-0 flex-1 text-sm font-medium">
                   <span className="sr-only">Name for family member {index + 1}</span>
                   <input className="input mt-1" placeholder={index === 0 ? 'Your name' : `Family member ${index + 1}`} value={member.name} onChange={(event) => updateMember(index, { name: event.target.value })} />

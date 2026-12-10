@@ -461,6 +461,43 @@ describe('onboarding flow', () => {
     expect(calls.some((call) => call.route === 'PUT /api/v1/households/schedule')).toBe(false)
   })
 
+  it('does not duplicate created family members when retrying a partial save failure', async () => {
+    const user = userEvent.setup()
+    const { routes, state } = onboardingApi(baseSession(null))
+    let emmaAttempts = 0
+    routes['POST /api/v1/households/people'] = (body) => {
+      const request = body as { name: string; role: 'adult' | 'kid'; linked_user_id?: string | null; sort_order?: number }
+      if (request.name === 'Emma' && emmaAttempts++ === 0) return { status: 500, body: { detail: 'temporary failure' } }
+      state.personCount += 1
+      const person = personOut(`p${state.personCount}`, request.name, request.role, {
+        linked_user_id: request.linked_user_id ?? null,
+        sort_order: request.sort_order ?? 0,
+      })
+      state.people.push(person)
+      routes[`PATCH /api/v1/households/people/${person.id}`] = (patchBody) => {
+        Object.assign(person, patchBody as object)
+        return { status: 200, body: person }
+      }
+      return { status: 201, body: person }
+    }
+    const calls = mockApi(routes)
+    renderApp('/onboarding')
+
+    await screen.findByDisplayValue('Alex')
+    await user.click(screen.getByRole('button', { name: /Add family member/ }))
+    await user.type(await screen.findByPlaceholderText('Family member 2'), 'Emma')
+    await user.click(screen.getByRole('button', { name: 'Next: Allergies' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('temporary failure')
+    await user.click(screen.getByRole('button', { name: 'Next: Allergies' }))
+
+    await screen.findByRole('heading', { name: /Any food allergies/ })
+    const posts = calls.filter((call) => call.route === 'POST /api/v1/households/people').map((call) => (call.body as { name: string }).name)
+    expect(posts).toEqual(['Alex', 'Emma', 'Emma'])
+    expect(calls.filter((call) => call.route === 'PATCH /api/v1/households/people/p1')).toHaveLength(1)
+    expect(state.people.filter((person) => person.name === 'Alex')).toHaveLength(1)
+  })
+
   it('preserves existing leftovers and eat-out dinner types on re-entry', async () => {
     const user = userEvent.setup()
     const { routes } = onboardingApi(baseSession(null))
