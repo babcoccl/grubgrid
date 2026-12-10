@@ -150,7 +150,14 @@ def matches_pantry_on_hand(ingredient_canonical: str, pantry_canonicals: set[str
         return False
     ingredient_keys, _ingredient_raws = _keys_and_raws(ingredient_canonical)
     for name in pantry_canonicals:
-        keys, _raws = _keys_and_raws(name)
-        if ingredient_keys & keys and not _variety_conflict(ingredient_canonical, name):
-            return True
+        # Variety conflicts are judged per slash alternative, not the whole
+        # label: "salted / unsalted butter" stocks both varieties, so neither
+        # a "salted butter" nor an "unsalted butter" recipe line conflicts.
+        for alias in _aliases(name):
+            keys = {alias}
+            stripped = _strip_modifiers(alias)
+            if stripped:
+                keys.add(stripped)
+            if ingredient_keys & keys and not _variety_conflict(ingredient_canonical, alias):
+                return True
     return False
