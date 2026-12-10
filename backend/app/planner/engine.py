@@ -580,6 +580,13 @@ def _safe_search_themes(context: PlannerContext, themes: list[str]) -> list[str]
     return [theme for theme in themes if not (_search_words(theme) & private_tokens)]
 
 
+def _themed_search_query(theme: str, cuisine: str | None) -> str:
+    themed = theme if "recipe" in theme else f"{theme} recipe"
+    if cuisine and cuisine not in themed.lower():
+        return f"{cuisine} {themed}"
+    return themed
+
+
 def _search_queries(
     context: PlannerContext,
     desired_new: int,
@@ -609,17 +616,21 @@ def _search_queries(
             if appliance
             else f"easy family{cuisine_part} weeknight dinner {ingredient}"
         )
-        second = search_theme or f"easy family{cuisine_part} weeknight dinner {ingredient} recipe"
+        second = (
+            _themed_search_query(search_theme, cuisine)
+            if search_theme
+            else f"easy family{cuisine_part} weeknight dinner {ingredient} recipe"
+        )
         return [
             f"({scoped}) {first}",
-            second if "recipe" in second else f"{second} recipe",
+            second,
         ]
     queries = [
         f"easy family{cuisine_part} weeknight dinner {ingredient} recipe"
         for ingredient in ingredients[:2]
     ]
     if search_theme and desired_new > 0:
-        themed = search_theme if "recipe" in search_theme else f"{search_theme} recipe"
+        themed = _themed_search_query(search_theme, cuisine)
         if themed not in queries:
             queries.insert(0, themed)
     protein = "chicken"

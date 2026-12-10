@@ -352,6 +352,28 @@ def test_planner_search_themes_never_leak_private_profile_details() -> None:
     assert all("peanut" not in query.lower() for query in queries)
 
 
+def test_planner_theme_queries_retain_preferred_cuisine_for_sale_rerolls() -> None:
+    profile = _profile_for_planner()
+    profile.llm_brief.search_query_themes = ["quick family dinner"]
+    context = PlannerContext(
+        household=Household(id=uuid.uuid4(), name="Planner House", settings_json={}),
+        week_start_date=date(2026, 12, 6),
+        deals=[],
+        eligible_favorites=[],
+        ingredient_names={},
+        component_names={},
+        allergies=[],
+        dislikes=[],
+        profile=profile,
+    )
+
+    queries = _search_queries(context, desired_new=1, rng=random.Random(1))  # noqa: S311
+    sale_reroll_queries = ["easy family dinner chicken recipe sale", *queries]
+
+    assert queries[0] == "italian quick family dinner recipe"
+    assert any("italian" in query for query in sale_reroll_queries[:2])
+
+
 def test_planner_stage_two_and_weekly_prompt_use_household_profile() -> None:
     profile = _profile_for_planner()
     context = PlannerContext(
