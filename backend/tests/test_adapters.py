@@ -490,6 +490,24 @@ def test_parse_searxng_results_filters_dedupes_and_caps() -> None:
     assert results[1].title == "Rice Bowls"
 
 
+def test_parse_searxng_results_preserves_distinct_path_parameters() -> None:
+    from app.adapters.search.searxng_adapter import parse_searxng_results
+
+    payload = {
+        "results": [
+            {"title": "Chicken One", "url": "https://recipes.example.com/chicken;v=1"},
+            {"title": "Chicken Two", "url": "https://recipes.example.com/chicken;v=2"},
+        ]
+    }
+
+    results = parse_searxng_results(payload)
+
+    assert [result.url for result in results] == [
+        "https://recipes.example.com/chicken;v=1",
+        "https://recipes.example.com/chicken;v=2",
+    ]
+
+
 async def test_searxng_adapter_search_success_and_query_params() -> None:
     import httpx
 

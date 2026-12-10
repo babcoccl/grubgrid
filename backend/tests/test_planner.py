@@ -818,6 +818,9 @@ def test_canonical_url_key_preserves_case_sensitive_path_and_query() -> None:
     assert _canonical_url_key("https://recipes.example.com/dinner/") == _canonical_url_key(
         "https://recipes.example.com/dinner"
     )
+    assert _canonical_url_key("https://recipes.example.com/dinner;v=1") != _canonical_url_key(
+        "https://recipes.example.com/dinner;v=2"
+    )
 
 
 def test_avoid_merge_keeps_regeneration_ring_within_cap() -> None:
