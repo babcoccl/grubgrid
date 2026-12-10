@@ -150,6 +150,7 @@ class PlanSlotMealOut(BaseModel):
     tags: MealTags
     ingredient_count: int
     enrichment_status: str
+    enrichment_notice: str | None = None
     avg_rating: float | None = None
     image_url: str | None = None
     image_source: str | None = None

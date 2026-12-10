@@ -5,7 +5,7 @@ import re
 import time
 import uuid
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
@@ -17,6 +17,7 @@ from sqlalchemy import delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.adapters.llm.base import LLMProvider
+from app.adapters.llm.coordinator import interactive_llm_priority
 from app.adapters.recipes.base import RecipeFetcher, RecipeFetchError, ScrapedRecipe
 from app.adapters.search.base import SearchProvider, SearchResult
 from app.core.deps import AuthContext
@@ -49,7 +50,7 @@ from app.staples.schemas import canonicalize
 logger = logging.getLogger(__name__)
 
 REPEAT_COOLDOWN_DAYS = 14
-WEEKLY_LINEUP_MAX_TOKENS = 1400
+WEEKLY_LINEUP_MAX_TOKENS = 1050
 SINGLE_SLOT_MAX_TOKENS = 700
 DISCOVERY_CACHE_TTL_SECONDS = 900
 DISCOVERY_CACHE_MAX_ENTRIES_PER_HOUSEHOLD = 8
@@ -342,14 +343,14 @@ async def load_planner_context(
     ]
     recent = [meal for meal in safe_meals if meal not in fresh]
     eligible = _order_favorites_for_prompt(fresh, rng=active_rng, current_meal_ids=current_meal_ids)
-    if len(eligible) < 30:
+    if len(eligible) < 20:
         eligible.extend(
             _order_favorites_for_prompt(recent, rng=active_rng, current_meal_ids=current_meal_ids)[
-                : 30 - len(eligible)
+                : 20 - len(eligible)
             ]
         )
     else:
-        eligible = eligible[:30]
+        eligible = eligible[:20]
     sampled_deals = _sample_weekly_deals(deals, rng=active_rng, avoid_deal_ids=previous_deal_ids)
     return PlannerContext(
         household=household,
@@ -615,6 +616,33 @@ def _is_clean_scrape(scraped: ScrapedRecipe) -> bool:
     )
 
 
+_NON_DINNER_RE = re.compile(
+    r"\b(?:sourdough bread|banana bread|bread recipe|cake|cupcakes?|cookies?|brownies?|"
+    r"cheesecake|pie crust|frosting|icing|muffins?|pancakes?|waffles?|smoothie|milkshake|"
+    r"cocktail|margarita|lemonade|granola)\b",
+    re.IGNORECASE,
+)
+_SAVORY_DINNER_CUES_RE = re.compile(
+    r"\b(?:meatloaf|chicken pot pie|shepherd'?s pie|savory|flatbread pizza)\b",
+    re.IGNORECASE,
+)
+
+
+def _is_non_dinner_candidate(title: str, url: str, scraped: ScrapedRecipe | None = None) -> bool:
+    text = " ".join(
+        value
+        for value in (
+            title,
+            url,
+            scraped.title if scraped is not None else "",
+        )
+        if value
+    )
+    if _SAVORY_DINNER_CUES_RE.search(text):
+        return False
+    return bool(_NON_DINNER_RE.search(text))
+
+
 async def _record_domain_cooldown(
     db: AsyncSession,
     domain: str,
@@ -646,10 +674,57 @@ async def _record_domain_cooldown(
 
 
 _DISCOVERY_CACHE: dict[uuid.UUID, dict[str, tuple[float, DiscoveryContext]]] = {}
+_REGENERATION_RING: dict[uuid.UUID, list[tuple[float, uuid.UUID | None, str]]] = {}
+REGENERATION_RING_TTL_SECONDS = 1800
+REGENERATION_RING_MAX_ENTRIES = 15
 
 
 def clear_discovery_cache() -> None:
     _DISCOVERY_CACHE.clear()
+
+
+def clear_regeneration_history() -> None:
+    _REGENERATION_RING.clear()
+
+
+def _live_regeneration_ring_entries(
+    household_id: uuid.UUID,
+) -> list[tuple[float, uuid.UUID | None, str]]:
+    now = time.monotonic()
+    entries = [
+        entry
+        for entry in _REGENERATION_RING.get(household_id, [])
+        if now - entry[0] <= REGENERATION_RING_TTL_SECONDS
+    ]
+    _REGENERATION_RING[household_id] = entries
+    return entries[-REGENERATION_RING_MAX_ENTRIES:]
+
+
+def _regeneration_ring_entries(household_id: uuid.UUID) -> list[tuple[uuid.UUID | None, str]]:
+    return [
+        (meal_id, title)
+        for _created, meal_id, title in _live_regeneration_ring_entries(household_id)
+    ]
+
+
+def _record_regeneration_entries(
+    household_id: uuid.UUID, entries: list[tuple[uuid.UUID | None, str]]
+) -> None:
+    if not entries:
+        return
+    now = time.monotonic()
+    existing = _live_regeneration_ring_entries(household_id)
+    existing.extend((now, meal_id, title) for meal_id, title in entries)
+    deduped: list[tuple[float, uuid.UUID | None, str]] = []
+    seen: set[tuple[uuid.UUID | None, str]] = set()
+    for created, meal_id, title in reversed(existing):
+        key = (meal_id, canonicalize(title))
+        if key in seen:
+            continue
+        seen.add(key)
+        deduped.append((created, meal_id, title))
+    deduped.reverse()
+    _REGENERATION_RING[household_id] = deduped[-REGENERATION_RING_MAX_ENTRIES:]
 
 
 def _discovery_cache_key(
@@ -787,6 +862,9 @@ async def discover_recipes(
         for result in rows_by_query.get(query, []):
             if result.url in seen:
                 continue
+            if _is_non_dinner_candidate(result.title, result.url):
+                logger.info("Skipping non-dinner discovery result: %s", result.title)
+                continue
             assessment = _assess_discovered_meal_safety(
                 context,
                 title=result.title,
@@ -901,6 +979,10 @@ async def discover_recipes(
                             blocked_until=now + DOMAIN_TRANSIENT_COOLDOWN,
                         )
             continue
+        if _is_non_dinner_candidate(result.title, result.url, fetched_recipe):
+            logger.info("Skipping non-dinner scraped recipe: %s", result.title)
+            unsafe_urls.add(result.url)
+            continue
         assessment = _assess_discovered_meal_safety(
             context,
             title=fetched_recipe.title or result.title,
@@ -940,7 +1022,7 @@ async def discover_recipes(
         return (2, order[result.url])
 
     prompt_results = [result for result in prompt_results if result.url not in unsafe_urls]
-    prompt_results = sorted(prompt_results, key=_sort_key)
+    prompt_results = sorted(prompt_results, key=_sort_key)[:8]
     discovery = DiscoveryContext(
         results=prompt_results,
         scraped=scraped,
@@ -967,42 +1049,67 @@ def _meal_prompt_lines(
         proteins = ",".join(str(item) for item in tags.get("proteins", []))
         methods = ",".join(str(item) for item in tags.get("cooking_methods", []))
         total_minutes = (meal.prep_minutes or 0) + (meal.cook_minutes or 0)
-        lines.append(
-            f"- id={meal.id} title={meal.title!r} protein={proteins or 'unknown'} "
-            f"methods={methods or 'untagged'} total_minutes={total_minutes or 'unknown'} "
-            f"has_pre_prep={'yes' if meal.pre_prep_notes else 'no'} "
-            f"prep={meal.prep_minutes} cook={meal.cook_minutes} rating={meal.avg_rating}"
-            + (f" kid_fork={meal.kid_variation_notes or ''}" if enable_kid_forks else "")
-        )
+        parts = [f"- id={meal.id} title={meal.title!r}"]
+        if proteins:
+            parts.append(f"protein={proteins}")
+        if methods:
+            parts.append(f"methods={methods}")
+        if total_minutes:
+            parts.append(f"total_minutes={total_minutes}")
+        if meal.pre_prep_notes:
+            parts.append("has_pre_prep=yes")
+        if meal.prep_minutes is not None:
+            parts.append(f"prep={meal.prep_minutes}")
+        if meal.cook_minutes is not None:
+            parts.append(f"cook={meal.cook_minutes}")
+        if meal.avg_rating is not None:
+            parts.append(f"rating={meal.avg_rating}")
+        if enable_kid_forks and meal.kid_variation_notes:
+            parts.append(f"kid_fork={meal.kid_variation_notes}")
+        lines.append(" ".join(parts))
     return "\n".join(lines) or "- none available"
 
 
 def _deal_prompt_lines(context: PlannerContext) -> str:
-    return (
-        "\n".join(
-            f"- id={deal.id} {deal.item_name} ({deal.normalized_ingredient}) "
-            f"{deal.sale_price_text} category={deal.category} featured={deal.is_featured} "
-            f"valid_through={deal.valid_through.isoformat() if deal.valid_through else 'unknown'}"
-            for deal in context.deals
-        )
-        or "- none"
-    )
+    lines: list[str] = []
+    for deal in context.deals:
+        parts = [
+            f"- id={deal.id} {deal.item_name} ({deal.normalized_ingredient})",
+            deal.sale_price_text,
+            f"category={deal.category}",
+        ]
+        if deal.is_featured:
+            parts.append("featured")
+        if deal.valid_through is not None:
+            parts.append(f"valid_through={deal.valid_through.isoformat()}")
+        lines.append(" ".join(part for part in parts if part))
+    return "\n".join(lines) or "- none"
+
+
+def _clip_prompt_text(value: str | None, limit: int) -> str:
+    compact = " ".join((value or "").split())
+    return compact[:limit]
 
 
 def _discovery_prompt_lines(discovery: DiscoveryContext) -> str:
     lines: list[str] = []
-    for result in discovery.results:
+    for result in discovery.results[:8]:
         scraped = discovery.scraped.get(result.url)
         details = ""
         if scraped is not None:
-            ingredients = "; ".join(scraped.raw_ingredients[:6])[:300]
-            details = (
-                f" scraped_title={scraped.title or ''} ingredients={ingredients} "
-                f"prep={scraped.prep_minutes} cook={scraped.cook_minutes}"
-            )
-        lines.append(
-            f"- title={result.title!r} url={result.url} snippet={result.snippet!r}{details}"
-        )
+            ingredients = "; ".join(scraped.raw_ingredients[:5])[:160]
+            detail_parts = []
+            if scraped.title:
+                detail_parts.append(f"scraped_title={_clip_prompt_text(scraped.title, 100)}")
+            if ingredients:
+                detail_parts.append(f"ingredients={ingredients}")
+            if scraped.prep_minutes is not None:
+                detail_parts.append(f"prep={scraped.prep_minutes}")
+            if scraped.cook_minutes is not None:
+                detail_parts.append(f"cook={scraped.cook_minutes}")
+            details = " " + " ".join(detail_parts) if detail_parts else ""
+        snippet = _clip_prompt_text(result.snippet, 140)
+        lines.append(f"- title={result.title!r} url={result.url} snippet={snippet!r}{details}")
     return "\n".join(lines) or "- none"
 
 
@@ -1062,14 +1169,15 @@ def _weekly_prompt(
     planned_days: list[int],
     desired_new: int,
     notes: str | None,
-    current_meals: list[tuple[uuid.UUID, str]] | None = None,
+    current_meals: list[tuple[uuid.UUID | None, str]] | None = None,
 ) -> str:
     target_days = ", ".join(f"{day}={DAY_NAMES[day]}" for day in planned_days)
     current_lines = "\n".join(
-        f"- id={meal_id} title={title!r}" for meal_id, title in (current_meals or [])
+        f"- id={meal_id} title={title!r}" if meal_id is not None else f"- title={title!r}"
+        for meal_id, title in (current_meals or [])
     )
     current_section = (
-        "\n[CURRENTLY ON THIS WEEK — CHOOSE FRESH ALTERNATIVES]\n"
+        "\n[RECENTLY PLANNED OR SHOWN — CHOOSE FRESH ALTERNATIVES]\n"
         + (current_lines or "- none")
         + "\nWhenever alternatives exist, choose different favorites and fresh deal-inspired "
         "ideas instead of the meals listed here."
@@ -1114,8 +1222,8 @@ PLANNER_SYSTEM_PROMPT = (
     "Never include allergens from HARD ALLERGY EXCLUSIONS. Avoid consecutive identical main "
     "proteins. Every slot must include either a non-null existing_meal_id copied exactly "
     "from ELIGIBLE FAMILY FAVORITES or a non-null new_meal object. Choose meals; do not "
-    "write full ingredient lists, recipe instructions, tags, allergen flags, or kid "
-    "variation notes; enrichment fills recipe details asynchronously. "
+    "write full ingredient lists, recipe instructions, tags, or allergen flags; "
+    "enrichment fills recipe details asynchronously. "
     "For each new_meal, write one "
     "concise practical brief_description under 120 characters. When creating a new_meal, "
     "strongly prefer a real recipe from WEB-DISCOVERED RECIPE CANDIDATES and preserve "
@@ -1127,7 +1235,32 @@ PLANNER_SYSTEM_PROMPT = (
 
 
 def _planner_system_prompt(context: PlannerContext) -> str:
-    return PLANNER_SYSTEM_PROMPT
+    parts = [PLANNER_SYSTEM_PROMPT]
+    nonblocking_example = next(
+        (
+            (person.person_name, person.allergies[0])
+            for person in context.people
+            if person.allergies and not person.block_household_plan
+        ),
+        None,
+    )
+    if nonblocking_example is not None:
+        person_name, allergen = nonblocking_example
+        parts.append(
+            "Whenever a chosen meal contains an allergen matching a non-blocking household "
+            f"member allergy (e.g., `{person_name}: {allergen}`), set `custom_kid_notes` "
+            "to a short practical swap naming that person (e.g., 'Make a milk-free portion "
+            f"for {person_name} by skipping cheddar and using olive oil.')."
+        )
+    if context.household.enable_kid_forks:
+        parts.append(
+            "When helpful (meals with sauces, spice, or mixed textures), write a short, "
+            "meal-specific `custom_kid_notes` tip tailored to that exact dish; NEVER repeat "
+            "the same generic sentence across multiple nights."
+        )
+    else:
+        parts.append("Leave `custom_kid_notes` null unless a non-blocking allergy swap is needed.")
+    return " ".join(parts)
 
 
 async def _complete_weekly_draft(
@@ -1138,7 +1271,7 @@ async def _complete_weekly_draft(
     planned_days: list[int],
     desired_new: int,
     notes: str | None,
-    current_meals: list[tuple[uuid.UUID, str]] | None = None,
+    current_meals: list[tuple[uuid.UUID | None, str]] | None = None,
 ) -> SlimPlannedWeekDraft:
     try:
         return await llm.complete_json(
@@ -1261,6 +1394,158 @@ def _scraped_new_meal(
     return None
 
 
+def _normalized_note(value: str | None) -> str:
+    return " ".join((value or "").lower().split())
+
+
+def _choice_assessment(
+    context: PlannerContext,
+    discovery: DiscoveryContext,
+    *,
+    meal_id: uuid.UUID | None,
+    new_meal: SlimProposedNewMeal | None,
+) -> AllergenAssessment | None:
+    if meal_id is not None:
+        meal = context.eligible_by_id.get(meal_id)
+        if meal is None:
+            return None
+        return assess_meal_safety(
+            title=meal.title,
+            ingredients=context.ingredient_names.get(meal.id, []),
+            components=context.component_names.get(meal.id, []),
+            llm_allergen_flags=[str(item) for item in meal.allergen_flags or []],
+            household_allergies=context.allergies,
+            people=context.people,
+        )
+    if new_meal is None:
+        return None
+    scraped = discovery.scraped.get(new_meal.source_url or "")
+    ingredients = [new_meal.brief_description]
+    if scraped is not None:
+        ingredients.extend(scraped.raw_ingredients)
+    return assess_meal_safety(
+        title=new_meal.title,
+        ingredients=ingredients,
+        components=[],
+        llm_allergen_flags=[],
+        household_allergies=context.allergies,
+        people=context.people,
+    )
+
+
+def _with_allergy_swap_fallback(
+    assessment: AllergenAssessment | None, note: str | None
+) -> str | None:
+    if assessment is None:
+        return note
+    additions: list[str] = []
+    current_note = note or ""
+    for alert in assessment.person_alerts:
+        if alert.person_name.lower() in current_note.lower():
+            continue
+        hit = alert.hits[0] if alert.hits else None
+        allergen = (
+            hit.allergen
+            if hit is not None
+            else (alert.matched_allergens[0] if alert.matched_allergens else "allergen")
+        )
+        ingredient = hit.ingredient if hit is not None else allergen
+        addition = (
+            f"Allergy swap for {alert.person_name}: make a {allergen}-free portion "
+            f"(omit or swap {ingredient})."
+        )
+        additions.append(addition)
+        current_note = f"{current_note} {addition}" if current_note else addition
+    if not additions:
+        return note
+    return " ".join([*additions, note] if note else additions)
+
+
+def _choice_time_and_methods(
+    context: PlannerContext,
+    discovery: DiscoveryContext,
+    *,
+    meal_id: uuid.UUID | None,
+    new_meal: SlimProposedNewMeal | None,
+) -> tuple[int | None, list[str], Meal | None]:
+    if meal_id is not None:
+        meal = context.eligible_by_id.get(meal_id)
+        if meal is None:
+            return None, [], None
+        tags = meal.tags if isinstance(meal.tags, dict) else {}
+        methods = tags.get("cooking_methods", [])
+        total = (
+            None
+            if meal.prep_minutes is None and meal.cook_minutes is None
+            else (meal.prep_minutes or 0) + (meal.cook_minutes or 0)
+        )
+        return total, [str(item) for item in methods] if isinstance(methods, list) else [], meal
+    if new_meal is None:
+        return None, [], None
+    scraped = discovery.scraped.get(new_meal.source_url or "")
+    prep = (
+        new_meal.prep_minutes
+        if new_meal.prep_minutes is not None
+        else (scraped.prep_minutes if scraped is not None else None)
+    )
+    cook = (
+        new_meal.cook_minutes
+        if new_meal.cook_minutes is not None
+        else (scraped.cook_minutes if scraped is not None else None)
+    )
+    total = None if prep is None and cook is None else (prep or 0) + (cook or 0)
+    return total, [], None
+
+
+def _postprocess_weekly_choice_notes(
+    context: PlannerContext,
+    discovery: DiscoveryContext,
+    choices: dict[int, ResolvedChoice],
+    planned_days: list[int],
+) -> None:
+    seen_notes: set[str] = set()
+    for day in planned_days:
+        choice = choices.get(day)
+        if choice is None:
+            continue
+        assessment = _choice_assessment(
+            context,
+            discovery,
+            meal_id=choice.meal_id,
+            new_meal=choice.new_meal,
+        )
+        choice.custom_kid_notes = _with_allergy_swap_fallback(assessment, choice.custom_kid_notes)
+        note_key = _normalized_note(choice.custom_kid_notes)
+        if note_key:
+            has_required_person_note = bool(
+                assessment is not None
+                and any(alert.person_name.lower() in note_key for alert in assessment.person_alerts)
+            )
+            if note_key in seen_notes and not has_required_person_note:
+                replacement: str | None = None
+                if choice.meal_id is not None:
+                    meal = context.eligible_by_id.get(choice.meal_id)
+                    replacement = meal.kid_variation_notes if meal is not None else None
+                replacement_key = _normalized_note(replacement)
+                choice.custom_kid_notes = (
+                    replacement if replacement_key and replacement_key not in seen_notes else None
+                )
+                note_key = _normalized_note(choice.custom_kid_notes)
+            if note_key:
+                seen_notes.add(note_key)
+        total_minutes, methods, _meal = _choice_time_and_methods(
+            context,
+            discovery,
+            meal_id=choice.meal_id,
+            new_meal=choice.new_meal,
+        )
+        choice.custom_pre_prep_notes = sanitize_pre_prep_notes(
+            choice.custom_pre_prep_notes,
+            total_minutes=total_minutes,
+            cooking_methods=methods,
+        )
+
+
 def _resolve_weekly_choices(
     draft: SlimPlannedWeekDraft,
     context: PlannerContext,
@@ -1289,7 +1574,7 @@ def _resolve_weekly_choices(
             custom_kid_notes = (
                 proposal.custom_kid_notes if context.household.enable_kid_forks else None
             )
-            custom_pre_prep_notes = sanitize_pre_prep_notes(proposal.custom_pre_prep_notes)
+            custom_pre_prep_notes = proposal.custom_pre_prep_notes
             reasoning_badge = proposal.reasoning_badge[:160]
             matched_ids = _valid_deal_ids(proposal.matched_deal_ids, context, day_of_week=day)
             if proposal.existing_meal_id is not None:
@@ -1365,6 +1650,7 @@ def _resolve_weekly_choices(
             matched_deal_ids=matched_ids,
             slot_type="planned_meal" if meal_id is not None or new_meal is not None else "skip",
         )
+    _postprocess_weekly_choice_notes(context, discovery, choices, planned_days)
     return choices, warnings, favorites_count, new_count
 
 
@@ -1456,7 +1742,51 @@ async def _planned_meal_entries(
     return [(meal_id, title) for meal_id, title in rows if meal_id is not None]
 
 
-async def generate_plan(
+async def _recent_plan_avoid_entries(
+    db: AsyncSession,
+    ctx: AuthContext,
+    week_start_date: date,
+) -> list[tuple[uuid.UUID, str]]:
+    recent_plans = list(
+        (
+            await db.scalars(
+                select(MealPlan)
+                .where(
+                    MealPlan.household_id == ctx.household_id,
+                    MealPlan.week_start_date != week_start_date,
+                )
+                .order_by(MealPlan.week_start_date.desc())
+                .limit(2)
+            )
+        ).all()
+    )
+    entries: list[tuple[uuid.UUID, str]] = []
+    for plan in recent_plans:
+        entries.extend(await _planned_meal_entries(db, ctx, plan.id))
+    return entries
+
+
+def _merge_avoid_entries(
+    *groups: Sequence[tuple[uuid.UUID | None, str]], limit: int = 15
+) -> list[tuple[uuid.UUID | None, str]]:
+    merged: list[tuple[uuid.UUID | None, str]] = []
+    seen_entries: set[tuple[uuid.UUID | None, str]] = set()
+    seen_titles: set[str] = set()
+    for group in groups:
+        for meal_id, title in group:
+            title_key = canonicalize(title)
+            entry_key = (meal_id, title_key)
+            if entry_key in seen_entries or title_key in seen_titles:
+                continue
+            seen_entries.add(entry_key)
+            seen_titles.add(title_key)
+            merged.append((meal_id, title))
+            if len(merged) >= limit:
+                return merged
+    return merged
+
+
+async def _generate_plan_impl(
     db: AsyncSession,
     ctx: AuthContext,
     llm: LLMProvider,
@@ -1491,7 +1821,12 @@ async def generate_plan(
         if existing is not None and data.avoid_current_plan
         else []
     )
-    current_meal_ids = {meal_id for meal_id, _title in current_entries}
+    recent_entries = (
+        await _recent_plan_avoid_entries(db, ctx, week) if data.avoid_current_plan else []
+    )
+    ring_entries = _regeneration_ring_entries(ctx.household_id) if data.avoid_current_plan else []
+    avoid_entries = _merge_avoid_entries(current_entries, recent_entries, ring_entries)
+    current_meal_ids = {meal_id for meal_id, _title in avoid_entries if meal_id is not None}
     previous_summary = existing.generation_summary if existing is not None else {}
     previous_deal_ids = {
         str(deal_id)
@@ -1546,7 +1881,7 @@ async def generate_plan(
         planned_days=planned_days,
         desired_new=desired_new,
         notes=data.notes,
-        current_meals=current_entries or None,
+        current_meals=avoid_entries or None,
     )
     stage3_ms = round((time.perf_counter() - stage3_started) * 1000)
     choices, warnings, favorites_count, new_count = _resolve_weekly_choices(
@@ -1686,6 +2021,18 @@ async def generate_plan(
         )
     await record_meals_planned(db, ctx, planned_ids - previous_meal_ids)
     await db.commit()
+    if planned_ids:
+        title_rows = (
+            await db.execute(
+                select(Meal.id, Meal.title).where(
+                    Meal.household_id == ctx.household_id,
+                    Meal.id.in_(planned_ids),
+                )
+            )
+        ).all()
+        _record_regeneration_entries(
+            ctx.household_id, [(meal_id, title) for meal_id, title in title_rows]
+        )
     await db.refresh(plan)
     stage4_ms = round((time.perf_counter() - stage4_started) * 1000)
     total_ms = round((time.perf_counter() - total_started) * 1000)
@@ -1701,6 +2048,18 @@ async def generate_plan(
         total_ms,
     )
     return plan, pending_enrichment
+
+
+async def generate_plan(
+    db: AsyncSession,
+    ctx: AuthContext,
+    llm: LLMProvider,
+    search_provider: SearchProvider,
+    recipe_fetcher: RecipeFetcher,
+    data: MealPlanGenerateRequest,
+) -> tuple[MealPlan, list[tuple[uuid.UUID, bool]]]:
+    async with interactive_llm_priority(ctx.household_id):
+        return await _generate_plan_impl(db, ctx, llm, search_provider, recipe_fetcher, data)
 
 
 def _reroll_prompt(
@@ -1754,7 +2113,7 @@ def _reroll_prompt(
     )
 
 
-async def reroll_slot(
+async def _reroll_slot_impl(
     db: AsyncSession,
     ctx: AuthContext,
     llm: LLMProvider,
@@ -1963,7 +2322,7 @@ async def reroll_slot(
         slot.custom_kid_notes = (
             proposal.custom_kid_notes if context.household.enable_kid_forks else None
         )
-        slot.custom_pre_prep_notes = sanitize_pre_prep_notes(proposal.custom_pre_prep_notes)
+        slot.custom_pre_prep_notes = proposal.custom_pre_prep_notes
         slot.reasoning_badge = proposal.reasoning_badge[:160]
     else:
         slot.matched_deal_ids = []
@@ -1972,6 +2331,54 @@ async def reroll_slot(
         slot.reasoning_badge = (
             "Recipe from the web" if used_scraped_fallback else "Reliable family favorite"
         )
+    assessment = _choice_assessment(
+        context,
+        discovery,
+        meal_id=None if new_meal is not None else meal_id,
+        new_meal=new_meal,
+    )
+    slot.custom_kid_notes = _with_allergy_swap_fallback(assessment, slot.custom_kid_notes)
+    other_notes = {
+        _normalized_note(value)
+        for value in (
+            await db.scalars(
+                select(MealPlanSlot.custom_kid_notes).where(
+                    MealPlanSlot.meal_plan_id == plan.id,
+                    MealPlanSlot.household_id == ctx.household_id,
+                    MealPlanSlot.id != slot.id,
+                    MealPlanSlot.custom_kid_notes.is_not(None),
+                )
+            )
+        ).all()
+        if value
+    }
+    slot_note_key = _normalized_note(slot.custom_kid_notes)
+    has_required_person_note = bool(
+        assessment is not None
+        and any(alert.person_name.lower() in slot_note_key for alert in assessment.person_alerts)
+    )
+    if slot_note_key and slot_note_key in other_notes and not has_required_person_note:
+        replacement = None
+        if new_meal is None and meal_id is not None:
+            replacement_meal = context.eligible_by_id.get(meal_id)
+            replacement = (
+                replacement_meal.kid_variation_notes if replacement_meal is not None else None
+            )
+        replacement_key = _normalized_note(replacement)
+        slot.custom_kid_notes = (
+            replacement if replacement_key and replacement_key not in other_notes else None
+        )
+    total_minutes, methods, _meal = _choice_time_and_methods(
+        context,
+        discovery,
+        meal_id=None if new_meal is not None else meal_id,
+        new_meal=new_meal,
+    )
+    slot.custom_pre_prep_notes = sanitize_pre_prep_notes(
+        slot.custom_pre_prep_notes,
+        total_minutes=total_minutes,
+        cooking_methods=methods,
+    )
     if (
         meal_id is not None
         and meal_id != previous_meal_id
@@ -1994,3 +2401,19 @@ async def reroll_slot(
         total_ms,
     )
     return slot, pending_enrichment
+
+
+async def reroll_slot(
+    db: AsyncSession,
+    ctx: AuthContext,
+    llm: LLMProvider,
+    search_provider: SearchProvider,
+    recipe_fetcher: RecipeFetcher,
+    plan: MealPlan,
+    slot: MealPlanSlot,
+    data: SlotRerollRequest,
+) -> tuple[MealPlanSlot, list[tuple[uuid.UUID, bool]]]:
+    async with interactive_llm_priority(ctx.household_id):
+        return await _reroll_slot_impl(
+            db, ctx, llm, search_provider, recipe_fetcher, plan, slot, data
+        )

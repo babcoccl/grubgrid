@@ -354,6 +354,13 @@ def summary_out(
     safety: AllergenAssessment,
     recipe_summary: str | None = None,
 ) -> MealSummaryOut:
+    tags = meal.tags if isinstance(meal.tags, dict) else {}
+    methods = tags.get("cooking_methods", [])
+    total_minutes = (
+        None
+        if meal.prep_minutes is None and meal.cook_minutes is None
+        else (meal.prep_minutes or 0) + (meal.cook_minutes or 0)
+    )
     return MealSummaryOut(
         id=meal.id,
         title=meal.title,
@@ -362,7 +369,11 @@ def summary_out(
         source_url=meal.source_url,
         prep_minutes=meal.prep_minutes,
         cook_minutes=meal.cook_minutes,
-        pre_prep_notes=sanitize_pre_prep_notes(meal.pre_prep_notes),
+        pre_prep_notes=sanitize_pre_prep_notes(
+            meal.pre_prep_notes,
+            total_minutes=total_minutes,
+            cooking_methods=[str(item) for item in methods] if isinstance(methods, list) else [],
+        ),
         kid_variation_notes=meal.kid_variation_notes,
         tags=meal.tags or empty_tags(),
         allergen_flags=[str(item) for item in meal.allergen_flags or []],
@@ -370,6 +381,9 @@ def summary_out(
         status=meal.status,
         enrichment_status=meal.enrichment_status,
         enrichment_error=meal.enrichment_error,
+        enrichment_notice=(
+            str(tags.get("enrichment_notice")) if tags.get("enrichment_notice") else None
+        ),
         ingredient_count=ingredient_count,
         component_count=component_count,
         last_planned_at=meal.last_planned_at,

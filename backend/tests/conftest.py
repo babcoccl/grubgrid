@@ -20,6 +20,7 @@ from sqlalchemy.pool import NullPool
 
 from app.adapters.flyers.stub import StubFlyerProvider
 from app.adapters.images.stub import StubImageProvider
+from app.adapters.llm.coordinator import reset_llm_coordinator
 from app.adapters.llm.stub import StubLLMProvider
 from app.adapters.recipes.stub import StubRecipeFetcher
 from app.adapters.search.stub import StubSearchProvider
@@ -38,6 +39,7 @@ from app.core.deps import (
     get_storage_provider,
 )
 from app.main import app
+from app.planner.engine import clear_discovery_cache, clear_regeneration_history
 
 ClientFactory = Callable[[], AbstractAsyncContextManager[AsyncClient]]
 
@@ -208,7 +210,13 @@ async def _clean_state(
     app.dependency_overrides[get_search_provider] = lambda: search_provider
     app.dependency_overrides[get_image_provider] = lambda: image_provider
     app.dependency_overrides[get_storage_provider] = lambda: storage_provider
+    reset_llm_coordinator()
+    clear_discovery_cache()
+    clear_regeneration_history()
     yield
+    reset_llm_coordinator()
+    clear_discovery_cache()
+    clear_regeneration_history()
     app.dependency_overrides.clear()
     tables = ", ".join(table.name for table in Base.metadata.sorted_tables)
     async with test_engine.begin() as conn:

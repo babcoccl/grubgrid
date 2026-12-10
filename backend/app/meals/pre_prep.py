@@ -1,4 +1,5 @@
 import re
+from collections.abc import Iterable
 
 _AHEAD_OF_TIME_CUES = re.compile(
     r"\b(?:night before|day before|morning|overnight|hours ahead|earlier in the day|"
@@ -29,7 +30,18 @@ def is_active_cooking_text(value: str | None) -> bool:
     return any(pattern.search(text) for pattern in _ACTIVE_COOKING_PATTERNS)
 
 
-def sanitize_pre_prep_notes(value: str | None) -> str | None:
+_ESSENTIAL_AHEAD_METHOD_CUES = re.compile(
+    r"\b(?:slow cooker|crock-pot|crockpot|marinate|brine|thaw|defrost|overnight|night before)\b",
+    re.IGNORECASE,
+)
+
+
+def sanitize_pre_prep_notes(
+    value: str | None,
+    *,
+    total_minutes: int | None = None,
+    cooking_methods: Iterable[str] | None = None,
+) -> str | None:
     if value is None:
         return None
     text = value.strip()
@@ -41,4 +53,10 @@ def sanitize_pre_prep_notes(value: str | None) -> str | None:
         for sentence in re.split(r"(?<=[.!?])\s+", line.strip())
     ]
     kept = [sentence for sentence in sentences if sentence and not is_active_cooking_text(sentence)]
-    return " ".join(kept) or None
+    note = " ".join(kept) or None
+    if note is None or total_minutes is None or total_minutes >= 30:
+        return note
+    methods = {str(item).strip().lower().replace(" ", "_") for item in cooking_methods or []}
+    if "slow_cooker" in methods or _ESSENTIAL_AHEAD_METHOD_CUES.search(note):
+        return note
+    return None

@@ -265,6 +265,28 @@ async def _load_day_footer_data(
     return result
 
 
+def _total_minutes(meal: Meal) -> int | None:
+    if meal.prep_minutes is None and meal.cook_minutes is None:
+        return None
+    return (meal.prep_minutes or 0) + (meal.cook_minutes or 0)
+
+
+def _cooking_methods(meal: Meal) -> list[str]:
+    tags = meal.tags if isinstance(meal.tags, dict) else {}
+    methods = tags.get("cooking_methods", [])
+    return [str(item) for item in methods] if isinstance(methods, list) else []
+
+
+def _sanitized_meal_pre_prep(value: str | None, meal: Meal | None) -> str | None:
+    if meal is None:
+        return sanitize_pre_prep_notes(value)
+    return sanitize_pre_prep_notes(
+        value,
+        total_minutes=_total_minutes(meal),
+        cooking_methods=_cooking_methods(meal),
+    )
+
+
 async def hydrate_plan(db: AsyncSession, ctx: AuthContext, plan: MealPlan) -> MealPlanOut:
     slots = list(
         (
@@ -381,10 +403,15 @@ async def hydrate_plan(db: AsyncSession, ctx: AuthContext, plan: MealPlan) -> Me
                 prep_minutes=meal.prep_minutes,
                 cook_minutes=meal.cook_minutes,
                 kid_variation_notes=meal.kid_variation_notes,
-                pre_prep_notes=sanitize_pre_prep_notes(meal.pre_prep_notes),
+                pre_prep_notes=_sanitized_meal_pre_prep(meal.pre_prep_notes, meal),
                 tags=MealTags.model_validate(meal.tags or empty_tags()),
                 ingredient_count=child_counts.get(meal.id, (0, 0))[0],
                 enrichment_status=meal.enrichment_status,
+                enrichment_notice=(
+                    str((meal.tags or {}).get("enrichment_notice"))
+                    if isinstance(meal.tags, dict) and (meal.tags or {}).get("enrichment_notice")
+                    else None
+                ),
                 avg_rating=meal.avg_rating,
                 image_url=(
                     f"/api/v1/meals/{meal.id}/image?v={meal.image_source_id or '1'}"
@@ -400,8 +427,10 @@ async def hydrate_plan(db: AsyncSession, ctx: AuthContext, plan: MealPlan) -> Me
         ]
         schedule = schedules_by_day.get(slot.day_of_week)
         slot_date = plan.week_start_date + timedelta(days=slot.day_of_week)
-        custom_pre_prep = sanitize_pre_prep_notes(slot.custom_pre_prep_notes)
-        meal_pre_prep = sanitize_pre_prep_notes(meal.pre_prep_notes) if meal is not None else None
+        custom_pre_prep = _sanitized_meal_pre_prep(slot.custom_pre_prep_notes, meal)
+        meal_pre_prep = (
+            _sanitized_meal_pre_prep(meal.pre_prep_notes, meal) if meal is not None else None
+        )
         pre_prep_note = custom_pre_prep or meal_pre_prep or ""
         if slot.slot_type == "planned_meal" and meal is not None and pre_prep_note:
             pre_prep_reminders.append(
@@ -435,7 +464,7 @@ async def hydrate_plan(db: AsyncSession, ctx: AuthContext, plan: MealPlan) -> Me
                     else None
                 ),
                 custom_kid_notes=slot.custom_kid_notes,
-                custom_pre_prep_notes=sanitize_pre_prep_notes(slot.custom_pre_prep_notes),
+                custom_pre_prep_notes=_sanitized_meal_pre_prep(slot.custom_pre_prep_notes, meal),
                 reasoning_badge=slot.reasoning_badge,
                 matched_deals=matched,
                 max_active_minutes=schedule.max_active_minutes if schedule is not None else None,
@@ -559,16 +588,31 @@ async def update_slot(
         if data.meal_id is None:
             slot.meal_id = None
         else:
-            meal_exists = await db.scalar(
-                select(Meal.id).where(
+            meal = await db.scalar(
+                select(Meal).where(
                     Meal.id == data.meal_id,
                     Meal.household_id == ctx.household_id,
                 )
             )
-            if meal_exists is None:
+            if meal is None:
                 raise HTTPException(
                     status.HTTP_400_BAD_REQUEST,
                     "Meal must belong to this household.",
+                )
+            ingredient_texts, component_texts = await load_meal_safety_texts(db, [meal])
+            household_allergies = await load_household_allergies(db, ctx.household_id)
+            people = await load_household_people_profiles(db, ctx.household_id)
+            assessment = assess_loaded_meal(
+                meal,
+                ingredient_texts.get(meal.id, []),
+                component_texts.get(meal.id, []),
+                household_allergies,
+                people,
+            )
+            if assessment.status == "blocked_allergen":
+                raise HTTPException(
+                    status.HTTP_400_BAD_REQUEST,
+                    "This meal conflicts with a household allergen and cannot be planned.",
                 )
             if data.meal_id != slot.meal_id:
                 slot.custom_kid_notes = None

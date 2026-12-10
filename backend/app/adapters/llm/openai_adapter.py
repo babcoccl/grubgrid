@@ -81,18 +81,23 @@ class OpenAILLMAdapter:
         temperature: float | None = None,
     ) -> T:
         schema = json.dumps(response_model.model_json_schema(), separators=(",", ":"))
-        structured_system_prompt = (
+        schema_system_prompt = (
             f"{system_prompt}\n\nOutput ONLY valid JSON matching this JSON Schema. "
             f"Do not use markdown fences or explanatory text.\n{schema}"
         )
+        native_system_prompt = (
+            f"{system_prompt}\n\nOutput ONLY valid JSON matching the requested schema. "
+            "No markdown fences or commentary."
+        )
         content = await self._complete(
-            structured_system_prompt,
+            native_system_prompt,
             user_prompt,
             model,
             json_mode=True,
             response_model=response_model,
             max_tokens=max_tokens,
             temperature=temperature,
+            fallback_system_prompt=schema_system_prompt,
         )
         try:
             return response_model.model_validate_json(_strip_json_fences(content))
@@ -108,7 +113,7 @@ class OpenAILLMAdapter:
                 "Return corrected valid JSON only, with no markdown or explanation."
             )
             repaired = await self._complete(
-                structured_system_prompt,
+                schema_system_prompt,
                 repair_prompt,
                 model,
                 json_mode=True,
@@ -156,6 +161,7 @@ class OpenAILLMAdapter:
         response_model: type[T] | None,
         max_tokens: int | None,
         temperature: float | None = None,
+        fallback_system_prompt: str | None = None,
     ) -> str:
         if not json_mode or response_model is None:
             self.last_response_format = None
@@ -185,7 +191,7 @@ class OpenAILLMAdapter:
             self.last_response_format = "json_object"
             return await self._create_completion(
                 model=model,
-                system_prompt=system_prompt,
+                system_prompt=fallback_system_prompt or system_prompt,
                 user_prompt=user_prompt,
                 response_format=ResponseFormatJSONObject(type="json_object"),
                 max_tokens=max_tokens,

@@ -2484,6 +2484,17 @@
             ],
             "title": "Enrichment Error"
           },
+          "enrichment_notice": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enrichment Notice"
+          },
           "enrichment_status": {
             "title": "Enrichment Status",
             "type": "string"
@@ -3441,6 +3452,17 @@
             ],
             "title": "Enrichment Error"
           },
+          "enrichment_notice": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enrichment Notice"
+          },
           "enrichment_status": {
             "title": "Enrichment Status",
             "type": "string"
@@ -4065,6 +4087,17 @@
               }
             ],
             "title": "Cook Minutes"
+          },
+          "enrichment_notice": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enrichment Notice"
           },
           "enrichment_status": {
             "title": "Enrichment Status",

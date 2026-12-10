@@ -137,7 +137,37 @@ async def test_openai_complete_json_strips_markdown_fences() -> None:
     assert result == MealIdea(title="Tacos", prep_minutes=20)
     assert len(completions.calls) == 1
     system_prompt = completions.calls[0]["messages"][0]["content"]
-    assert "JSON Schema" in system_prompt and '"prep_minutes"' in system_prompt
+    assert "Output ONLY valid JSON matching the requested schema" in system_prompt
+    assert '"prep_minutes"' not in system_prompt
+
+
+class SchemaUnsupportedCompletions(FakeCompletions):
+    async def create(self, **kwargs):
+        self.calls.append(kwargs)
+        if len(self.calls) == 1:
+            exc = Exception("json_schema response_format unsupported")
+            exc.status_code = 400
+            raise exc
+        return _completion(self.outputs.pop(0))
+
+
+async def test_openai_json_object_fallback_embeds_schema() -> None:
+    adapter = OpenAILLMAdapter(
+        base_url="http://llm.test", api_key="test", model="qwen", timeout=12.5
+    )
+    completions = SchemaUnsupportedCompletions(['{"title":"Tacos","prep_minutes":20}'])
+    adapter._client = SimpleNamespace(chat=SimpleNamespace(completions=completions))
+
+    result = await adapter.complete_json(
+        system_prompt="s", user_prompt="u", response_model=MealIdea
+    )
+
+    assert result.prep_minutes == 20
+    assert len(completions.calls) == 2
+    assert completions.calls[0]["response_format"]["type"] == "json_schema"
+    assert completions.calls[1]["response_format"].type == "json_object"
+    fallback_prompt = completions.calls[1]["messages"][0]["content"]
+    assert "JSON Schema" in fallback_prompt and '"prep_minutes"' in fallback_prompt
 
 
 async def test_openai_complete_json_strips_think_blocks_before_json() -> None:

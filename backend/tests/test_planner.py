@@ -12,9 +12,11 @@ from app.households.models import Household
 from app.meals.models import Meal
 from app.planner.engine import (
     PLANNER_SYSTEM_PROMPT,
+    WEEKLY_LINEUP_MAX_TOKENS,
     DiscoveryContext,
     PlannerContext,
     _discovery_prompt_lines,
+    _is_non_dinner_candidate,
     _search_queries,
     clear_discovery_cache,
     discover_recipes,
@@ -687,6 +689,87 @@ async def test_manual_slot_edit_assigns_clears_and_switches_type(client: AsyncCl
     assert resp.json()["meal_id"] == favorite["id"]
 
 
+async def test_manual_slot_edit_rejects_hard_allergen_meal(client: AsyncClient) -> None:
+    await _register(client, "hard-allergen-edit@example.com", allergies=["peanut"], dinners=1)
+    hard_meal = await _add_meal(client, "Peanut noodles", ingredients=["Peanut butter"])
+    safe_meal = await _add_meal(client, "Safe chicken", ingredients=["Chicken"])
+    plan = await _generate(client, {"dinners_count": 1})
+    slot = plan["slots"][0]
+    original_meal_id = slot["meal_id"]
+
+    resp = await client.patch(
+        f"/api/v1/meal-plans/{plan['id']}/slots/{slot['id']}",
+        json={"meal_id": hard_meal["id"]},
+    )
+    assert resp.status_code == 400
+    assert resp.json()["detail"] == (
+        "This meal conflicts with a household allergen and cannot be planned."
+    )
+    unchanged = await client.get("/api/v1/meal-plans/current")
+    unchanged_slot = unchanged.json()["plan"]["slots"][0]
+    assert unchanged_slot["meal_id"] == original_meal_id
+
+    resp = await client.patch(
+        f"/api/v1/meal-plans/{plan['id']}/slots/{slot['id']}",
+        json={"meal_id": safe_meal["id"]},
+    )
+    assert resp.status_code == 200, resp.text
+
+
+async def test_manual_slot_edit_allows_non_blocking_person_allergen(client: AsyncClient) -> None:
+    await _register(client, "soft-allergen-edit@example.com", allergies=[], dinners=1)
+    resp = await client.post(
+        "/api/v1/households/people",
+        json={"name": "Emma", "role": "kid", "allergies": ["milk"], "block_household_plan": False},
+    )
+    assert resp.status_code == 201, resp.text
+    dairy_meal = await _add_meal(client, "Cheesy pasta", ingredients=["Cheddar cheese"])
+    plan = await _generate(client, {"dinners_count": 1})
+    slot = plan["slots"][0]
+
+    resp = await client.patch(
+        f"/api/v1/meal-plans/{plan['id']}/slots/{slot['id']}",
+        json={"meal_id": dairy_meal["id"]},
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["meal_id"] == dairy_meal["id"]
+
+
+async def test_multi_week_regeneration_avoid_list_keeps_prior_titles(
+    client: AsyncClient, llm_provider: StubLLMProvider
+) -> None:
+    await _register(client, "multiweek-variety@example.com", dinners=1)
+
+    def weekly_fixture(title: str, url: str) -> dict:
+        return {"slots": [_slot(1, new_meal=_new_meal(title, url=url))]}
+
+    llm_provider.set_json_fixture(
+        "SlimPlannedWeekDraft", weekly_fixture("Week One Meal", "https://recipes.example.com/w1")
+    )
+    first = await _generate(client, {"dinners_count": 1})
+    first_slot = next(slot for slot in first["slots"] if slot["day_of_week"] == 1)
+    assert first_slot["meal"]["title"] == "Week One Meal"
+    llm_provider.set_json_fixture(
+        "SlimPlannedWeekDraft", weekly_fixture("Week Two Meal", "https://recipes.example.com/w2")
+    )
+    await _generate(client, {"dinners_count": 1})
+    second_prompt = [
+        call["user_prompt"] for call in llm_provider.calls if "[WEEK NOTES]" in call["user_prompt"]
+    ][-1]
+    assert "Week One Meal" in second_prompt
+
+    llm_provider.set_json_fixture(
+        "SlimPlannedWeekDraft", weekly_fixture("Week Three Meal", "https://recipes.example.com/w3")
+    )
+    await _generate(client, {"dinners_count": 1})
+    third_prompt = [
+        call["user_prompt"] for call in llm_provider.calls if "[WEEK NOTES]" in call["user_prompt"]
+    ][-1]
+    assert "Week One Meal" in third_prompt
+    assert "Week Two Meal" in third_prompt
+    assert third_prompt.index("[RECENTLY PLANNED OR SHOWN") < third_prompt.index("Week One Meal")
+
+
 async def test_lock_unlock_is_idempotent_and_regeneration_is_always_editable(
     client: AsyncClient, llm_provider: StubLLMProvider
 ) -> None:
@@ -726,10 +809,10 @@ async def test_lock_unlock_is_idempotent_and_regeneration_is_always_editable(
     regeneration_prompts = [
         call["user_prompt"]
         for call in llm_provider.calls
-        if "[CURRENTLY ON THIS WEEK — CHOOSE FRESH ALTERNATIVES]" in call["user_prompt"]
+        if "[RECENTLY PLANNED OR SHOWN — CHOOSE FRESH ALTERNATIVES]" in call["user_prompt"]
     ]
     assert regeneration_prompts
-    assert favorites[0]["id"] in regeneration_prompts[-1]
+    assert "Family Favorite 0" in regeneration_prompts[-1]
 
     async with TestSession() as session:
         for favorite in favorites[:3]:
@@ -924,6 +1007,19 @@ async def test_reroll_accepts_new_meal_when_existing_id_is_invalid(
     assert resp.status_code == 200, resp.text
     assert resp.json()["meal"]["title"] == "Independent New Recipe"
     assert resp.json()["slot_type"] == "planned_meal"
+
+
+def test_non_dinner_discovery_filter_keeps_savory_exceptions() -> None:
+    assert _is_non_dinner_candidate(
+        "Slow Cooker No-Oven Sourdough Bread", "https://recipes.example.com/bread"
+    )
+    assert not _is_non_dinner_candidate(
+        "Chicken Pot Pie", "https://recipes.example.com/chicken-pot-pie"
+    )
+    assert not _is_non_dinner_candidate(
+        "Flatbread Pizza", "https://recipes.example.com/flatbread-pizza"
+    )
+    assert WEEKLY_LINEUP_MAX_TOKENS == 1050
 
 
 def test_discovery_prompt_is_slim_and_lineup_prompt_avoids_recipe_detail() -> None:
