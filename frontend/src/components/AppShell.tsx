@@ -2,7 +2,7 @@ import { BarChart3, CalendarDays, CookingPot, LogOut, Settings, ShoppingCart, Sp
 import { NavLink, Outlet } from 'react-router'
 
 import { useAuth } from '../auth/AuthContext'
-import { ThemeToggle } from '../theme/ThemeToggle'
+import { ThemeCycleButton, ThemeToggle } from '../theme/ThemeToggle'
 
 const WORKFLOW_NAV_ITEMS = [
   { to: '/', label: 'This Week', Icon: CalendarDays },
@@ -35,7 +35,7 @@ const inactive = 'text-stone-600 hover:text-stone-900 dark:text-stone-400 dark:h
 export function AppShell() {
   const { logout, session } = useAuth()
   return (
-    <div className="min-h-dvh md:flex">
+    <div className="min-h-dvh max-w-full overflow-x-clip md:flex">
       <aside className="sticky top-0 hidden h-dvh w-56 shrink-0 flex-col overflow-y-auto border-r border-stone-200 bg-white p-4 md:flex dark:border-stone-800 dark:bg-stone-900">
         <div className="mb-6 px-2">
           <span className="flex items-center gap-2 text-lg font-semibold">
@@ -73,12 +73,12 @@ export function AppShell() {
         </div>
       </aside>
 
-      <header className="sticky top-0 z-10 flex items-center justify-between border-b border-stone-200 bg-white/90 px-4 py-2.5 backdrop-blur md:hidden dark:border-stone-800 dark:bg-stone-900/90">
-        <span className="flex items-center gap-2 font-semibold">
-          <img src="/favicon.svg" alt="" className="size-6" />
+      <header className="sticky top-0 z-30 flex min-w-0 max-w-full items-center justify-between gap-1.5 border-b border-stone-200 bg-white/90 px-3 py-2 backdrop-blur md:hidden dark:border-stone-800 dark:bg-stone-900/90">
+        <span className="flex min-w-0 items-center gap-1.5 font-semibold">
+          <img src="/favicon.svg" alt="" className="size-6 shrink-0" />
           SupperGrid
         </span>
-        <div className="flex items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1.5">
           <NavLink
             to="/insights"
             aria-label="Insights"
@@ -99,25 +99,25 @@ export function AppShell() {
             <Tag className="size-3.5" aria-hidden="true" />
             Deals
           </NavLink>
-          <ThemeToggle />
+          <ThemeCycleButton />
           <button
             type="button"
             onClick={logout}
             aria-label="Sign out"
-            className={`btn px-2 ${inactive}`}
+            className={`btn min-h-8 min-w-8 px-2 ${inactive}`}
           >
             <LogOut className="size-4" aria-hidden="true" />
           </button>
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-6xl flex-1 p-4 pb-24 md:p-8">
+      <main className="mx-auto w-full min-w-0 max-w-6xl flex-1 overflow-x-clip p-4 pb-24 md:p-8">
         <Outlet />
       </main>
 
       <nav
         aria-label="Main mobile"
-        className="fixed inset-x-0 bottom-0 z-10 flex border-t border-stone-200 bg-white pb-[env(safe-area-inset-bottom)] md:hidden dark:border-stone-800 dark:bg-stone-900"
+        className="fixed inset-x-0 bottom-0 z-30 flex border-t border-stone-200 bg-white pb-[env(safe-area-inset-bottom)] md:hidden dark:border-stone-800 dark:bg-stone-900"
       >
         {MOBILE_NAV_ITEMS.map(({ to, label, Icon }) => (
           <NavLink

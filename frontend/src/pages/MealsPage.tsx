@@ -72,7 +72,7 @@ function BulkSeedModal({ onClose }: { onClose: () => void }) {
   })
 
   return (
-    <div className="fixed inset-0 z-30 grid place-items-center bg-stone-950/55 p-4" role="dialog" aria-label="Quick seed multiple meals">
+    <div className="fixed inset-0 z-40 grid place-items-center bg-stone-950/55 p-4" role="dialog" aria-label="Quick seed multiple meals">
       <div className="card w-full max-w-xl">
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-lg font-semibold">Quick Seed Multiple</h2>
@@ -209,7 +209,7 @@ function MealCard({
   }
 
   return (
-    <article className="card flex flex-col p-4">
+    <article className="card flex min-w-0 flex-col p-4">
       {meal.image_url && (
         <MealPhoto
           imageUrl={meal.image_url}
@@ -253,6 +253,14 @@ function MealCard({
           </span>
         )}
       </div>
+      {meal.enrichment_notice && (
+        <p
+          role="status"
+          className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200"
+        >
+          {meal.enrichment_notice}
+        </p>
+      )}
       {meal.recipe_summary && (
         <p className="mt-3 line-clamp-2 text-sm text-stone-700 dark:text-stone-300">{meal.recipe_summary}</p>
       )}
@@ -408,12 +416,12 @@ export function MealsPage() {
             Quick Seed Multiple
           </button>
         </form>
-        <div className="mt-4 grid gap-2 sm:grid-cols-3">
+        <div className="mt-4 grid min-w-0 gap-2 sm:grid-cols-3">
           {INTAKE_EXAMPLES.map((item) => (
             <button
               key={item.label}
               type="button"
-              className="rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-left transition-colors hover:border-emerald-300 hover:bg-emerald-50/60 dark:border-stone-700 dark:bg-stone-950/40 dark:hover:border-emerald-800 dark:hover:bg-emerald-950/25"
+              className="w-full min-w-0 overflow-hidden rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-left transition-colors hover:border-emerald-300 hover:bg-emerald-50/60 dark:border-stone-700 dark:bg-stone-950/40 dark:hover:border-emerald-800 dark:hover:bg-emerald-950/25"
               onClick={() => {
                 if (!quickInput.trim()) setQuickInput(item.example)
               }}
@@ -442,7 +450,7 @@ export function MealsPage() {
           </button>
         )}
         <input
-          className="input w-52"
+          className="input w-full sm:w-52"
           aria-label="Search meals"
           placeholder="Search meals…"
           value={search}

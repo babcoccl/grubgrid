@@ -10,11 +10,15 @@ test.describe('Onboarding & auth', () => {
     await page.locator('#password').fill(PASSWORD)
     await page.locator('button[type=submit]').click()
 
-    // A brand-new household cannot plan before the allergy gate and is steered into onboarding.
-    await expect(page.getByRole('button', { name: 'Plan My Week' })).toBeDisabled()
-    await page.getByRole('region', { name: 'Finish setup' }).getByRole('link', { name: 'Finish setup' }).click()
+    // Brand-new households land directly in the onboarding wizard.
     await expect(page).toHaveURL(/\/onboarding$/)
     await expect(page.getByRole('heading', { name: `Set up Onboarding Household ${id}` })).toBeVisible()
+
+    // Visiting This Week before finishing still keeps the allergy gate intact.
+    await page.goto('/')
+    await expect(page.getByRole('button', { name: 'Plan My Week' })).toBeDisabled()
+    await expect(page.getByRole('region', { name: 'Finish setup' })).toBeVisible()
+    await page.goto('/onboarding')
 
     // Step 1 — stores & ZIP
     await page.getByLabel('ZIP code').fill('04101')

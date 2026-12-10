@@ -13,7 +13,14 @@ export function RegisterPage() {
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
 
-  if (session) return <Navigate to="/" replace />
+  if (session) {
+    // Brand-new households go straight into the onboarding wizard; invited
+    // members (or households that already confirmed allergies) land on This Week.
+    if (!invited && !session.household.allergies_confirmed_at) {
+      return <Navigate to="/onboarding" replace />
+    }
+    return <Navigate to="/" replace />
+  }
 
   const field = (name: keyof typeof form) => ({
     id: name,

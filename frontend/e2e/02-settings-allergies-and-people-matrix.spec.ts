@@ -109,7 +109,7 @@ test.describe('Settings matrix — allergies & people', () => {
     await expect(dinners(page).getByRole('link', { name: 'Peanut Noodles' })).toHaveCount(0)
   })
 
-  test.fixme('QA-1 Finding #1: hard-blocked allergen meal is still offered by "Pick a saved meal…"', async ({ page }) => {
+  test('QA-1 Finding #1: hard-blocked allergen meal is hidden from "Pick a saved meal…"', async ({ page }) => {
     await seedHousehold(page, { allergies: ['peanuts'] })
     await addMeal(page, 'Peanut Noodles', ['peanut butter', 'rice'])
     await addMeal(page, 'Beef Tacos', ['ground beef', 'taco shells'])

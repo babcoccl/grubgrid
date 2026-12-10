@@ -85,7 +85,7 @@ export function FeedbackBar({
             key={value}
             type="button"
             aria-pressed={saved === value}
-            className={`rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
+            className={`min-h-8 rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
               saved === value
                 ? value === 'never_again'
                   ? 'bg-red-600 text-white'
@@ -117,7 +117,7 @@ export function FeedbackBar({
                   key={value}
                   type="button"
                   aria-pressed={reactions[person.id] === value}
-                  className={`rounded-full px-2 py-0.5 text-xs font-medium transition-colors ${
+                  className={`min-h-8 rounded-full px-2 py-0.5 text-xs font-medium transition-colors ${
                     reactions[person.id] === value
                       ? 'bg-emerald-600 text-white'
                       : 'bg-stone-100 text-stone-600 hover:bg-stone-200 dark:bg-stone-800 dark:text-stone-300 dark:hover:bg-stone-700'

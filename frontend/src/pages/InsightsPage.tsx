@@ -70,7 +70,7 @@ function StatCard({
   footnote?: string
 }) {
   return (
-    <div className="card !p-4" aria-label={label}>
+    <div className="card min-w-0 !p-4" aria-label={label}>
       <p className="muted text-xs font-medium tracking-wide uppercase">{label}</p>
       <p className="mt-1 text-2xl font-semibold">{value}</p>
       {footnote && <p className="muted mt-1 text-xs">{footnote}</p>}
@@ -224,7 +224,7 @@ export function InsightsPage() {
   const isBrandNew = overview.total_active_meals === 0 && overview.total_plans_locked === 0
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-semibold">
@@ -281,7 +281,7 @@ export function InsightsPage() {
       ) : (
         <>
           <section
-            className="grid grid-cols-2 gap-3 lg:grid-cols-4"
+            className="grid min-w-0 grid-cols-2 gap-3 lg:grid-cols-4"
             aria-label="Family overview"
           >
             <StatCard
@@ -358,7 +358,7 @@ export function InsightsPage() {
             )}
           </section>
 
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="grid min-w-0 gap-4 lg:grid-cols-2">
             <section className="card" aria-labelledby="hits-heading">
               <h2 id="hits-heading" className="text-lg font-semibold">
                 Top Family Hits
@@ -442,7 +442,7 @@ export function InsightsPage() {
             <h2 id="mix-heading" className="text-lg font-semibold">
               Rotation &amp; Corpus Mix
             </h2>
-            <div className="mt-4 grid gap-6 md:grid-cols-3">
+            <div className="mt-4 grid min-w-0 gap-6 md:grid-cols-3">
               <HorizontalBars
                 title="Top Proteins"
                 rows={data.top_proteins.map((row) => ({
