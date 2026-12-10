@@ -502,6 +502,12 @@ async def scenario_b(adapter: OpenAILLMAdapter) -> dict[str, Any]:
         "dairy_meals_with_emma_swap_note": [
             view["title"] for view in dairy if MILK_SWAP.search(view["custom_kid_notes"] or "")
         ],
+        "emma_swap_notes_naming_meal_title": [
+            view["title"]
+            for view in dairy
+            if view["custom_kid_notes"]
+            and view["title"].lower() in view["custom_kid_notes"].lower()
+        ],
     }
     return {"runs": [metrics]}
 
