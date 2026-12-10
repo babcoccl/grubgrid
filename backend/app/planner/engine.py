@@ -1659,9 +1659,9 @@ def _resolve_weekly_choices(
                 ):
                     new_meal = sanitized
                     used_title_keys.add(title_key)
-                elif sanitized is not None:
+                else:
                     planner_choice_rejected = True
-                    if title_key in avoided_title_keys:
+                    if sanitized is not None and title_key in avoided_title_keys:
                         rejected_new_meal = sanitized
                         warnings.append(
                             "Rejected a recently shown new meal choice from the planner"
