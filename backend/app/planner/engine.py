@@ -673,8 +673,10 @@ async def _record_domain_cooldown(
         logger.warning("Failed to persist domain cooldown for %s: %s", domain, exc)
 
 
+AvoidEntry = tuple[uuid.UUID | None, str, str | None]
+
 _DISCOVERY_CACHE: dict[uuid.UUID, dict[str, tuple[float, DiscoveryContext]]] = {}
-_REGENERATION_RING: dict[uuid.UUID, list[tuple[float, uuid.UUID | None, str]]] = {}
+_REGENERATION_RING: dict[uuid.UUID, list[tuple[float, uuid.UUID | None, str, str | None]]] = {}
 REGENERATION_RING_TTL_SECONDS = 1800
 REGENERATION_RING_MAX_ENTRIES = 15
 
@@ -689,7 +691,7 @@ def clear_regeneration_history() -> None:
 
 def _live_regeneration_ring_entries(
     household_id: uuid.UUID,
-) -> list[tuple[float, uuid.UUID | None, str]]:
+) -> list[tuple[float, uuid.UUID | None, str, str | None]]:
     now = time.monotonic()
     entries = [
         entry
@@ -700,29 +702,27 @@ def _live_regeneration_ring_entries(
     return entries[-REGENERATION_RING_MAX_ENTRIES:]
 
 
-def _regeneration_ring_entries(household_id: uuid.UUID) -> list[tuple[uuid.UUID | None, str]]:
+def _regeneration_ring_entries(household_id: uuid.UUID) -> list[AvoidEntry]:
     return [
-        (meal_id, title)
-        for _created, meal_id, title in _live_regeneration_ring_entries(household_id)
+        (meal_id, title, source_url)
+        for _created, meal_id, title, source_url in _live_regeneration_ring_entries(household_id)
     ]
 
 
-def _record_regeneration_entries(
-    household_id: uuid.UUID, entries: list[tuple[uuid.UUID | None, str]]
-) -> None:
+def _record_regeneration_entries(household_id: uuid.UUID, entries: list[AvoidEntry]) -> None:
     if not entries:
         return
     now = time.monotonic()
     existing = _live_regeneration_ring_entries(household_id)
-    existing.extend((now, meal_id, title) for meal_id, title in entries)
-    deduped: list[tuple[float, uuid.UUID | None, str]] = []
+    existing.extend((now, meal_id, title, source_url) for meal_id, title, source_url in entries)
+    deduped: list[tuple[float, uuid.UUID | None, str, str | None]] = []
     seen: set[tuple[uuid.UUID | None, str]] = set()
-    for created, meal_id, title in reversed(existing):
+    for created, meal_id, title, source_url in reversed(existing):
         key = (meal_id, canonicalize(title))
         if key in seen:
             continue
         seen.add(key)
-        deduped.append((created, meal_id, title))
+        deduped.append((created, meal_id, title, source_url))
     deduped.reverse()
     _REGENERATION_RING[household_id] = deduped[-REGENERATION_RING_MAX_ENTRIES:]
 
@@ -1169,12 +1169,12 @@ def _weekly_prompt(
     planned_days: list[int],
     desired_new: int,
     notes: str | None,
-    current_meals: list[tuple[uuid.UUID | None, str]] | None = None,
+    current_meals: list[AvoidEntry] | None = None,
 ) -> str:
     target_days = ", ".join(f"{day}={DAY_NAMES[day]}" for day in planned_days)
     current_lines = "\n".join(
         f"- id={meal_id} title={title!r}" if meal_id is not None else f"- title={title!r}"
-        for meal_id, title in (current_meals or [])
+        for meal_id, title, _source_url in (current_meals or [])
     )
     current_section = (
         "\n[RECENTLY PLANNED OR SHOWN — CHOOSE FRESH ALTERNATIVES]\n"
@@ -1272,7 +1272,7 @@ async def _complete_weekly_draft(
     planned_days: list[int],
     desired_new: int,
     notes: str | None,
-    current_meals: list[tuple[uuid.UUID | None, str]] | None = None,
+    current_meals: list[AvoidEntry] | None = None,
 ) -> SlimPlannedWeekDraft:
     try:
         return await llm.complete_json(
@@ -1314,6 +1314,10 @@ def _valid_deal_ids(
     return [str(deal_id) for deal_id in dict.fromkeys(raw_ids) if deal_id in valid]
 
 
+def _canonical_url_key(value: str | None) -> str:
+    return (value or "").strip().lower().rstrip("/")
+
+
 def _sanitize_new_meal(
     new_meal: SlimProposedNewMeal,
     context: PlannerContext,
@@ -1345,9 +1349,11 @@ def _unused_favorite(
     used_meal_ids: set[uuid.UUID],
     excluded_ids: set[uuid.UUID] | None = None,
     excluded_title_keys: set[str] | None = None,
+    excluded_url_keys: set[str] | None = None,
 ) -> Meal | None:
     excluded = excluded_ids or set()
     excluded_titles = excluded_title_keys or set()
+    excluded_urls = excluded_url_keys or set()
     return next(
         (
             meal
@@ -1355,6 +1361,7 @@ def _unused_favorite(
             if meal.id not in used_meal_ids
             and meal.id not in excluded
             and canonicalize(meal.title) not in excluded_titles
+            and _canonical_url_key(meal.source_url) not in excluded_urls
         ),
         None,
     )
@@ -1365,6 +1372,7 @@ def _scraped_new_meal(
     discovery: DiscoveryContext,
     used_meal_ids: set[uuid.UUID],
     excluded_titles: set[str] | None = None,
+    excluded_urls: set[str] | None = None,
 ) -> SlimProposedNewMeal | None:
     used_titles = set(excluded_titles or set())
     used_titles.update(
@@ -1372,9 +1380,14 @@ def _scraped_new_meal(
         for meal_id in used_meal_ids
         if (meal := context.eligible_by_id.get(meal_id)) is not None
     )
+    excluded_url_keys = {_canonical_url_key(url) for url in excluded_urls or set()}
     for url, scraped in discovery.scraped.items():
         title = (scraped.title or "").strip()
-        if not title or canonicalize(title) in used_titles:
+        if (
+            not title
+            or canonicalize(title) in used_titles
+            or _canonical_url_key(url) in excluded_url_keys
+        ):
             continue
         if not scraped.raw_ingredients and not scraped.instructions:
             continue
@@ -1602,11 +1615,24 @@ def _resolve_weekly_choices(
     context: PlannerContext,
     discovery: DiscoveryContext,
     planned_days: list[int],
-    avoid_entries: Sequence[tuple[uuid.UUID | None, str]] | None = None,
+    avoid_entries: Sequence[AvoidEntry] | None = None,
 ) -> tuple[dict[int, ResolvedChoice], list[str], int, int]:
     warnings: list[str] = []
-    avoided_meal_ids = {meal_id for meal_id, _title in avoid_entries or [] if meal_id is not None}
-    avoided_title_keys = {canonicalize(title) for _meal_id, title in avoid_entries or []}
+    avoided_meal_ids = {
+        meal_id for meal_id, _title, _url in avoid_entries or [] if meal_id is not None
+    }
+    avoided_title_keys = {canonicalize(title) for _meal_id, title, _url in avoid_entries or []}
+    avoided_source_urls = {
+        _canonical_url_key(source_url)
+        for _meal_id, _title, source_url in avoid_entries or []
+        if source_url
+    }
+    avoided_source_urls.update(
+        _canonical_url_key(meal.source_url)
+        for meal in context.eligible_favorites
+        if meal.source_url
+        and (meal.id in avoided_meal_ids or canonicalize(meal.title) in avoided_title_keys)
+    )
     favorites_count = 0
     new_count = 0
     drafts_by_day: dict[int, SlimPlannedSlotDraft] = {}
@@ -1614,6 +1640,7 @@ def _resolve_weekly_choices(
         drafts_by_day.setdefault(slot.day_of_week, slot)
     used_meal_ids: set[uuid.UUID] = set()
     used_title_keys: set[str] = set()
+    used_source_urls: set[str] = set()
     choices: dict[int, ResolvedChoice] = {}
 
     for day in planned_days:
@@ -1643,6 +1670,8 @@ def _resolve_weekly_choices(
                     and candidate_id not in avoided_meal_ids
                     and canonicalize(candidate.title) not in used_title_keys
                     and canonicalize(candidate.title) not in avoided_title_keys
+                    and _canonical_url_key(candidate.source_url) not in used_source_urls
+                    and _canonical_url_key(candidate.source_url) not in avoided_source_urls
                 ):
                     meal_id = candidate_id
                 else:
@@ -1654,16 +1683,21 @@ def _resolve_weekly_choices(
             if meal_id is None and proposal.new_meal is not None:
                 sanitized = _sanitize_new_meal(proposal.new_meal, context, discovery, warnings)
                 title_key = canonicalize(sanitized.title) if sanitized is not None else ""
+                sanitized_url_key = (
+                    _canonical_url_key(sanitized.source_url) if sanitized is not None else ""
+                )
                 if (
                     sanitized is not None
                     and title_key not in used_title_keys
                     and title_key not in avoided_title_keys
+                    and sanitized_url_key not in used_source_urls
+                    and sanitized_url_key not in avoided_source_urls
                 ):
                     new_meal = sanitized
                     used_title_keys.add(title_key)
                 elif sanitized is not None:
                     new_choice_rejected = True
-                    if title_key in avoided_title_keys:
+                    if title_key in avoided_title_keys or sanitized_url_key in avoided_source_urls:
                         rejected_new_meal = sanitized
                         warnings.append(
                             "Rejected a recently shown new meal choice from the planner"
@@ -1675,6 +1709,7 @@ def _resolve_weekly_choices(
                 used_meal_ids,
                 avoided_meal_ids,
                 avoided_title_keys | used_title_keys,
+                avoided_source_urls | used_source_urls,
             )
             if fallback is None and (existing_choice_rejected or new_choice_rejected):
                 scraped_new = _scraped_new_meal(
@@ -1682,6 +1717,7 @@ def _resolve_weekly_choices(
                     discovery,
                     used_meal_ids,
                     avoided_title_keys | used_title_keys,
+                    avoided_source_urls | used_source_urls,
                 )
                 if scraped_new is not None:
                     new_meal = _sanitize_new_meal(scraped_new, context, discovery, warnings)
@@ -1693,7 +1729,10 @@ def _resolve_weekly_choices(
                         reasoning_badge = "Recipe from the web"
             if fallback is None and meal_id is None and new_meal is None:
                 fallback = _unused_favorite(
-                    context, used_meal_ids, excluded_title_keys=used_title_keys
+                    context,
+                    used_meal_ids,
+                    excluded_title_keys=used_title_keys,
+                    excluded_url_keys=used_source_urls,
                 )
             if fallback is not None:
                 meal_id = fallback.id
@@ -1706,6 +1745,7 @@ def _resolve_weekly_choices(
                 and new_meal is None
                 and rejected_new_meal is not None
                 and canonicalize(rejected_new_meal.title) not in used_title_keys
+                and _canonical_url_key(rejected_new_meal.source_url) not in used_source_urls
             ):
                 new_meal = rejected_new_meal
                 used_title_keys.add(canonicalize(new_meal.title))
@@ -1725,12 +1765,16 @@ def _resolve_weekly_choices(
             selected = context.eligible_by_id.get(meal_id)
             if selected is not None:
                 used_title_keys.add(canonicalize(selected.title))
+                if selected.source_url:
+                    used_source_urls.add(_canonical_url_key(selected.source_url))
                 selected_title = selected.title
                 selected_tags = selected.tags or {}
                 selected_prep = selected.prep_minutes
                 selected_cook = selected.cook_minutes
         elif new_meal is not None:
             new_count += 1
+            if new_meal.source_url:
+                used_source_urls.add(_canonical_url_key(new_meal.source_url))
             selected_title = new_meal.title
             selected_tags = {}
             selected_prep = new_meal.prep_minutes
@@ -1841,10 +1885,10 @@ async def get_existing_plan(
 
 async def _planned_meal_entries(
     db: AsyncSession, ctx: AuthContext, plan_id: uuid.UUID
-) -> list[tuple[uuid.UUID, str]]:
+) -> list[AvoidEntry]:
     rows = (
         await db.execute(
-            select(MealPlanSlot.meal_id, Meal.title)
+            select(MealPlanSlot.meal_id, Meal.title, Meal.source_url)
             .join(Meal, Meal.id == MealPlanSlot.meal_id)
             .where(
                 MealPlanSlot.household_id == ctx.household_id,
@@ -1854,14 +1898,16 @@ async def _planned_meal_entries(
             )
         )
     ).all()
-    return [(meal_id, title) for meal_id, title in rows if meal_id is not None]
+    return [
+        (meal_id, title, source_url) for meal_id, title, source_url in rows if meal_id is not None
+    ]
 
 
 async def _recent_plan_avoid_entries(
     db: AsyncSession,
     ctx: AuthContext,
     week_start_date: date,
-) -> list[tuple[uuid.UUID, str]]:
+) -> list[AvoidEntry]:
     recent_plans = list(
         (
             await db.scalars(
@@ -1875,27 +1921,25 @@ async def _recent_plan_avoid_entries(
             )
         ).all()
     )
-    entries: list[tuple[uuid.UUID, str]] = []
+    entries: list[AvoidEntry] = []
     for plan in recent_plans:
         entries.extend(await _planned_meal_entries(db, ctx, plan.id))
     return entries
 
 
-def _merge_avoid_entries(
-    *groups: Sequence[tuple[uuid.UUID | None, str]], limit: int = 15
-) -> list[tuple[uuid.UUID | None, str]]:
-    merged: list[tuple[uuid.UUID | None, str]] = []
+def _merge_avoid_entries(*groups: Sequence[AvoidEntry], limit: int = 15) -> list[AvoidEntry]:
+    merged: list[AvoidEntry] = []
     seen_entries: set[tuple[uuid.UUID | None, str]] = set()
     seen_titles: set[str] = set()
     for group in groups:
-        for meal_id, title in group:
+        for meal_id, title, source_url in group:
             title_key = canonicalize(title)
             entry_key = (meal_id, title_key)
             if entry_key in seen_entries or title_key in seen_titles:
                 continue
             seen_entries.add(entry_key)
             seen_titles.add(title_key)
-            merged.append((meal_id, title))
+            merged.append((meal_id, title, source_url))
             if len(merged) >= limit:
                 return merged
     return merged
@@ -1941,7 +1985,7 @@ async def _generate_plan_impl(
     )
     ring_entries = _regeneration_ring_entries(ctx.household_id) if data.avoid_current_plan else []
     avoid_entries = _merge_avoid_entries(current_entries, ring_entries, recent_entries)
-    current_meal_ids = {meal_id for meal_id, _title in avoid_entries if meal_id is not None}
+    current_meal_ids = {meal_id for meal_id, _title, _url in avoid_entries if meal_id is not None}
     previous_summary = existing.generation_summary if existing is not None else {}
     previous_deal_ids = {
         str(deal_id)
@@ -2139,14 +2183,15 @@ async def _generate_plan_impl(
     if planned_ids:
         title_rows = (
             await db.execute(
-                select(Meal.id, Meal.title).where(
+                select(Meal.id, Meal.title, Meal.source_url).where(
                     Meal.household_id == ctx.household_id,
                     Meal.id.in_(planned_ids),
                 )
             )
         ).all()
         _record_regeneration_entries(
-            ctx.household_id, [(meal_id, title) for meal_id, title in title_rows]
+            ctx.household_id,
+            [(meal_id, title, source_url) for meal_id, title, source_url in title_rows],
         )
     await db.refresh(plan)
     stage4_ms = round((time.perf_counter() - stage4_started) * 1000)

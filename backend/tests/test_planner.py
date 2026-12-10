@@ -777,15 +777,15 @@ async def test_multi_week_regeneration_avoid_list_keeps_prior_titles(
 
 
 async def test_avoid_merge_keeps_regeneration_ring_within_cap() -> None:
-    current = [(uuid.uuid4(), f"Current {index}") for index in range(5)]
-    ring = [(uuid.uuid4(), f"Ring {index}") for index in range(5)]
-    recent = [(uuid.uuid4(), f"Recent {index}") for index in range(10)]
+    current = [(uuid.uuid4(), f"Current {index}", None) for index in range(5)]
+    ring = [(uuid.uuid4(), f"Ring {index}", None) for index in range(5)]
+    recent = [(uuid.uuid4(), f"Recent {index}", None) for index in range(10)]
 
     merged = _merge_avoid_entries(current, ring, recent)
 
     assert len(merged) == 15
-    assert [title for _meal_id, title in merged].count("Ring 0") == 1
-    assert {title for _meal_id, title in merged} >= {f"Ring {index}" for index in range(5)}
+    assert [title for _meal_id, title, _url in merged].count("Ring 0") == 1
+    assert {title for _meal_id, title, _url in merged} >= {f"Ring {index}" for index in range(5)}
 
 
 async def test_regeneration_replaces_avoided_repeat_choice(
@@ -818,7 +818,7 @@ def test_regeneration_keeps_avoided_new_meal_when_no_alternative_exists() -> Non
         context,
         DiscoveryContext(results=[], scraped={}, allowed_urls=set()),
         [1],
-        avoid_entries=[(uuid.uuid4(), "Repeated Discovery")],
+        avoid_entries=[(uuid.uuid4(), "Repeated Discovery", None)],
     )
 
     assert choices[1].slot_type == "planned_meal"
@@ -867,7 +867,7 @@ def test_avoided_favorite_prefers_distinct_discovery_over_repeat_fallback() -> N
         context,
         discovery,
         [1],
-        avoid_entries=[(repeated.id, "Repeated Favorite")],
+        avoid_entries=[(repeated.id, "Repeated Favorite", None)],
     )
 
     assert choices[1].slot_type == "planned_meal"
@@ -902,7 +902,7 @@ def test_avoided_favorite_title_uses_alternative_favorite() -> None:
         context,
         DiscoveryContext(results=[], scraped={}, allowed_urls=set()),
         [1],
-        avoid_entries=[(uuid.uuid4(), "Repeated Favorite")],
+        avoid_entries=[(uuid.uuid4(), "Repeated Favorite", None)],
     )
 
     assert choices[1].meal_id == alternative.id
@@ -1058,6 +1058,124 @@ def test_duplicate_favorite_title_uses_web_when_no_distinct_favorite() -> None:
     assert choices[2].new_meal.title == "Fresh Web Dinner"
 
 
+def test_scraped_fallback_skips_avoided_source_url_when_renamed() -> None:
+    context = _unit_context(uuid.uuid4())
+    repeated_url = "https://recipes.example.com/repeated-source"
+    distinct_url = "https://recipes.example.com/distinct-source"
+    repeated = Meal(
+        id=uuid.uuid4(),
+        household_id=uuid.uuid4(),
+        title="Repeated Favorite",
+        source_url=repeated_url,
+        tags={},
+        allergen_flags=[],
+    )
+    context.eligible_favorites.append(repeated)
+    discovery = DiscoveryContext(
+        results=[
+            SearchResult(
+                title="Renamed Favorite",
+                url=repeated_url,
+                snippet="The same recipe under another title.",
+            ),
+            SearchResult(
+                title="Distinct Web Dinner",
+                url=distinct_url,
+                snippet="A genuinely different chicken dinner.",
+            ),
+        ],
+        scraped={
+            repeated_url: ScrapedRecipe(
+                url=repeated_url,
+                title="Renamed Favorite",
+                raw_ingredients=["1 lb chicken", "2 cups rice"],
+                instructions="Cook and serve.",
+                prep_minutes=10,
+                cook_minutes=25,
+            ),
+            distinct_url: ScrapedRecipe(
+                url=distinct_url,
+                title="Distinct Web Dinner",
+                raw_ingredients=["1 lb chicken", "2 cups rice"],
+                instructions="Cook and serve.",
+                prep_minutes=10,
+                cook_minutes=25,
+            ),
+        },
+        allowed_urls={repeated_url, distinct_url},
+    )
+    draft = SlimPlannedWeekDraft.model_validate(
+        {"slots": [_slot(1, existing_meal_id=str(repeated.id))]}
+    )
+
+    choices, _warnings, _favorites, _new_count = _resolve_weekly_choices(
+        draft,
+        context,
+        discovery,
+        [1],
+        avoid_entries=[(repeated.id, "Repeated Favorite", repeated_url)],
+    )
+
+    assert choices[1].meal_id is None
+    assert choices[1].new_meal is not None
+    assert choices[1].new_meal.title == "Distinct Web Dinner"
+    assert choices[1].new_meal.source_url == distinct_url
+
+
+def test_planner_new_meal_rejects_avoided_source_url_when_renamed() -> None:
+    context = _unit_context(uuid.uuid4())
+    repeated_url = "https://recipes.example.com/repeated-source"
+    distinct_url = "https://recipes.example.com/distinct-source"
+    repeated = Meal(
+        id=uuid.uuid4(),
+        household_id=uuid.uuid4(),
+        title="Repeated Favorite",
+        source_url=repeated_url,
+        tags={},
+        allergen_flags=[],
+    )
+    context.eligible_favorites.append(repeated)
+    renamed_new = _new_meal("Renamed Favorite", url=repeated_url)
+    discovery = DiscoveryContext(
+        results=[
+            SearchResult(title="Renamed Favorite", url=repeated_url, snippet="Repeated recipe."),
+            SearchResult(title="Distinct Web Dinner", url=distinct_url, snippet="Fresh dinner."),
+        ],
+        scraped={
+            repeated_url: ScrapedRecipe(
+                url=repeated_url,
+                title="Renamed Favorite",
+                raw_ingredients=["1 lb chicken", "2 cups rice"],
+                instructions="Cook and serve.",
+                prep_minutes=10,
+                cook_minutes=25,
+            ),
+            distinct_url: ScrapedRecipe(
+                url=distinct_url,
+                title="Distinct Web Dinner",
+                raw_ingredients=["1 lb chicken", "2 cups rice"],
+                instructions="Cook and serve.",
+                prep_minutes=10,
+                cook_minutes=25,
+            ),
+        },
+        allowed_urls={repeated_url, distinct_url},
+    )
+    draft = SlimPlannedWeekDraft.model_validate({"slots": [_slot(1, new_meal=renamed_new)]})
+
+    choices, _warnings, _favorites, _new_count = _resolve_weekly_choices(
+        draft,
+        context,
+        discovery,
+        [1],
+        avoid_entries=[(repeated.id, "Repeated Favorite", repeated_url)],
+    )
+
+    assert choices[1].new_meal is not None
+    assert choices[1].new_meal.title == "Distinct Web Dinner"
+    assert choices[1].new_meal.source_url == distinct_url
+
+
 def test_regeneration_does_not_repeat_favorite_title_when_restoring_new_meal() -> None:
     context = _unit_context(uuid.uuid4())
     favorite = Meal(
@@ -1083,7 +1201,7 @@ def test_regeneration_does_not_repeat_favorite_title_when_restoring_new_meal() -
         context,
         DiscoveryContext(results=[], scraped={}, allowed_urls=set()),
         [1, 2],
-        avoid_entries=[(uuid.uuid4(), "Repeated Discovery")],
+        avoid_entries=[(uuid.uuid4(), "Repeated Discovery", None)],
     )
 
     assert choices[1].meal_id == favorite.id

@@ -398,7 +398,7 @@ def test_weekly_prompt_warns_planner_to_avoid_current_week_meals() -> None:
         planned_days=[1],
         desired_new=0,
         notes=None,
-        current_meals=[(meal_id, "Taco Night")],
+        current_meals=[(meal_id, "Taco Night", None)],
     )
 
     assert "[RECENTLY PLANNED OR SHOWN — CHOOSE FRESH ALTERNATIVES]" in prompt
