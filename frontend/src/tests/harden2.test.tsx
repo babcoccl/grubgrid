@@ -13,7 +13,7 @@ type Handler = (body: unknown) => { status: number; body?: unknown }
 const safeSafety: Schemas['AllergenAssessment'] = { status: 'safe', hits: [], detected_top9: [] }
 const blockedSafety: Schemas['AllergenAssessment'] = {
   status: 'blocked_allergen',
-  hits: [{ allergen: 'peanuts', ingredient: 'peanut butter', reason: 'contains peanuts', severity: 'block' }],
+  hits: [{ allergen: 'peanuts', ingredient: 'peanut butter', reason: 'contains peanuts', severity: 'confirmed' }],
   detected_top9: ['peanuts'],
 }
 
@@ -247,8 +247,8 @@ describe('HARDEN-2 settings aria-pressed chips', () => {
     expect(within(defaults).getByRole('button', { name: 'Mostly Favorites (20%)' })).toHaveAttribute('aria-pressed', 'false')
 
     const allergyRegion = screen.getByRole('region', { name: 'Allergies & Food Preferences' })
-    expect(within(allergyRegion).getByRole('button', { name: 'peanuts', exact: true })).toHaveAttribute('aria-pressed', 'true')
-    expect(within(allergyRegion).getByRole('button', { name: 'milk', exact: true })).toHaveAttribute('aria-pressed', 'false')
+    expect(within(allergyRegion).getByRole('button', { name: 'peanuts' })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(allergyRegion).getByRole('button', { name: 'milk' })).toHaveAttribute('aria-pressed', 'false')
   })
 })
 
