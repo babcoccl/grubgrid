@@ -22,8 +22,10 @@ from app.planner.engine import (
     _merge_avoid_entries,
     _resolve_weekly_choices,
     _search_queries,
+    _selectable_favorite_count,
     _with_allergy_swap_fallback,
     clear_discovery_cache,
+    desired_new_count,
     discover_recipes,
 )
 from app.planner.schemas import SlimPlannedWeekDraft, SlimSingleSlotProposal
@@ -777,7 +779,33 @@ async def test_multi_week_regeneration_avoid_list_keeps_prior_titles(
     assert third_prompt.index("[RECENTLY PLANNED OR SHOWN") < third_prompt.index("Week One Meal")
 
 
-async def test_canonical_url_key_preserves_case_sensitive_path_and_query() -> None:
+async def test_selectable_favorite_count_excludes_duplicate_titles_and_urls() -> None:
+    shared_url = "https://recipes.example.com/shared"
+
+    def favorite(title: str, source_url: str | None = None) -> Meal:
+        return Meal(
+            id=uuid.uuid4(),
+            household_id=uuid.uuid4(),
+            title=title,
+            source_url=source_url,
+            tags={},
+            allergen_flags=[],
+        )
+
+    meals = [
+        favorite("First", shared_url),
+        favorite("Second", shared_url),
+        favorite("First", "https://recipes.example.com/other"),
+        favorite("Third"),
+    ]
+
+    assert _selectable_favorite_count(meals) == 2
+    duplicate_pair_count = _selectable_favorite_count(meals[:2])
+    assert duplicate_pair_count == 1
+    assert desired_new_count(2, 0.0, duplicate_pair_count) == 1
+
+
+def test_canonical_url_key_preserves_case_sensitive_path_and_query() -> None:
     assert _canonical_url_key("HTTPS://RECIPES.EXAMPLE.com/Dinner") == _canonical_url_key(
         "https://recipes.example.com/Dinner"
     )

@@ -1333,6 +1333,22 @@ def _canonical_url_key(value: str | None) -> str:
     )
 
 
+def _selectable_favorite_count(meals: Sequence[Meal]) -> int:
+    used_titles: set[str] = set()
+    used_urls: set[str] = set()
+    count = 0
+    for meal in meals:
+        title_key = canonicalize(meal.title)
+        url_key = _canonical_url_key(meal.source_url)
+        if title_key in used_titles or (url_key and url_key in used_urls):
+            continue
+        used_titles.add(title_key)
+        if url_key:
+            used_urls.add(url_key)
+        count += 1
+    return count
+
+
 def _sanitize_new_meal(
     new_meal: SlimProposedNewMeal,
     context: PlannerContext,
@@ -2032,7 +2048,9 @@ async def _generate_plan_impl(
     ratio = (
         data.new_meal_ratio if data.new_meal_ratio is not None else household.default_new_meal_ratio
     )
-    desired_new = desired_new_count(len(planned_days), ratio, len(context.eligible_favorites))
+    desired_new = desired_new_count(
+        len(planned_days), ratio, _selectable_favorite_count(context.eligible_favorites)
+    )
     stage2_started = time.perf_counter()
     discovery = await discover_recipes(
         context,
