@@ -99,6 +99,11 @@
       },
       "AuthSessionResponse": {
         "properties": {
+          "allow_third_party_store_logos": {
+            "default": true,
+            "title": "Allow Third Party Store Logos",
+            "type": "boolean"
+          },
           "household": {
             "$ref": "#/components/schemas/HouseholdOut"
           },
@@ -6630,6 +6635,17 @@
             "title": "Is Primary Curbside",
             "type": "boolean"
           },
+          "logo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Logo Url"
+          },
           "name": {
             "maxLength": 120,
             "minLength": 1,
@@ -6850,6 +6866,17 @@
             "title": "Is Primary Curbside",
             "type": "boolean"
           },
+          "logo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Logo Url"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -6927,6 +6954,17 @@
           "is_primary_curbside": {
             "title": "Is Primary Curbside",
             "type": "boolean"
+          },
+          "logo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Logo Url"
           },
           "name": {
             "title": "Name",
@@ -7027,6 +7065,17 @@
               }
             ],
             "title": "Is Primary Curbside"
+          },
+          "logo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Logo Url"
           },
           "name": {
             "anyOf": [
@@ -8391,6 +8440,60 @@
           }
         },
         "summary": "Bulk Create Stores",
+        "tags": [
+          "households"
+        ]
+      }
+    },
+    "/api/v1/households/stores/discover": {
+      "get": {
+        "operationId": "discover_stores_api_v1_households_stores_discover_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "zip_code",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 16,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Zip Code"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/StorePresetOut"
+                  },
+                  "title": "Response Discover Stores Api V1 Households Stores Discover Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Discover Stores",
         "tags": [
           "households"
         ]

@@ -1,4 +1,13 @@
-from app.households.schemas import AppliancePresetOut, StorePresetOut
+from typing import TypedDict
+
+from app.households.schemas import AppliancePresetOut, CartIntegrationType, StorePresetOut
+
+
+class ChainMetadata(TypedDict, total=False):
+    cart_integration_type: CartIntegrationType
+    search_url_template: str | None
+    note: str
+
 
 APPLIANCE_CATALOG: list[AppliancePresetOut] = [
     AppliancePresetOut(slug="oven", label="Oven", category="essential"),
@@ -93,3 +102,115 @@ STORE_PRESETS: list[StorePresetOut] = [
         note="Pantry & dry goods",
     ),
 ]
+
+# Compact lookup keys are punctuation-insensitive (shaw's/shaws, H-E-B/heb).
+KNOWN_CHAIN_METADATA: dict[str, ChainMetadata] = {
+    "hannaford": {
+        "cart_integration_type": "none",
+        "search_url_template": "https://www.hannaford.com/search?keyword={query}",
+        "note": "Hannaford To Go curbside + weekly flyer",
+    },
+    "aldi": {
+        "cart_integration_type": "instacart_idp",
+        "search_url_template": "https://www.aldi.us/results?q={query}",
+        "note": "Weekly finds & low-cost staples",
+    },
+    "trader_joes": {
+        "cart_integration_type": "none",
+        "search_url_template": None,
+        "note": "In-store favorites & frozen shortcuts",
+    },
+    "costco": {
+        "cart_integration_type": "instacart_idp",
+        "search_url_template": "https://www.costco.com/CatalogSearch?keyword={query}",
+        "note": "Bulk pantry & family staples",
+    },
+    "market_basket": {
+        "cart_integration_type": "none",
+        "search_url_template": None,
+        "note": "Strong weekly meat & produce sales",
+    },
+    "shaws": {
+        "cart_integration_type": "instacart_idp",
+        "search_url_template": "https://www.shaws.com/shop/search-results.html?q={query}",
+        "note": "Weekly flyer deals & DriveUp & Go",
+    },
+    "target": {
+        "cart_integration_type": "instacart_idp",
+        "search_url_template": "https://www.target.com/s?searchTerm={query}",
+        "note": "Pantry & household staples",
+    },
+    "walmart": {
+        "cart_integration_type": "instacart_idp",
+        "search_url_template": "https://www.walmart.com/search?q={query}",
+        "note": "Pantry & dry goods",
+    },
+    "kroger": {
+        "cart_integration_type": "instacart_idp",
+        "search_url_template": "https://www.kroger.com/search?query={query}",
+        "note": "National weekly flyer & digital coupons",
+    },
+    "publix": {
+        "cart_integration_type": "instacart_idp",
+        "search_url_template": "https://www.publix.com/search?q={query}",
+        "note": "BOGO weekly flyer",
+    },
+    "wegmans": {
+        "cart_integration_type": "instacart_idp",
+        "search_url_template": "https://shop.wegmans.com/search?query={query}",
+        "note": "Regional favorite & curbside",
+    },
+    "safeway": {
+        "cart_integration_type": "instacart_idp",
+        "search_url_template": "https://www.safeway.com/shop/search-results.html?q={query}",
+        "note": "Weekly flyer & for U deals",
+    },
+    "heb": {
+        "cart_integration_type": "instacart_idp",
+        "search_url_template": "https://www.heb.com/search/?q={query}",
+        "note": "Texas weekly flyer & curbside",
+    },
+    "meijer": {
+        "cart_integration_type": "instacart_idp",
+        "search_url_template": "https://www.meijer.com/shopping/search.html?q={query}",
+        "note": "Weekly ad & mPerks",
+    },
+    "stop_and_shop": {
+        "cart_integration_type": "instacart_idp",
+        "search_url_template": "https://stopandshop.com/search?searchTerm={query}",
+        "note": "Weekly circular & digital coupons",
+    },
+    "sprouts": {
+        "cart_integration_type": "instacart_idp",
+        "search_url_template": "https://shop.sprouts.com/search?query={query}",
+        "note": "Produce-forward weekly ad",
+    },
+    "bjs": {
+        "cart_integration_type": "instacart_idp",
+        "search_url_template": "https://www.bjs.com/search?q={query}",
+        "note": "Club-size grocery & household staples",
+    },
+    "sams_club": {
+        "cart_integration_type": "instacart_idp",
+        "search_url_template": "https://www.samsclub.com/s/{query}",
+        "note": "Club-size grocery & household staples",
+    },
+    "shoprite": {
+        "cart_integration_type": "instacart_idp",
+        "search_url_template": "https://shop.shoprite.com/search?query={query}",
+        "note": "Weekly circular & Price Plus club",
+    },
+    "food_lion": {
+        "cart_integration_type": "instacart_idp",
+        "search_url_template": "https://shop.foodlion.com/search?query={query}",
+        "note": "Weekly flyer & MVP savings",
+    },
+}
+
+
+def chain_metadata(chain_slug: str) -> ChainMetadata:
+    key = chain_slug.lower().replace("_", "").replace("-", "")
+    for slug, metadata in KNOWN_CHAIN_METADATA.items():
+        if slug.lower().replace("_", "").replace("-", "") == key:
+            return metadata
+    return {}

@@ -863,16 +863,34 @@ function FavoriteBlogsCard() {
   )
 }
 
+function chainComparisonKey(value: string): string {
+  return value.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]/g, '')
+}
+
 function StoresCard() {
   const queryClient = useQueryClient()
+  const { session } = useAuth()
+  const zipCode = session?.household.zip_code?.trim() ?? ''
   const [customName, setCustomName] = useState('')
   const stores = useQuery({
     queryKey: ['stores'],
     queryFn: async () => (await api.GET('/api/v1/households/stores')).data ?? [],
   })
   const presets = useQuery({
-    queryKey: ['store-presets'],
-    queryFn: async () => (await api.GET('/api/v1/households/store-presets')).data ?? [],
+    queryKey: ['store-presets', zipCode],
+    queryFn: async () => {
+      if (zipCode) {
+        try {
+          const discovered = await api.GET('/api/v1/households/stores/discover', {
+            params: { query: { zip_code: zipCode } },
+          })
+          if (discovered.data) return discovered.data
+        } catch {
+          // Curated presets remain a safe offline/failure baseline.
+        }
+      }
+      return (await api.GET('/api/v1/households/store-presets')).data ?? []
+    },
   })
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['stores'] })
 
@@ -900,6 +918,7 @@ function StoresCard() {
           is_primary_curbside: false,
           supports_flyers: preset.supports_flyers,
           search_url_template: preset.search_url_template,
+          logo_url: preset.logo_url,
           sort_order: 0,
         },
       })
@@ -920,8 +939,17 @@ function StoresCard() {
     },
   })
 
-  const existingSlugs = new Set((stores.data ?? []).map((s) => s.chain_slug))
-  const remainingPresets = (presets.data ?? []).filter((p) => !existingSlugs.has(p.chain_slug))
+  const existingChainKeys = new Set(
+    (stores.data ?? []).flatMap((store) => [
+      chainComparisonKey(store.chain_slug),
+      chainComparisonKey(store.name),
+    ]),
+  )
+  const remainingPresets = (presets.data ?? []).filter(
+    (preset) =>
+      !existingChainKeys.has(chainComparisonKey(preset.chain_slug)) &&
+      !existingChainKeys.has(chainComparisonKey(preset.name)),
+  )
 
   return (
     <section className="card" aria-labelledby="store-settings">
@@ -956,7 +984,7 @@ function StoresCard() {
                 disabled={addPreset.isPending}
                 onClick={() => addPreset.mutate(preset)}
               >
-                <StoreEmblem slug={preset.chain_slug} name={preset.name} size="xs" />
+                <StoreEmblem slug={preset.chain_slug} name={preset.name} logoUrl={preset.logo_url} size="xs" />
                 {preset.name}
                 <StoreCapabilityBadge integrationType={preset.cart_integration_type} />
               </button>
@@ -1008,7 +1036,7 @@ function StoreRow({
   return (
     <li className="py-3">
       <div className="flex flex-wrap items-center gap-2">
-        <StoreEmblem slug={store.chain_slug} name={store.name} size="sm" />
+        <StoreEmblem slug={store.chain_slug} name={store.name} logoUrl={store.logo_url} size="sm" />
         <span className="font-medium">{store.name}</span>
         {store.is_primary_curbside && (
           <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
@@ -1560,7 +1588,7 @@ function SavedStoreProductsCard() {
         {(linksQuery.data ?? []).map((link) => (
           <li key={link.id} className="flex flex-wrap items-center gap-2 py-2">
             {link.store_slug ? (
-              <StoreEmblem slug={link.store_slug} name={link.store_name ?? ''} size="xs" />
+              <StoreEmblem slug={link.store_slug} name={link.store_name ?? ''} logoUrl={(storesQuery.data ?? []).find((store) => store.id === link.store_id)?.logo_url} size="xs" />
             ) : (
               <span className="rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-600 dark:bg-stone-800 dark:text-stone-300">
                 Any store

@@ -172,7 +172,7 @@ test.describe('Settings matrix — toggles, appliances & schedule', () => {
 
     const tuesday = dinners(page).getByRole('article', { name: 'Tuesday dinner' })
     await expect(tuesday).toContainText('Soccer night · ≤30m')
-    await expect(tuesday.getByRole('link')).toHaveCount(1)
+    await expect(tuesday.locator('a[href^="/meals/"]')).toHaveCount(1)
 
     await expect(dinners(page).getByText(/requires unowned specialized appliance: instant pot\./).first()).toBeVisible()
     await expect(dinners(page).getByText(/Tuesday dinner '.+' needs about \d+ active minutes, over the 30-minute budget\./)).toBeVisible()

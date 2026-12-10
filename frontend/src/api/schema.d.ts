@@ -404,6 +404,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/households/stores/discover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Discover Stores */
+        get: operations["discover_stores_api_v1_households_stores_discover_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/households/stores/{store_id}": {
         parameters: {
             query?: never;
@@ -1208,6 +1225,11 @@ export interface components {
         };
         /** AuthSessionResponse */
         AuthSessionResponse: {
+            /**
+             * Allow Third Party Store Logos
+             * @default true
+             */
+            allow_third_party_store_logos: boolean;
             household: components["schemas"]["HouseholdOut"];
             /** Members */
             members: components["schemas"]["MemberOut"][];
@@ -3316,6 +3338,8 @@ export interface components {
              * @default false
              */
             is_primary_curbside: boolean;
+            /** Logo Url */
+            logo_url?: string | null;
             /** Name */
             name: string;
             /** Search Url Template */
@@ -3429,6 +3453,8 @@ export interface components {
             id: string;
             /** Is Primary Curbside */
             is_primary_curbside: boolean;
+            /** Logo Url */
+            logo_url?: string | null;
             /** Name */
             name: string;
             /** Search Url Template */
@@ -3467,6 +3493,8 @@ export interface components {
             readonly digital_cart_server_configured: boolean;
             /** Is Primary Curbside */
             is_primary_curbside: boolean;
+            /** Logo Url */
+            logo_url?: string | null;
             /** Name */
             name: string;
             /** Note */
@@ -3496,6 +3524,8 @@ export interface components {
             external_retailer_key?: string | null;
             /** Is Primary Curbside */
             is_primary_curbside?: boolean | null;
+            /** Logo Url */
+            logo_url?: string | null;
             /** Name */
             name?: string | null;
             /** Search Url Template */
@@ -4440,6 +4470,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StoreBulkCreateResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    discover_stores_api_v1_households_stores_discover_get: {
+        parameters: {
+            query?: {
+                zip_code?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorePresetOut"][];
                 };
             };
             /** @description Validation Error */

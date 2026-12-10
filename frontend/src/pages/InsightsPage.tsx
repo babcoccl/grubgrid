@@ -47,6 +47,13 @@ function useInsights(weeks: number) {
   })
 }
 
+function useStores() {
+  return useQuery({
+    queryKey: ['stores'],
+    queryFn: async () => (await api.GET('/api/v1/households/stores')).data ?? [],
+  })
+}
+
 function useCurrentPlan() {
   return useQuery({
     queryKey: ['meal-plan', 'current', 'household-current'],
@@ -206,6 +213,7 @@ export function InsightsPage() {
   const [weeks, setWeeks] = useState<number>(8)
   const insights = useInsights(weeks)
   const planQuery = useCurrentPlan()
+  const storesQuery = useStores()
 
   if (insights.isLoading) {
     return <p className="muted p-4 text-sm">Loading insights…</p>
@@ -415,7 +423,7 @@ export function InsightsPage() {
                     )
                     return (
                       <li key={store.store_id} className="flex items-center gap-2.5">
-                        <StoreEmblem slug={store.store_slug} name={store.store_name} size="sm" />
+                        <StoreEmblem slug={store.store_slug} name={store.store_name} logoUrl={(storesQuery.data ?? []).find((item) => item.id === store.store_id)?.logo_url} size="sm" />
                         <span className="w-28 shrink-0 truncate text-sm font-medium">
                           {store.store_name}
                         </span>

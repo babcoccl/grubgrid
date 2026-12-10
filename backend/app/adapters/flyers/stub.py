@@ -1,4 +1,4 @@
-from app.adapters.flyers.base import RawStoreDeal
+from app.adapters.flyers.base import DiscoveredStore, RawStoreDeal
 
 
 class StubFlyerProvider:
@@ -21,4 +21,23 @@ class StubFlyerProvider:
                 raw_payload={"zip_code": zip_code},
             )
             for slug in store_slugs
+        ]
+
+    async def discover_stores(self, *, zip_code: str) -> list[DiscoveredStore]:
+        names = [
+            ("Hannaford", "hannaford"),
+            ("ALDI", "aldi"),
+            ("Market Basket", "market_basket"),
+            ("Costco", "costco"),
+            ("Target", "target"),
+            ("Walmart", "walmart"),
+        ]
+        return [
+            DiscoveredStore(
+                name=name,
+                chain_slug=slug,
+                logo_url=f"https://logos.example.com/{slug}.png",
+                supports_flyers=True,
+            )
+            for name, slug in names
         ]

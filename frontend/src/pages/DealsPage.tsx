@@ -140,6 +140,8 @@ function QuickAddBar({ stores }: { stores: Store[] }) {
 
 function DealMedia({ deal }: { deal: Deal }) {
   const [imgError, setImgError] = useState(false)
+  const stores = useStores()
+  const logoUrl = (stores.data ?? []).find((store) => store.id === deal.store_id)?.logo_url
   const meta = getCategoryMeta(deal.category)
   return (
     <div className="relative h-36 overflow-hidden rounded-t-2xl border-b border-stone-200/80 dark:border-stone-800">
@@ -160,7 +162,7 @@ function DealMedia({ deal }: { deal: Deal }) {
         </div>
       )}
       <div className="absolute top-2 left-2 shadow-xs">
-        <StoreBadge slug={deal.store_slug} name={deal.store_name} size="sm" />
+        <StoreBadge slug={deal.store_slug} name={deal.store_name} logoUrl={logoUrl} size="sm" />
       </div>
     </div>
   )
@@ -455,7 +457,7 @@ export function DealsPage() {
             }`}
             onClick={() => setStoreFilter(storeFilter === store.id ? '' : store.id)}
           >
-            <StoreEmblem slug={store.chain_slug} name={store.name} size="xs" />
+            <StoreEmblem slug={store.chain_slug} name={store.name} logoUrl={store.logo_url} size="xs" />
             {store.name}
           </button>
         ))}
