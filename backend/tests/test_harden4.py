@@ -8,6 +8,7 @@ from app.adapters.recipes.base import ScrapedRecipe
 from app.adapters.recipes.stub import StubRecipeFetcher
 from app.adapters.search.base import SearchResult
 from app.adapters.search.stub import StubSearchProvider
+from app.adapters.storage.stub import StubStorageProvider
 from app.meals.models import Meal
 from app.meals.references import find_reference_recipes
 from tests.conftest import TestSession
@@ -120,6 +121,30 @@ async def test_find_references_auto_fetches_linked_photo(
     assert body["reference_recipes"]
     assert body["image_source"] == "recipe_reference"
     assert body["image_attribution_url"] == "https://recipes.example.com/similar-roast-chicken"
+
+
+@pytest.mark.asyncio
+async def test_find_references_preserves_links_when_photo_cache_write_fails(
+    client: AsyncClient,
+    search_provider: StubSearchProvider,
+    recipe_fetcher: StubRecipeFetcher,
+    storage_provider: StubStorageProvider,
+) -> None:
+    await _register(client, "find-refs-storage-error@example.com")
+    meal = await _add_meal(client, "Roast Chicken")
+    _reference_fixtures(search_provider, recipe_fetcher)
+
+    async def fail_put_bytes(key: str, data: bytes, content_type: str) -> str:
+        raise OSError("storage unavailable")
+
+    storage_provider.put_bytes = fail_put_bytes  # type: ignore[method-assign]
+
+    resp = await client.post(f"/api/v1/meals/{meal['id']}/find-references")
+
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["reference_recipes"]
+    assert body["image_source"] is None
 
 
 @pytest.mark.asyncio

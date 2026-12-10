@@ -375,7 +375,15 @@ async def find_meal_references(
             meal = locked
     meal.reference_recipes = references
     if photo is not None and meal.image_storage_key is None and meal.image_source != "upload":
-        await apply_resolved_recipe_photo(storage, meal, photo)
+        try:
+            await apply_resolved_recipe_photo(storage, meal, photo)
+        except Exception as exc:
+            logger.info(
+                "Reference photo caching failed for meal %s: %s: %s",
+                meal_id,
+                type(exc).__name__,
+                exc,
+            )
     await db.commit()
     await db.refresh(meal)
     return await service.detail_out(db, meal)
