@@ -72,7 +72,7 @@ function BulkSeedModal({ onClose }: { onClose: () => void }) {
   })
 
   return (
-    <div className="fixed inset-0 z-30 grid place-items-center bg-stone-950/55 p-4" role="dialog" aria-label="Quick seed multiple meals">
+    <div className="fixed inset-0 z-40 grid place-items-center bg-stone-950/55 p-4" role="dialog" aria-label="Quick seed multiple meals">
       <div className="card w-full max-w-xl">
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-lg font-semibold">Quick Seed Multiple</h2>

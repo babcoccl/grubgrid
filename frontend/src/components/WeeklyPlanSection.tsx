@@ -231,7 +231,7 @@ function RerollSplitButton({
         <div
           role="menu"
           aria-label={`Reroll options for ${dayName}`}
-          className="absolute left-0 top-full z-20 mt-1 w-52 max-w-[calc(100vw-2rem)] rounded-xl border border-stone-200 bg-white p-1 shadow-lg dark:border-stone-700 dark:bg-stone-900"
+          className="absolute left-0 top-full z-40 mt-1 w-52 max-w-[calc(100vw-2rem)] rounded-xl border border-stone-200 bg-white p-1 shadow-lg dark:border-stone-700 dark:bg-stone-900"
         >
           {REROLL_OPTIONS.map((option) => (
             <button
@@ -863,7 +863,7 @@ function DinnerSlotCard({
                     )}
                   </div>
                   {dealsOpen && slot.matched_deals.length > 1 && (
-                    <div className="absolute left-0 top-full z-20 mt-1 w-64 rounded-xl border border-stone-200 bg-white p-2 shadow-lg dark:border-stone-700 dark:bg-stone-900">
+                    <div className="absolute left-0 top-full z-40 mt-1 w-64 rounded-xl border border-stone-200 bg-white p-2 shadow-lg dark:border-stone-700 dark:bg-stone-900">
                       <ul className="space-y-1.5">
                         {slot.matched_deals.map((deal) => (
                           <li key={deal.id} className="flex items-center gap-1.5 text-xs font-semibold text-emerald-800 dark:text-emerald-300">
