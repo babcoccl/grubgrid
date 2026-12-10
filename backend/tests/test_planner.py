@@ -2,6 +2,7 @@ import uuid
 from datetime import date, timedelta
 from types import SimpleNamespace
 
+import pytest
 from httpx import AsyncClient
 
 from app.adapters.llm import LLMOutputError, StubLLMProvider
@@ -22,6 +23,7 @@ from app.planner.engine import (
     clear_discovery_cache,
     discover_recipes,
 )
+from app.planner.schemas import SlimSingleSlotProposal
 from app.safety.allergens import AllergenAssessment, AllergenHit, PersonAllergenAlert
 from tests.conftest import TestSession
 
@@ -1094,6 +1096,21 @@ def test_non_dinner_discovery_filter_keeps_savory_exceptions() -> None:
         "Flatbread Pizza", "https://recipes.example.com/flatbread-pizza"
     )
     assert WEEKLY_LINEUP_MAX_TOKENS == 1050
+
+
+def test_slim_proposal_caps_matched_deal_ids() -> None:
+    payload = {
+        "existing_meal_id": str(uuid.uuid4()),
+        "new_meal": None,
+        "custom_kid_notes": None,
+        "custom_pre_prep_notes": None,
+        "reasoning_badge": "Good fit",
+        "matched_deal_ids": [str(uuid.uuid4()) for _ in range(4)],
+    }
+    with pytest.raises(ValueError, match="at most 3"):
+        SlimSingleSlotProposal.model_validate(payload)
+    payload["matched_deal_ids"] = payload["matched_deal_ids"][:3]
+    assert len(SlimSingleSlotProposal.model_validate(payload).matched_deal_ids) == 3
 
 
 def test_discovery_prompt_is_slim_and_lineup_prompt_avoids_recipe_detail() -> None:

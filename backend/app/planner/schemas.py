@@ -79,7 +79,7 @@ class _ProposalBase(BaseModel):
     custom_kid_notes: str | None = None
     custom_pre_prep_notes: str | None = None
     reasoning_badge: str = Field(max_length=160)
-    matched_deal_ids: list[uuid.UUID] = Field(default_factory=list)
+    matched_deal_ids: list[uuid.UUID] = Field(default_factory=list, max_length=3)
 
     @model_validator(mode="before")
     @classmethod

@@ -51,7 +51,7 @@ logger = logging.getLogger(__name__)
 
 REPEAT_COOLDOWN_DAYS = 14
 WEEKLY_LINEUP_MAX_TOKENS = 1050
-SINGLE_SLOT_MAX_TOKENS = 700
+SINGLE_SLOT_MAX_TOKENS = 800
 DISCOVERY_CACHE_TTL_SECONDS = 900
 DISCOVERY_CACHE_MAX_ENTRIES_PER_HOUSEHOLD = 8
 DINNER_DEAL_CATEGORIES = {"meat", "produce", "dairy", "pantry", "frozen", "bakery", "other"}
@@ -1228,8 +1228,8 @@ PLANNER_SYSTEM_PROMPT = (
     "concise practical brief_description under 120 characters. When creating a new_meal, "
     "strongly prefer a real recipe from WEB-DISCOVERED RECIPE CANDIDATES and preserve "
     "its exact source_url. Set new_meal.source_url only to an exact candidate URL, "
-    "otherwise null. Keep reasoning_badge crisp under 80 characters. Use at most one "
-    "matched_deal_id per slot, only from the supplied weekly deals. Return compact JSON "
+    "otherwise null. Keep reasoning_badge crisp under 80 characters. Use no more than "
+    "three matched_deal_ids per slot, only from the supplied weekly deals. Return compact JSON "
     "without indentation. " + PRE_PREP_PROMPT_RULE + " In this planner JSON "
     "schema, custom_pre_prep_notes is the field that stores pre_prep_notes."
 )
