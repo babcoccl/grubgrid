@@ -16,6 +16,7 @@ from app.planner.engine import (
     WEEKLY_LINEUP_MAX_TOKENS,
     DiscoveryContext,
     PlannerContext,
+    _canonical_url_key,
     _discovery_prompt_lines,
     _is_non_dinner_candidate,
     _merge_avoid_entries,
@@ -776,7 +777,19 @@ async def test_multi_week_regeneration_avoid_list_keeps_prior_titles(
     assert third_prompt.index("[RECENTLY PLANNED OR SHOWN") < third_prompt.index("Week One Meal")
 
 
-async def test_avoid_merge_keeps_regeneration_ring_within_cap() -> None:
+async def test_canonical_url_key_preserves_case_sensitive_path_and_query() -> None:
+    assert _canonical_url_key("HTTPS://RECIPES.EXAMPLE.com/Dinner") == _canonical_url_key(
+        "https://recipes.example.com/Dinner"
+    )
+    assert _canonical_url_key("https://recipes.example.com/Dinner") != _canonical_url_key(
+        "https://recipes.example.com/dinner"
+    )
+    assert _canonical_url_key("https://recipes.example.com/dinner?A=1") != _canonical_url_key(
+        "https://recipes.example.com/dinner?a=1"
+    )
+
+
+def test_avoid_merge_keeps_regeneration_ring_within_cap() -> None:
     current = [(uuid.uuid4(), f"Current {index}", None) for index in range(5)]
     ring = [(uuid.uuid4(), f"Ring {index}", None) for index in range(5)]
     recent = [(uuid.uuid4(), f"Recent {index}", None) for index in range(10)]
