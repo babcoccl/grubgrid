@@ -1,0 +1,115 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ArrowLeft, ArrowRight, Plus } from 'lucide-react'
+import { useState } from 'react'
+
+import { api, errorMessage } from '../../api/client'
+import { useAuth } from '../../auth/AuthContext'
+import { chipClass, normalizeRootDomain, unique } from './wizardUtils'
+
+const BLOG_SUGGESTIONS = ['budgetbytes.com', 'skinnytaste.com', 'seriouseats.com', 'halfbakedharvest.com', 'recipetineats.com', 'sallysbakingaddiction.com']
+const INSPIRATION = ['Beef tacos', 'Spaghetti & meatballs', 'Sheet-pan chicken & broccoli', 'Cheeseburgers', 'Chicken stir-fry', 'Baked salmon']
+
+export function FavoriteMealsStep({ onBack, onDone }: { onBack: () => void; onDone: () => void }) {
+  const { session, refreshSession } = useAuth()
+  const queryClient = useQueryClient()
+  const [cuisines, setCuisines] = useState<string[]>(session?.household.preferred_cuisines ?? [])
+  const [sites, setSites] = useState<string[]>(session?.household.preferred_recipe_sites ?? [])
+  const [siteInput, setSiteInput] = useState('')
+  const [recipeUrls, setRecipeUrls] = useState('')
+  const [favoriteMeals, setFavoriteMeals] = useState('')
+
+  const cuisinesQuery = useQuery({
+    queryKey: ['cuisine-catalog'],
+    queryFn: async () => {
+      const { data, error } = await api.GET('/api/v1/households/cuisines')
+      if (error) throw new Error(errorMessage(error))
+      return data ?? []
+    },
+  })
+
+  const addSite = (value: string) => {
+    const domain = normalizeRootDomain(value)
+    if (domain) setSites((current) => unique([...current, domain]).slice(0, 20))
+    setSiteInput('')
+  }
+
+  const mealEntries = () => unique([
+    ...recipeUrls.split('\n'),
+    ...favoriteMeals.split('\n'),
+  ]).slice(0, 30)
+
+  const save = useMutation({
+    mutationFn: async () => {
+      const { error: patchError } = await api.PATCH('/api/v1/households/current', {
+        body: { preferred_cuisines: cuisines.slice(0, 20), preferred_recipe_sites: sites.slice(0, 20) },
+      })
+      if (patchError) throw new Error(errorMessage(patchError))
+      const entries = mealEntries()
+      if (entries.length) {
+        const { error } = await api.POST('/api/v1/meals/bulk', { body: { entries, auto_enrich: true } })
+        if (error) throw new Error(errorMessage(error))
+      }
+    },
+    onSuccess: async () => {
+      await Promise.all([refreshSession(), queryClient.invalidateQueries({ queryKey: ['meals'] })])
+      onDone()
+    },
+  })
+
+  return (
+    <section className="card space-y-5" aria-labelledby="favorites-step-heading">
+      <div>
+        <div className="mb-2 inline-flex rounded-full bg-stone-100 px-2 py-0.5 text-xs font-semibold text-stone-700 dark:bg-stone-800 dark:text-stone-300">Optional</div>
+        <h2 id="favorites-step-heading" className="font-semibold">Favorite meals & recipe inspiration</h2>
+        <p className="muted mt-1 text-sm">Give SupperGrid a head start, or skip and let it invent your first week.</p>
+      </div>
+
+      <div>
+        <h3 className="text-sm font-semibold">Preferred cuisines</h3>
+        {cuisinesQuery.error && <p role="alert" className="error-banner mt-2">Could not load cuisines: {cuisinesQuery.error.message}</p>}
+        <div className="mt-2 flex flex-wrap gap-2">
+          {(cuisinesQuery.data ?? []).map((cuisine) => (
+            <button key={cuisine.slug} type="button" aria-pressed={cuisines.includes(cuisine.slug)} className={chipClass(cuisines.includes(cuisine.slug))} onClick={() => setCuisines((current) => current.includes(cuisine.slug) ? current.filter((item) => item !== cuisine.slug) : [...current, cuisine.slug])}>{cuisine.label}</button>
+          ))}
+        </div>
+      </div>
+
+      <div>
+        <h3 className="text-sm font-semibold">Favorite food blogs</h3>
+        <div className="mt-2 flex flex-wrap gap-2">
+          {BLOG_SUGGESTIONS.map((site) => (
+            <button key={site} type="button" aria-pressed={sites.includes(site)} className={chipClass(sites.includes(site))} onClick={() => setSites((current) => current.includes(site) ? current.filter((item) => item !== site) : [...current, site])}>{site}</button>
+          ))}
+          {sites.filter((site) => !BLOG_SUGGESTIONS.includes(site)).map((site) => (
+            <button key={site} type="button" aria-pressed={true} className={chipClass(true)} onClick={() => setSites((current) => current.filter((item) => item !== site))}>{site}</button>
+          ))}
+        </div>
+        <form className="mt-2 flex gap-2" onSubmit={(event) => { event.preventDefault(); addSite(siteInput) }}>
+          <input className="input" placeholder="blogginggreatrecipes.com" aria-label="Add food blog domain" value={siteInput} onChange={(event) => setSiteInput(event.target.value)} />
+          <button type="submit" className="btn btn-secondary shrink-0"><Plus className="size-4" aria-hidden="true" />Add</button>
+        </form>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <label className="block text-sm font-medium">Recipe URLs to scrape<textarea className="input mt-1 min-h-32" placeholder="https://www.budgetbytes.com/..." value={recipeUrls} onChange={(event) => setRecipeUrls(event.target.value)} /></label>
+        <div>
+          <label className="block text-sm font-medium">Manual favorite meals<textarea className="input mt-1 min-h-32" placeholder={'Beef tacos — plain beef for kids, frozen Spanish rice\nSheet-pan chicken & broccoli'} value={favoriteMeals} onChange={(event) => setFavoriteMeals(event.target.value)} /></label>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {INSPIRATION.map((idea) => (
+              <button key={idea} type="button" aria-pressed={favoriteMeals.split('\n').includes(idea)} className={chipClass(favoriteMeals.split('\n').includes(idea))} onClick={() => setFavoriteMeals((current) => current.split('\n').includes(idea) ? current.split('\n').filter((line) => line !== idea).join('\n') : `${current}${current.trim() ? '\n' : ''}${idea}`)}>{idea}</button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {save.error && <p role="alert" className="error-banner">{save.error.message}</p>}
+      <div className="flex flex-wrap justify-between gap-2">
+        <button type="button" className="btn btn-secondary" onClick={onBack}><ArrowLeft className="size-4" aria-hidden="true" />Back</button>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="btn btn-secondary" onClick={onDone}>Skip</button>
+          <button type="button" className="btn btn-primary" disabled={save.isPending} onClick={() => save.mutate()}>Save & Continue<ArrowRight className="size-4" aria-hidden="true" /></button>
+        </div>
+      </div>
+    </section>
+  )
+}

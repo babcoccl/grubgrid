@@ -1,8 +1,15 @@
 import { PASSWORD, addMeal, expect, seedHousehold, test } from './fixtures'
 
 test.describe('Onboarding & auth', () => {
-  test('register, complete all 5 onboarding steps, land on This Week ready to plan', async ({ page }) => {
+  test('register, complete all 5 onboarding steps, launch sample week and shopping list', async ({ page }) => {
     const id = crypto.randomUUID().slice(0, 8)
+    await page.route('https://logos.example.com/**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'image/svg+xml',
+        body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="6" fill="#123e7c"/><text x="16" y="21" text-anchor="middle" font-size="14" fill="white">A</text></svg>',
+      })
+    })
     await page.goto('/register')
     await page.locator('#displayName').fill('Onboarding Tester')
     await page.locator('#householdName').fill(`Onboarding Household ${id}`)
@@ -20,41 +27,80 @@ test.describe('Onboarding & auth', () => {
     await expect(page.getByRole('region', { name: 'Finish setup' })).toBeVisible()
     await page.goto('/onboarding')
 
-    // Step 1 — stores & ZIP
-    await page.getByLabel('ZIP code').fill('04101')
-    await page.getByRole('button', { name: /^Aldi/ }).click()
+    // Step 1 — household: signed-in user is Adult #1, add a kid, choose an appliance, keep Mon-Fri.
+    await expect(page.getByPlaceholder('Your name')).toHaveValue('Onboarding Tester')
+    await expect(page.getByRole('button', { name: 'Mon' })).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByRole('button', { name: 'Fri' })).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByRole('button', { name: 'Sat' })).toHaveAttribute('aria-pressed', 'false')
+    await page.getByRole('button', { name: /Add family member/ }).click()
+    await page.getByPlaceholder('Family member 2').fill('Emma')
+    await page.getByRole('button', { name: 'Air Fryer' }).click()
     await page.getByRole('button', { name: 'Next: Allergies' }).click()
 
-    // Step 2 — required allergy gate
-    await expect(page.getByRole('heading', { name: 'Any food allergies in your household?' })).toBeVisible()
+    // Step 2 — required allergy gate fast path.
+    await expect(page.getByRole('heading', { name: /Any food allergies or strong preferences?/ })).toBeVisible()
     await page.getByRole('button', { name: 'No known allergies' }).click()
 
-    // Step 3 — preferences
-    await expect(page.getByRole('heading', { name: 'Food preferences & weekly rhythm' })).toBeVisible()
+    // Step 3 — favorite meals: cuisine, blog, and two manual favorites.
+    await expect(page.getByRole('heading', { name: /Favorite meals & recipe inspiration/ })).toBeVisible()
+    await page.getByRole('button', { name: 'Mexican / Tex-Mex' }).click()
+    await page.getByRole('button', { name: 'budgetbytes.com' }).click()
+    await page.getByLabel('Manual favorite meals').fill('Beef tacos\nChicken stir fry')
     await page.getByRole('button', { name: 'Save & Continue' }).click()
 
-    // Step 4 — starter staples
-    await expect(page.getByRole('heading', { name: 'Quick-pick family staples' })).toBeVisible()
-    await page.getByRole('checkbox').first().check()
+    // Step 4 — staples: standard pantry basics plus one weekly staple.
+    await expect(page.getByRole('heading', { name: /Pantry & weekly staples/ })).toBeVisible()
+    await page.getByRole('button', { name: 'Select all standard basics' }).click()
+    await expect(page.getByRole('button', { name: 'Olive oil' })).toHaveAttribute('aria-pressed', 'true')
+    // The offline enrichment fixture uses chicken; marking it on hand proves pantry auto-checking end to end.
+    await page.getByLabel('Add custom staple').fill('Chicken')
+    await page.getByRole('button', { name: /^Add$/ }).click()
+    await page.getByRole('tab', { name: 'Buy regularly' }).click()
+    await page.getByRole('button', { name: 'Milk' }).click()
     await page.getByRole('button', { name: 'Save Staples & Continue' }).click()
 
-    // Step 5 — first meals
-    await expect(page.getByRole('heading', { name: 'Add a few favorite dinners' })).toBeVisible()
-    await page.getByLabel('Favorite dinners').fill('Beef tacos\nChicken stir fry')
-    await page.getByRole('button', { name: 'Add Dinners & Plan My Week' }).click()
+    // Step 5 — ZIP store discovery, real logo/capability store card, then animated launch.
+    await expect(page.getByRole('heading', { name: /Where do you shop?/ })).toBeVisible()
+    await page.getByLabel('ZIP code').fill('04101')
+    await page.getByRole('button', { name: 'Find local stores' }).click()
+    const aldi = page.getByRole('button', { name: /^Aldi/ })
+    await expect(aldi).toBeVisible()
+    await expect(aldi.locator('img[data-store-emblem="aldi"]')).toBeVisible()
+    await expect(aldi).toContainText('Digital Cart')
+    await aldi.click()
+    await page.getByRole('button', { name: 'Finish & Build My First Week' }).click()
 
-    await expect(page).toHaveURL(/127\.0\.0\.1:4173\/$/)
+    // The launch pipeline lands on This Week with a populated sample week.
+    await expect(page).toHaveURL(/127\.0\.0\.1:4173\/$/, { timeout: 60_000 })
     await expect(page.getByRole('heading', { name: 'This Week', level: 1 })).toBeVisible()
+    const dinners = page.getByRole('region', { name: "This Week's Dinners" })
+    await expect(dinners.getByRole('article').filter({ has: page.getByRole('button', { name: 'Reroll', exact: true }) }).first()).toBeVisible({ timeout: 30_000 })
     await expect(page.getByRole('region', { name: 'Finish setup' })).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Plan My Week' })).toBeEnabled()
 
-    // Everything chosen during onboarding persisted.
+    // The shopping list was generated and pantry-on-hand ingredients are auto-checked/marked.
+    await page.goto('/shopping')
+    await expect(page.getByTestId(/^item-/).first()).toBeVisible({ timeout: 15_000 })
+    await page.getByRole('button', { name: /Already at home/ }).click()
+    await expect(page.getByTestId('dismissed-chicken')).toContainText('In pantry')
+
+    // Both staple modes persisted.
     await page.goto('/staples')
-    await expect(page.getByText(/^1 active of 1$/)).toBeVisible()
+    await expect(page.getByText('Milk').first()).toBeVisible()
+    await page.getByRole('tab', { name: 'Always in Pantry' }).click()
+    await expect(page.getByText('Olive oil').first()).toBeVisible()
+
+    // The two manual favorites persisted; offline enrichment normalizes their titles to the shared stub title.
     await page.goto('/meals')
     await expect(page.getByRole('article')).toHaveCount(2)
+
+    // ZIP, cuisine, people, and the generated profile are visible in Settings.
     await page.goto('/settings')
     await expect(page.getByLabel('ZIP code')).toHaveValue('04101')
+    await expect(page.getByRole('region', { name: 'Preferred Cuisines' }).getByRole('button', { name: 'Mexican / Tex-Mex' })).toHaveAttribute('aria-pressed', 'true')
+    const people = page.getByRole('region', { name: 'Family & Household Profiles' })
+    await expect(people.getByText('Onboarding Tester')).toBeVisible()
+    await expect(people.getByText('Emma')).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Household Profile' }).getByText('Cooking persona')).toBeVisible()
   })
 
   test('sign out then sign back in restores the same household', async ({ page }) => {

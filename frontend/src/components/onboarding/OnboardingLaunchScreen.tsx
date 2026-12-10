@@ -1,0 +1,188 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { Check, CircleAlert, LoaderCircle } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router'
+
+import { api, errorMessage, type Schemas } from '../../api/client'
+import { useAuth } from '../../auth/AuthContext'
+
+type StageKey = 'profile' | 'deals' | 'plan' | 'recipes' | 'shopping'
+type StageStatus = 'waiting' | 'active' | 'done' | 'warning' | 'failed'
+
+type Stage = {
+  key: StageKey
+  title: string
+  detail: string
+  status: StageStatus
+}
+
+type MealProgress = {
+  id: string
+  title: string
+  status: string
+}
+
+const initialStages = (zip: string): Stage[] => [
+  { key: 'profile', title: 'Building your Household Profile', detail: 'Combining your family, allergies, appliances, cuisines & pantry into a standardized AI planning contract…', status: 'waiting' },
+  { key: 'deals', title: 'Scanning local weekly deals', detail: zip ? `Checking this week's flyers near ${zip}…` : 'No ZIP supplied; skipping flyer scan…', status: 'waiting' },
+  { key: 'plan', title: 'Planning your sample week', detail: 'Matching favorites, local deals & web recipes to your dinner nights…', status: 'waiting' },
+  { key: 'recipes', title: 'Writing full recipes & matching dish photos', detail: 'Preparing recipes…', status: 'waiting' },
+  { key: 'shopping', title: 'Populating your first shopping list', detail: 'Merging ingredients & auto-checking your pantry staples…', status: 'waiting' },
+]
+
+const sleep = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms))
+
+export function OnboardingLaunchScreen({ zip }: { zip: string }) {
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const { refreshSession } = useAuth()
+  const [stages, setStages] = useState<Stage[]>(() => initialStages(zip))
+  const [meals, setMeals] = useState<MealProgress[]>([])
+  const [notice, setNotice] = useState<string | null>(null)
+  const [canContinue, setCanContinue] = useState(false)
+  const [allSet, setAllSet] = useState(false)
+  const started = useRef(false)
+
+  useEffect(() => {
+    const timeout = window.setTimeout(() => setCanContinue(true), 25_000)
+    return () => window.clearTimeout(timeout)
+  }, [])
+
+  const updateStage = (key: StageKey, status: StageStatus, detail?: string) =>
+    setStages((current) => current.map((stage) => stage.key === key ? { ...stage, status, detail: detail ?? stage.detail } : stage))
+
+  const finishNavigation = async () => {
+    await Promise.allSettled([
+      queryClient.invalidateQueries({ queryKey: ['meal-plan'] }),
+      queryClient.invalidateQueries({ queryKey: ['shopping-list'] }),
+      queryClient.invalidateQueries({ queryKey: ['meals'] }),
+      queryClient.invalidateQueries({ queryKey: ['staples'] }),
+      queryClient.invalidateQueries({ queryKey: ['stores'] }),
+      queryClient.invalidateQueries({ queryKey: ['household-profile'] }),
+      refreshSession(),
+    ])
+    navigate('/')
+  }
+
+  useEffect(() => {
+    if (started.current) return
+    started.current = true
+
+    const run = async () => {
+      try {
+        updateStage('profile', 'active')
+        const { error: profileError } = await api.POST('/api/v1/households/profile/generate')
+        if (profileError) {
+          updateStage('profile', 'warning', 'Profile generation hit a snag; SupperGrid will rebuild it automatically.')
+          setNotice('Your household profile had a partial generation issue, but setup can continue.')
+        } else updateStage('profile', 'done')
+
+        updateStage('deals', 'active')
+        if (!zip) updateStage('deals', 'warning', 'Skipped because no ZIP code was supplied.')
+        else {
+          const { error: dealsError } = await api.POST('/api/v1/deals/refresh')
+          if (dealsError) {
+            updateStage('deals', 'warning', 'Flyer scan is slow or unavailable right now; continuing without it.')
+            setNotice('Weekly deals could not be scanned yet. Your week will still be planned.')
+          } else updateStage('deals', 'done')
+        }
+
+        updateStage('plan', 'active')
+        const { data: plan, error: planError } = await api.POST('/api/v1/meal-plans/generate', { body: { avoid_current_plan: false, replace_locked: true, use_deals: true } })
+        if (planError || !plan) throw new Error(errorMessage(planError, 'Could not generate your sample week.'))
+        updateStage('plan', 'done')
+        updateStage('recipes', 'active')
+
+        let mealPlan: Schemas['MealPlanOut'] = plan
+        let finalRecipeCount = 0
+        for (;;) {
+          const { data: current, error: currentError } = await api.GET('/api/v1/meal-plans/current')
+          if (!currentError && current?.plan) mealPlan = current.plan
+          const plannedMeals = [...new Map(
+            mealPlan.slots
+              .filter((slot) => slot.slot_type === 'planned_meal' && slot.meal)
+              .map((slot) => [slot.meal!.id, { id: slot.meal!.id, title: slot.meal!.title, status: slot.meal!.enrichment_status }]),
+          ).values()]
+          setMeals(plannedMeals)
+          const pending = plannedMeals.filter((meal) => meal.status === 'pending').length
+          const failed = plannedMeals.filter((meal) => meal.status === 'failed').length
+          const ready = plannedMeals.length - pending - failed
+          finalRecipeCount = plannedMeals.length
+          updateStage('recipes', 'active', `Preparing recipes: ${ready} of ${plannedMeals.length} ready…`)
+          if (failed > 0) {
+            updateStage('recipes', 'warning', `${failed} recipe${failed === 1 ? '' : 's'} need attention; you can continue and fix them from This Week.`)
+            setCanContinue(true)
+            setNotice('One or more recipes could not be prepared yet. You can continue now without getting stuck.')
+            return
+          }
+          if (pending === 0) break
+          await sleep(1500)
+        }
+
+        updateStage('recipes', 'done', `Preparing recipes: ${finalRecipeCount} recipes ready.`)
+        updateStage('shopping', 'active')
+        const { error: shoppingError } = await api.POST('/api/v1/shopping-lists/generate', { body: { allow_staples_only: false, include_optional_ingredients: true, include_routines: true, include_staples: true } })
+        if (shoppingError) throw new Error(errorMessage(shoppingError, 'Could not populate your shopping list.'))
+        updateStage('shopping', 'done')
+        setAllSet(true)
+        await sleep(800)
+        await finishNavigation()
+      } catch (error) {
+        setNotice(error instanceof Error ? error.message : 'Something went wrong while building your first week.')
+        setCanContinue(true)
+        setStages((current) => current.map((stage) => stage.status === 'active' ? { ...stage, status: 'failed' } : stage))
+      }
+    }
+    void run()
+  })
+
+  const activeIndex = stages.findIndex((stage) => stage.status === 'active')
+  const readyCount = meals.filter((meal) => meal.status !== 'pending' && meal.status !== 'failed').length
+
+  return (
+    <div className="mx-auto flex min-h-[70vh] max-w-2xl items-center py-6">
+      <section className="card w-full min-w-0 space-y-5 overflow-hidden" aria-labelledby="launch-heading" aria-live="polite">
+        <div className="text-center">
+          <div className="mx-auto mb-3 flex size-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
+            {allSet ? <Check className="size-7 motion-safe:animate-pulse" aria-hidden="true" /> : <LoaderCircle className="size-7 motion-safe:animate-spin" aria-hidden="true" />}
+          </div>
+          <h1 id="launch-heading" className="text-2xl font-semibold">{allSet ? 'All set!' : 'Building your first week'}</h1>
+          <p className="muted mt-1 text-sm">Watch SupperGrid assemble your household profile, meals, recipes, and shopping list.</p>
+        </div>
+
+        <ol className="space-y-3">
+          {stages.map((stage, index) => (
+            <li key={stage.key} className="flex min-w-0 gap-3 rounded-xl border border-stone-200 p-3 dark:border-stone-800">
+              <span className={`mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full ${stage.status === 'done' ? 'bg-emerald-600 text-white' : stage.status === 'active' ? 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300' : stage.status === 'failed' || stage.status === 'warning' ? 'bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300' : 'bg-stone-100 text-stone-400 dark:bg-stone-800'}`}>
+                {stage.status === 'done' ? <Check className="size-4" aria-hidden="true" /> : stage.status === 'active' ? <LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden="true" /> : stage.status === 'failed' || stage.status === 'warning' ? <CircleAlert className="size-4" aria-hidden="true" /> : index + 1}
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-sm font-semibold">{stage.title}</h2>
+                  {stage.key === 'recipes' && meals.length > 0 && <span className="muted text-xs">{readyCount} of {meals.length} ready</span>}
+                </div>
+                <p className="muted mt-0.5 text-xs">{stage.detail}</p>
+                {stage.key === 'recipes' && meals.length > 0 && (
+                  <ul className="mt-2 space-y-1.5">
+                    {meals.map((meal) => (
+                      <li key={meal.id} className="flex min-w-0 items-center gap-2 text-sm">
+                        {meal.status === 'pending' ? <LoaderCircle className="size-4 shrink-0 text-amber-600 motion-safe:animate-spin" aria-hidden="true" /> : meal.status === 'failed' ? <CircleAlert className="size-4 shrink-0 text-red-600" aria-hidden="true" /> : <Check className="size-4 shrink-0 text-emerald-600" aria-hidden="true" />}
+                        <span className="truncate">{meal.title}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </li>
+          ))}
+        </ol>
+
+        {notice && <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">{notice}</div>}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="muted text-xs">{activeIndex >= 0 ? 'This usually takes less than a minute.' : 'Finishing up…'}</span>
+          {canContinue && !allSet && <button type="button" className="btn btn-secondary" onClick={() => void finishNavigation()}>Continue to This Week now</button>}
+        </div>
+      </section>
+    </div>
+  )
+}

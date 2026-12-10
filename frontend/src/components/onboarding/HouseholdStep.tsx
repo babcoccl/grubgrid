@@ -1,0 +1,184 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ArrowRight, Plus, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+
+import { api, errorMessage } from '../../api/client'
+import { useAuth } from '../../auth/AuthContext'
+import { chipClass, personFromApi, type WizardPerson } from './wizardUtils'
+
+const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+const DEFAULT_APPLIANCES = ['oven', 'stovetop', 'sheet_pan', 'microwave']
+const DEFAULT_DINNER_DAYS = [1, 2, 3, 4, 5]
+
+export function HouseholdStep({ onDone }: { onDone: () => void }) {
+  const { session, refreshSession } = useAuth()
+  const queryClient = useQueryClient()
+  const [members, setMembers] = useState<WizardPerson[]>([])
+  const [originalIds, setOriginalIds] = useState<string[]>([])
+  const [appliances, setAppliances] = useState<string[]>(session?.household.appliances.length ? session.household.appliances : DEFAULT_APPLIANCES)
+  const [dinnerDays, setDinnerDays] = useState<number[]>(DEFAULT_DINNER_DAYS)
+  const hydrated = useRef(false)
+
+  const peopleQuery = useQuery({
+    queryKey: ['household-people'],
+    queryFn: async () => {
+      const { data, error } = await api.GET('/api/v1/households/people')
+      if (error) throw new Error(errorMessage(error))
+      return data ?? []
+    },
+  })
+  const catalogQuery = useQuery({
+    queryKey: ['appliance-catalog'],
+    queryFn: async () => {
+      const { data, error } = await api.GET('/api/v1/households/appliances/catalog')
+      if (error) throw new Error(errorMessage(error))
+      return data ?? []
+    },
+  })
+  const scheduleQuery = useQuery({
+    queryKey: ['weekly-schedule'],
+    queryFn: async () => {
+      const { data, error } = await api.GET('/api/v1/households/schedule')
+      if (error) throw new Error(errorMessage(error))
+      return data ?? []
+    },
+  })
+
+  useEffect(() => {
+    if (hydrated.current || !peopleQuery.data || !scheduleQuery.data) return
+    const existing = peopleQuery.data.filter((person) => person.is_active).sort((a, b) => a.sort_order - b.sort_order)
+    setOriginalIds(existing.map((person) => person.id))
+    setMembers(
+      existing.length
+        ? existing.map(personFromApi)
+        : [{ name: session?.user.display_name ?? '', role: 'adult', linked_user_id: session?.user.id, allergies: [], block_household_plan: false, likes: [], dislikes: [] }],
+    )
+    const planned = scheduleQuery.data.filter((day) => day.default_slot_type === 'planned_meal').map((day) => day.day_of_week)
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- server data hydration is intentionally one-shot
+    if (planned.length) setDinnerDays(planned.sort((a, b) => a - b))
+    hydrated.current = true
+  }, [peopleQuery.data, scheduleQuery.data, session])
+
+  const updateMember = (index: number, patch: Partial<WizardPerson>) =>
+    setMembers((current) => current.map((member, memberIndex) => (memberIndex === index ? { ...member, ...patch } : member)))
+
+  const save = useMutation({
+    mutationFn: async () => {
+      const cleanMembers = members.filter((member) => member.name.trim())
+      if (!cleanMembers.length) throw new Error('Add at least one family member.')
+      if (!dinnerDays.length) throw new Error('Pick at least one default dinner night.')
+      const existingDays = new Map((scheduleQuery.data ?? []).map((day) => [day.day_of_week, day]))
+      const days = Array.from({ length: 7 }, (_, day) => {
+        const existing = existingDays.get(day)
+        return {
+          day_of_week: day,
+          default_slot_type: (dinnerDays.includes(day) ? 'planned_meal' : 'skip') as 'planned_meal' | 'skip',
+          max_active_minutes: existing?.max_active_minutes ?? null,
+          preferred_appliances: existing?.preferred_appliances ?? [],
+          allow_pre_prep: existing?.allow_pre_prep ?? true,
+          schedule_label: existing?.schedule_label ?? null,
+        }
+      })
+      const { error: householdError } = await api.PATCH('/api/v1/households/current', {
+        body: { appliances, default_dinners_per_week: dinnerDays.length },
+      })
+      if (householdError) throw new Error(errorMessage(householdError))
+      const { error: scheduleError } = await api.PUT('/api/v1/households/schedule', { body: { days } })
+      if (scheduleError) throw new Error(errorMessage(scheduleError))
+
+      const keptIds = new Set(cleanMembers.flatMap((member) => (member.id ? [member.id] : [])))
+      for (const id of originalIds.filter((id) => !keptIds.has(id))) {
+        const { error } = await api.DELETE('/api/v1/households/people/{person_id}', { params: { path: { person_id: id } } })
+        if (error) throw new Error(errorMessage(error))
+      }
+      for (const [index, member] of cleanMembers.entries()) {
+        const body = {
+          name: member.name.trim(),
+          role: member.role,
+          allergies: member.allergies,
+          block_household_plan: member.block_household_plan,
+          likes: member.likes,
+          dislikes: member.dislikes,
+          sort_order: index,
+          clear_linked_user: false,
+        }
+        const result = member.id
+          ? await api.PATCH('/api/v1/households/people/{person_id}', { params: { path: { person_id: member.id } }, body })
+          : await api.POST('/api/v1/households/people', { body: { ...body, linked_user_id: member.linked_user_id ?? null, notes: null } })
+        if (result.error) throw new Error(errorMessage(result.error))
+      }
+    },
+    onSuccess: async () => {
+      await Promise.all([refreshSession(), queryClient.invalidateQueries({ queryKey: ['household-people'] }), queryClient.invalidateQueries({ queryKey: ['weekly-schedule'] })])
+      onDone()
+    },
+  })
+
+  const loading = peopleQuery.isPending || scheduleQuery.isPending || catalogQuery.isPending
+  const loadError = peopleQuery.error ?? scheduleQuery.error ?? catalogQuery.error
+
+  return (
+    <section className="card space-y-5" aria-labelledby="household-step-heading">
+      <div>
+        <h2 id="household-step-heading" className="font-semibold">Who's cooking dinner?</h2>
+        <p className="muted mt-1 text-sm">Add your family, kitchen equipment, and regular dinner nights.</p>
+      </div>
+      {loadError && <p role="alert" className="error-banner">Could not load household setup: {loadError.message}</p>}
+      {loading ? <p className="muted text-sm">Loading household…</p> : (
+        <>
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold">Family members</h3>
+              <button
+                type="button"
+                className="btn btn-secondary px-2.5 py-1 text-sm"
+                onClick={() => setMembers((current) => [...current, { name: '', role: 'kid', allergies: [], block_household_plan: false, likes: [], dislikes: [] }])}
+              >
+                <Plus className="size-4" aria-hidden="true" />Add family member
+              </button>
+            </div>
+            {members.map((member, index) => (
+              <div key={member.id ?? `new-${index}`} className="flex min-w-0 flex-wrap items-center gap-2 rounded-xl border border-stone-200 p-2.5 dark:border-stone-800">
+                <label className="min-w-0 flex-1 text-sm font-medium">
+                  <span className="sr-only">Name for family member {index + 1}</span>
+                  <input className="input mt-1" placeholder={index === 0 ? 'Your name' : `Family member ${index + 1}`} value={member.name} onChange={(event) => updateMember(index, { name: event.target.value })} />
+                </label>
+                <div className="flex rounded-full border border-stone-300 p-0.5 dark:border-stone-700" aria-label={`Role for family member ${index + 1}`}>
+                  {(['adult', 'kid'] as const).map((role) => (
+                    <button key={role} type="button" aria-pressed={member.role === role} className={`rounded-full px-3 py-1 text-sm ${member.role === role ? 'bg-emerald-600 text-white' : 'text-stone-600 dark:text-stone-300'}`} onClick={() => updateMember(index, { role })}>{role === 'adult' ? 'Adult' : 'Kid'}</button>
+                  ))}
+                </div>
+                {members.length > 1 && <button type="button" className="btn btn-secondary px-2 py-1" aria-label={`Remove ${member.name || `family member ${index + 1}`}`} onClick={() => setMembers((current) => current.filter((_, memberIndex) => memberIndex !== index))}><X className="size-4" aria-hidden="true" /></button>}
+              </div>
+            ))}
+          </div>
+
+          <div>
+            <h3 className="text-sm font-semibold">Cooking appliances <span className="muted font-normal">(optional)</span></h3>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {(catalogQuery.data ?? []).map((appliance) => (
+                <button key={appliance.slug} type="button" aria-pressed={appliances.includes(appliance.slug)} className={chipClass(appliances.includes(appliance.slug))} onClick={() => setAppliances((current) => current.includes(appliance.slug) ? current.filter((item) => item !== appliance.slug) : [...current, appliance.slug])}>{appliance.label}</button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <h3 className="text-sm font-semibold">Default dinner nights</h3>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {DAY_NAMES.map((label, day) => (
+                <button key={label} type="button" aria-pressed={dinnerDays.includes(day)} className={chipClass(dinnerDays.includes(day))} onClick={() => setDinnerDays((current) => current.includes(day) ? current.filter((item) => item !== day) : [...current, day].sort((a, b) => a - b))}>{label}</button>
+              ))}
+            </div>
+          </div>
+
+          {save.error && <p role="alert" className="error-banner">{save.error.message}</p>}
+          <div className="flex justify-end">
+            <button type="button" className="btn btn-primary" disabled={save.isPending || members.every((member) => !member.name.trim())} onClick={() => save.mutate()}>
+              Next: Allergies<ArrowRight className="size-4" aria-hidden="true" />
+            </button>
+          </div>
+        </>
+      )}
+    </section>
+  )
+}

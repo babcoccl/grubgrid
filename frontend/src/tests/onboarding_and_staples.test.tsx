@@ -29,6 +29,8 @@ const baseSession = (
     allergies: [],
     dislikes: [],
     dietary_notes: null,
+    preferred_cuisines: [],
+    preferred_recipe_sites: [],
     enable_kid_forks: true,
       show_breakfast_lunch_on_week: true,
     ...overrides,
@@ -64,6 +66,24 @@ const presets: Schemas['StorePresetOut'][] = [
 ]
 
 const starterPack: Schemas['StaplePresetOut'][] = [
+  {
+    display_name: 'Olive oil',
+    default_quantity: 1,
+    default_unit: 'bottle',
+    category: 'pantry',
+    staple_group: 'oils_vinegars',
+    cadence: 'as_needed',
+    stock_mode: 'always_on_hand',
+  },
+  {
+    display_name: 'Salt',
+    default_quantity: 1,
+    default_unit: 'box',
+    category: 'pantry',
+    staple_group: 'spices',
+    cadence: 'as_needed',
+    stock_mode: 'always_on_hand',
+  },
   {
     display_name: 'Cheese sticks',
     default_quantity: 1,
@@ -162,6 +182,208 @@ const commonRoutes = (session: Schemas['AuthSessionResponse']) => ({
   'GET /api/v1/households/invites': () => ({ status: 200, body: [] }),
 })
 
+
+const applianceCatalog: Schemas['AppliancePresetOut'][] = [
+  { slug: 'oven', label: 'Oven', category: 'essential' },
+  { slug: 'stovetop', label: 'Stovetop / Range', category: 'essential' },
+  { slug: 'sheet_pan', label: 'Sheet Pan', category: 'essential' },
+  { slug: 'microwave', label: 'Microwave', category: 'essential' },
+  { slug: 'air_fryer', label: 'Air Fryer', category: 'countertop' },
+]
+
+const cuisineCatalog: Schemas['CuisinePresetOut'][] = [
+  { slug: 'mexican', label: 'Mexican / Tex-Mex' },
+  { slug: 'italian', label: 'Italian' },
+]
+
+function personOut(
+  id: string,
+  name: string,
+  role: 'adult' | 'kid' = 'adult',
+  overrides: Partial<Schemas['HouseholdPersonOut']> = {},
+): Schemas['HouseholdPersonOut'] {
+  return {
+    id,
+    household_id: 'h1',
+    name,
+    role,
+    linked_user_id: null,
+    allergies: [],
+    block_household_plan: false,
+    dislikes: [],
+    likes: [],
+    notes: null,
+    is_active: true,
+    sort_order: 0,
+    created_at: '2030-01-01T00:00:00Z',
+    updated_at: '2030-01-01T00:00:00Z',
+    ...overrides,
+  }
+}
+
+function launchMeal(status: string): Schemas['PlanSlotMealOut'] {
+  return {
+    id: 'meal-launch',
+    title: 'Launch Tacos',
+    source_type: 'text_casual',
+    source_url: null,
+    status: 'active',
+    prep_minutes: 10,
+    cook_minutes: 20,
+    kid_variation_notes: null,
+    pre_prep_notes: null,
+    tags: { proteins: [], cuisines: [], cooking_methods: [], effort_level: null },
+    ingredient_count: 2,
+    enrichment_status: status,
+    recipe_summary: 'Cook and serve.',
+  }
+}
+
+function launchPlan(status = 'ready'): Schemas['MealPlanOut'] {
+  const meal = launchMeal(status)
+  return {
+    id: 'plan-launch',
+    week_start_date: '2030-01-06',
+    status: 'draft',
+    locked_at: null,
+    generation_summary: { dinners_requested: 1, favorites_count: 1, new_meals_count: 0, deals_considered: 0, warnings: [] },
+    slots: [{
+      id: 'slot-launch',
+      day_of_week: 1,
+      slot_date: '2030-01-07',
+      meal_period: 'dinner',
+      slot_type: 'planned_meal',
+      meal_id: meal.id,
+      meal,
+      custom_kid_notes: null,
+      custom_pre_prep_notes: null,
+      reasoning_badge: null,
+      matched_deals: [],
+    }],
+    created_at: '2030-01-01T00:00:00Z',
+    updated_at: '2030-01-01T00:00:00Z',
+  }
+}
+
+function onboardingApi(session: Schemas['AuthSessionResponse'], options: { launchStatus?: string } = {}) {
+  const state = {
+    session: structuredClone(session),
+    people: [] as Schemas['HouseholdPersonOut'][],
+    stores: [] as Schemas['StoreOut'][],
+    plan: null as Schemas['MealPlanOut'] | null,
+    personCount: 0,
+  }
+  const routes: Record<string, Handler> = {
+    'GET /api/v1/auth/me': () => ({ status: 200, body: state.session }),
+    'GET /api/v1/health/ready': () => ({ status: 200, body: { status: 'ready', database: 'ok' } }),
+    'GET /api/v1/households/invites': () => ({ status: 200, body: [] }),
+    'GET /api/v1/households/people': () => ({ status: 200, body: state.people }),
+    'GET /api/v1/households/appliances/catalog': () => ({ status: 200, body: applianceCatalog }),
+    'GET /api/v1/households/schedule': () => ({
+      status: 200,
+      body: Array.from({ length: 7 }, (_, day) => ({
+        day_of_week: day,
+        default_slot_type: 'skip',
+        max_active_minutes: day === 1 ? 25 : null,
+        preferred_appliances: day === 1 ? ['air_fryer'] : [],
+        allow_pre_prep: day !== 1,
+        schedule_label: day === 1 ? 'Late bedtime' : null,
+      })),
+    }),
+    'GET /api/v1/households/cuisines': () => ({ status: 200, body: cuisineCatalog }),
+    'GET /api/v1/staples/starter-pack': () => ({ status: 200, body: starterPack }),
+    'GET /api/v1/households/stores': () => ({ status: 200, body: state.stores }),
+    'GET /api/v1/households/stores/discover': () => ({
+      status: 200,
+      body: [{ ...presets[1], logo_url: 'https://example.com/aldi-logo.png' }],
+    }),
+    'GET /api/v1/meal-plans/current': () => ({ status: 200, body: { week_start_date: '2030-01-06', plan: state.plan } }),
+    'GET /api/v1/deals': () => ({ status: 200, body: { week_start_date: '2030-01-06', deals: [] } }),
+    'GET /api/v1/meals': () => ({ status: 200, body: [] }),
+    'GET /api/v1/routines': () => ({ status: 200, body: [] }),
+    'PATCH /api/v1/households/current': (body) => {
+      const patch = body as Record<string, unknown>
+      state.session = {
+        ...state.session,
+        household: {
+          ...state.session.household,
+          ...patch,
+          allergies_confirmed_at: patch.confirm_allergies ? '2030-01-01T00:00:00Z' : state.session.household.allergies_confirmed_at,
+        },
+      }
+      delete (state.session.household as Record<string, unknown>).confirm_allergies
+      return { status: 200, body: state.session.household }
+    },
+    'PUT /api/v1/households/schedule': (body) => ({ status: 200, body: (body as { days: unknown[] }).days }),
+    'POST /api/v1/households/people': (body) => {
+      state.personCount += 1
+      const request = body as { name: string; role: 'adult' | 'kid'; linked_user_id?: string | null; sort_order?: number }
+      const person = personOut(`p${state.personCount}`, request.name, request.role, {
+        linked_user_id: request.linked_user_id ?? null,
+        sort_order: request.sort_order ?? 0,
+      })
+      state.people.push(person)
+      routes[`PATCH /api/v1/households/people/${person.id}`] = (patchBody) => {
+        Object.assign(person, patchBody as object)
+        return { status: 200, body: person }
+      }
+      routes[`DELETE /api/v1/households/people/${person.id}`] = () => {
+        state.people = state.people.filter((item) => item.id !== person.id)
+        return { status: 204 }
+      }
+      return { status: 201, body: person }
+    },
+    'POST /api/v1/households/stores/bulk': (body) => {
+      const request = body as { stores: Array<Record<string, unknown>> }
+      const created = request.stores.map((store, index) => ({
+        ...storeOut(`store-${index + 1}`, String(store.chain_slug), String(store.name)),
+        logo_url: (store.logo_url as string | null) ?? null,
+        is_primary_curbside: Boolean(store.is_primary_curbside),
+      }))
+      state.stores.push(...created)
+      return { status: 201, body: { stores: created, created_count: created.length, skipped_count: 0 } }
+    },
+    'POST /api/v1/meals/bulk': (body) => ({ status: 201, body: { created: [], entries: (body as { entries: unknown[] }).entries } }),
+    'POST /api/v1/staples/bulk': (body) => ({ status: 201, body: { created: [], skipped_count: 0, items: (body as { items: unknown[] }).items } }),
+    'POST /api/v1/households/profile/generate': () => ({ status: 200, body: { deterministic: {}, llm_brief: {} } }),
+    'POST /api/v1/deals/refresh': () => ({ status: 200, body: { week_start_date: '2030-01-06', refreshed_count: 1, cached_count: 0, deals_stored: 1, warnings: [] } }),
+    'POST /api/v1/meal-plans/generate': () => {
+      state.plan = launchPlan(options.launchStatus ?? 'ready')
+      return { status: 201, body: state.plan }
+    },
+    'POST /api/v1/shopping-lists/generate': () => ({ status: 201, body: { id: 'shopping-1' } }),
+  }
+  return { routes, state }
+}
+
+async function completeHouseholdStep(user: ReturnType<typeof userEvent.setup>) {
+  await screen.findByDisplayValue('Alex')
+  await user.click(screen.getByRole('button', { name: 'Next: Allergies' }))
+  await screen.findByRole('heading', { name: /Any food allergies/ })
+}
+
+async function completeAllergyStep(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole('button', { name: /No known allergies/ }))
+  await screen.findByRole('heading', { name: /Favorite meals & recipe inspiration/ })
+}
+
+async function completeFavoritesStep(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole('button', { name: 'Skip' }))
+  await screen.findByRole('heading', { name: /Pantry & weekly staples/ })
+}
+
+async function completeStaplesStep(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole('button', { name: 'Skip' }))
+  await screen.findByRole('heading', { name: /Where do you shop?/ })
+}
+
+async function reachStoresStep(user: ReturnType<typeof userEvent.setup>) {
+  await completeHouseholdStep(user)
+  await completeAllergyStep(user)
+  await completeFavoritesStep(user)
+  await completeStaplesStep(user)
+}
+
 describe('dashboard onboarding prompt', () => {
   it('shows the setup prompt when allergies are unconfirmed, hides it when confirmed', async () => {
     mockApi({ ...commonRoutes(baseSession(null)) })
@@ -177,151 +399,242 @@ describe('dashboard onboarding prompt', () => {
 })
 
 describe('onboarding flow', () => {
-  it('shows an error banner and retries failed option loading', async () => {
+  it('Step 1 saves family members, appliances, and Mon-Fri dinner nights', async () => {
     const user = userEvent.setup()
-    let presetFailures = 1
-    const calls = mockApi({
-      ...commonRoutes(baseSession(null)),
-      'GET /api/v1/households/store-presets': () =>
-        presetFailures-- > 0
-          ? { status: 500, body: { detail: 'Store presets unavailable' } }
-          : { status: 200, body: presets },
-      'GET /api/v1/households/stores': () => ({ status: 200, body: [] }),
-      'GET /api/v1/staples/starter-pack': () => ({ status: 200, body: starterPack }),
-    })
+    const { routes } = onboardingApi(baseSession(null))
+    const calls = mockApi(routes)
     renderApp('/onboarding')
 
-    expect(await screen.findByText(/Could not load onboarding options/)).toHaveTextContent(
-      'Store presets unavailable',
-    )
-    await user.click(screen.getByRole('button', { name: 'Retry' }))
+    await screen.findByDisplayValue('Alex')
+    await user.click(screen.getByRole('button', { name: /Add family member/ }))
+    const emmaInput = await screen.findByPlaceholderText('Family member 2')
+    await user.type(emmaInput, 'Emma')
+    const emmaRow = emmaInput.closest('div')
+    expect(emmaRow).not.toBeNull()
+    await user.click(within(emmaRow!).getByRole('button', { name: 'Kid' }))
+    await user.click(screen.getByRole('button', { name: 'Air Fryer' }))
 
-    expect(await screen.findByRole('button', { name: 'Hannaford' })).toBeInTheDocument()
-    expect(
-      calls.filter((call) => call.route === 'GET /api/v1/households/store-presets'),
-    ).toHaveLength(2)
+    for (const day of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']) {
+      expect(screen.getByRole('button', { name: day })).toHaveAttribute('aria-pressed', 'true')
+    }
+    expect(screen.getByRole('button', { name: 'Sun' })).toHaveAttribute('aria-pressed', 'false')
+    await user.click(screen.getByRole('button', { name: 'Next: Allergies' }))
+
+    await screen.findByRole('heading', { name: /Any food allergies/ })
+    const peoplePosts = calls.filter((call) => call.route === 'POST /api/v1/households/people')
+    expect(peoplePosts.map((call) => call.body)).toEqual([
+      expect.objectContaining({ name: 'Alex', role: 'adult', linked_user_id: 'u1' }),
+      expect.objectContaining({ name: 'Emma', role: 'kid' }),
+    ])
+    expect(calls.find((call) => call.route === 'PATCH /api/v1/households/current')?.body).toMatchObject({
+      appliances: ['oven', 'stovetop', 'sheet_pan', 'microwave', 'air_fryer'],
+      default_dinners_per_week: 5,
+    })
+    const scheduleCall = calls.find((call) => call.route === 'PUT /api/v1/households/schedule')
+    const days = (scheduleCall?.body as { days: { day_of_week: number; default_slot_type: string }[] }).days
+    expect(days.filter((day) => day.default_slot_type === 'planned_meal').map((day) => day.day_of_week)).toEqual([1, 2, 3, 4, 5])
+    expect(days.filter((day) => day.default_slot_type === 'skip').map((day) => day.day_of_week)).toEqual([0, 6])
+    expect(days.find((day) => day.day_of_week === 1)).toMatchObject({
+      max_active_minutes: 25,
+      preferred_appliances: ['air_fryer'],
+      allow_pre_prep: false,
+      schedule_label: 'Late bedtime',
+    })
   })
 
-  it('does not save the hidden Hannaford default when ZIP discovery omits it', async () => {
+  it('Step 2 confirms no allergies through the fast path', async () => {
     const user = userEvent.setup()
-    const session = baseSession(null, { zip_code: '97201' })
-    const calls = mockApi({
-      ...commonRoutes(session),
-      'GET /api/v1/households/stores/discover': () => ({ status: 200, body: [presets[1]] }),
-      'GET /api/v1/households/store-presets': () => ({ status: 200, body: presets }),
-      'GET /api/v1/households/stores': () => ({ status: 200, body: [] }),
-      'GET /api/v1/staples/starter-pack': () => ({ status: 200, body: starterPack }),
-      'PATCH /api/v1/households/current': () => ({ status: 200, body: session.household }),
-      'POST /api/v1/households/stores/bulk': (body) => ({
-        status: 201,
-        body: {
-          stores: [],
-          created_count: (body as { stores: unknown[] }).stores.length,
-          skipped_count: 0,
-        },
-      }),
-    })
+    const { routes } = onboardingApi(baseSession(null))
+    const calls = mockApi(routes)
     renderApp('/onboarding')
+    await completeHouseholdStep(user)
 
-    await user.click(await screen.findByRole('button', { name: /Aldi/ }))
-    expect(screen.queryByRole('button', { name: /Hannaford/ })).not.toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: /Next: Allergies/ }))
+    const button = screen.getByRole('button', { name: /No known allergies/ })
+    await waitFor(() => expect(button).toBeEnabled())
+    await user.click(button)
+
+    await screen.findByRole('heading', { name: /Favorite meals & recipe inspiration/ })
+    const personPatch = calls.find((call) => call.route === 'PATCH /api/v1/households/people/p1')
+    expect(personPatch?.body).toMatchObject({ allergies: [], block_household_plan: false })
+    const householdPatches = calls.filter((call) => call.route === 'PATCH /api/v1/households/current')
+    expect(householdPatches.at(-1)?.body).toMatchObject({ allergies: [], confirm_allergies: true })
+  })
+
+  it('Step 2 saves per-member allergens, kitchen blocking, likes, and dislikes', async () => {
+    const user = userEvent.setup()
+    const { routes } = onboardingApi(baseSession(null))
+    const calls = mockApi(routes)
+    renderApp('/onboarding')
+    await completeHouseholdStep(user)
+
+    await user.click(await screen.findByRole('button', { name: 'Alex allergy peanuts' }))
+    await user.click(screen.getByRole('checkbox', { name: /Keep out of all family meals/ }))
+    await user.type(screen.getByLabelText('Likes'), 'tacos, salmon')
+    await user.type(screen.getByLabelText('Dislikes'), 'mushrooms')
+    await user.type(screen.getByLabelText(/Kitchen-wide dietary note/), 'vegetarian Mondays')
+    await user.click(screen.getByRole('button', { name: /Confirm & Continue/ }))
+
+    await screen.findByRole('heading', { name: /Favorite meals & recipe inspiration/ })
+    const personPatch = calls.find((call) => call.route === 'PATCH /api/v1/households/people/p1')
+    expect(personPatch?.body).toMatchObject({
+      allergies: ['peanuts'],
+      block_household_plan: true,
+      likes: ['tacos', 'salmon'],
+      dislikes: ['mushrooms'],
+    })
+    const householdPatches = calls.filter((call) => call.route === 'PATCH /api/v1/households/current')
+    expect(householdPatches.at(-1)?.body).toMatchObject({ dietary_notes: 'vegetarian Mondays', confirm_allergies: true })
+  })
+
+  it('Step 3 saves cuisines, normalized blog domains, recipe URLs, and favorite meals', async () => {
+    const user = userEvent.setup()
+    const { routes } = onboardingApi(baseSession(null))
+    const calls = mockApi(routes)
+    renderApp('/onboarding')
+    await completeHouseholdStep(user)
+    await completeAllergyStep(user)
+
+    await user.click(await screen.findByRole('button', { name: 'Mexican / Tex-Mex' }))
+    await user.type(screen.getByLabelText('Add food blog domain'), 'https://www.budgetbytes.com/some-recipe')
+    await user.click(screen.getByRole('button', { name: /^Add$/ }))
+    await user.type(screen.getByLabelText('Recipe URLs to scrape'), 'https://www.budgetbytes.com/tacos')
+    await user.type(screen.getByLabelText('Manual favorite meals'), 'Beef tacos — plain beef for kids')
+    await user.click(screen.getByRole('button', { name: /Save & Continue/ }))
+
+    await screen.findByRole('heading', { name: /Pantry & weekly staples/ })
+    const householdPatches = calls.filter((call) => call.route === 'PATCH /api/v1/households/current')
+    expect(householdPatches.at(-1)?.body).toMatchObject({
+      preferred_cuisines: ['mexican'],
+      preferred_recipe_sites: ['budgetbytes.com'],
+    })
+    expect(calls.find((call) => call.route === 'POST /api/v1/meals/bulk')?.body).toEqual({
+      entries: ['https://www.budgetbytes.com/tacos', 'Beef tacos — plain beef for kids'],
+      auto_enrich: true,
+    })
+  })
+
+  it('Step 4 saves pantry-on-hand and buy-regularly staples with accurate stock modes', async () => {
+    const user = userEvent.setup()
+    const { routes } = onboardingApi(baseSession(null))
+    const calls = mockApi(routes)
+    renderApp('/onboarding')
+    await completeHouseholdStep(user)
+    await completeAllergyStep(user)
+    await completeFavoritesStep(user)
+
+    expect(screen.getByRole('tab', { name: 'Always in my pantry' })).toHaveAttribute('aria-selected', 'true')
+    await user.click(screen.getByRole('button', { name: 'Select all standard basics' }))
+    expect(screen.getByRole('button', { name: 'Olive oil' })).toHaveAttribute('aria-pressed', 'true')
+    await user.click(screen.getByRole('tab', { name: 'Buy regularly' }))
+    await user.click(screen.getByRole('button', { name: 'Milk' }))
+    await user.click(screen.getByRole('button', { name: /Save Staples & Continue/ }))
+
+    await screen.findByRole('heading', { name: /Where do you shop?/ })
+    const bulk = calls.find((call) => call.route === 'POST /api/v1/staples/bulk')
+    const items = (bulk?.body as { items: { display_name: string; stock_mode: string }[] }).items
+    expect(items).toEqual([
+      expect.objectContaining({ display_name: 'Olive oil', stock_mode: 'always_on_hand' }),
+      expect.objectContaining({ display_name: 'Salt', stock_mode: 'always_on_hand' }),
+      expect.objectContaining({ display_name: 'Milk', stock_mode: 'buy_regularly' }),
+    ])
+  })
+
+  it('Step 5 discovers stores by ZIP, renders real logos, and saves selected stores', async () => {
+    const user = userEvent.setup()
+    const { routes } = onboardingApi(baseSession(null))
+    const calls = mockApi(routes)
+    renderApp('/onboarding')
+    await reachStoresStep(user)
+
+    await user.type(screen.getByLabelText('ZIP code'), '04101')
+    await user.click(screen.getByRole('button', { name: 'Find local stores' }))
+    const aldi = await screen.findByRole('button', { name: /Aldi/ })
+    expect(aldi.querySelector('img[data-store-emblem="aldi"]')).toHaveAttribute('src', 'https://example.com/aldi-logo.png')
+    expect(within(aldi).getByText(/Digital Cart/)).toBeInTheDocument()
+    await user.click(aldi)
+    await user.click(screen.getByRole('button', { name: 'Finish & Build My First Week' }))
 
     await waitFor(() => expect(calls.some((call) => call.route === 'POST /api/v1/households/stores/bulk')).toBe(true))
     const bulk = calls.find((call) => call.route === 'POST /api/v1/households/stores/bulk')
-    const stores = (bulk?.body as { stores: { name: string }[] }).stores
-    expect(stores.map((store) => store.name)).toEqual(['Aldi'])
+    expect((bulk?.body as { stores: unknown[] }).stores).toEqual([
+      expect.objectContaining({ chain_slug: 'aldi', logo_url: 'https://example.com/aldi-logo.png', is_primary_curbside: true }),
+    ])
+    expect(calls.filter((call) => call.route === 'PATCH /api/v1/households/current').at(-1)?.body).toMatchObject({ zip_code: '04101' })
   })
 
-  it('walks through the 5-step wizard and always lands on This Week', async () => {
+  it('hydrates existing people and stores on re-entry without creating duplicates', async () => {
     const user = userEvent.setup()
-    let session = baseSession(null)
-    let staples: Schemas['StapleOut'][] = []
-    const hannaford = { ...storeOut('s1', 'hannaford', 'Hannaford'), is_primary_curbside: true }
-    const aldi = storeOut('s2', 'aldi', 'Aldi')
-    const calls = mockApi({
-      ...commonRoutes(session),
-      'GET /api/v1/households/store-presets': () => ({ status: 200, body: presets }),
-      'GET /api/v1/households/stores': () => ({ status: 200, body: [hannaford, aldi] }),
-      'GET /api/v1/staples/starter-pack': () => ({ status: 200, body: starterPack }),
-      'GET /api/v1/meal-plans/current': () => ({
-        status: 200,
-        body: { week_start_date: '2030-01-06', plan: null },
-      }),
-      'GET /api/v1/deals': () => ({ status: 200, body: { week_start_date: '2030-01-06', deals: [] } }),
-      'PATCH /api/v1/households/current': (body) => {
-        const patch = body as Record<string, unknown>
-        session = {
-          ...session,
-          household: {
-            ...session.household,
-            zip_code: (patch.zip_code as string) ?? session.household.zip_code,
-            allergies: (patch.allergies as string[]) ?? session.household.allergies,
-            dislikes: (patch.dislikes as string[]) ?? session.household.dislikes,
-            allergies_confirmed_at: patch.confirm_allergies
-              ? '2030-01-01T00:00:00Z'
-              : session.household.allergies_confirmed_at,
-          },
-        }
-        return { status: 200, body: session.household }
-      },
-      'POST /api/v1/households/stores/bulk': () => ({
-        status: 201,
-        body: { stores: [hannaford, aldi], created_count: 2, skipped_count: 0 },
-      }),
-      'POST /api/v1/staples/bulk': (body) => {
-        const items = (body as { items: { display_name: string; default_store_id: string | null }[] }).items
-        staples = items.map((item, index) =>
-          stapleOut({ id: `st${index}`, display_name: item.display_name }),
-        )
-        return { status: 201, body: { created: staples, skipped_count: 0 } }
-      },
-      'POST /api/v1/meals/bulk': () => ({
-        status: 201,
-        body: { created_count: 1, skipped_count: 0, meals: [] },
-      }),
-    })
-
+    const { routes, state } = onboardingApi(baseSession(null, { zip_code: '04101' }))
+    const existingPerson = personOut('p-existing', 'Alex', 'adult', { linked_user_id: 'u1' })
+    const existingStore = storeOut('store-existing', 'aldi', 'Aldi')
+    state.people = [existingPerson]
+    state.stores = [existingStore]
+    routes['PATCH /api/v1/households/people/p-existing'] = (body) => {
+      Object.assign(existingPerson, body as object)
+      return { status: 200, body: existingPerson }
+    }
+    routes['PATCH /api/v1/households/stores/store-existing'] = (body) => {
+      Object.assign(existingStore, body as object)
+      return { status: 200, body: existingStore }
+    }
+    const calls = mockApi(routes)
     renderApp('/onboarding')
 
-    // Step 1: enter ZIP, toggle Aldi tile, advance
-    await user.type(await screen.findByLabelText('ZIP code'), '04101')
-    await user.click(screen.getByRole('button', { name: /Aldi/ }))
-    await user.click(screen.getByRole('button', { name: /Next: Allergies/ }))
-    expect(calls.find((c) => c.route === 'PATCH /api/v1/households/current')?.body).toMatchObject({
-      zip_code: '04101',
-    })
+    expect(await screen.findByDisplayValue('Alex')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Next: Allergies' }))
+    await screen.findByRole('heading', { name: /Any food allergies/ })
+    expect(calls.some((call) => call.route === 'POST /api/v1/households/people')).toBe(false)
+    expect(calls.some((call) => call.route === 'PATCH /api/v1/households/people/p-existing')).toBe(true)
 
-    // Step 2: no known allergies -> advances to Preferences
-    await user.click(await screen.findByRole('button', { name: /No known allergies/ }))
-    await waitFor(() =>
-      expect(screen.getByText(/Food preferences & weekly rhythm/)).toBeInTheDocument(),
-    )
+    await completeAllergyStep(user)
+    await completeFavoritesStep(user)
+    await completeStaplesStep(user)
+    const aldi = await screen.findByRole('button', { name: /Aldi/ })
+    await waitFor(() => expect(aldi).toHaveAttribute('aria-pressed', 'true'))
+    await user.click(screen.getByRole('button', { name: 'Finish & Build My First Week' }))
+    await waitFor(() => expect(calls.some((call) => call.route === 'PATCH /api/v1/households/stores/store-existing')).toBe(true))
+    expect(calls.find((call) => call.route === 'PATCH /api/v1/households/stores/store-existing')?.body).toMatchObject({ is_primary_curbside: true })
+  })
 
-    // Step 3: skip preferences -> advances to Staples
-    await user.click(screen.getByRole('button', { name: 'Skip' }))
-    await waitFor(() => expect(screen.getByText(/Quick-pick family staples/)).toBeInTheDocument())
+  it('launch screen runs the generation pipeline, polls enrichment, creates shopping, and lands on This Week', async () => {
+    const user = userEvent.setup()
+    const { routes } = onboardingApi(baseSession(null))
+    const calls = mockApi(routes)
+    renderApp('/onboarding')
+    await reachStoresStep(user)
+    await user.type(screen.getByLabelText('ZIP code'), '04101')
+    await user.click(screen.getByRole('button', { name: 'Find local stores' }))
+    await user.click(await screen.findByRole('button', { name: /Aldi/ }))
+    await user.click(screen.getByRole('button', { name: 'Finish & Build My First Week' }))
 
-    // Step 4: check Milk, override its store to Aldi, add freeform Bananas
-    await user.click(screen.getByRole('checkbox', { name: 'Milk' }))
-    await user.selectOptions(screen.getByLabelText('Store for Milk'), 's2')
-    await user.type(screen.getByLabelText('Add custom staple'), 'Bananas')
-    await user.click(screen.getByRole('button', { name: /^Add$/ }))
-    await user.click(screen.getByRole('button', { name: /Save Staples & Continue/ }))
-    await waitFor(() => expect(calls.some((c) => c.route === 'POST /api/v1/staples/bulk')).toBe(true))
-    const staplesBulk = calls.find((c) => c.route === 'POST /api/v1/staples/bulk')
-    const items = (staplesBulk?.body as { items: { display_name: string; default_store_id: string | null }[] }).items
-    expect(items).toHaveLength(2)
-    expect(items.find((i) => i.display_name === 'Milk')?.default_store_id).toBe('s2')
-    expect(items.find((i) => i.display_name === 'Bananas')?.default_store_id).toBe('s1')
-
-    // Step 5: inspiration chip + finish lands on This Week, never /staples
-    await waitFor(() => expect(screen.getByText(/Add a few favorite dinners/)).toBeInTheDocument())
-    await user.click(screen.getByRole('button', { name: 'Beef tacos' }))
-    await user.click(screen.getByRole('button', { name: /Add Dinners & Plan My Week/ }))
-    const mealsBulk = calls.find((c) => c.route === 'POST /api/v1/meals/bulk')
-    expect(mealsBulk?.body).toMatchObject({ auto_enrich: true, entries: ['Beef tacos'] })
     expect(await screen.findByRole('heading', { name: 'This Week' })).toBeInTheDocument()
+    const order = [
+      'POST /api/v1/households/profile/generate',
+      'POST /api/v1/deals/refresh',
+      'POST /api/v1/meal-plans/generate',
+      'POST /api/v1/shopping-lists/generate',
+    ].map((route) => calls.findIndex((call) => call.route === route))
+    expect(order.every((index) => index >= 0)).toBe(true)
+    expect(order).toEqual([...order].sort((a, b) => a - b))
+    expect(calls.some((call) => call.route === 'GET /api/v1/meal-plans/current')).toBe(true)
+  })
+
+  it('launch screen shows Continue to This Week now when recipe enrichment fails', async () => {
+    const user = userEvent.setup()
+    const { routes } = onboardingApi(baseSession(null), { launchStatus: 'failed' })
+    const calls = mockApi(routes)
+    renderApp('/onboarding')
+    await reachStoresStep(user)
+    await user.type(screen.getByLabelText('ZIP code'), '04101')
+    await user.click(screen.getByRole('button', { name: 'Find local stores' }))
+    await user.click(await screen.findByRole('button', { name: /Aldi/ }))
+    await user.click(screen.getByRole('button', { name: 'Finish & Build My First Week' }))
+
+    const continueButton = await screen.findByRole('button', { name: 'Continue to This Week now' })
+    expect(screen.getByText(/could not be prepared yet/)).toBeInTheDocument()
+    await user.click(continueButton)
+    expect(await screen.findByRole('heading', { name: 'This Week' })).toBeInTheDocument()
+    expect(calls.some((call) => call.route === 'POST /api/v1/shopping-lists/generate')).toBe(false)
   })
 
   it('shows and dismisses the quick-start banner on This Week', async () => {
