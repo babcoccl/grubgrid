@@ -1624,7 +1624,7 @@ def _resolve_weekly_choices(
         custom_pre_prep_notes: str | None = None
         reasoning_badge: str | None = None
         matched_ids: list[str] = []
-        planner_choice_rejected = False
+        new_choice_rejected = False
         rejected_new_meal: SlimProposedNewMeal | None = None
         if proposal is not None:
             custom_kid_notes = (
@@ -1644,7 +1644,6 @@ def _resolve_weekly_choices(
                 ):
                     meal_id = candidate_id
                 else:
-                    planner_choice_rejected = True
                     warnings.append(
                         "Rejected an invalid, duplicate, or recently shown meal choice "
                         "from the planner"
@@ -1659,16 +1658,16 @@ def _resolve_weekly_choices(
                 ):
                     new_meal = sanitized
                     used_title_keys.add(title_key)
-                else:
-                    planner_choice_rejected = True
-                    if sanitized is not None and title_key in avoided_title_keys:
+                elif sanitized is not None:
+                    new_choice_rejected = True
+                    if title_key in avoided_title_keys:
                         rejected_new_meal = sanitized
                         warnings.append(
                             "Rejected a recently shown new meal choice from the planner"
                         )
 
         if meal_id is None and new_meal is None:
-            if planner_choice_rejected:
+            if new_choice_rejected:
                 scraped_new = _scraped_new_meal(
                     context,
                     discovery,
