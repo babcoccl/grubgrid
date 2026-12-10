@@ -12,6 +12,7 @@ from app.households.profile import (
     ProfileDinnerNightFact,
     ProfilePersonFact,
 )
+from app.meals.models import Meal
 from app.planner.engine import DiscoveryContext, PlannerContext, _search_queries, _weekly_prompt
 from tests.conftest import ClientFactory
 
@@ -350,6 +351,29 @@ def test_planner_search_themes_never_leak_private_profile_details() -> None:
     assert queries[0] == "easy italian baked chicken dinner recipe"
     assert all("emma" not in query.lower() for query in queries)
     assert all("peanut" not in query.lower() for query in queries)
+
+
+def test_planner_theme_fallback_retains_favorite_protein() -> None:
+    profile = _profile_for_planner()
+    profile.llm_brief.search_query_themes = ["easy italian baked dinner"]
+    favorite = Meal(title="Beef tacos", tags={"proteins": ["beef"]})
+    context = PlannerContext(
+        household=Household(id=uuid.uuid4(), name="Planner House", settings_json={}),
+        week_start_date=date(2026, 12, 6),
+        deals=[],
+        eligible_favorites=[favorite],
+        ingredient_names={},
+        component_names={},
+        allergies=[],
+        dislikes=[],
+        profile=profile,
+    )
+
+    queries = _search_queries(context, desired_new=1, rng=random.Random(1))  # noqa: S311
+
+    assert queries[0] == "easy italian baked dinner recipe"
+    assert "beef" in queries[1]
+    assert "chicken" not in queries[1]
 
 
 def test_planner_theme_queries_retain_preferred_cuisine_for_sale_rerolls() -> None:

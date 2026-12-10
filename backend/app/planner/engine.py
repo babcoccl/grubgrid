@@ -633,11 +633,10 @@ def _search_queries(
         themed = _themed_search_query(search_theme, cuisine)
         if themed not in queries:
             queries.insert(0, themed)
-    protein = "chicken"
+    tags = context.eligible_favorites[0].tags if context.eligible_favorites else {}
+    proteins = tags.get("proteins", []) if isinstance(tags, dict) else []
+    protein = str(proteins[0]) if proteins else "chicken"
     if not queries and desired_new:
-        tags = context.eligible_favorites[0].tags if context.eligible_favorites else {}
-        proteins = tags.get("proteins", []) if isinstance(tags, dict) else []
-        protein = str(proteins[0]) if proteins else "chicken"
         queries.append(f"easy family weeknight {protein} dinner recipe")
         queries.append("quick kid friendly weeknight dinner recipe")
     if appliance:
