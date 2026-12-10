@@ -327,6 +327,10 @@ async def retry_failed_meals(
     for meal in queued:
         meal.enrichment_status = "pending"
         meal.enrichment_error = None
+    # Commit before scheduling: enrichment tasks start eagerly and would otherwise read
+    # the still-uncommitted "failed" status and exit, stranding the meal in pending.
+    await db.commit()
+    for meal in queued:
         schedule_enrichment(
             background_tasks,
             meal.id,
@@ -337,7 +341,6 @@ async def retry_failed_meals(
             meal.enrichment_skip_url_fetch,
             search_provider=search_provider,
         )
-    await db.commit()
     meal_ids = [meal.id for meal in queued]
     return RetryFailedMealsResponse(queued_count=len(queued), meal_ids=meal_ids)
 
