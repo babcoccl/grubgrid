@@ -82,7 +82,7 @@ async def _generate_plan(client: AsyncClient, meal_ids: list[str]) -> dict:
 
     provider = app.dependency_overrides.get(get_llm_provider, get_llm_provider)()
     provider.set_json_fixture("SlimPlannedWeekDraft", fixture)
-    resp = await client.post("/api/v1/meal-plans/generate", json={})
+    resp = await client.post("/api/v1/meal-plans/generate", json={"dinners_count": len(meal_ids)})
     assert resp.status_code == 201, resp.text
     return resp.json()
 
@@ -385,7 +385,7 @@ async def test_generate_merges_meals_staples_deals_and_stores(client: AsyncClien
     store = await _add_hannaford(client)
     beef_ing = {"display_name": "Ground beef", "quantity": 1.0, "unit": "lb", "category": "meat"}
     meal = await _add_meal(client, "Tacos", [beef_ing])
-    await _add_meal(
+    chili = await _add_meal(
         client,
         "Chili",
         [{"display_name": "Ground beef", "quantity": 1.5, "unit": "lbs", "category": "meat"}],
@@ -411,7 +411,7 @@ async def test_generate_merges_meals_staples_deals_and_stores(client: AsyncClien
     )
     assert resp.status_code == 201, resp.text
 
-    plan = await _generate_plan(client, [meal["id"]])
+    plan = await _generate_plan(client, [meal["id"], chili["id"]])
     assert plan["id"]
 
     resp = await client.post("/api/v1/shopping-lists/generate", json={})

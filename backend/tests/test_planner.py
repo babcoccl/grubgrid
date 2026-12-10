@@ -908,7 +908,7 @@ def test_avoided_favorite_title_uses_alternative_favorite() -> None:
     assert choices[1].meal_id == alternative.id
 
 
-def test_discovery_fallback_does_not_use_later_favorite_title() -> None:
+def test_web_fallback_collision_reassigns_later_slot_without_duplicate() -> None:
     context = _unit_context(uuid.uuid4())
     repeated = Meal(
         id=uuid.uuid4(),
@@ -917,26 +917,20 @@ def test_discovery_fallback_does_not_use_later_favorite_title() -> None:
         tags={},
         allergen_flags=[],
     )
-    later = Meal(
-        id=uuid.uuid4(),
-        household_id=uuid.uuid4(),
-        title="Later Favorite",
-        tags={},
-        allergen_flags=[],
-    )
-    context.eligible_favorites.extend([repeated, later])
+    context.eligible_favorites.append(repeated)
     repeated_new = _new_meal("Repeated Favorite", url="https://recipes.example.com/repeated")
-    later_url = "https://recipes.example.com/later-title"
+    later_new = _new_meal("Later Web Dinner", url="https://recipes.example.com/later-web")
+    later_url = "https://recipes.example.com/later-web"
     safe_url = "https://recipes.example.com/safe-web"
     discovery = DiscoveryContext(
         results=[
-            SearchResult(title="Later Favorite", url=later_url, snippet="A future collision."),
+            SearchResult(title="Later Web Dinner", url=later_url, snippet="A future collision."),
             SearchResult(title="Safe Web Dinner", url=safe_url, snippet="Chicken and rice."),
         ],
         scraped={
             later_url: ScrapedRecipe(
                 url=later_url,
-                title="Later Favorite",
+                title="Later Web Dinner",
                 raw_ingredients=["1 lb chicken", "2 cups rice"],
                 instructions="Cook and serve.",
                 prep_minutes=10,
@@ -958,7 +952,7 @@ def test_discovery_fallback_does_not_use_later_favorite_title() -> None:
             "slots": [
                 _slot(1, existing_meal_id=str(repeated.id)),
                 _slot(2, new_meal=repeated_new),
-                _slot(3, existing_meal_id=str(later.id)),
+                _slot(3, new_meal=later_new),
             ]
         }
     )
@@ -968,8 +962,9 @@ def test_discovery_fallback_does_not_use_later_favorite_title() -> None:
     )
 
     assert choices[2].new_meal is not None
-    assert choices[2].new_meal.title == "Safe Web Dinner"
-    assert choices[3].meal_id == later.id
+    assert choices[2].new_meal.title == "Later Web Dinner"
+    assert choices[3].new_meal is not None
+    assert choices[3].new_meal.title == "Safe Web Dinner"
 
 
 def test_duplicate_favorite_title_uses_distinct_alternative() -> None:

@@ -1612,17 +1612,6 @@ def _resolve_weekly_choices(
     drafts_by_day: dict[int, SlimPlannedSlotDraft] = {}
     for slot in draft.slots:
         drafts_by_day.setdefault(slot.day_of_week, slot)
-    future_favorite_title_keys: dict[int, set[str]] = {}
-    for position, day in enumerate(planned_days):
-        future_titles: set[str] = set()
-        for later_day in planned_days[position + 1 :]:
-            future_proposal = drafts_by_day.get(later_day)
-            if future_proposal is None or future_proposal.existing_meal_id is None:
-                continue
-            favorite = context.eligible_by_id.get(future_proposal.existing_meal_id)
-            if favorite is not None:
-                future_titles.add(canonicalize(favorite.title))
-        future_favorite_title_keys[day] = future_titles
     used_meal_ids: set[uuid.UUID] = set()
     used_title_keys: set[str] = set()
     choices: dict[int, ResolvedChoice] = {}
@@ -1657,14 +1646,7 @@ def _resolve_weekly_choices(
                 ):
                     meal_id = candidate_id
                 else:
-                    existing_choice_rejected = candidate is not None and (
-                        candidate_id in avoided_meal_ids
-                        or canonicalize(candidate.title) in avoided_title_keys
-                        or (
-                            candidate_id not in used_meal_ids
-                            and canonicalize(candidate.title) in used_title_keys
-                        )
-                    )
+                    existing_choice_rejected = candidate is not None
                     warnings.append(
                         "Rejected an invalid, duplicate, or recently shown meal choice "
                         "from the planner"
@@ -1699,9 +1681,7 @@ def _resolve_weekly_choices(
                     context,
                     discovery,
                     used_meal_ids,
-                    avoided_title_keys
-                    | used_title_keys
-                    | future_favorite_title_keys.get(day, set()),
+                    avoided_title_keys | used_title_keys,
                 )
                 if scraped_new is not None:
                     new_meal = _sanitize_new_meal(scraped_new, context, discovery, warnings)
