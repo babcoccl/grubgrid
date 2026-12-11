@@ -360,7 +360,7 @@ function onboardingApi(session: Schemas['AuthSessionResponse'], options: { launc
 async function completeHouseholdStep(user: ReturnType<typeof userEvent.setup>) {
   await screen.findByDisplayValue('Alex')
   await user.click(screen.getByRole('button', { name: 'Next: Allergies' }))
-  await screen.findByRole('heading', { name: /Any food allergies/ })
+  await screen.findByRole('heading', { name: /Allergies and Likes/ })
 }
 
 async function completeAllergyStep(user: ReturnType<typeof userEvent.setup>) {
@@ -421,7 +421,7 @@ describe('onboarding flow', () => {
     expect(screen.getByRole('button', { name: 'Sun' })).toHaveAttribute('aria-pressed', 'false')
     await user.click(screen.getByRole('button', { name: 'Next: Allergies' }))
 
-    await screen.findByRole('heading', { name: /Any food allergies/ })
+    await screen.findByRole('heading', { name: /Allergies and Likes/ })
     const peoplePosts = calls.filter((call) => call.route === 'POST /api/v1/households/people')
     expect(peoplePosts.map((call) => call.body)).toEqual([
       expect.objectContaining({ name: 'Alex', role: 'adult', linked_user_id: 'u1' }),
@@ -492,7 +492,7 @@ describe('onboarding flow', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('temporary failure')
     await user.click(screen.getByRole('button', { name: 'Next: Allergies' }))
 
-    await screen.findByRole('heading', { name: /Any food allergies/ })
+    await screen.findByRole('heading', { name: /Allergies and Likes/ })
     const posts = calls.filter((call) => call.route === 'POST /api/v1/households/people').map((call) => (call.body as { name: string }).name)
     expect(posts).toEqual(['Alex', 'Emma', 'Emma'])
     expect(calls.filter((call) => call.route === 'PATCH /api/v1/households/people/p1')).toHaveLength(1)
@@ -519,7 +519,7 @@ describe('onboarding flow', () => {
     await screen.findByDisplayValue('Alex')
     await user.click(screen.getByRole('button', { name: 'Next: Allergies' }))
 
-    await screen.findByRole('heading', { name: /Any food allergies/ })
+    await screen.findByRole('heading', { name: /Allergies and Likes/ })
     const scheduleCall = calls.find((call) => call.route === 'PUT /api/v1/households/schedule')
     const days = (scheduleCall?.body as { days: { day_of_week: number; default_slot_type: string }[] }).days
     expect(days.find((day) => day.day_of_week === 2)?.default_slot_type).toBe('leftovers')
@@ -551,6 +551,12 @@ describe('onboarding flow', () => {
     renderApp('/onboarding')
     await completeHouseholdStep(user)
 
+    expect(await screen.findByRole('heading', { name: 'Allergies and Likes' })).toBeInTheDocument()
+    const memberCard = screen.getByRole('heading', { name: 'Alex' }).closest('article')
+    expect(memberCard).not.toBeNull()
+    expect(within(memberCard!).getByText('Allergies', { selector: 'h4' })).toBeInTheDocument()
+    expect(within(memberCard!).getByText(/Likes & Dislikes/, { selector: 'h4' })).toBeInTheDocument()
+
     await user.click(await screen.findByRole('button', { name: 'Alex allergy peanuts' }))
     await user.click(screen.getByRole('checkbox', { name: /Keep out of all family meals/ }))
     await user.type(screen.getByLabelText('Likes'), 'tacos, salmon')
@@ -580,9 +586,35 @@ describe('onboarding flow', () => {
     await completeAllergyStep(user)
 
     await user.click(await screen.findByRole('button', { name: 'Mexican / Tex-Mex' }))
-    await user.type(screen.getByLabelText('Add food blog domain'), 'https://www.budgetbytes.com/some-recipe')
-    await user.click(screen.getByRole('button', { name: /^Add$/ }))
-    await user.type(screen.getByLabelText('Recipe URLs to scrape'), 'https://www.budgetbytes.com/tacos')
+    const blogInput = screen.getByLabelText('Add food blog domain')
+    await user.type(blogInput, 'https://www.budgetbytes.com/some-recipe')
+    await user.click(within(blogInput.closest('form')!).getByRole('button', { name: 'Add' }))
+    expect(screen.getByText('Recipe URLs', { selector: 'label' })).toBeInTheDocument()
+    expect(screen.queryByText(/to scrape/)).not.toBeInTheDocument()
+
+    // invalid URLs show an inline error and are not added
+    const urlInput = screen.getByLabelText('Recipe URL')
+    const urlForm = urlInput.closest('form')!
+    const urlAddButton = () => within(urlForm).getByRole('button', { name: 'Add' })
+    await user.type(urlInput, 'not-a-url')
+    await user.click(urlAddButton())
+    expect(await screen.findByText(/Enter a full recipe URL/)).toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: 'Added recipe URLs' })).not.toBeInTheDocument()
+
+    // valid URLs append rows to the growing list
+    await user.clear(urlInput)
+    await user.type(urlInput, 'https://www.budgetbytes.com/tacos')
+    await user.click(urlAddButton())
+    const addedList = await screen.findByRole('list', { name: 'Added recipe URLs' })
+    expect(within(addedList).getByText(/budgetbytes\.com\/tacos/)).toBeInTheDocument()
+
+    // removing a URL deletes its row cleanly
+    await user.type(urlInput, 'https://www.seriouseats.com/ramen')
+    await user.click(urlAddButton())
+    expect(within(addedList).getByText(/seriouseats\.com\/ramen/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Remove https://www.seriouseats.com/ramen' }))
+    expect(screen.queryByText(/seriouseats\.com\/ramen/)).not.toBeInTheDocument()
+
     await user.type(screen.getByLabelText('Manual favorite meals'), 'Beef tacos — plain beef for kids')
     await user.click(screen.getByRole('button', { name: /Save & Continue/ }))
 
@@ -607,11 +639,18 @@ describe('onboarding flow', () => {
     await completeAllergyStep(user)
     await completeFavoritesStep(user)
 
+    expect(screen.getByRole('tablist', { name: 'Staple types' })).toBeInTheDocument()
+    expect(screen.getByRole('tabpanel')).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: 'Always in my pantry' })).toHaveAttribute('aria-selected', 'true')
     await user.click(screen.getByRole('button', { name: 'Select all standard basics' }))
     expect(screen.getByRole('button', { name: 'Olive oil' })).toHaveAttribute('aria-pressed', 'true')
+    // live per-tab selection count badge appears on the pantry tab
+    expect(within(screen.getByRole('tab', { name: /Always in my pantry/ })).getByText('2')).toBeInTheDocument()
     await user.click(screen.getByRole('tab', { name: 'Buy regularly' }))
+    // switching tabs swaps panel contents cleanly
+    expect(screen.queryByRole('button', { name: 'Olive oil' })).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Milk' }))
+    expect(within(screen.getByRole('tab', { name: /Buy regularly/ })).getByText('1')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /Save Staples & Continue/ }))
 
     await screen.findByRole('heading', { name: /Where do you shop?/ })
@@ -667,7 +706,7 @@ describe('onboarding flow', () => {
 
     expect(await screen.findByDisplayValue('Alex')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Next: Allergies' }))
-    await screen.findByRole('heading', { name: /Any food allergies/ })
+    await screen.findByRole('heading', { name: /Allergies and Likes/ })
     expect(calls.some((call) => call.route === 'POST /api/v1/households/people')).toBe(false)
     expect(calls.some((call) => call.route === 'PATCH /api/v1/households/people/p-existing')).toBe(true)
 
@@ -751,14 +790,11 @@ describe('onboarding flow', () => {
     expect(calls.some((call) => call.route === 'POST /api/v1/shopping-lists/generate')).toBe(true)
   })
 
-  it('does not start sample planning after Continue to This Week now', async () => {
+  it('never shows Continue to This Week now during normal active generation', async () => {
     const user = userEvent.setup()
     const { routes } = onboardingApi(baseSession(null))
-    let resolveDeals!: () => void
-    routes['POST /api/v1/deals/refresh'] = () => new Promise<HandlerResult>((resolve) => {
-      resolveDeals = () => resolve({ status: 200, body: { week_start_date: '2030-01-06', refreshed_count: 1, cached_count: 0, deals_stored: 1, warnings: [] } })
-    })
-    const calls = mockApi(routes)
+    routes['POST /api/v1/deals/refresh'] = () => new Promise<HandlerResult>(() => {})
+    mockApi(routes)
     renderApp('/onboarding')
     await reachStoresStep(user)
     await user.type(screen.getByLabelText('ZIP code'), '04101')
@@ -770,13 +806,11 @@ describe('onboarding flow', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Finish & Build My First Week' }))
       await act(async () => {})
       expect(screen.getByRole('heading', { name: 'Building your first week' })).toBeInTheDocument()
-      act(() => vi.advanceTimersByTime(25_000))
-
-      fireEvent.click(screen.getByRole('button', { name: 'Continue to This Week now' }))
-      resolveDeals()
-      await act(async () => {})
-
-      expect(calls.some((call) => call.route === 'POST /api/v1/meal-plans/generate')).toBe(false)
+      // even well past the old 25s mark, normal active generation never reveals the early-exit button
+      act(() => vi.advanceTimersByTime(30_000))
+      expect(screen.queryByRole('button', { name: 'Continue to This Week now' })).not.toBeInTheDocument()
+      expect(screen.getByText('This usually takes less than a minute.')).toBeInTheDocument()
+      expect(screen.getByRole('heading', { name: 'Building your first week' })).toBeInTheDocument()
     } finally {
       vi.useRealTimers()
     }
@@ -798,6 +832,24 @@ describe('onboarding flow', () => {
     await user.click(continueButton)
     expect(await screen.findByRole('heading', { name: 'This Week' })).toBeInTheDocument()
     expect(calls.some((call) => call.route === 'POST /api/v1/shopping-lists/generate')).toBe(false)
+  })
+
+  it('launch screen shows Continue to This Week now on a fatal pipeline error', async () => {
+    const user = userEvent.setup()
+    const { routes } = onboardingApi(baseSession(null))
+    routes['POST /api/v1/meal-plans/generate'] = () => ({ status: 500, body: { detail: 'planner exploded' } })
+    mockApi(routes)
+    renderApp('/onboarding')
+    await reachStoresStep(user)
+    await user.type(screen.getByLabelText('ZIP code'), '04101')
+    await user.click(screen.getByRole('button', { name: 'Find local stores' }))
+    await user.click(await screen.findByRole('button', { name: /Aldi/ }))
+    await user.click(screen.getByRole('button', { name: 'Finish & Build My First Week' }))
+
+    const continueButton = await screen.findByRole('button', { name: 'Continue to This Week now' })
+    expect(screen.getByText(/planner exploded|Could not generate/)).toBeInTheDocument()
+    await user.click(continueButton)
+    expect(await screen.findByRole('heading', { name: 'This Week' })).toBeInTheDocument()
   })
 
   it('shows and dismisses the quick-start banner on This Week', async () => {

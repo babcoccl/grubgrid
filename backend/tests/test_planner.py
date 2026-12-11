@@ -530,6 +530,55 @@ async def test_llm_failure_preserves_existing_plan_and_empty_search_still_plans(
     assert sum(slot["meal_id"] is not None for slot in current["slots"]) == 5
 
 
+async def test_empty_replacement_preserves_existing_week(
+    client: AsyncClient,
+    llm_provider: StubLLMProvider,
+    search_provider: StubSearchProvider,
+) -> None:
+    await _register(client, "empty-replacement@example.com")
+    favorites = [
+        await _add_meal(
+            client,
+            f"Peanut chicken {index}",
+            ingredients=["Peanut butter"],
+            protein="peanut",
+        )
+        for index in range(5)
+    ]
+    llm_provider.set_json_fixture(
+        "SlimPlannedWeekDraft",
+        {"slots": [_slot(day, existing_meal_id=favorites[day - 1]["id"]) for day in range(1, 6)]},
+    )
+    first = await _generate(client)
+    before = {
+        slot["day_of_week"]: (slot["id"], slot["meal_id"])
+        for slot in first["slots"]
+        if slot["meal_id"] is not None
+    }
+    assert len(before) == 5
+
+    resp = await client.patch("/api/v1/households/current", json={"allergies": ["peanuts"]})
+    assert resp.status_code == 200, resp.text
+    llm_provider.set_json_fixture("SlimPlannedWeekDraft", {"slots": []})
+    search_provider._results = []  # noqa: SLF001 - offline resilience fixture
+    resp = await client.post(
+        "/api/v1/meal-plans/generate",
+        json={"replace_locked": True, "avoid_current_plan": False},
+    )
+    assert resp.status_code == 409, resp.text
+    assert "existing week was left unchanged" in resp.json()["detail"]
+
+    current = (await client.get("/api/v1/meal-plans/current")).json()["plan"]
+    assert current["id"] == first["id"]
+    assert current["status"] == first["status"]
+    after = {
+        slot["day_of_week"]: (slot["id"], slot["meal_id"])
+        for slot in current["slots"]
+        if slot["meal_id"] is not None
+    }
+    assert after == before
+
+
 async def test_single_night_reroll_changes_only_target_and_locked_plan_allows_edit(
     client: AsyncClient, llm_provider: StubLLMProvider
 ) -> None:

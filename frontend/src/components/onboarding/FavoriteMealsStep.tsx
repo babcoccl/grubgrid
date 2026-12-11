@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, ArrowRight, Plus } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Plus, X } from 'lucide-react'
 import { useState } from 'react'
 
 import { api, errorMessage } from '../../api/client'
@@ -15,7 +15,9 @@ export function FavoriteMealsStep({ onBack, onDone }: { onBack: () => void; onDo
   const [cuisines, setCuisines] = useState<string[]>(session?.household.preferred_cuisines ?? [])
   const [sites, setSites] = useState<string[]>(session?.household.preferred_recipe_sites ?? [])
   const [siteInput, setSiteInput] = useState('')
-  const [recipeUrls, setRecipeUrls] = useState('')
+  const [recipeUrlList, setRecipeUrlList] = useState<string[]>([])
+  const [recipeUrlInput, setRecipeUrlInput] = useState('')
+  const [recipeUrlError, setRecipeUrlError] = useState<string | null>(null)
   const [favoriteMeals, setFavoriteMeals] = useState('')
 
   const cuisinesQuery = useQuery({
@@ -33,8 +35,33 @@ export function FavoriteMealsStep({ onBack, onDone }: { onBack: () => void; onDo
     setSiteInput('')
   }
 
+  const isValidUrl = (value: string) => {
+    if (!/^https?:\/\//i.test(value)) return false
+    try {
+      new URL(value)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  const addRecipeUrls = (raw: string) => {
+    const entries = raw.split(/\s+/).map((entry) => entry.trim()).filter(Boolean)
+    if (!entries.length) return
+    const invalid = entries.filter((entry) => !isValidUrl(entry))
+    if (invalid.length) {
+      setRecipeUrlError('Enter a full recipe URL starting with https:// or http://')
+      return
+    }
+    setRecipeUrlError(null)
+    setRecipeUrlList((current) => unique([...current, ...entries]).slice(0, 30))
+    setRecipeUrlInput('')
+  }
+
+  const pendingInputUrls = recipeUrlInput.split(/\s+/).map((entry) => entry.trim()).filter((entry) => entry && isValidUrl(entry))
   const mealEntries = () => unique([
-    ...recipeUrls.split('\n'),
+    ...recipeUrlList,
+    ...pendingInputUrls,
     ...favoriteMeals.split('\n'),
   ]).slice(0, 30)
 
@@ -91,7 +118,51 @@ export function FavoriteMealsStep({ onBack, onDone }: { onBack: () => void; onDo
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <label className="block text-sm font-medium">Recipe URLs to scrape<textarea className="input mt-1 min-h-32" placeholder="https://www.budgetbytes.com/..." value={recipeUrls} onChange={(event) => setRecipeUrls(event.target.value)} /></label>
+        <div>
+          <label htmlFor="recipe-url-input" className="block text-sm font-medium">Recipe URLs</label>
+          <form className="mt-1 flex gap-2" onSubmit={(event) => { event.preventDefault(); addRecipeUrls(recipeUrlInput) }}>
+            <input
+              id="recipe-url-input"
+              className="input min-w-0 flex-1"
+              type="text"
+              inputMode="url"
+              aria-label="Recipe URL"
+              placeholder="https://www.budgetbytes.com/..."
+              value={recipeUrlInput}
+              onChange={(event) => { setRecipeUrlInput(event.target.value); setRecipeUrlError(null) }}
+              onPaste={(event) => {
+                const text = event.clipboardData.getData('text')
+                if (/\s/.test(text.trim())) {
+                  // single-line inputs strip pasted newlines, so handle batch pastes before the browser merges the links
+                  event.preventDefault()
+                  const input = event.currentTarget
+                  const start = input.selectionStart ?? recipeUrlInput.length
+                  const end = input.selectionEnd ?? recipeUrlInput.length
+                  // a paste replaces the current selection; keep each whitespace-separated remainder
+                  // token only when it is itself a complete valid URL — partial draft fragments must
+                  // not merge into an unintended link or block the pasted batch
+                  const remainder = (recipeUrlInput.slice(0, start) + recipeUrlInput.slice(end)).trim()
+                  const kept = remainder.split(/\s+/).filter((token) => token && isValidUrl(token))
+                  addRecipeUrls([...kept, text].join(' '))
+                }
+              }}
+            />
+            <button type="submit" className="btn btn-secondary shrink-0"><Plus className="size-4" aria-hidden="true" />Add</button>
+          </form>
+          {recipeUrlError && <p role="alert" className="mt-1 text-xs text-red-600 dark:text-red-400">{recipeUrlError}</p>}
+          {recipeUrlList.length > 0 ? (
+            <ul aria-label="Added recipe URLs" className="mt-2 space-y-1.5">
+              {recipeUrlList.map((url) => (
+                <li key={url} className="flex items-center justify-between gap-2 rounded-lg border border-stone-200 bg-stone-50 px-2.5 py-1.5 text-xs dark:border-stone-800 dark:bg-stone-950/40">
+                  <span className="min-w-0 flex-1 truncate"><strong>{(() => { try { return new URL(url).hostname } catch { return url } })()}</strong> {url}</span>
+                  <button type="button" className="shrink-0 rounded-full p-0.5 text-stone-500 hover:bg-stone-200 hover:text-stone-800 dark:hover:bg-stone-800 dark:hover:text-stone-200" aria-label={`Remove ${url}`} onClick={() => setRecipeUrlList((current) => current.filter((item) => item !== url))}><X className="size-3.5" aria-hidden="true" /></button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="muted mt-1 text-xs">Paste a link and click Add — repeat for as many recipes as you'd like.</p>
+          )}
+        </div>
         <div>
           <label className="block text-sm font-medium">Manual favorite meals<textarea className="input mt-1 min-h-32" placeholder={'Beef tacos — plain beef for kids, frozen Spanish rice\nSheet-pan chicken & broccoli'} value={favoriteMeals} onChange={(event) => setFavoriteMeals(event.target.value)} /></label>
           <div className="mt-2 flex flex-wrap gap-2">

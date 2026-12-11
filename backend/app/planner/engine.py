@@ -2334,6 +2334,18 @@ async def _generate_plan_impl(
         existing_slots_by_key = {
             (slot.day_of_week, slot.meal_period): slot for slot in existing_slots
         }
+    replacement_planned_count = sum(
+        1
+        for day in planned_days
+        if (choice := choices.get(day)) is not None
+        and choice.slot_type == "planned_meal"
+        and (choice.meal_id is not None or choice.new_meal is not None)
+    )
+    if existing is not None and previous_meal_ids and replacement_planned_count == 0:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Planner could not find any replacement dinners; the existing week was left unchanged.",
+        )
     plan.status = "draft"
     plan.locked_at = None
     plan.generation_summary = {

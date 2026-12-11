@@ -193,12 +193,22 @@ describe('weekly meal planner', () => {
   it('plans a week and renders meals, badges, kid forks, and pre-prep notes', async () => {
     const user = userEvent.setup()
     let currentPlan: Plan | null = null
+    let enrichDone = false
     const generated = makePlan()
+    const planWithEnrichment = () => {
+      if (!enrichDone) return currentPlan
+      return currentPlan && {
+        ...currentPlan,
+        slots: currentPlan.slots.map((s) =>
+          s.meal?.enrichment_status === 'pending' ? { ...s, meal: { ...s.meal, enrichment_status: 'ready' as const } } : s,
+        ),
+      }
+    }
     const calls = mockApi({
       ...baseRoutes(null),
       'GET /api/v1/meal-plans/current': () => ({
         status: 200,
-        body: { week_start_date: weekStart, plan: currentPlan },
+        body: { week_start_date: weekStart, plan: planWithEnrichment() },
       }),
       'POST /api/v1/meal-plans/generate': () => {
         currentPlan = generated
@@ -208,7 +218,18 @@ describe('weekly meal planner', () => {
     renderApp()
 
     await user.click(await screen.findByRole('button', { name: 'Plan My Week' }))
-    expect(await screen.findByRole('link', { name: 'Taco Night' })).toBeInTheDocument()
+
+    // animated step-by-step progress view shows live meal titles while recipes are pending
+    const progress = await screen.findByRole('status', { name: 'Planning this week' })
+    expect(progress).toHaveTextContent('Planning your weekly lineup')
+    expect(progress).toHaveTextContent('Writing full recipes & matching dish photos')
+    expect(progress).toHaveTextContent('Sheet Pan Chicken')
+    expect(progress).toHaveTextContent('1 of 2 ready')
+
+    // cards reveal automatically once every recipe finishes enriching
+    enrichDone = true
+    expect(await screen.findByRole('link', { name: 'Taco Night' }, { timeout: 4000 })).toBeInTheDocument()
+    expect(screen.queryByRole('status', { name: 'Planning this week' })).not.toBeInTheDocument()
     expect(screen.getByText('Sheet Pan Chicken')).toBeInTheDocument()
     expect(screen.getByText('Family favorite on sale')).toBeInTheDocument()
     expect(screen.getByText(/Chicken thighs \$1\.99\/lb/)).toBeInTheDocument()
@@ -220,7 +241,6 @@ describe('weekly meal planner', () => {
     await user.click(within(monday).getByRole('button', { name: 'Pre-Prep' }))
     expect(screen.getByText(/Chop toppings ahead/)).toBeInTheDocument()
     expect(screen.getByText('New Idea')).toBeInTheDocument()
-    expect(screen.getByText('Preparing recipe details…')).toBeInTheDocument()
     expect(calls.find((call) => call.route === 'POST /api/v1/meal-plans/generate')?.body).toMatchObject({
       week_start_date: weekStart,
       use_deals: true,
@@ -493,13 +513,14 @@ describe('weekly meal planner', () => {
     const { container } = renderApp()
 
     await user.click(await screen.findByRole('button', { name: 'Plan My Week' }))
-    const status = await screen.findByRole('status')
-    expect(status).toHaveAttribute('aria-live', 'polite')
-    expect(status).toHaveTextContent('Checking this week’s store deals…')
-    expect(container.querySelectorAll('.skeleton-shimmer').length).toBeGreaterThan(0)
+    const status = await screen.findByRole('status', { name: 'Planning this week' })
+    expect(status).toHaveTextContent('Planning your weekly lineup')
+    expect(status).toHaveTextContent('Writing full recipes & matching dish photos')
+    expect(container.querySelectorAll('.skeleton-shimmer')).toHaveLength(0)
 
     finishGenerate()
-    expect(await screen.findByRole('link', { name: 'Taco Night' })).toBeInTheDocument()
+    // generated plan still has a pending recipe, so the progress view stays until enrichment finishes
+    expect(await screen.findByText('Sheet Pan Chicken')).toBeInTheDocument()
   })
 
   it('shows skipped nights in a compact editable strip below planned dinners', async () => {
