@@ -135,7 +135,12 @@ export function FavoriteMealsStep({ onBack, onDone }: { onBack: () => void; onDo
                 if (/\s/.test(text.trim())) {
                   // single-line inputs strip pasted newlines, so handle batch pastes before the browser merges the links
                   event.preventDefault()
-                  addRecipeUrls((recipeUrlInput.trim() ? `${recipeUrlInput.trim()} ` : '') + text)
+                  const input = event.currentTarget
+                  const start = input.selectionStart ?? recipeUrlInput.length
+                  const end = input.selectionEnd ?? recipeUrlInput.length
+                  // a paste replaces the current selection, so only the unselected remainder is kept
+                  const remainder = (recipeUrlInput.slice(0, start) + recipeUrlInput.slice(end)).trim()
+                  addRecipeUrls((remainder ? `${remainder} ` : '') + text)
                 }
               }}
             />
