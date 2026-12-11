@@ -980,7 +980,7 @@ def test_avoided_favorite_prefers_distinct_discovery_over_repeat_fallback() -> N
             distinct_url: ScrapedRecipe(
                 url=distinct_url,
                 title="Fresh Web Dinner",
-                raw_ingredients=["1 lb chicken", "2 cups rice"],
+                raw_ingredients=["1 lb chicken", "2 cups rice", "1 tbsp oil", "1 tsp salt"],
                 instructions="Cook and serve.",
                 prep_minutes=10,
                 cook_minutes=25,
@@ -1061,7 +1061,7 @@ def test_web_fallback_collision_reassigns_later_slot_without_duplicate() -> None
             later_url: ScrapedRecipe(
                 url=later_url,
                 title="Later Web Dinner",
-                raw_ingredients=["1 lb chicken", "2 cups rice"],
+                raw_ingredients=["1 lb chicken", "2 cups rice", "1 tbsp oil", "1 tsp salt"],
                 instructions="Cook and serve.",
                 prep_minutes=10,
                 cook_minutes=25,
@@ -1069,7 +1069,7 @@ def test_web_fallback_collision_reassigns_later_slot_without_duplicate() -> None
             safe_url: ScrapedRecipe(
                 url=safe_url,
                 title="Safe Web Dinner",
-                raw_ingredients=["1 lb chicken", "2 cups rice"],
+                raw_ingredients=["1 lb chicken", "2 cups rice", "1 tbsp oil", "1 tsp salt"],
                 instructions="Cook and serve.",
                 prep_minutes=10,
                 cook_minutes=25,
@@ -1161,7 +1161,7 @@ def test_duplicate_favorite_title_uses_web_when_no_distinct_favorite() -> None:
             fresh_url: ScrapedRecipe(
                 url=fresh_url,
                 title="Fresh Web Dinner",
-                raw_ingredients=["1 lb chicken", "2 cups rice"],
+                raw_ingredients=["1 lb chicken", "2 cups rice", "1 tbsp oil", "1 tsp salt"],
                 instructions="Cook and serve.",
                 prep_minutes=10,
                 cook_minutes=25,
@@ -1218,7 +1218,7 @@ def test_scraped_fallback_skips_avoided_source_url_when_renamed() -> None:
             repeated_url: ScrapedRecipe(
                 url=repeated_url,
                 title="Renamed Favorite",
-                raw_ingredients=["1 lb chicken", "2 cups rice"],
+                raw_ingredients=["1 lb chicken", "2 cups rice", "1 tbsp oil", "1 tsp salt"],
                 instructions="Cook and serve.",
                 prep_minutes=10,
                 cook_minutes=25,
@@ -1226,7 +1226,7 @@ def test_scraped_fallback_skips_avoided_source_url_when_renamed() -> None:
             distinct_url: ScrapedRecipe(
                 url=distinct_url,
                 title="Distinct Web Dinner",
-                raw_ingredients=["1 lb chicken", "2 cups rice"],
+                raw_ingredients=["1 lb chicken", "2 cups rice", "1 tbsp oil", "1 tsp salt"],
                 instructions="Cook and serve.",
                 prep_minutes=10,
                 cook_minutes=25,
@@ -1275,7 +1275,7 @@ def test_planner_new_meal_rejects_avoided_source_url_when_renamed() -> None:
             repeated_url: ScrapedRecipe(
                 url=repeated_url,
                 title="Renamed Favorite",
-                raw_ingredients=["1 lb chicken", "2 cups rice"],
+                raw_ingredients=["1 lb chicken", "2 cups rice", "1 tbsp oil", "1 tsp salt"],
                 instructions="Cook and serve.",
                 prep_minutes=10,
                 cook_minutes=25,
@@ -1283,7 +1283,7 @@ def test_planner_new_meal_rejects_avoided_source_url_when_renamed() -> None:
             distinct_url: ScrapedRecipe(
                 url=distinct_url,
                 title="Distinct Web Dinner",
-                raw_ingredients=["1 lb chicken", "2 cups rice"],
+                raw_ingredients=["1 lb chicken", "2 cups rice", "1 tbsp oil", "1 tsp salt"],
                 instructions="Cook and serve.",
                 prep_minutes=10,
                 cook_minutes=25,
@@ -1363,7 +1363,7 @@ def test_duplicate_new_meal_title_falls_back_to_distinct_discovery_recipe() -> N
             distinct_url: ScrapedRecipe(
                 url=distinct_url,
                 title="Distinct Dinner",
-                raw_ingredients=["1 lb chicken", "2 cups rice"],
+                raw_ingredients=["1 lb chicken", "2 cups rice", "1 tbsp oil", "1 tsp salt"],
                 instructions="Cook and serve.",
                 prep_minutes=10,
                 cook_minutes=25,
@@ -1678,13 +1678,13 @@ async def test_reroll_new_fallback_skips_saved_recipe_copy(
             copy_url: ScrapedRecipe(
                 url=copy_url,
                 title="Other Favorite",
-                raw_ingredients=["1 lb chicken", "2 cups rice"],
+                raw_ingredients=["1 lb chicken", "2 cups rice", "1 tbsp oil", "1 tsp salt"],
                 instructions="Cook and serve.",
             ),
             fresh_url: ScrapedRecipe(
                 url=fresh_url,
                 title="Fresh Replacement",
-                raw_ingredients=["1 lb chicken", "2 cups rice"],
+                raw_ingredients=["1 lb chicken", "2 cups rice", "1 tbsp oil", "1 tsp salt"],
                 instructions="Cook and serve.",
             ),
         }
@@ -2137,7 +2137,7 @@ def _scraped_dinner(url: str, title: str) -> ScrapedRecipe:
     return ScrapedRecipe(
         url=url,
         title=title,
-        raw_ingredients=["1 lb chicken", "2 cups rice"],
+        raw_ingredients=["1 lb chicken", "2 cups rice", "1 tbsp oil", "1 tsp salt"],
         instructions="Cook and serve.",
         prep_minutes=10,
         cook_minutes=25,
