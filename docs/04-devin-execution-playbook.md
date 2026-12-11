@@ -1,8 +1,8 @@
 # SupperGrid — Devin.ai Execution Playbook & Prompt Template
 
-> **Status:** Approved Baseline v1  
+> **Status:** Approved Baseline v2 (Added GPU Outpost Live-LLM Verification Policy)  
 > **Repository:** `babcoccl/grubgrid`  
-> **Last Updated:** 2026-12-06
+> **Last Updated:** 2026-12-11
 
 ---
 
@@ -44,6 +44,19 @@ Every implementation increment in SupperGrid follows a repeatable, human-gated l
 | **Phase 2B** (`PHASE-2B`) — Deterministic Allergen & Hidden-Ingredient Safety Engine | **Higher** | Safety-critical rule engine, taxonomy normalization, allergen-scoped negations, and exhaustive edge-case tests |
 | **Phase 2C** (`PHASE-2C`) — Taste Profile & Weekly Deal Insights Dashboard | **Lite** | Clean tenant-scoped SQL aggregations + Warm Kitchen summary cards (zero DB migrations) |
 
+### Mandatory GPU Outpost Live-LLM Verification Policy
+Offline `StubLLMProvider` fixtures verify plumbing and schema contracts, **not** how our real local model (`Qwen3.6-27B`, `LLM_DISABLE_THINKING=true`) interprets prompt edits.
+
+- **When to attach the GPU Outpost:** **ALWAYS** attach the local GPU Outpost to any Devin session that modifies:
+  - LLM system/user prompts (`backend/app/planner/engine.py`, `backend/app/meals/enrichment.py`, `backend/app/households/profile.py`, or future Vision-LLM parsers),
+  - Pydantic response schemas passed to `LLMProvider.complete_json(...)`,
+  - Sampling parameters or `OpenAILLMAdapter` (`backend/app/adapters/llm/`).
+- **Required Outpost Verification Before Opening PR:**
+  1. Run against the live local `llama.cpp` endpoint using an **isolated throwaway local Postgres DB** (NEVER touch production Synology DB or `suppergrid.com`).
+  2. Match production Synology flags (`LLM_DISABLE_THINKING=true`, and `LLM_MIN_P=0.05` if enabled) via `backend/scripts/stress_test_llm.py --disable-thinking` (and `backend/scripts/variety_bench_llm.py` when planner variety/ratio behavior changes) plus targeted live checks of the exact changed prompt/schema.
+  3. Confirm real model output has valid JSON on first pass, non-empty recipe steps/ingredients, zero hard-allergen violations, and expected latency—and include a **sanitized** summary of observed live outputs/metrics in the PR description.
+  4. **Never compromise CI determinism or sanitization:** `pytest` and Playwright CI stay 100% offline, and zero LAN IPs, GPU hostnames, credentials, or temp JSON output files may ever be committed.
+
 ---
 
 ## 3. Templated Devin.ai Task Prompt
@@ -72,7 +85,8 @@ Before writing any code, read:
 3. Implement ONLY what is specified in `docs/specs/<SPEC_FILENAME>.md`. Do not refactor unrelated files or add unrequested features.
 4. Keep backend (`backend/`) and frontend (`frontend/`) types strictly in sync—regenerate OpenAPI TypeScript types if any API contract changed.
 5. Ensure all unit and integration tests run fully offline using stub/fixture adapters (no live LLM, SearXNG, or grocery site calls in tests).
-6. Run every applicable check listed in `AGENTS.md` (backend: `ruff`, `mypy`, `pytest`, Alembic migration check; frontend: `gen:api-types`, `lint`, `typecheck`, `test`, `build`) and fix all failures.
+6. *(When modifying LLM prompts, LLM response schemas, or `OpenAILLMAdapter`)* Attach the GPU Outpost and run live verification (`backend/scripts/stress_test_llm.py --disable-thinking` and/or targeted live smoke tests against an isolated throwaway DB — NEVER production!) confirming real model output quality, non-empty steps/ingredients, and zero allergen regressions; report sanitized metrics in the PR description without committing any host/IP/temp files.
+7. Run every applicable check listed in `AGENTS.md` (backend: `ruff`, `mypy`, `pytest`, Alembic migration check; frontend: `gen:api-types`, `lint`, `typecheck`, `test`, `build`) and fix all failures.
 
 ## Mandatory Self-Review Before Opening PR
 Before creating the Pull Request, inspect your complete diff (`git diff main...HEAD`) and explicitly verify:
@@ -100,5 +114,6 @@ Before creating the Pull Request, inspect your complete diff (`git diff main...H
 - [ ] Alembic migration is clean, backward-safe, and does not break existing tables.
 - [ ] `household_id` isolation is enforced on every endpoint and query.
 - [ ] All CI checks pass (`ruff`, `mypy`, `pytest`, `tsc`, `vitest`, `vite build`).
+- [ ] *(If PR changes LLM prompts, schemas, or sampling)* Sanitized live GPU Outpost verification results are included in the PR description.
 - [ ] Frontend UX remains low-friction and clean on both mobile and desktop widths.
 - [ ] Any architectural or schema deviations are documented back into `docs/` or a new ADR.

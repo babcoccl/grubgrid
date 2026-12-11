@@ -10,7 +10,7 @@
 | **2** | `HARDEN-2` | `docs/specs/harden-2-frontend-mobile-a11y-and-ux-hardening.md` | `feat/harden-2-frontend-mobile-a11y-and-ux-hardening` | **Lite** | No *(100% offline Vitest + Playwright E2E)* |
 | **3** | `HARDEN-3` | `docs/specs/harden-3-planner-warnings-and-llm-throughput.md` | `feat/harden-3-planner-warnings-and-llm-throughput` | **Lite** | No *(100% offline pytest + E2E; tiny backend/config polish)* |
 | **4** | `HARDEN-4` | `docs/specs/harden-4-planner-fallback-references-and-compact-cards.md` | `feat/harden-4-planner-fallback-and-compact-cards` | **Lite** | No *(100% offline pytest + vitest + E2E; zero migrations)* |
-| **5** | `HARDEN-5` | `docs/specs/harden-5-enrichment-steps-guard-and-fallback.md` | `fix/harden-5-enrichment-steps-regression` | **Lite** | No *(100% offline pytest + vitest + E2E; zero migrations)* |
+| **5** | `HARDEN-5` | `docs/specs/harden-5-enrichment-steps-guard-and-fallback.md` | `fix/harden-5-enrichment-steps-regression` | **Lite** | **Yes — attach GPU Outpost!** *(live `Qwen3.6-27B` enrichment check with `LLM_DISABLE_THINKING=true`)* |
 
 ---
 
@@ -201,14 +201,16 @@ Before writing any code, read:
    - **Structural Enforcement on `MealEnrichmentResult` (`backend/app/meals/enrichment.py`):** Remove `default_factory=list` from `components` and `ingredients` and enforce `min_length=1` so both appear in JSON Schema `"required"`; add `@model_validator(mode="after")` requiring at least one `role == "main"` component and non-empty `instructions` (`>= 15` chars) on every `role == "main"` / `prep_style == "from_scratch"` component. Update `default_meal_enrichment_fixture()` in `backend/app/core/deps.py` (and any affected test fixtures) so fixtures include real numbered instructions.
    - **Fix `complete_dinner_instruction` Ambiguity (`backend/app/meals/enrichment.py`):** Remove `"keep it as-is"` wording and explicitly instruct the LLM to ALWAYS output full ingredients and numbered cooking steps in `components` even for all-in-one meals, only adding extra `role='side'` components when a main dish lacks a vegetable or starch.
    - **Clean `MealDetailPage.tsx` Fallback:** Never leak raw `"AI-planned meal brief:"` text under `"Kitchen Notes"`; when `components.length === 0` and `raw_input` is an internal brief, show a plain-English message with a 1-click `Write full recipe` button wired to `enrich.mutate()` (while keeping `Kitchen Notes` for real user-written notes).
-5. Keep all tests 100% offline and pass EVERY quality gate in `AGENTS.md` (backend, frontend, extension, and `scripts/run_e2e.sh` 31/31 green!).
+5. **Live GPU Outpost Verification (Required):** With the GPU Outpost attached (`LLM_BASE_URL` / `LLM_MODEL`, `LLM_DISABLE_THINKING=true`, isolated throwaway local DB — NEVER production!), run `backend/scripts/stress_test_llm.py --disable-thinking --scenarios A,B` and a targeted live enrichment check on all-in-one briefs (*Sheet Pan Honey Garlic Salmon* with carrots & broccoli; *One-Pot Creamy Tuscan Chicken* with sun-dried tomatoes & spinach) plus a standalone main (*Garlic Herb Pork Chops*) to confirm real `Qwen3.6-27B` emits full numbered cooking steps, ingredients, kid forks, and sides on standalone mains. **STRICT SANITIZATION:** Never commit LAN IPs, GPU hostnames, credentials, or temp output files!
+6. Keep all automated tests (`pytest`, `vitest`, `scripts/run_e2e.sh`) 100% offline and pass EVERY quality gate in `AGENTS.md` (including 31/31 Playwright E2E green!).
 
 ## Mandatory Self-Review Before Opening PR
 Inspect `git diff main...HEAD` line by line and verify:
 - [ ] `MealEnrichmentResult.model_json_schema()["required"]` includes both `"components"` and `"ingredients"`; empty components or blank main-component instructions raise `ValidationError`.
 - [ ] `"keep it as-is"` is removed from `_enrichment_user_prompt()`.
 - [ ] `MealDetailPage.tsx` never renders `"AI-planned meal brief:"` under `"Kitchen Notes"` and offers a working `Write full recipe` button when steps are missing.
-- [ ] Zero Alembic migrations, zero secrets or personal data, and all backend (`ruff`, `mypy`, `pytest`), frontend (`lint`, `typecheck`, `test`, `build`), extension, and 31/31 Playwright E2E checks pass cleanly.
+- [ ] Live GPU Outpost verification passed on real `Qwen3.6-27B` (`LLM_DISABLE_THINKING=true`) for all-in-one briefs and standalone mains, with sanitized metrics/excerpts in the PR description.
+- [ ] Zero Alembic migrations, zero secrets, personal LAN IPs, or hostnames, and all backend (`ruff`, `mypy`, `pytest`), frontend (`lint`, `typecheck`, `test`, `build`), extension, and 31/31 Playwright E2E checks pass cleanly.
 
 ## Pull Request Output
 1. Push branch `fix/harden-5-enrichment-steps-regression` and open a Pull Request targeting `main`.

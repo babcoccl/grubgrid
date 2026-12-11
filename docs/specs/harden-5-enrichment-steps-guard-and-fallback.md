@@ -3,7 +3,8 @@
 > **Spec ID:** `HARDEN-5`  
 > **Status:** Ready for Devin.ai *(urgent regression fix on current `main` after `PLANNER-2`)*  
 > **Target Branch:** `fix/harden-5-enrichment-steps-regression`  
-> **Recommended Devin Model:** Lite *(tiny, tightly scoped schema + prompt + fallback UI fix; zero DB migrations; 100% offline tests)*  
+> **Recommended Devin Model:** Lite *(tiny, tightly scoped schema + prompt + fallback UI fix; zero DB migrations; 100% offline CI tests + live GPU Outpost verification)*  
+> **Outpost Required:** **Yes — attach GPU Outpost!** *(verify live `Qwen3.6-27B` with `LLM_DISABLE_THINKING=true` produces full numbered steps + ingredients on all-in-one meals AND standalone proteins)*  
 > **Prerequisites:** `PLANNER-2` (`c6d9e7e`) merged on `main` (Alembic `0022`)  
 > **Reference Docs:** `AGENTS.md`, `backend/app/meals/enrichment.py`, `frontend/src/pages/MealDetailPage.tsx`
 
@@ -105,6 +106,11 @@ All tests MUST run **100% offline**.
   - When a meal has `components: []` and `raw_input: "AI-planned meal brief:\nTitle: Sheet Pan Salmon..."`, `MealDetailPage` does **NOT** render `"AI-planned meal brief:"` or `"Kitchen Notes"`, renders `"Cooking steps haven't been written for this meal yet."`, and wires **`Write full recipe`** to `POST /api/v1/meals/{id}/enrich`.
   - When a meal has `components: []` and user-written `raw_input: "Brown beef, serve with shells"`, `"Kitchen Notes"` still renders cleanly.
 - Verify all **31/31** Playwright E2E tests (`scripts/run_e2e.sh`) pass cleanly!
+
+### Live GPU Outpost Verification (Required Before Opening PR)
+- Against the attached GPU Outpost (`LLM_BASE_URL` / `LLM_MODEL` with `LLM_DISABLE_THINKING=true`, isolated local throwaway DB — NEVER touch production!):
+  1. Run `python -m scripts.stress_test_llm --disable-thinking --scenarios A,B` and confirm enrichment succeeds with non-empty `components` (numbered cooking steps) and `ingredients`.
+  2. Run a quick live enrichment check on both an all-in-one AI brief (*"Sheet Pan Honey Garlic Salmon — Roasted salmon fillets with glazed carrots and broccoli florets"*, *"One-Pot Creamy Tuscan Chicken — Chicken thighs simmered in garlic parmesan sauce with sun-dried tomatoes and spinach"*) AND a standalone main (*"Garlic Herb Pork Chops"*) confirming full numbered steps, ingredients, kid fork notes, and side pairing on the standalone main—report sanitized verification results in the PR description (zero LAN IPs, hostnames, credentials, or temp JSON committed!).
 
 ### Quality Gates (`AGENTS.md`)
 - Backend: `ruff check .`, `ruff format --check .`, `mypy app`, `pytest -q`.
