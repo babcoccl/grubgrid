@@ -222,6 +222,20 @@ def test_enrichment_prompt_complete_dinner_sides_health_and_allergens() -> None:
     assert "lower_carb" in prompt
     assert "milk, wheat" in prompt
 
+    wrapped = _enrichment_user_prompt(
+        "Rice Paper Wrapped Salmon",
+        None,
+        source_type="text_casual",
+    )
+    assert "Complete Dinner Rule" in wrapped
+
+    explicit_side = _enrichment_user_prompt(
+        "Baked Salmon",
+        "serve with rice",
+        source_type="text_casual",
+    )
+    assert "Complete Dinner Rule" not in explicit_side
+
     disabled = _enrichment_user_prompt(
         "Baked Salmon",
         None,

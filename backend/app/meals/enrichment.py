@@ -228,7 +228,8 @@ def _enrichment_user_prompt(
     side_text = " ".join(value for value in (title, raw_input) if value)
     user_specified_sides = bool(
         re.search(
-            r"\b(?:side|sides|rice|potatoes?|pasta|noodles?|salad|vegetables?|veggies?)\b",
+            r"\b(?:side|sides|rice(?! paper)|potatoes?|pasta|noodles?|salad|vegetables?|"
+            r"veggies?)\b",
             side_text,
             re.IGNORECASE,
         )
