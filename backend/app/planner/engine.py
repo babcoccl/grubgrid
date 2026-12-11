@@ -52,7 +52,7 @@ from app.staples.schemas import canonicalize
 logger = logging.getLogger(__name__)
 
 REPEAT_COOLDOWN_DAYS = 14
-WEEKLY_LINEUP_MAX_TOKENS = 1050
+WEEKLY_LINEUP_MAX_TOKENS = 1400
 SINGLE_SLOT_MAX_TOKENS = 800
 DISCOVERY_CACHE_TTL_SECONDS = 900
 DISCOVERY_CACHE_MAX_ENTRIES_PER_HOUSEHOLD = 8
@@ -437,8 +437,22 @@ def meal_active_minutes(
     return total if total > 0 else None
 
 
-def desired_new_count(planned_count: int, ratio: float, favorites_count: int) -> int:
-    desired = round(planned_count * ratio)
+def desired_new_count(
+    planned_count: int,
+    ratio: float,
+    favorites_count: int,
+    rng: random.Random | None = None,
+) -> int:
+    if ratio <= 0:
+        desired = 0
+    elif ratio >= 0.99:
+        desired = planned_count
+    else:
+        raw = planned_count * ratio
+        floor = int(raw)
+        fraction = raw - floor
+        active_rng = rng or random.SystemRandom()
+        desired = floor + (1 if fraction > 0 and active_rng.random() < fraction else 0)
     if favorites_count < planned_count - desired:
         desired = planned_count - favorites_count
     return max(0, min(planned_count, desired))
@@ -625,12 +639,85 @@ def _themed_search_query(theme: str, cuisine: str | None, cuisine_options: list[
     return themed
 
 
+def _rich_search_queries(
+    context: PlannerContext,
+    desired_new: int,
+    planned_days: list[int] | None,
+    rng: random.Random,
+) -> list[str]:
+    ingredients = _sample_deal_ingredients(
+        context.deals, context.allergies + context.dislikes, rng=rng, count=4
+    )
+    cuisine_options = list(
+        dict.fromkeys(context.profile.deterministic.preferred_cuisines if context.profile else [])
+    )
+    cuisines = [item.replace("_", " ") for item in cuisine_options if item.strip()]
+    if cuisines:
+        rng.shuffle(cuisines)
+    proteins: list[str] = []
+    for meal in context.eligible_favorites:
+        tags = meal.tags if isinstance(meal.tags, dict) else {}
+        for item in tags.get("proteins", []) if isinstance(tags.get("proteins"), list) else []:
+            protein = str(item).strip().replace("_", " ")
+            if protein and protein not in proteins:
+                proteins.append(protein)
+    if not proteins:
+        proteins = ["chicken", "beef", "pork", "salmon"]
+    else:
+        rng.shuffle(proteins)
+    themes = _safe_search_themes(
+        context, context.profile.llm_brief.search_query_themes if context.profile else []
+    )
+    appliance = _preferred_discovery_appliance(context, planned_days) if desired_new > 0 else None
+    cuisine_cycle: list[str | None] = list(cuisines) if cuisines else [None]
+    queries: list[str] = []
+    seen: set[str] = set()
+
+    def add(query: str) -> None:
+        compact = " ".join(query.split())
+        key = compact.lower()
+        if compact and key not in seen:
+            seen.add(key)
+            queries.append(compact)
+
+    for index in range(4):
+        cuisine = cuisine_cycle[index % len(cuisine_cycle)]
+        cuisine_part = f" {cuisine}" if cuisine else ""
+        ingredient = ingredients[index % len(ingredients)] if ingredients else None
+        protein = proteins[index % len(proteins)]
+        theme = themes[index % len(themes)] if themes else None
+        if index == 1 and theme:
+            add(_themed_search_query(theme, cuisine, cuisine_options))
+        elif index == 0 and appliance:
+            add(f"easy family {appliance}{cuisine_part} dinner {ingredient or protein} recipe")
+        elif index == 2:
+            add(f"easy family{cuisine_part} weeknight {protein} dinner recipe")
+        else:
+            add(f"easy family{cuisine_part} weeknight dinner {ingredient or protein} recipe")
+    fallback_index = 0
+    while len(queries) < 4 and fallback_index < 8:
+        cuisine = cuisine_cycle[fallback_index % len(cuisine_cycle)]
+        cuisine_part = f" {cuisine}" if cuisine else ""
+        protein = proteins[fallback_index % len(proteins)]
+        add(f"easy family{cuisine_part} weeknight {protein} dinner recipe")
+        fallback_index += 1
+    queries = queries[:4]
+    preferred_sites = (context.household.settings_json or {}).get("preferred_recipe_sites", [])
+    if preferred_sites and queries:
+        scoped = " OR ".join(f"site:{domain}" for domain in preferred_sites[:5])
+        queries[0] = f"({scoped}) {queries[0]}"
+    return queries
+
+
 def _search_queries(
     context: PlannerContext,
     desired_new: int,
     planned_days: list[int] | None = None,
     rng: random.Random | None = None,
 ) -> list[str]:
+    active_rng = rng or random.SystemRandom()
+    if desired_new >= 3:
+        return _rich_search_queries(context, desired_new, planned_days, active_rng)
     ingredients = _sample_deal_ingredients(
         context.deals, context.allergies + context.dislikes, rng=rng
     )
@@ -919,7 +1006,11 @@ async def discover_recipes(
         )
         if ingredients:
             queries.insert(0, f"easy family dinner {ingredients[0]} recipe sale")
-    cache_key = _discovery_cache_key(context, queries[:2], desired_new, deal_focused, planned_days)
+    rich_discovery = desired_new >= 3
+    active_queries = queries[: 4 if rich_discovery else 2]
+    cache_key = _discovery_cache_key(
+        context, active_queries, desired_new, deal_focused, planned_days
+    )
     cached = None if bypass_cache else _cached_discovery(context, cache_key)
     if cached is not None:
         return DiscoveryContext(
@@ -940,7 +1031,7 @@ async def discover_recipes(
             search_outcomes.append((query, rows))
 
     stage2_started = asyncio.get_running_loop().time()
-    search_tasks = [asyncio.create_task(run_search(query)) for query in queries[:2]]
+    search_tasks = [asyncio.create_task(run_search(query)) for query in active_queries]
     try:
         async with asyncio.timeout(STAGE2_SEARCH_TIMEOUT_SECONDS):
             await asyncio.gather(*search_tasks, return_exceptions=True)
@@ -956,25 +1047,38 @@ async def discover_recipes(
         if isinstance(outcome, BaseException):
             logger.info("Discovery search failed for %r: %s", query, outcome)
 
+    result_pairs: list[tuple[str, SearchResult]] = []
+    if rich_discovery:
+        max_rows = max((len(rows_by_query.get(query, [])) for query in active_queries), default=0)
+        for row_index in range(max_rows):
+            for query in active_queries:
+                search_rows = rows_by_query.get(query, [])
+                if row_index < len(search_rows):
+                    result_pairs.append((query, search_rows[row_index]))
+    else:
+        for query in active_queries:
+            result_pairs.extend((query, result) for result in rows_by_query.get(query, []))
+
     results: list[SearchResult] = []
     seen: set[str] = set()
-    for query in queries[:2]:
-        for result in rows_by_query.get(query, []):
-            if result.url in seen:
-                continue
-            if _is_non_dinner_candidate(result.title, result.url):
-                logger.info("Skipping non-dinner discovery result: %s", result.title)
-                continue
-            assessment = _assess_discovered_meal_safety(
-                context,
-                title=result.title,
-                brief_description=result.snippet or "",
-            )
-            if assessment.status == "blocked_allergen":
-                logger.info("Skipping allergen-conflicting discovery result: %s", result.title)
-                continue
-            seen.add(result.url)
-            results.append(result)
+    for _query, result in result_pairs:
+        if result.url in seen:
+            continue
+        if _is_non_dinner_candidate(result.title, result.url):
+            logger.info("Skipping non-dinner discovery result: %s", result.title)
+            continue
+        assessment = _assess_discovered_meal_safety(
+            context,
+            title=result.title,
+            brief_description=result.snippet or "",
+        )
+        if assessment.status == "blocked_allergen":
+            logger.info("Skipping allergen-conflicting discovery result: %s", result.title)
+            continue
+        seen.add(result.url)
+        results.append(result)
+    if rich_discovery:
+        active_rng.shuffle(results)
 
     blocked_domains: set[str] = set()
     if db is not None:
@@ -1006,7 +1110,7 @@ async def discover_recipes(
             continue
         batch_domains.add(domain)
         fetch_batch.append(result)
-        if len(fetch_batch) >= MAX_DISCOVERY_FETCH_ATTEMPTS:
+        if len(fetch_batch) >= (8 if rich_discovery else MAX_DISCOVERY_FETCH_ATTEMPTS):
             break
 
     fetch_outcomes: list[tuple[SearchResult, ScrapedRecipe | None, BaseException | None]] = []
@@ -1170,6 +1274,21 @@ def _meal_prompt_lines(
     return "\n".join(lines) or "- none available"
 
 
+def _favorite_taste_reference_lines(context: PlannerContext) -> str:
+    lines: list[str] = []
+    for meal in context.eligible_favorites[:12]:
+        tags = meal.tags or {}
+        proteins = ",".join(str(item) for item in tags.get("proteins", []))
+        methods = ",".join(str(item) for item in tags.get("cooking_methods", []))
+        parts = [f"- title={meal.title!r}"]
+        if proteins:
+            parts.append(f"protein={proteins}")
+        if methods:
+            parts.append(f"methods={methods}")
+        lines.append(" ".join(parts))
+    return "\n".join(lines) or "- none available"
+
+
 def _deal_prompt_lines(context: PlannerContext) -> str:
     lines: list[str] = []
     for deal in context.deals:
@@ -1288,8 +1407,37 @@ def _weekly_prompt(
     desired_new: int,
     notes: str | None,
     current_meals: list[AvoidEntry] | None = None,
+    ratio: float | None = None,
 ) -> str:
     target_days = ", ".join(f"{day}={DAY_NAMES[day]}" for day in planned_days)
+    favorites_target = len(planned_days) - desired_new
+    if ratio is not None and ratio <= 0 and desired_new == 0:
+        mix_contract = (
+            f"Use exactly 0 new meals. All {len(planned_days)} slots must set existing_meal_id "
+            "copied exactly from ELIGIBLE FAMILY FAVORITES; every new_meal value must be null."
+        )
+    elif ratio is not None and ratio <= 0:
+        mix_contract = (
+            f"Use exactly {favorites_target} favorites and exactly {desired_new} new meals. "
+            "The new meals are only the minimum needed because too few safe favorites are "
+            "available for this week."
+        )
+    elif ratio is not None and ratio >= 0.99:
+        mix_contract = (
+            f"Use exactly {desired_new} new meals and 0 favorites. Every slot must use a "
+            "non-null new_meal; every existing_meal_id must be null. The favorites list is "
+            "taste context only, not a choice list."
+        )
+    else:
+        mix_contract = (
+            f"Use exactly {desired_new} new meals and exactly {favorites_target} favorites. "
+            "Count slots before returning; do not treat this ratio as approximate."
+        )
+    favorites_heading = "[ELIGIBLE FAMILY FAVORITES]"
+    favorites_lines = _meal_prompt_lines(context)
+    if ratio is not None and ratio >= 0.99:
+        favorites_heading = "[FAVORITES TASTE SUMMARY — DO NOT SELECT]"
+        favorites_lines = _favorite_taste_reference_lines(context)
     current_lines = "\n".join(
         f"- id={meal_id} title={title!r}" if meal_id is not None else f"- title={title!r}"
         for meal_id, title, _source_url in (current_meals or [])
@@ -1320,13 +1468,13 @@ def _weekly_prompt(
         + _household_profile_prompt_block(context)
         + "\n[FEATURED & WEEKLY DEALS]\n"
         + _deal_prompt_lines(context)
-        + "\n[ELIGIBLE FAMILY FAVORITES]\n"
-        + _meal_prompt_lines(context)
+        + f"\n{favorites_heading}\n"
+        + favorites_lines
         + current_section
         + "\n[WEB-DISCOVERED RECIPE CANDIDATES]\n"
         + _discovery_prompt_lines(discovery)
         + "\n[TARGET DAYS & MIX]\n"
-        + f"Plan exactly these days: {target_days}. Use about {desired_new} new meals. "
+        + f"Plan exactly these days: {target_days}. {mix_contract} "
         + "Taste profile: "
         + _taste_profile(
             context.eligible_favorites, enable_kid_forks=context.household.enable_kid_forks
@@ -1335,6 +1483,12 @@ def _weekly_prompt(
         + (notes or "none")
     )
 
+
+ANTI_CLICHE_RULE = (
+    "Never start two dinner titles in the same week with the same opening word; avoid filler "
+    "adjectives like Classic, Easy, Quick, Simple, Homemade; vary formats across the week—"
+    "skillet, bowl/stir-fry, roasted/sheet-pan, soup/stew, pasta/noodle, tacos/wraps."
+)
 
 PLANNER_SYSTEM_PROMPT = (
     "You are SupperGrid's fast weekly dinner lineup planner. Return only schema-valid JSON. "
@@ -1355,7 +1509,7 @@ PLANNER_SYSTEM_PROMPT = (
 
 
 def _planner_system_prompt(context: PlannerContext) -> str:
-    parts = [PLANNER_SYSTEM_PROMPT]
+    parts = [PLANNER_SYSTEM_PROMPT, ANTI_CLICHE_RULE]
     nonblocking_example = next(
         (
             (person.person_name, person.allergies[0])
@@ -1392,6 +1546,7 @@ async def _complete_weekly_draft(
     desired_new: int,
     notes: str | None,
     current_meals: list[AvoidEntry] | None = None,
+    ratio: float | None = None,
 ) -> SlimPlannedWeekDraft:
     try:
         return await llm.complete_json(
@@ -1403,11 +1558,14 @@ async def _complete_weekly_draft(
                 desired_new=desired_new,
                 notes=notes,
                 current_meals=current_meals,
+                ratio=ratio,
             ),
             response_model=SlimPlannedWeekDraft,
             max_tokens=WEEKLY_LINEUP_MAX_TOKENS,
             repair=False,
-            temperature=0.7,
+            temperature=0.85,
+            presence_penalty=0.35,
+            top_p=0.92,
         )
     except Exception as exc:
         logger.warning("Weekly meal plan LLM synthesis failed: %s", exc)
@@ -1820,6 +1978,7 @@ def _resolve_weekly_choices(
     discovery: DiscoveryContext,
     planned_days: list[int],
     avoid_entries: Sequence[AvoidEntry] | None = None,
+    desired_new: int | None = None,
 ) -> tuple[dict[int, ResolvedChoice], list[str], int, int]:
     warnings: list[str] = []
     has_hard_allergies = bool(context.allergies) or any(
@@ -1866,7 +2025,7 @@ def _resolve_weekly_choices(
             custom_pre_prep_notes = proposal.custom_pre_prep_notes
             reasoning_badge = proposal.reasoning_badge[:160]
             matched_ids = _valid_deal_ids(proposal.matched_deal_ids, context, day_of_week=day)
-            if proposal.existing_meal_id is not None:
+            if proposal.existing_meal_id is not None and desired_new != len(planned_days):
                 candidate_id = proposal.existing_meal_id
                 candidate = context.eligible_by_id.get(candidate_id)
                 if (
@@ -1886,7 +2045,7 @@ def _resolve_weekly_choices(
                         context.household.id,
                         day,
                     )
-            if meal_id is None and proposal.new_meal is not None:
+            if meal_id is None and proposal.new_meal is not None and desired_new != 0:
                 sanitized = _sanitize_new_meal(proposal.new_meal, context, discovery, warnings)
                 title_key = canonicalize(sanitized.title) if sanitized is not None else ""
                 sanitized_url_key = (
@@ -1911,6 +2070,35 @@ def _resolve_weekly_choices(
                             day,
                         )
 
+        strict_web_repair_attempted = False
+        repair_new_first = desired_new == len(planned_days) or (
+            desired_new not in (None, 0) and proposal is not None and proposal.new_meal is not None
+        )
+        if meal_id is None and new_meal is None and repair_new_first:
+            strict_web_repair_attempted = True
+            new_meal = _sanitized_scraped_new_meal(
+                context,
+                discovery,
+                used_meal_ids,
+                avoided_title_keys | used_title_keys,
+                avoided_source_urls | used_source_urls,
+                warnings,
+            )
+            if new_meal is None:
+                new_meal = _sanitized_discovery_result_new_meal(
+                    context,
+                    discovery,
+                    avoided_title_keys | used_title_keys,
+                    avoided_source_urls | used_source_urls,
+                    warnings,
+                )
+            if new_meal is not None:
+                used_title_keys.add(canonicalize(new_meal.title))
+                custom_kid_notes = None
+                custom_pre_prep_notes = None
+                matched_ids = []
+                reasoning_badge = "Recipe from the web"
+
         if meal_id is None and new_meal is None:
             fallback = _unused_favorite(
                 context,
@@ -1919,7 +2107,7 @@ def _resolve_weekly_choices(
                 avoided_title_keys | used_title_keys,
                 avoided_source_urls | used_source_urls,
             )
-            if fallback is None:
+            if fallback is None and not strict_web_repair_attempted:
                 new_meal = _sanitized_scraped_new_meal(
                     context,
                     discovery,
@@ -2052,6 +2240,145 @@ def _resolve_weekly_choices(
             matched_deal_ids=matched_ids,
             slot_type="planned_meal" if meal_id is not None or new_meal is not None else "skip",
         )
+    if desired_new is not None:
+        target_new = max(0, min(len(planned_days), desired_new))
+
+        def install_web_new(day: int) -> bool:
+            nonlocal favorites_count, new_count
+            choice = choices[day]
+            if choice.new_meal is not None:
+                return True
+            old_title: str | None = None
+            old_url_key = ""
+            if choice.meal_id is not None:
+                old_meal = context.eligible_by_id.get(choice.meal_id)
+                if old_meal is not None:
+                    old_title = old_meal.title
+                    old_url_key = _canonical_url_key(old_meal.source_url)
+            excluded_titles = avoided_title_keys | used_title_keys
+            excluded_urls = avoided_source_urls | used_source_urls
+            if old_title is not None:
+                excluded_titles = set(excluded_titles)
+                excluded_titles.discard(canonicalize(old_title))
+            if old_url_key:
+                excluded_urls = set(excluded_urls)
+                excluded_urls.discard(old_url_key)
+            candidate = _sanitized_scraped_new_meal(
+                context,
+                discovery,
+                used_meal_ids,
+                excluded_titles,
+                excluded_urls,
+                warnings,
+            )
+            if candidate is None:
+                candidate = _sanitized_discovery_result_new_meal(
+                    context,
+                    discovery,
+                    excluded_titles,
+                    excluded_urls,
+                    warnings,
+                )
+            if candidate is None:
+                return False
+            if choice.meal_id is not None:
+                used_meal_ids.discard(choice.meal_id)
+                favorites_count -= 1
+            if old_title is not None:
+                used_title_keys.discard(canonicalize(old_title))
+            if old_url_key:
+                used_source_urls.discard(old_url_key)
+            choice.meal_id = None
+            choice.new_meal = candidate
+            choice.custom_kid_notes = None
+            choice.custom_pre_prep_notes = None
+            choice.matched_deal_ids = []
+            choice.reasoning_badge = "Recipe from the web"
+            choice.slot_type = "planned_meal"
+            used_title_keys.add(canonicalize(candidate.title))
+            if candidate.source_url:
+                used_source_urls.add(_canonical_url_key(candidate.source_url))
+            new_count += 1
+            return True
+
+        def install_favorite(day: int) -> bool:
+            nonlocal favorites_count, new_count
+            choice = choices[day]
+            if choice.meal_id is not None:
+                return True
+            old_title = choice.new_meal.title if choice.new_meal is not None else None
+            old_url_key = (
+                _canonical_url_key(choice.new_meal.source_url)
+                if choice.new_meal is not None
+                else ""
+            )
+            excluded_titles = avoided_title_keys | used_title_keys
+            excluded_urls = avoided_source_urls | used_source_urls
+            if old_title is not None:
+                excluded_titles = set(excluded_titles)
+                excluded_titles.discard(canonicalize(old_title))
+            if old_url_key:
+                excluded_urls = set(excluded_urls)
+                excluded_urls.discard(old_url_key)
+            fallback = _unused_favorite(
+                context,
+                used_meal_ids,
+                avoided_meal_ids,
+                excluded_titles,
+                excluded_urls,
+            )
+            if fallback is None:
+                fallback = _unused_favorite(
+                    context,
+                    used_meal_ids,
+                    excluded_title_keys=used_title_keys,
+                    excluded_url_keys=used_source_urls,
+                )
+            if fallback is None:
+                return False
+            if old_title is not None:
+                used_title_keys.discard(canonicalize(old_title))
+            if old_url_key:
+                used_source_urls.discard(old_url_key)
+            if choice.new_meal is not None:
+                new_count -= 1
+            choice.meal_id = fallback.id
+            choice.new_meal = None
+            choice.custom_kid_notes = None
+            choice.custom_pre_prep_notes = None
+            choice.matched_deal_ids = []
+            choice.reasoning_badge = "Reliable family favorite"
+            choice.slot_type = "planned_meal"
+            used_meal_ids.add(fallback.id)
+            used_title_keys.add(canonicalize(fallback.title))
+            if fallback.source_url:
+                used_source_urls.add(_canonical_url_key(fallback.source_url))
+            favorites_count += 1
+            return True
+
+        for day in reversed(planned_days):
+            if new_count >= target_new:
+                break
+            if choices[day].new_meal is None:
+                install_web_new(day)
+        for day in planned_days:
+            if new_count <= target_new:
+                break
+            if choices[day].new_meal is not None:
+                install_favorite(day)
+        if target_new == len(planned_days) and not has_hard_allergies:
+            for day in planned_days:
+                choice = choices[day]
+                if choice.meal_id is not None:
+                    used_meal_ids.discard(choice.meal_id)
+                    favorites_count -= 1
+                    choice.meal_id = None
+                    choice.custom_kid_notes = None
+                    choice.custom_pre_prep_notes = None
+                    choice.matched_deal_ids = []
+                    choice.reasoning_badge = None
+                    choice.slot_type = "skip"
+
     _postprocess_weekly_choice_notes(context, discovery, choices, planned_days)
     warnings = list(dict.fromkeys(warnings))
     return choices, warnings, favorites_count, new_count
@@ -2265,7 +2592,10 @@ async def _generate_plan_impl(
         data.new_meal_ratio if data.new_meal_ratio is not None else household.default_new_meal_ratio
     )
     desired_new = desired_new_count(
-        len(planned_days), ratio, _selectable_favorite_count(context.eligible_favorites)
+        len(planned_days),
+        ratio,
+        _selectable_favorite_count(context.eligible_favorites),
+        rng=planner_rng,
     )
     stage2_started = time.perf_counter()
     discovery = await discover_recipes(
@@ -2288,10 +2618,11 @@ async def _generate_plan_impl(
         desired_new=desired_new,
         notes=data.notes,
         current_meals=avoid_entries or None,
+        ratio=ratio,
     )
     stage3_ms = round((time.perf_counter() - stage3_started) * 1000)
     choices, warnings, favorites_count, new_count = _resolve_weekly_choices(
-        draft, context, discovery, planned_days, avoid_entries
+        draft, context, discovery, planned_days, avoid_entries, desired_new=desired_new
     )
 
     stage4_started = time.perf_counter()
@@ -2600,7 +2931,9 @@ async def _reroll_slot_impl(
             response_model=SlimSingleSlotProposal,
             max_tokens=SINGLE_SLOT_MAX_TOKENS,
             repair=False,
-            temperature=0.7,
+            temperature=0.85,
+            presence_penalty=0.35,
+            top_p=0.92,
         )
     except Exception as exc:
         logger.warning("Single-slot reroll LLM synthesis failed: %s", exc)

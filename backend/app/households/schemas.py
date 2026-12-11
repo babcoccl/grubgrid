@@ -26,7 +26,7 @@ APPLIANCE_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_]{0,39}$")
 DaySlotType = Literal["planned_meal", "leftovers", "eat_out", "skip"]
 
 CUISINE_LABELS: dict[str, str] = {
-    "american": "American Classics",
+    "american": "American",
     "italian": "Italian",
     "mexican": "Mexican / Tex-Mex",
     "asian": "Asian / Stir-Fry",

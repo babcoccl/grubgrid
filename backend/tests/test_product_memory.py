@@ -72,7 +72,7 @@ async def _generate_plan(client: AsyncClient, meal_id: str, week_start: str | No
 
     provider = app.dependency_overrides[get_llm_provider]()
     provider.set_json_fixture("SlimPlannedWeekDraft", fixture)
-    payload = {}
+    payload = {"new_meal_ratio": 0.0}
     if week_start:
         payload["week_start_date"] = week_start
     resp = await client.post("/api/v1/meal-plans/generate", json=payload)

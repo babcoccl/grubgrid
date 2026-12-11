@@ -774,3 +774,56 @@ async def test_flipp_discover_stores_uses_offline_response_cache_and_never_raise
     assert second == first
     assert calls == 1
     assert await adapter.discover_stores(zip_code="99999") == []
+
+
+async def test_openai_adapter_passes_sampling_controls_when_provided() -> None:
+    adapter, completions = _adapter_with_outputs(['{"title":"Tacos","prep_minutes":20}'])
+
+    await adapter.complete_json(
+        system_prompt="s",
+        user_prompt="u",
+        response_model=MealIdea,
+        temperature=0.85,
+        presence_penalty=0.35,
+        top_p=0.92,
+    )
+
+    call = completions.calls[0]
+    assert call["temperature"] == 0.85
+    assert call["presence_penalty"] == 0.35
+    assert call["top_p"] == 0.92
+    assert "frequency_penalty" not in call
+    assert "extra_body" not in call
+
+
+async def test_openai_adapter_min_p_uses_extra_body_only_when_configured() -> None:
+    adapter = OpenAILLMAdapter(
+        base_url="http://llm.test", api_key="test", model="qwen", timeout=12.5, min_p=0.05
+    )
+    completions = FakeCompletions(['{"title":"Tacos","prep_minutes":20}'])
+    adapter._client = SimpleNamespace(chat=SimpleNamespace(completions=completions))
+
+    await adapter.complete_json(system_prompt="s", user_prompt="u", response_model=MealIdea)
+
+    assert completions.calls[0]["extra_body"] == {"min_p": 0.05}
+
+
+async def test_openai_adapter_warns_when_completion_is_truncated(caplog) -> None:
+    adapter, completions = _adapter_with_outputs(['{"title":"Tacos","prep_minutes":20}'])
+
+    async def truncated_create(**kwargs):
+        completions.calls.append(kwargs)
+        return SimpleNamespace(
+            choices=[
+                SimpleNamespace(
+                    message=SimpleNamespace(content='{"title":"Tacos","prep_minutes":20}'),
+                    finish_reason="length",
+                )
+            ]
+        )
+
+    completions.create = truncated_create
+    with caplog.at_level("WARNING"):
+        await adapter.complete_json(system_prompt="s", user_prompt="u", response_model=MealIdea)
+
+    assert "truncated" in caplog.text

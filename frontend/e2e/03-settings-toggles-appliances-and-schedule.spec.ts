@@ -190,7 +190,11 @@ test.describe('Settings matrix — toggles, appliances & schedule', () => {
     const count = defaults(page).getByLabel('Dinners per week (1–7)')
     await expect(count).toHaveValue('5')
     await count.fill('3')
-    await defaults(page).getByRole('button', { name: 'Adventurous (60%)' }).click()
+    const ratio = defaults(page).getByLabel('New meal ratio')
+    await expect(ratio).toHaveValue('35')
+    for (let step = 0; step < 5; step += 1) await ratio.press('ArrowRight')
+    await expect(ratio).toHaveValue('60')
+    await expect(defaults(page).getByText('60% — Mostly new ideas')).toBeVisible()
     await saveDefaults(page)
 
     const blogs = page.getByRole('region', { name: 'Favorite Food Blogs' })
@@ -201,7 +205,8 @@ test.describe('Settings matrix — toggles, appliances & schedule', () => {
 
     await page.reload()
     await expect(count).toHaveValue('3')
-    await expect(defaults(page).getByRole('button', { name: 'Adventurous (60%)' })).toHaveClass(/border-emerald-600/)
+    await expect(defaults(page).getByLabel('New meal ratio')).toHaveValue('60')
+    await expect(defaults(page).getByText('60% — Mostly new ideas')).toBeVisible()
     await expect(blogs.getByText('budgetbytes.com')).toBeVisible()
 
     await nav(page, 'This Week').click()
@@ -210,11 +215,12 @@ test.describe('Settings matrix — toggles, appliances & schedule', () => {
     await expect(dinners(page).getByRole('article').filter({ has: page.getByRole('button', { name: 'Reroll', exact: true }) })).toHaveCount(3)
   })
 
-  test('QA-1 Finding #2: Settings selection chips expose their selected state (aria-pressed)', async ({ page }) => {
+  test('settings expose the new-meal ratio slider and allergy chip state', async ({ page }) => {
     await seedHousehold(page, { allergies: ['peanuts'], settings: { default_new_meal_ratio: 0.6 } })
     await page.goto('/settings')
-    // Kitchen Appliances chips already do this correctly; these two chip groups are colour-only.
-    await expect(defaults(page).getByRole('button', { name: 'Adventurous (60%)' })).toHaveAttribute('aria-pressed', 'true')
+    // Kitchen Appliances chips already expose pressed state; allergy chips must too.
+    await expect(defaults(page).getByLabel('New meal ratio')).toHaveValue('60')
+    await expect(defaults(page).getByText('60% — Mostly new ideas')).toBeVisible()
     await expect(
       page.getByRole('region', { name: 'Allergies & Food Preferences' }).getByRole('button', { name: 'peanuts', exact: true }),
     ).toHaveAttribute('aria-pressed', 'true')

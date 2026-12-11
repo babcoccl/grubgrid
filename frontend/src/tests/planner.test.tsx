@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 
@@ -217,7 +217,10 @@ describe('weekly meal planner', () => {
     })
     renderApp()
 
-    await user.click(await screen.findByRole('button', { name: 'Plan My Week' }))
+    await user.click(await screen.findByRole('button', { name: 'Customize this week' }))
+    fireEvent.change(screen.getByLabelText('New meal ratio'), { target: { value: '80' } })
+    expect(screen.getByText('80% — Mostly new ideas')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Plan My Week' }))
 
     // animated step-by-step progress view shows live meal titles while recipes are pending
     const progress = await screen.findByRole('status', { name: 'Planning this week' })
@@ -244,6 +247,7 @@ describe('weekly meal planner', () => {
     expect(calls.find((call) => call.route === 'POST /api/v1/meal-plans/generate')?.body).toMatchObject({
       week_start_date: weekStart,
       use_deals: true,
+      new_meal_ratio: 0.8,
       dinners_count: 5,
       avoid_current_plan: true,
     })
@@ -562,7 +566,7 @@ describe('weekly meal planner', () => {
     const toggle = await screen.findByRole('button', { name: 'Customize this week' })
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
     expect(screen.queryByLabelText('Week notes')).not.toBeInTheDocument()
-    expect(screen.getByText(/5 dinners · Deals on/)).toBeInTheDocument()
+    expect(screen.getByText(/5 dinners · 35% new · Deals on/)).toBeInTheDocument()
 
     await user.click(toggle)
     expect(toggle).toHaveAttribute('aria-expanded', 'true')

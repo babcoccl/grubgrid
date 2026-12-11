@@ -33,6 +33,7 @@ class Settings(BaseSettings):
     llm_timeout_seconds: float = 60.0
     llm_enrichment_concurrency: int = Field(default=1, ge=1, le=8)
     llm_disable_thinking: bool = False
+    llm_min_p: float | None = None
     recipe_fetcher: Literal["stub", "http"] = "http"
     flyer_provider: Literal["stub", "flipp"] = "stub"
     allow_third_party_store_logos: bool = True
@@ -72,6 +73,7 @@ class Settings(BaseSettings):
         "cookie_secure",
         "llm_fast_model",
         "llm_vision_model",
+        "llm_min_p",
         "instacart_api_key",
         "instacart_partner_linkback_url",
         mode="before",

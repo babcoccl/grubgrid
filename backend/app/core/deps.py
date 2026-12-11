@@ -158,6 +158,7 @@ def get_llm_provider() -> LLMProvider:
             model=settings.llm_model,
             timeout=settings.llm_timeout_seconds,
             disable_thinking=settings.llm_disable_thinking,
+            min_p=settings.llm_min_p,
         )
     return StubLLMProvider(json_fixtures=default_llm_fixtures())
 

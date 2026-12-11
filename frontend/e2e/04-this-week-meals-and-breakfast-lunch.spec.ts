@@ -38,7 +38,7 @@ test.describe('This Week', () => {
 
     const customize = page.getByRole('button', { name: 'Customize this week' })
     await expect(customize).toHaveAttribute('aria-expanded', 'false')
-    await expect(customize).toContainText('5 dinners · Deals on')
+    await expect(customize).toContainText('5 dinners · 35% new · Deals on')
     await customize.click()
     await expect(customize).toHaveAttribute('aria-expanded', 'true')
     await expect(page).toHaveURL(/127\.0\.0\.1:4173\/$/)
@@ -69,7 +69,7 @@ test.describe('This Week', () => {
   })
 
   test('+ Favorite pill sits in the header of a New Idea card and upgrades it to Favorite', async ({ page }) => {
-    await seedHousehold(page)
+    await seedHousehold(page, { settings: { default_new_meal_ratio: 0.2 } })
     await seedFavorites(page)
     await planWeek(page)
 

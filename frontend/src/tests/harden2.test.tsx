@@ -236,16 +236,16 @@ describe('HARDEN-2 planner hardening', () => {
   })
 })
 
-describe('HARDEN-2 settings aria-pressed chips', () => {
-  it('exposes pressed state on ratio presets and allergy chips', async () => {
+describe('HARDEN-2 settings accessibility states', () => {
+  it('exposes the ratio slider and pressed state on allergy chips', async () => {
     mockApi({
       'GET /api/v1/auth/me': () => ({ status: 200, body: session() }),
     })
     renderApp('/settings')
 
     const defaults = await screen.findByRole('region', { name: 'Household & Planning Defaults' })
-    expect(within(defaults).getByRole('button', { name: 'Adventurous (60%)' })).toHaveAttribute('aria-pressed', 'true')
-    expect(within(defaults).getByRole('button', { name: 'Mostly Favorites (20%)' })).toHaveAttribute('aria-pressed', 'false')
+    expect(within(defaults).getByLabelText('New meal ratio')).toHaveValue('60')
+    expect(within(defaults).getByText('60% — Mostly new ideas')).toBeInTheDocument()
 
     const allergyRegion = screen.getByRole('region', { name: 'Allergies & Food Preferences' })
     expect(within(allergyRegion).getByRole('button', { name: 'peanuts' })).toHaveAttribute('aria-pressed', 'true')

@@ -999,7 +999,8 @@ async def test_household_allergy_updates_reflect_live_on_meals_and_current_plan(
         assert meal_a["safety"]["detected_top9"] == ["fish"]
 
         plan_resp = await client_a.post(
-            "/api/v1/meal-plans/generate", json={"dinners_count": 1, "days": [1]}
+            "/api/v1/meal-plans/generate",
+            json={"dinners_count": 1, "days": [1], "new_meal_ratio": 0.0},
         )
         assert plan_resp.status_code == 201, plan_resp.text
         plan = plan_resp.json()

@@ -324,7 +324,7 @@ async def test_planner_hard_blocks_when_person_blocking(
             ]
         },
     )
-    resp = await client.post("/api/v1/meal-plans/generate", json={})
+    resp = await client.post("/api/v1/meal-plans/generate", json={"new_meal_ratio": 0.2})
     assert resp.status_code == 201, resp.text
     plan = resp.json()
     titles = {(slot.get("meal") or {}).get("title") for slot in plan["slots"]} - {None}
