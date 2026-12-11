@@ -916,7 +916,8 @@ _ENTREE_PROTEIN_RE = re.compile(
 )
 _COATED_ENTREE_RE = re.compile(
     rf"\b(?:marinade|salad dressing|spice rub|seasoning mix|gravy|guacamole|hummus)[-\s]+"
-    rf"(?:crusted|topped|coated|glazed)\s+(?:{_ENTREE_PROTEIN_PATTERN})\b",
+    rf"(?:crusted|topped|coated|glazed)\s+(?:{_ENTREE_PROTEIN_PATTERN})\b"
+    r"(?!\s+(?:dips?|marinade|guacamole|hummus|seasoning mix|spice rub|salad dressing))",
     re.IGNORECASE,
 )
 _ENTREE_WITH_FLAVORING_RE = re.compile(
@@ -932,14 +933,13 @@ _ENTREE_IN_FLAVORING_RE = re.compile(
 
 
 def _has_uncovered_flavoring_head(head_text: str) -> bool:
-    if _COATED_ENTREE_RE.search(head_text):
-        return False
     head_end = len(head_text.rstrip())
     strong_cue_spans = [
         match.span()
         for match in _SAVORY_DINNER_CUES_RE.finditer(head_text)
         if match.group(0).lower() != "savory"
     ]
+    strong_cue_spans.extend(match.span() for match in _COATED_ENTREE_RE.finditer(head_text))
     return any(
         match.end() == head_end
         and _CONDIMENT_FLAVORING_RE.fullmatch(match.group(0))
