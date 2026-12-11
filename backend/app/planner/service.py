@@ -854,7 +854,7 @@ async def update_day_lunch(
         db.add(existing)
     else:
         existing.mode = data.mode
-        if data.notes is not None:
+        if "notes" in data.model_fields_set:
             existing.notes = data.notes
     if data.notes:
         household = await db.scalar(select(Household).where(Household.id == ctx.household_id))

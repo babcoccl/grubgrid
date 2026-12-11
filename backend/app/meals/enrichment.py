@@ -644,7 +644,11 @@ async def _enrich_meal_task(
                 total_minutes=total_minutes,
                 cooking_methods=result.tags.cooking_methods,
             )
-            if enable_kid_forks or (raw_input and "kid" in raw_input.lower()):
+            user_requested_kid_tweak = bool(
+                raw_input
+                and re.search(r"\b(kid|child|toddler|baby|infant)s?\b", raw_input, re.IGNORECASE)
+            )
+            if enable_kid_forks or user_requested_kid_tweak:
                 meal.kid_variation_notes = result.kid_variation_notes
             else:
                 meal.kid_variation_notes = None
