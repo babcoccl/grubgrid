@@ -79,6 +79,7 @@ def test_non_dinner_filter_rejects_snacks_and_keeps_real_entrees() -> None:
     assert not _is_non_dinner_candidate("Savory Chicken Pot Pie", "")
     assert not _is_non_dinner_candidate("Garlic Chicken Bites with Rice and Hummus", "")
     assert not _is_non_dinner_candidate("Chicken Shawarma with Hummus", "")
+    assert _is_non_dinner_candidate("Chicken with Salsa Recipe", "https://example.com/salsa-recipe")
 
 
 def test_clean_scrape_requires_four_ingredients_without_fallback_text() -> None:
