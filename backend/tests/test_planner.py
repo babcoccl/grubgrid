@@ -865,6 +865,10 @@ async def test_selectable_favorite_count_excludes_duplicate_titles_and_urls() ->
     assert desired_new_count(2, 0.0, duplicate_pair_count) == 1
 
 
+def test_canonical_url_key_tolerates_malformed_brackets() -> None:
+    assert _canonical_url_key("https://[broken") == "https://[broken"
+
+
 def test_canonical_url_key_preserves_case_sensitive_path_and_query() -> None:
     assert _canonical_url_key("HTTPS://RECIPES.EXAMPLE.com/Dinner") == _canonical_url_key(
         "https://recipes.example.com/Dinner"

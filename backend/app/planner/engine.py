@@ -1595,7 +1595,10 @@ def _canonical_url_key(value: str | None) -> str:
     raw = (value or "").strip()
     if not raw:
         return ""
-    parsed = urlparse(raw)
+    try:
+        parsed = urlparse(raw)
+    except ValueError:
+        return raw
     if not parsed.scheme or not parsed.netloc:
         return raw
     path = parsed.path.rstrip("/") or "/"
