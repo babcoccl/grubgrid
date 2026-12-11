@@ -525,24 +525,32 @@ function DayBreakfastLunchFooter({
 
   const openBreakfastEditor = () => {
     setMode(breakfast?.mode ?? 'options')
-    // Routine-generated texts use ' · ' while saved picks use ', '; only treat dots
-    // as separators when every segment is a known preset/remembered option, so custom
-    // options containing '·' survive intact.
+    // Split on both separators, then greedily re-merge adjacent fragments that
+    // together form a remembered custom option (which may itself contain '·').
     const rawText = breakfast?.options_text ?? ''
-    const knownOptions = new Set(
-      [...BREAKFAST_PRESETS, ...customBreakfastOptions].map((option) => option.toLowerCase()),
-    )
-    const dotted = rawText
-      .split(/\s*·\s*/)
+    const atoms = rawText
+      .split(/\s*[,·]\s*/)
       .map((option) => option.trim())
       .filter(Boolean)
-    const useDotted =
-      !rawText.includes(',') &&
-      dotted.length > 1 &&
-      dotted.every((option) => knownOptions.has(option.toLowerCase()))
-    setPickedOptions(
-      (useDotted ? dotted : rawText.split(',')).map((option) => option.trim()).filter(Boolean),
-    )
+    const picks: string[] = []
+    let index = 0
+    while (index < atoms.length) {
+      let merged = false
+      for (let len = Math.min(4, atoms.length - index); len > 1; len--) {
+        const candidate = atoms.slice(index, index + len).join(' · ')
+        if (customBreakfastOptions.some((option) => option.toLowerCase() === candidate.toLowerCase())) {
+          picks.push(candidate)
+          index += len
+          merged = true
+          break
+        }
+      }
+      if (!merged) {
+        picks.push(atoms[index]!)
+        index += 1
+      }
+    }
+    setPickedOptions(picks.filter(Boolean))
     setMealId(breakfast?.meal_id ?? '')
     setCustomInput('')
     setLunchEditor(null)
