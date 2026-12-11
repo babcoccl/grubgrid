@@ -75,7 +75,10 @@ def test_non_dinner_filter_rejects_snacks_and_keeps_real_entrees() -> None:
     assert _is_non_dinner_candidate("Homemade Lemon Marinade", "")
     assert _is_non_dinner_candidate("Savory Jalapeño Poppers", "")
     assert _is_non_dinner_candidate("Savory Guacamole", "")
+    assert _is_non_dinner_candidate("Classic Hummus", "")
     assert not _is_non_dinner_candidate("Savory Chicken Pot Pie", "")
+    assert not _is_non_dinner_candidate("Garlic Chicken Bites with Rice and Hummus", "")
+    assert not _is_non_dinner_candidate("Chicken Shawarma with Hummus", "")
 
 
 def test_clean_scrape_requires_four_ingredients_without_fallback_text() -> None:
