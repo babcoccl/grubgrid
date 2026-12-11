@@ -68,9 +68,10 @@ async def test_custom_lunch_notes_remembered_and_hydrated(client: AsyncClient) -
     assert resp.status_code == 200, resp.text
     slots = resp.json()["plan"]["slots"]
     monday = next(slot for slot in slots if slot["day_of_week"] == 1)
-    emma_lunch = next(
-        lunch for lunch in monday["lunches"] if lunch["person_id"] == emma["id"]
-    )
+    emma_lunch = None
+    for lunch in monday["lunches"]:
+        if lunch["person_id"] == emma["id"]:
+            emma_lunch = lunch
     assert emma_lunch["notes"] == "Thermos pasta"
 
 
