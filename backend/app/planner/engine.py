@@ -920,10 +920,32 @@ _COATED_ENTREE_RE = re.compile(
     re.IGNORECASE,
 )
 _ENTREE_WITH_FLAVORING_RE = re.compile(
-    rf"\b(?:{_ENTREE_PROTEIN_PATTERN})\b.*\b(?:with|in)\b.*"
+    rf"\b(?:{_ENTREE_PROTEIN_PATTERN})\b.*\bwith\b.*"
     r"\b(?:marinade|salad dressing|spice rub|seasoning mix|gravy|dips?|guacamole|hummus)\b",
     re.IGNORECASE,
 )
+_ENTREE_IN_FLAVORING_RE = re.compile(
+    rf"\b(?:{_ENTREE_PROTEIN_PATTERN})\b.*\bin\b.*"
+    r"\b(?:marinade|salad dressing|spice rub|seasoning mix|gravy|dips?|guacamole|hummus)\b",
+    re.IGNORECASE,
+)
+
+
+def _has_uncovered_flavoring_head(head_text: str) -> bool:
+    if _COATED_ENTREE_RE.search(head_text):
+        return False
+    strong_cue_spans = [
+        match.span()
+        for match in _SAVORY_DINNER_CUES_RE.finditer(head_text)
+        if match.group(0).lower() != "savory"
+    ]
+    return any(
+        _CONDIMENT_FLAVORING_RE.fullmatch(match.group(0))
+        and not any(
+            start <= match.start() and match.end() <= end for start, end in strong_cue_spans
+        )
+        for match in _NON_DINNER_RE.finditer(head_text)
+    )
 
 
 def _is_non_dinner_candidate(title: str, url: str, scraped: ScrapedRecipe | None = None) -> bool:
@@ -973,8 +995,17 @@ def _is_non_dinner_candidate(title: str, url: str, scraped: ScrapedRecipe | None
         _CONDIMENT_FLAVORING_RE.fullmatch(match.group(0))
         for match in _NON_DINNER_RE.finditer(flavoring_text)
     )
+    with_head_text = re.split(r"\bwith\b", flavoring_text, maxsplit=1, flags=re.IGNORECASE)[0]
+    in_head_text = re.split(r"\bin\b", flavoring_text, maxsplit=1, flags=re.IGNORECASE)[0]
     entree_with_flavoring = (
-        _ENTREE_WITH_FLAVORING_RE.search(flavoring_text)
+        (
+            _ENTREE_WITH_FLAVORING_RE.search(flavoring_text)
+            and not _has_uncovered_flavoring_head(with_head_text)
+        )
+        or (
+            _ENTREE_IN_FLAVORING_RE.search(flavoring_text)
+            and not _has_uncovered_flavoring_head(in_head_text)
+        )
         or _COATED_ENTREE_RE.search(flavoring_text)
         or (_ENTREE_PROTEIN_RE.search(flavoring_text) and not flavoring_in_title)
     )
