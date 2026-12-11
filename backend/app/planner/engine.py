@@ -891,7 +891,7 @@ _NON_DINNER_RE = re.compile(
 _SAVORY_DINNER_CUES_RE = re.compile(
     r"\b(?:meatloaf|chicken pot pie|shepherd'?s pie|savory|flatbread pizza|"
     r"(?:fried\s+)?chicken\s+(?:and|with)\s+waffles|waffles\s+with\s+(?:fried\s+)?chicken|"
-    r"french dip sandwiches?)\b|"
+    r"french[-\s]+dip(?:[-\s]+sandwich(?:es)?)?)\b|"
     r"\b(?:steak|salmon|chicken) bites\b.*?\b(?:potatoes?|rice|bowl|veggie|dinner|skillet)\b",
     re.IGNORECASE,
 )
