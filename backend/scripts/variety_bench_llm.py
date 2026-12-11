@@ -594,6 +594,11 @@ async def _run_weekly(
     raw_new_count = sum(
         slot.new_meal is not None and slot.existing_meal_id is None for slot in raw_slots
     )
+    raw_exact_days = sorted(slot.day_of_week for slot in raw_slots) == sorted(PLANNED_DAYS)
+    raw_exclusive_choices = sum(
+        (slot.new_meal is None) != (slot.existing_meal_id is None) for slot in raw_slots
+    )
+    raw_structurally_exact = raw_exact_days and raw_exclusive_choices == len(PLANNED_DAYS)
     fallback_count = sum(
         slot["reasoning_badge"] in {"Reliable family favorite", "Recipe from the web"}
         for slot in slots
@@ -619,13 +624,14 @@ async def _run_weekly(
         "error": error,
         "resolution_error": resolution_error,
         "prompt_chars": len(system_prompt) + len(user_prompt),
-        "raw_exact_days": sorted(slot.day_of_week for slot in raw_slots) == sorted(PLANNED_DAYS),
+        "raw_exact_days": raw_exact_days,
+        "raw_structurally_exact": raw_structurally_exact,
         "raw_new_count": raw_new_count,
         "resolved_new_count": resolved_new_count,
         "favorites_count": favorites_count,
         "production_target_new": production_target,
         "strict_target_new": strict_target,
-        "raw_ratio_exact": raw_new_count == strict_target,
+        "raw_ratio_exact": raw_structurally_exact and raw_new_count == strict_target,
         "resolved_ratio_exact": resolved_new_count == strict_target,
         "raw_ratio_error": abs(raw_new_count - strict_target),
         "resolved_ratio_error": abs(resolved_new_count - strict_target),
