@@ -14,7 +14,7 @@ No single lever won every objective:
 - **Best anti-cliché / lead-word lever:** P1 de-priming + anti-cliché. It cut lead-clustered weeks from 20% to 0%, raised 5-week title uniqueness from 64% to 80%, and had 0% consecutive-week Jaccard overlap.
 - **Best cross-regeneration novelty and grounding lever:** the rich eight-candidate pool. Versus the sparse pool in the same ratio-1.0 combined-prompt test, it reached 96% versus 72% fixed-denominator title uniqueness (96% versus 90% when normalized only over valid slots), 52.9% versus 20.0% web grounding, and 100% versus 80% schema validity. It did **not** improve on the production baseline's ratio-1.0 uniqueness (also 96%), and it worsened within-week lead clustering to 60%.
 - **Best balanced sampling arm:** Arm D (`temperature=0.85`, `presence_penalty=0.35`, `top_p=0.92`, `min_p=0.05`) was the only sampling arm with 0% lead-clustered weeks, while staying 100% schema-valid and improving uniqueness slightly (68% vs. 64%). Arm C produced the highest uniqueness (80%) but cost more latency, had worse raw ratio adherence, and did not improve lead clustering.
-- **Ratio prompting alone is insufficient.** Strict 100% prompts were raw-count exact in 3/3 runs, but the production resolver/memory layer reintroduced favorites in one run. Strict 0% prompts were also raw-count exact in 3/3, yet the resolver introduced new meals in one run when favorite reuse collided with regeneration avoidance.
+- **Ratio prompting alone is insufficient.** Strict 100% prompts were raw-count exact in 3/3 runs, but the production resolver/memory layer reintroduced favorites in one run. Strict 50% was exact in only 2/3 raw drafts and 1/3 resolved weeks. The corrected strict 0% arm (no discovery, matching production) was raw- and resolved-exact in 3/3 runs.
 
 Hard-allergen violations stayed at zero in every arm. First-pass JSON schema validity was 66/67 calls (98.5%); the sole failure was a truncated JSON document in the sparse-pool ratio-1.0 arm.
 
@@ -31,7 +31,7 @@ Hard-allergen violations stayed at zero in every arm. First-pass JSON schema val
 | Candidate pools | sparse = 2 scraped candidates; rich = 8 candidates across the 4 preferred cuisines and 5 proteins |
 | Regeneration simulation | consecutive chains; each valid week's chosen IDs/titles/URLs feed the next run's avoidance memory, capped like production |
 | Concurrency | two concurrent calls on the local server; reported latency starts after queue acquisition, so queueing is excluded |
-| Resolution | production `_resolve_weekly_choices`; tables report both raw draft ratio adherence and final resolved ratio adherence |
+| Resolution | production `_resolve_weekly_choices`; tables report both raw draft ratio adherence and final resolved ratio adherence. A raw pass requires exactly the five requested day slots and exactly one meal choice per slot |
 
 Metric notes:
 
@@ -63,7 +63,7 @@ The rich pool was the strongest grounding improvement: versus sparse in the same
 
 ### Experiment 5 — strict ratio contract
 
-Strict prompts improved raw draft adherence substantially (100% at 0% and 100%, 66.7% at 50%), but final resolved adherence was only 66.7%, 33.3%, and 66.7% respectively. The failure is not primarily prompt comprehension; it is the interaction of regeneration avoidance, limited fallback choices, and a resolver that is not ratio-aware. The 100% web-grounding figure at strict 0% is an artifact of failure, not success: only two new slots survived there, both resolver-inserted candidate meals.
+Strict prompts improved raw draft adherence substantially (100% at 0% and 100%, 66.7% at 50%). Final resolved adherence was 100%, 33.3%, and 66.7% respectively. The strict 0% arm was rerun with an empty discovery context because production omits discovery when `desired_new <= 0`; under that production-matching harness it stayed favorites-only even when regeneration memory forced fallback reuse. The remaining failures are therefore concentrated at nonzero targets and are not primarily prompt comprehension: they come from regeneration avoidance, limited fallback choices, and a resolver that is not ratio-aware.
 
 ### Experiment 1 quantitative metrics
 
@@ -101,7 +101,7 @@ Top 10 opening words:
 |---|---|---|---|---|---|
 | A baseline temp 0.7 | 25.0% | 60.0%/20.0% | 5/5 (100.0%) | 0 | 23.86/28.71 |
 | B temp 0.85 + presence 0.35 | 28.6% | 20.0%/20.0% | 5/5 (100.0%) | 0 | 28.65/31.78 |
-| C temp 0.95 + presence 0.50 + frequency 0.25 | 26.7% | 40.0%/0.0% | 5/5 (100.0%) | 0 | 31.64/35.69 |
+| C temp 0.95 + presence 0.50 + frequency 0.25 | 26.7% | 20.0%/0.0% | 5/5 (100.0%) | 0 | 31.64/35.69 |
 | D temp 0.85 + presence 0.35 + top-p 0.92 + min-p 0.05 | 30.0% | 60.0%/20.0% | 5/5 (100.0%) | 0 | 27.57/32.26 |
 
 Top 10 opening words:
@@ -155,19 +155,19 @@ Top 10 opening words:
 
 | Arm | Lead-clustered weeks | Unique titles 5/25 | Unique titles 10/50 | Mean consecutive Jaccard | Mean distinct proteins | Mean distinct formats | Mean cuisine spread |
 |---|---|---|---|---|---|---|---|
-| strict 0% new | 1/3 (33.3%) | — | — | 5.6% | 3.67 | 5 | 3.33 |
+| strict 0% new | 1/3 (33.3%) | — | — | 33.9% | 3.67 | 4.33 | 2.67 |
 | strict 50% new | 0/3 (0.0%) | — | — | 0.0% | 3.67 | 4 | 2.67 |
 | strict 100% new | 0/3 (0.0%) | — | — | 0.0% | 4.33 | 4 | 1.67 |
 
 | Arm | Web-grounded new slots | Ratio exact raw/resolved | Schema first-pass | Hard-allergen hits | p50/p95 latency s |
 |---|---|---|---|---|---|
-| strict 0% new | 100.0% | 100.0%/66.7% | 3/3 (100.0%) | 0 | 27.87/33.49 |
+| strict 0% new | — | 100.0%/100.0% | 3/3 (100.0%) | 0 | 16.94/17.62 |
 | strict 50% new | 33.3% | 66.7%/33.3% | 3/3 (100.0%) | 0 | 24.06/24.32 |
 | strict 100% new | 15.4% | 100.0%/66.7% | 3/3 (100.0%) | 0 | 26.55/29.23 |
 
 Top 10 opening words:
 
-- **strict 0% new:** `baked`×3, `taco`×2, `sheet`×2, `spaghetti`×2, `slow`×2, `chicken`×2, `beef`×2
+- **strict 0% new:** `taco`×3, `sheet`×3, `baked`×3, `slow`×2, `spaghetti`×2, `chicken`×1, `beef`×1
 - **strict 50% new:** `chicken`×2, `taco`×2, `beef`×2, `sheet`×2, `slow`×2, `baked`×2, `spaghetti`×1, `honey`×1, `one-pan`×1
 - **strict 100% new:** `honey`×2, `slow`×2, `creamy`×2, `lemon`×2, `chicken`×1, `beef`×1, `baked`×1, `taco`×1, `spaghetti`×1, `sheet`×1
 
@@ -195,7 +195,7 @@ These are final resolved outputs, not hand-written examples. The rich arm is the
 | Stage 2 discovery | When `desired_new >= 3`, run 4 concurrent cuisine/protein/deal-split queries and target roughly 8 scraped candidates, while preserving the existing 5s search / 8s total ceiling. | Rich vs. sparse pool: 52.9% vs. 20.0% grounding, 80% vs. 50% raw ratio adherence, 100% vs. 80% schema validity; valid-slot title uniqueness 96% vs. 90% |
 | Candidate ordering | Shuffle/interleave candidates per regeneration. This remains plausible but is not independently proven because it was bundled into P2/P3. | P2 alone did not beat P1 |
 | Ratio rounding | Replace Python banker's rounding with weighted probabilistic rounding for fractional targets, then state the exact integer split in the prompt (e.g. exactly 2 favorites + 3 new or exactly 3 favorites + 2 new). | 50% raw exactness was only 66.7% even with explicit strict wording |
-| Ratio enforcement | Make the resolver ratio-aware. At 0%, skip discovery and never fall back to new meals merely to satisfy avoidance; at 100%, do not fall back to favorites unless allergen/safety exhaustion truly leaves no valid new meal. Rebalance or revalidate counts after duplicate/avoidance rejection. | Raw vs. resolved exactness gaps: 100%→66.7% at strict 0%, 66.7%→33.3% at 50%, 100%→66.7% at 100% |
+| Ratio enforcement | Make the resolver ratio-aware. Keep the production behavior of skipping discovery at 0%; at 100%, do not fall back to favorites unless allergen/safety exhaustion truly leaves no valid new meal. Rebalance or revalidate counts after duplicate/avoidance rejection. | Raw vs. resolved exactness gaps: 66.7%→33.3% at strict 50% and 100%→66.7% at strict 100%; corrected strict 0% stayed 100%→100% |
 | Truncation reliability | Trim weekly prompt bulk or increase the lineup token budget modestly, and record finish/truncation state when available. | One sparse-pool call ended mid-JSON (`EOF while parsing a list`) |
 | Thinking mode | Keep thinking disabled for production parity. Thinking-on was slower and only three runs. | 33.94s vs. 21.86s median; insufficient evidence of benefit |
 
