@@ -25,6 +25,43 @@ DOMAIN_RE = re.compile(r"^[a-z0-9.-]+\.[a-z]{2,}$")
 APPLIANCE_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_]{0,39}$")
 DaySlotType = Literal["planned_meal", "leftovers", "eat_out", "skip"]
 
+CUISINE_LABELS: dict[str, str] = {
+    "american": "American Classics",
+    "italian": "Italian",
+    "mexican": "Mexican / Tex-Mex",
+    "asian": "Asian / Stir-Fry",
+    "mediterranean": "Mediterranean / Greek",
+    "indian": "Indian",
+    "thai": "Thai",
+    "japanese": "Japanese",
+    "middle_eastern": "Middle Eastern",
+    "bbq_southern": "BBQ / Southern",
+    "comfort": "Comfort Food",
+    "healthy_bowls": "Healthy Bowls & Salads",
+    "seafood": "Seafood",
+    "soups_stews": "Soups & Chili",
+}
+
+
+def _cuisine_key(value: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "", value.lower())
+
+
+def normalize_cuisine_slugs(items: list[str]) -> list[str]:
+    aliases = {
+        _cuisine_key(candidate): slug
+        for slug, label in CUISINE_LABELS.items()
+        for candidate in (slug, label)
+    }
+    out: list[str] = []
+    for item in items:
+        slug = aliases.get(_cuisine_key(item.strip()))
+        if slug is None:
+            raise ValueError("Preferred cuisines must come from the curated cuisine catalog")
+        if slug not in out:
+            out.append(slug)
+    return out[:20]
+
 
 def normalize_appliance_slugs(items: list[str]) -> list[str]:
     out: list[str] = []
@@ -97,6 +134,7 @@ class HouseholdOut(BaseModel):
     dislikes: list[str]
     dietary_notes: str | None
     preferred_recipe_sites: list[str] = Field(default_factory=list, max_length=20)
+    preferred_cuisines: list[str] = Field(default_factory=list, max_length=20)
     enable_kid_forks: bool = True
     show_breakfast_lunch_on_week: bool = True
 
@@ -113,6 +151,7 @@ class HouseholdUpdateRequest(BaseModel):
     dislikes: list[str] | None = Field(default=None, max_length=50)
     dietary_notes: str | None = Field(default=None, max_length=1000)
     preferred_recipe_sites: list[str] | None = None
+    preferred_cuisines: list[str] | None = Field(default=None, max_length=20)
     enable_kid_forks: bool | None = None
     show_breakfast_lunch_on_week: bool | None = None
 
@@ -120,6 +159,11 @@ class HouseholdUpdateRequest(BaseModel):
     @classmethod
     def _normalize_recipe_sites(cls, value: list[str] | None) -> list[str] | None:
         return None if value is None else normalize_recipe_domains(value)
+
+    @field_validator("preferred_cuisines")
+    @classmethod
+    def _normalize_cuisines(cls, value: list[str] | None) -> list[str] | None:
+        return None if value is None else normalize_cuisine_slugs(value)
 
     @field_validator("zip_code")
     @classmethod
@@ -153,6 +197,11 @@ class AppliancePresetOut(BaseModel):
     slug: str
     label: str
     category: str
+
+
+class CuisinePresetOut(BaseModel):
+    slug: str
+    label: str
 
 
 class DayScheduleOut(BaseModel):
@@ -210,6 +259,7 @@ class AuthSessionResponse(BaseModel):
     role: Role
     household: HouseholdOut
     members: list[MemberOut]
+    allow_third_party_store_logos: bool = True
 
 
 class InviteCreateRequest(BaseModel):
@@ -254,9 +304,35 @@ def validate_url_template(value: str | None) -> str | None:
     return trimmed
 
 
+def validate_logo_url(value: str | None) -> str | None:
+    validated = validate_url_template(value)
+    if validated is not None and len(validated) > 512:
+        raise ValueError("URL must be 512 characters or fewer")
+    return validated
+
+
 UrlField = Annotated[str | None, AfterValidator(validate_url_template)]
+LogoUrlField = Annotated[str | None, AfterValidator(validate_logo_url)]
 CartIntegrationType = Literal["none", "instacart_idp"]
-INSTACART_STORE_SLUGS = {"aldi", "costco", "target", "walmart", "shaws"}
+INSTACART_STORE_SLUGS = {
+    "aldi",
+    "bjs",
+    "costco",
+    "food_lion",
+    "heb",
+    "kroger",
+    "meijer",
+    "publix",
+    "safeway",
+    "sams_club",
+    "shaws",
+    "shoprite",
+    "sprouts",
+    "stop_and_shop",
+    "target",
+    "walmart",
+    "wegmans",
+}
 
 
 def _server_configured() -> bool:
@@ -298,6 +374,7 @@ class StorePresetOut(CartCapabilityFields):
     is_primary_curbside: bool
     supports_flyers: bool
     search_url_template: str | None
+    logo_url: str | None = None
     note: str | None = None
 
 
@@ -307,6 +384,7 @@ class StoreCreateRequest(BaseModel):
     is_primary_curbside: bool = False
     supports_flyers: bool = True
     search_url_template: UrlField = None
+    logo_url: LogoUrlField = None
     sort_order: int = 0
 
     @field_validator("chain_slug")
@@ -330,6 +408,7 @@ class StoreUpdateRequest(BaseModel):
     is_primary_curbside: bool | None = None
     supports_flyers: bool | None = None
     search_url_template: UrlField = None
+    logo_url: LogoUrlField = None
     clear_search_url_template: bool = False
     cart_integration_enabled: bool | None = None
     external_retailer_key: str | None = Field(default=None, max_length=120)
@@ -351,6 +430,7 @@ class StoreOut(CartCapabilityFields):
     is_primary_curbside: bool
     supports_flyers: bool
     search_url_template: str | None
+    logo_url: str | None = None
     external_retailer_key: str | None = None
     sort_order: int
     created_at: datetime

@@ -99,6 +99,11 @@
       },
       "AuthSessionResponse": {
         "properties": {
+          "allow_third_party_store_logos": {
+            "default": true,
+            "title": "Allow Third Party Store Logos",
+            "type": "boolean"
+          },
           "household": {
             "$ref": "#/components/schemas/HouseholdOut"
           },
@@ -287,6 +292,24 @@
           "created_at"
         ],
         "title": "CompanionTokenOut",
+        "type": "object"
+      },
+      "CuisinePresetOut": {
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "label"
+        ],
+        "title": "CuisinePresetOut",
         "type": "object"
       },
       "CurrentMealPlanResponse": {
@@ -1361,6 +1384,14 @@
             "title": "Name",
             "type": "string"
           },
+          "preferred_cuisines": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Preferred Cuisines",
+            "type": "array"
+          },
           "preferred_recipe_sites": {
             "items": {
               "type": "string"
@@ -1735,6 +1766,221 @@
         "title": "HouseholdPersonUpdateRequest",
         "type": "object"
       },
+      "HouseholdProfile": {
+        "properties": {
+          "brief_source": {
+            "default": "llm",
+            "enum": [
+              "llm",
+              "fallback"
+            ],
+            "title": "Brief Source",
+            "type": "string"
+          },
+          "deterministic": {
+            "$ref": "#/components/schemas/HouseholdProfileFacts"
+          },
+          "llm_brief": {
+            "$ref": "#/components/schemas/HouseholdProfileBrief"
+          },
+          "schema_version": {
+            "const": 1,
+            "default": 1,
+            "title": "Schema Version",
+            "type": "integer"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "required": [
+          "deterministic",
+          "llm_brief"
+        ],
+        "title": "HouseholdProfile",
+        "type": "object"
+      },
+      "HouseholdProfileBrief": {
+        "additionalProperties": false,
+        "properties": {
+          "cooking_persona": {
+            "maxLength": 320,
+            "title": "Cooking Persona",
+            "type": "string"
+          },
+          "flavor_directions": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 8,
+            "title": "Flavor Directions",
+            "type": "array"
+          },
+          "kid_friendly_strategy": {
+            "anyOf": [
+              {
+                "maxLength": 240,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kid Friendly Strategy"
+          },
+          "protein_rotation_hints": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 6,
+            "title": "Protein Rotation Hints",
+            "type": "array"
+          },
+          "search_query_themes": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 6,
+            "title": "Search Query Themes",
+            "type": "array"
+          },
+          "weeknight_strategy": {
+            "maxLength": 280,
+            "title": "Weeknight Strategy",
+            "type": "string"
+          }
+        },
+        "required": [
+          "cooking_persona",
+          "weeknight_strategy"
+        ],
+        "title": "HouseholdProfileBrief",
+        "type": "object"
+      },
+      "HouseholdProfileFacts": {
+        "properties": {
+          "adults_count": {
+            "title": "Adults Count",
+            "type": "integer"
+          },
+          "appliances": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Appliances",
+            "type": "array"
+          },
+          "dietary_notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dietary Notes"
+          },
+          "dinner_nights": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileDinnerNightFact"
+            },
+            "title": "Dinner Nights",
+            "type": "array"
+          },
+          "favorite_meal_titles": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Favorite Meal Titles",
+            "type": "array"
+          },
+          "hard_allergies": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Hard Allergies",
+            "type": "array"
+          },
+          "household_dislikes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Household Dislikes",
+            "type": "array"
+          },
+          "household_name": {
+            "title": "Household Name",
+            "type": "string"
+          },
+          "kids_count": {
+            "title": "Kids Count",
+            "type": "integer"
+          },
+          "pantry_on_hand": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 60,
+            "title": "Pantry On Hand",
+            "type": "array"
+          },
+          "people": {
+            "items": {
+              "$ref": "#/components/schemas/ProfilePersonFact"
+            },
+            "title": "People",
+            "type": "array"
+          },
+          "preferred_cuisines": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Preferred Cuisines",
+            "type": "array"
+          },
+          "preferred_recipe_sites": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Preferred Recipe Sites",
+            "type": "array"
+          },
+          "stores": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Stores",
+            "type": "array"
+          }
+        },
+        "required": [
+          "household_name",
+          "adults_count",
+          "kids_count",
+          "people",
+          "hard_allergies",
+          "household_dislikes",
+          "dietary_notes",
+          "appliances",
+          "dinner_nights",
+          "preferred_cuisines",
+          "preferred_recipe_sites",
+          "stores"
+        ],
+        "title": "HouseholdProfileFacts",
+        "type": "object"
+      },
       "HouseholdUpdateRequest": {
         "properties": {
           "allergies": {
@@ -1854,6 +2100,21 @@
               }
             ],
             "title": "Name"
+          },
+          "preferred_cuisines": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 20,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preferred Cuisines"
           },
           "preferred_recipe_sites": {
             "anyOf": [
@@ -4539,6 +4800,95 @@
         "title": "ProductLinkUpsertRequest",
         "type": "object"
       },
+      "ProfileDinnerNightFact": {
+        "properties": {
+          "day_name": {
+            "title": "Day Name",
+            "type": "string"
+          },
+          "day_of_week": {
+            "title": "Day Of Week",
+            "type": "integer"
+          },
+          "max_active_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Active Minutes"
+          },
+          "schedule_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schedule Label"
+          }
+        },
+        "required": [
+          "day_of_week",
+          "day_name",
+          "max_active_minutes",
+          "schedule_label"
+        ],
+        "title": "ProfileDinnerNightFact",
+        "type": "object"
+      },
+      "ProfilePersonFact": {
+        "properties": {
+          "allergies": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Allergies",
+            "type": "array"
+          },
+          "block_household_plan": {
+            "title": "Block Household Plan",
+            "type": "boolean"
+          },
+          "dislikes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Dislikes",
+            "type": "array"
+          },
+          "likes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Likes",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "role",
+          "allergies",
+          "block_household_plan",
+          "likes",
+          "dislikes"
+        ],
+        "title": "ProfilePersonFact",
+        "type": "object"
+      },
       "ReadyResponse": {
         "properties": {
           "database": {
@@ -6630,6 +6980,17 @@
             "title": "Is Primary Curbside",
             "type": "boolean"
           },
+          "logo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Logo Url"
+          },
           "name": {
             "maxLength": 120,
             "minLength": 1,
@@ -6850,6 +7211,17 @@
             "title": "Is Primary Curbside",
             "type": "boolean"
           },
+          "logo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Logo Url"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -6927,6 +7299,17 @@
           "is_primary_curbside": {
             "title": "Is Primary Curbside",
             "type": "boolean"
+          },
+          "logo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Logo Url"
           },
           "name": {
             "title": "Name",
@@ -7027,6 +7410,17 @@
               }
             ],
             "title": "Is Primary Curbside"
+          },
+          "logo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Logo Url"
           },
           "name": {
             "anyOf": [
@@ -7865,6 +8259,31 @@
         ]
       }
     },
+    "/api/v1/households/cuisines": {
+      "get": {
+        "operationId": "cuisine_catalog_api_v1_households_cuisines_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CuisinePresetOut"
+                  },
+                  "title": "Response Cuisine Catalog Api V1 Households Cuisines Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Cuisine Catalog",
+        "tags": [
+          "households"
+        ]
+      }
+    },
     "/api/v1/households/current": {
       "get": {
         "operationId": "get_current_household_api_v1_households_current_get",
@@ -8198,6 +8617,48 @@
         ]
       }
     },
+    "/api/v1/households/profile": {
+      "get": {
+        "operationId": "get_household_profile_api_v1_households_profile_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HouseholdProfile"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Household Profile",
+        "tags": [
+          "households"
+        ]
+      }
+    },
+    "/api/v1/households/profile/generate": {
+      "post": {
+        "operationId": "generate_profile_api_v1_households_profile_generate_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HouseholdProfile"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Generate Profile",
+        "tags": [
+          "households"
+        ]
+      }
+    },
     "/api/v1/households/schedule": {
       "get": {
         "operationId": "get_weekly_schedule_api_v1_households_schedule_get",
@@ -8391,6 +8852,60 @@
           }
         },
         "summary": "Bulk Create Stores",
+        "tags": [
+          "households"
+        ]
+      }
+    },
+    "/api/v1/households/stores/discover": {
+      "get": {
+        "operationId": "discover_stores_api_v1_households_stores_discover_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "zip_code",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 16,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Zip Code"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/StorePresetOut"
+                  },
+                  "title": "Response Discover Stores Api V1 Households Stores Discover Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Discover Stores",
         "tags": [
           "households"
         ]

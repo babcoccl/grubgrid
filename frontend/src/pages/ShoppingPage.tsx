@@ -853,7 +853,7 @@ export function ShoppingPage() {
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-2.5">
                     {group.key !== 'unassigned' && (
-                      <StoreEmblem slug={group.slug} name={group.name} size="md" />
+                      <StoreEmblem slug={group.slug} name={group.name} logoUrl={storeDetails?.logo_url} size="md" />
                     )}
                     <div>
                       <h2 className="flex flex-wrap items-center gap-2 text-lg font-semibold">

@@ -61,10 +61,19 @@ class Household(TimestampMixin, Base):
     settings_json: Mapped[dict[str, Any]] = mapped_column(
         JSONB, default=dict, server_default=text("'{}'::jsonb")
     )
+    profile_json: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    profile_updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
     @property
     def preferred_recipe_sites(self) -> list[str]:
         value = (self.settings_json or {}).get("preferred_recipe_sites", [])
+        return [str(item) for item in value] if isinstance(value, list) else []
+
+    @property
+    def preferred_cuisines(self) -> list[str]:
+        value = (self.settings_json or {}).get("preferred_cuisines", [])
         return [str(item) for item in value] if isinstance(value, list) else []
 
     @property
@@ -198,6 +207,7 @@ class HouseholdStore(TenantMixin, TimestampMixin, Base):
         Boolean, default=True, server_default=text("true")
     )
     search_url_template: Mapped[str | None] = mapped_column(String(512))
+    logo_url: Mapped[str | None] = mapped_column(String(512))
     cart_integration_type: Mapped[str] = mapped_column(
         String(32), default="none", server_default="none", nullable=False
     )

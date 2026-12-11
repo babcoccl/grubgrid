@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     llm_disable_thinking: bool = False
     recipe_fetcher: Literal["stub", "http"] = "http"
     flyer_provider: Literal["stub", "flipp"] = "stub"
+    allow_third_party_store_logos: bool = True
 
     search_provider: Literal["stub", "searxng"] = "stub"
     searxng_base_url: str = "http://searxng:8080"

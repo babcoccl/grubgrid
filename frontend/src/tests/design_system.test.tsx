@@ -1,34 +1,44 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 
 import { CategoryBadge, CategoryIcon } from '../components/CategoryBadge'
 import { StoreEmblem } from '../components/StoreEmblem'
 import { CATEGORY_ORDER, categoryLabel, getCategoryMeta } from '../lib/categories'
 
 describe('StoreEmblem', () => {
-  const slugs = ['hannaford', 'aldi', 'trader_joes', 'costco', 'market_basket', 'shaws', 'target', 'walmart']
+  it('renders a real logo image for safe http(s) logo URLs', () => {
+    const { container } = render(
+      <StoreEmblem name="Hannaford" logoUrl="https://logos.example.com/hannaford.png" />,
+    )
+    const img = container.querySelector('img')
+    expect(img).toHaveAttribute('src', 'https://logos.example.com/hannaford.png')
+    expect(img).toHaveAttribute('referrerPolicy', 'no-referrer')
+    expect(img).toHaveAttribute('loading', 'lazy')
+  })
 
-  it('renders inline svg (never img) for all 8 known chain slugs', () => {
-    for (const slug of slugs) {
-      const { container, unmount } = render(<StoreEmblem slug={slug} name={slug} />)
-      const svg = container.querySelector('svg')
-      expect(svg).not.toBeNull()
-      expect(svg).toHaveAttribute('data-store-emblem', slug)
-      expect(svg).toHaveAttribute('aria-hidden', 'true')
+  it('falls back to a neutral initial badge on image error', () => {
+    const { container } = render(
+      <StoreEmblem name="Hannaford" logoUrl="https://logos.example.com/hannaford.png" />,
+    )
+    const img = container.querySelector('img')
+    expect(img).not.toBeNull()
+    fireEvent.error(img as Element)
+    expect(container.querySelector('img')).toBeNull()
+    expect(container.querySelector('[data-store-emblem]')?.textContent).toBe('H')
+    expect(container.querySelector('[data-store-emblem]')).toHaveClass('bg-stone-100')
+  })
+
+  it('falls back to initials when logoUrl is null or unsafe', () => {
+    for (const logoUrl of [null, 'javascript:alert(1)', 'data:image/svg+xml;base64,xx']) {
+      const { container, unmount } = render(<StoreEmblem name="Whole Foods" logoUrl={logoUrl} />)
       expect(container.querySelector('img')).toBeNull()
+      expect(container.querySelector('[data-store-emblem="custom"]')?.textContent).toBe('WF')
       unmount()
     }
   })
 
-  it('renders a deterministic initials fallback for custom stores', () => {
-    const { container } = render(<StoreEmblem name="Whole Foods" />)
-    const svg = container.querySelector('svg')
-    expect(svg).toHaveAttribute('data-store-emblem', 'custom')
-    expect(svg?.textContent).toBe('WF')
-  })
-
   it('derives two-letter initials for single-word custom stores', () => {
     const { container } = render(<StoreEmblem name="BJs" />)
-    expect(container.querySelector('svg')?.textContent).toBe('BJ')
+    expect(container.querySelector('[data-store-emblem]')?.textContent).toBe('BJ')
   })
 })
 

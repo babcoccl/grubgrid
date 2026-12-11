@@ -28,6 +28,7 @@ from app.adapters.storage.stub import StubStorageProvider
 from app.core.config import Settings, get_settings
 from app.core.database import Base, get_db
 from app.core.deps import (
+    default_household_profile_brief_fixture,
     default_planned_week_fixture,
     default_single_slot_fixture,
     get_flyer_provider,
@@ -164,6 +165,7 @@ def llm_provider() -> StubLLMProvider:
             "ExtractedDealsResult": extracted_deals_fixture(),
             "SlimPlannedWeekDraft": default_planned_week_fixture(),
             "SlimSingleSlotProposal": default_single_slot_fixture(),
+            "HouseholdProfileBrief": default_household_profile_brief_fixture(),
         }
     )
 

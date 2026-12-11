@@ -1,4 +1,5 @@
 import asyncio
+import json
 import logging
 import random
 import re
@@ -24,6 +25,7 @@ from app.core.deps import AuthContext
 from app.deals.models import StoreDeal
 from app.deals.service import current_week_start
 from app.households.models import Household, HouseholdDaySchedule
+from app.households.profile import HouseholdProfile, load_fresh_household_profile
 from app.meals.enrichment import PRE_PREP_PROMPT_RULE
 from app.meals.models import MEAL_SOURCE_URL_MAX_LENGTH, Meal
 from app.meals.pre_prep import sanitize_pre_prep_notes
@@ -80,6 +82,7 @@ class PlannerContext:
     people: list[PersonAllergenProfile] = field(default_factory=list)
     day_schedules: dict[int, DayScheduleConfig] = field(default_factory=dict)
     appliances: list[str] = field(default_factory=list)
+    profile: HouseholdProfile | None = None
 
     @property
     def eligible_by_id(self) -> dict[uuid.UUID, Meal]:
@@ -352,6 +355,7 @@ async def load_planner_context(
     else:
         eligible = eligible[:20]
     sampled_deals = _sample_weekly_deals(deals, rng=active_rng, avoid_deal_ids=previous_deal_ids)
+    profile = await load_fresh_household_profile(db, ctx.household_id)
     return PlannerContext(
         household=household,
         week_start_date=week_start_date,
@@ -364,6 +368,7 @@ async def load_planner_context(
         people=list(people),
         day_schedules=day_schedules,
         appliances=[str(item) for item in household.appliances or []],
+        profile=profile,
     )
 
 
@@ -548,6 +553,78 @@ def _preferred_discovery_appliance(
     return None
 
 
+def _normalized_search_text(text: str) -> str:
+    return " ".join(re.findall(r"[a-z0-9]+", text.lower()))
+
+
+def _search_words(text: str) -> set[str]:
+    return set(_normalized_search_text(text).split())
+
+
+def _contains_search_phrase(text: str, phrase: str) -> bool:
+    normalized_text = _normalized_search_text(text)
+    normalized_phrase = _normalized_search_text(phrase)
+    return bool(normalized_phrase) and f" {normalized_phrase} " in f" {normalized_text} "
+
+
+def _private_search_tokens(context: PlannerContext) -> set[str]:
+    if context.profile is None:
+        return set()
+    facts = context.profile.deterministic
+    tokens: set[str] = set()
+    for person in facts.people:
+        tokens.update(word for word in _search_words(person.name) if len(word) >= 2)
+    sensitive_text = [
+        *facts.hard_allergies,
+        *facts.household_dislikes,
+        facts.dietary_notes or "",
+    ]
+    for text in sensitive_text:
+        tokens.update(word for word in _search_words(text) if len(word) >= 3)
+    generic_household_words = {"the", "family", "household", "home", "kitchen"}
+    tokens.update(
+        word
+        for word in _search_words(facts.household_name)
+        if len(word) >= 2 and word not in generic_household_words
+    )
+    return tokens
+
+
+def _private_search_phrases(context: PlannerContext) -> list[str]:
+    if context.profile is None:
+        return []
+    facts = context.profile.deterministic
+    household_name_words = _normalized_search_text(facts.household_name).split()
+    household_phrases = [facts.household_name] if len(household_name_words) > 1 else []
+    return [
+        *household_phrases,
+        facts.dietary_notes or "",
+        *facts.hard_allergies,
+        *facts.household_dislikes,
+        *(person.name for person in facts.people),
+    ]
+
+
+def _safe_search_themes(context: PlannerContext, themes: list[str]) -> list[str]:
+    private_tokens = _private_search_tokens(context)
+    private_phrases = _private_search_phrases(context)
+    return [
+        theme
+        for theme in themes
+        if not (_search_words(theme) & private_tokens)
+        and not any(_contains_search_phrase(theme, phrase) for phrase in private_phrases)
+    ]
+
+
+def _themed_search_query(theme: str, cuisine: str | None, cuisine_options: list[str]) -> str:
+    themed = theme if "recipe" in theme else f"{theme} recipe"
+    if any(_contains_search_phrase(themed, option) for option in cuisine_options):
+        return themed
+    if cuisine:
+        return f"{cuisine} {themed}"
+    return themed
+
+
 def _search_queries(
     context: PlannerContext,
     desired_new: int,
@@ -559,31 +636,54 @@ def _search_queries(
     )
     preferred_sites = (context.household.settings_json or {}).get("preferred_recipe_sites", [])
     appliance = _preferred_discovery_appliance(context, planned_days) if desired_new > 0 else None
+    cuisines = context.profile.deterministic.preferred_cuisines if context.profile else []
+    themes = context.profile.llm_brief.search_query_themes if context.profile else []
+    themes = _safe_search_themes(context, themes)
+    cuisine: str | None = None
+    search_theme: str | None = None
+    if cuisines:
+        cuisine = (rng.choice(cuisines) if rng is not None else cuisines[0]).replace("_", " ")
+    if themes:
+        search_theme = rng.choice(themes) if rng is not None else themes[0]
+    cuisine_part = f" {cuisine}" if cuisine else ""
     if preferred_sites and desired_new > 0:
         ingredient = ingredients[0] if ingredients else "chicken"
         scoped = " OR ".join(f"site:{domain}" for domain in preferred_sites[:5])
         first = (
-            f"easy family {appliance} dinner {ingredient} recipe"
+            f"easy family {appliance}{cuisine_part} dinner {ingredient} recipe"
             if appliance
-            else f"easy family weeknight dinner {ingredient}"
+            else f"easy family{cuisine_part} weeknight dinner {ingredient}"
+        )
+        second = (
+            _themed_search_query(search_theme, cuisine, cuisines)
+            if search_theme
+            else f"easy family{cuisine_part} weeknight dinner {ingredient} recipe"
         )
         return [
             f"({scoped}) {first}",
-            f"easy family weeknight dinner {ingredient} recipe",
+            second,
         ]
     queries = [
-        f"easy family weeknight dinner {ingredient} recipe" for ingredient in ingredients[:2]
+        f"easy family{cuisine_part} weeknight dinner {ingredient} recipe"
+        for ingredient in ingredients[:2]
     ]
-    protein = "chicken"
+    if search_theme and desired_new > 0:
+        themed = _themed_search_query(search_theme, cuisine, cuisines)
+        if themed not in queries:
+            queries.insert(0, themed)
+    tags = context.eligible_favorites[0].tags if context.eligible_favorites else {}
+    proteins = tags.get("proteins", []) if isinstance(tags, dict) else []
+    protein = str(proteins[0]) if proteins else "chicken"
     if not queries and desired_new:
-        tags = context.eligible_favorites[0].tags if context.eligible_favorites else {}
-        proteins = tags.get("proteins", []) if isinstance(tags, dict) else []
-        protein = str(proteins[0]) if proteins else "chicken"
-        queries.append(f"easy family weeknight {protein} dinner recipe")
+        queries.append(f"easy family{cuisine_part} weeknight {protein} dinner recipe")
         queries.append("quick kid friendly weeknight dinner recipe")
     if appliance:
         ingredient = ingredients[0] if ingredients else protein
-        queries.insert(0, f"easy family {appliance} dinner {ingredient} recipe")
+        queries.insert(0, f"easy family {appliance}{cuisine_part} dinner {ingredient} recipe")
+    if search_theme and len(queries) < 2 and desired_new > 0:
+        fallback = f"easy family{cuisine_part} weeknight {protein} dinner recipe"
+        if fallback not in queries:
+            queries.append(fallback)
     return queries[:2]
 
 
@@ -1162,6 +1262,24 @@ def _day_budget_prompt_lines(context: PlannerContext, planned_days: list[int]) -
     return "\n".join(lines) or "- none"
 
 
+def _household_profile_prompt_block(context: PlannerContext) -> str:
+    if context.profile is None:
+        return ""
+    brief = context.profile.llm_brief
+    payload = {
+        "preferred_cuisines": context.profile.deterministic.preferred_cuisines,
+        "pantry_on_hand": context.profile.deterministic.pantry_on_hand[:25],
+        "llm_brief": {
+            "cooking_persona": brief.cooking_persona,
+            "weeknight_strategy": brief.weeknight_strategy,
+            "flavor_directions": brief.flavor_directions,
+            "kid_friendly_strategy": brief.kid_friendly_strategy,
+            "protein_rotation_hints": brief.protein_rotation_hints,
+        },
+    }
+    return "\n[HOUSEHOLD PROFILE CONTRACT]\n" + json.dumps(payload, separators=(",", ":"))
+
+
 def _weekly_prompt(
     context: PlannerContext,
     discovery: DiscoveryContext,
@@ -1199,6 +1317,7 @@ def _weekly_prompt(
         + "avoid requiring unowned specialized appliances."
         + "\n[DAY-OF-WEEK TIME BUDGETS & RHYTHM]\n"
         + _day_budget_prompt_lines(context, planned_days)
+        + _household_profile_prompt_block(context)
         + "\n[FEATURED & WEEKLY DEALS]\n"
         + _deal_prompt_lines(context)
         + "\n[ELIGIBLE FAMILY FAVORITES]\n"
