@@ -525,11 +525,23 @@ function DayBreakfastLunchFooter({
 
   const openBreakfastEditor = () => {
     setMode(breakfast?.mode ?? 'options')
+    // Routine-generated texts use ' · ' while saved picks use ', '; only treat dots
+    // as separators when every segment is a known preset/remembered option, so custom
+    // options containing '·' survive intact.
+    const rawText = breakfast?.options_text ?? ''
+    const knownOptions = new Set(
+      [...BREAKFAST_PRESETS, ...customBreakfastOptions].map((option) => option.toLowerCase()),
+    )
+    const dotted = rawText
+      .split(/\s*·\s*/)
+      .map((option) => option.trim())
+      .filter(Boolean)
+    const useDotted =
+      !rawText.includes(',') &&
+      dotted.length > 1 &&
+      dotted.every((option) => knownOptions.has(option.toLowerCase()))
     setPickedOptions(
-      (breakfast?.options_text ?? '')
-        .split(/[,·]/)
-        .map((option) => option.trim())
-        .filter(Boolean),
+      (useDotted ? dotted : rawText.split(',')).map((option) => option.trim()).filter(Boolean),
     )
     setMealId(breakfast?.meal_id ?? '')
     setCustomInput('')
