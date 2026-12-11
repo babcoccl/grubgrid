@@ -73,7 +73,9 @@ async def _generate_plan(
 
     provider = app.dependency_overrides[get_llm_provider]()
     provider.set_json_fixture("SlimPlannedWeekDraft", fixture)
-    resp = await client.post("/api/v1/meal-plans/generate", json={"dinners_count": 1})
+    resp = await client.post(
+        "/api/v1/meal-plans/generate", json={"dinners_count": 1, "new_meal_ratio": 0.0}
+    )
     assert resp.status_code == 201, resp.text
     return resp.json()
 

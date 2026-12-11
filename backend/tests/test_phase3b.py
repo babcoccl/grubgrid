@@ -92,7 +92,8 @@ def existing_slot(day: int, meal_id: str) -> dict:
 
 
 async def generate(client: AsyncClient, payload: dict | None = None) -> dict:
-    response = await client.post("/api/v1/meal-plans/generate", json=payload or {})
+    body = {"new_meal_ratio": 0.0, **(payload or {})}
+    response = await client.post("/api/v1/meal-plans/generate", json=body)
     assert response.status_code == 201, response.text
     return response.json()
 

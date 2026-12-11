@@ -313,7 +313,8 @@ async def test_hydrate_plan_omits_sanitized_legacy_pre_prep_notes(
         },
     )
     generated = await client.post(
-        "/api/v1/meal-plans/generate", json={"days": [1], "dinners_count": 1}
+        "/api/v1/meal-plans/generate",
+        json={"days": [1], "dinners_count": 1, "new_meal_ratio": 0.0},
     )
     assert generated.status_code == 201, generated.text
     generated_monday = next(slot for slot in generated.json()["slots"] if slot["day_of_week"] == 1)

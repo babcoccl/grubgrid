@@ -16,6 +16,9 @@ class LLMProvider(Protocol):
         max_tokens: int | None = None,
         repair: bool = True,
         temperature: float | None = None,
+        presence_penalty: float | None = None,
+        frequency_penalty: float | None = None,
+        top_p: float | None = None,
     ) -> T: ...
 
     async def complete_text(
