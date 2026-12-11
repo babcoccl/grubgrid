@@ -58,10 +58,10 @@ export function FavoriteMealsStep({ onBack, onDone }: { onBack: () => void; onDo
     setRecipeUrlInput('')
   }
 
-  const pendingInputUrl = recipeUrlInput.trim()
+  const pendingInputUrls = recipeUrlInput.split(/\s+/).map((entry) => entry.trim()).filter((entry) => entry && isValidUrl(entry))
   const mealEntries = () => unique([
     ...recipeUrlList,
-    ...(isValidUrl(pendingInputUrl) ? [pendingInputUrl] : []),
+    ...pendingInputUrls,
     ...favoriteMeals.split('\n'),
   ]).slice(0, 30)
 
@@ -121,7 +121,24 @@ export function FavoriteMealsStep({ onBack, onDone }: { onBack: () => void; onDo
         <div>
           <label htmlFor="recipe-url-input" className="block text-sm font-medium">Recipe URLs</label>
           <form className="mt-1 flex gap-2" onSubmit={(event) => { event.preventDefault(); addRecipeUrls(recipeUrlInput) }}>
-            <input id="recipe-url-input" className="input min-w-0 flex-1" type="text" inputMode="url" aria-label="Recipe URL" placeholder="https://www.budgetbytes.com/..." value={recipeUrlInput} onChange={(event) => { setRecipeUrlInput(event.target.value); setRecipeUrlError(null) }} />
+            <input
+              id="recipe-url-input"
+              className="input min-w-0 flex-1"
+              type="text"
+              inputMode="url"
+              aria-label="Recipe URL"
+              placeholder="https://www.budgetbytes.com/..."
+              value={recipeUrlInput}
+              onChange={(event) => { setRecipeUrlInput(event.target.value); setRecipeUrlError(null) }}
+              onPaste={(event) => {
+                const text = event.clipboardData.getData('text')
+                if (/\s/.test(text.trim())) {
+                  // single-line inputs strip pasted newlines, so handle batch pastes before the browser merges the links
+                  event.preventDefault()
+                  addRecipeUrls((recipeUrlInput.trim() ? `${recipeUrlInput.trim()} ` : '') + text)
+                }
+              }}
+            />
             <button type="submit" className="btn btn-secondary shrink-0"><Plus className="size-4" aria-hidden="true" />Add</button>
           </form>
           {recipeUrlError && <p role="alert" className="mt-1 text-xs text-red-600 dark:text-red-400">{recipeUrlError}</p>}

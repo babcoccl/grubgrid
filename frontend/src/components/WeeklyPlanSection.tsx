@@ -1102,8 +1102,11 @@ export function WeeklyPlanSection() {
     generate.mutate()
   }
 
+  // While the freshly generated plan is still being refetched, fall back to the mutation's
+  // own response so progress tracking never depends on background refetch state (isFetching).
+  const trackedPlan = generate.data && plan?.id !== generate.data.id ? generate.data : plan
   const generationMeals = [...new Map(
-    (plan?.slots ?? [])
+    (trackedPlan?.slots ?? [])
       .filter((slot) => slot.slot_type === 'planned_meal' && slot.meal)
       .map((slot) => [slot.meal!.id, { id: slot.meal!.id, title: slot.meal!.title, status: slot.meal!.enrichment_status }]),
   ).values()]
@@ -1113,7 +1116,7 @@ export function WeeklyPlanSection() {
   const showGenerationProgress =
     trackingGeneration &&
     !generate.isError &&
-    (generate.isPending || planQuery.isFetching || (generationPending > 0 && generationFailed === 0))
+    (generate.isPending || (generationPending > 0 && generationFailed === 0))
 
   const allergiesConfirmed = Boolean(session?.household.allergies_confirmed_at)
   const busy = generate.isPending || patchSlot.isPending || reroll.isPending
