@@ -19,6 +19,7 @@ import { mealVisual } from '../lib/mealVisuals'
 import { MealPhoto } from './MealPhoto'
 import { FeedbackBar } from './FeedbackBar'
 import { SafetyBadge } from './SafetyBadge'
+import { WeekGenerationProgress } from './WeekGenerationProgress'
 
 type Plan = Schemas['MealPlanOut']
 type Slot = Schemas['MealPlanSlotOut']
@@ -40,13 +41,6 @@ const REROLL_OPTIONS: { mode: RerollMode; label: string }[] = [
   { mode: 'new', label: 'New Idea' },
   { mode: 'deal_focused', label: 'On Sale' },
 ]
-const PLANNING_STAGES = [
-  'Checking this week\u2019s store deals…',
-  'Matching your family favorites…',
-  'Discovering fresh weeknight ideas…',
-  'Balancing cook times & kid forks…',
-]
-
 function pad(value: number) {
   return String(value).padStart(2, '0')
 }
@@ -992,56 +986,6 @@ function DinnerSlotCard({
   )
 }
 
-function PlanningSkeleton() {
-  const [stage, setStage] = useState(0)
-
-  useEffect(() => {
-    const interval = window.setInterval(() => {
-      setStage((current) => (current + 1) % PLANNING_STAGES.length)
-    }, 3200)
-    return () => window.clearInterval(interval)
-  }, [])
-
-  return (
-    <div className="mt-5" aria-label="Planning this week">
-      <div role="status" aria-live="polite" className="flex items-center gap-2 text-sm font-medium text-stone-700 dark:text-stone-300">
-        <RefreshCw className="size-4 animate-spin text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-        {PLANNING_STAGES[stage]}
-      </div>
-      <div className="mt-2 flex gap-1.5" aria-hidden="true">
-        {PLANNING_STAGES.map((label, index) => (
-          <span
-            key={label}
-            className={`size-2 rounded-full ${index <= stage ? 'bg-emerald-500' : 'bg-stone-300 dark:bg-stone-700'}`}
-          />
-        ))}
-      </div>
-      <div className="mt-4 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-        {Array.from({ length: 5 }, (_, index) => (
-          <div key={index} className="card p-4" aria-hidden="true">
-            <div className="flex items-start justify-between gap-3">
-              <div className="space-y-2">
-                <div className="skeleton-shimmer h-4 w-20" />
-                <div className="skeleton-shimmer h-3 w-12" />
-              </div>
-              <div className="skeleton-shimmer h-6 w-16 rounded-full" />
-            </div>
-            <div className="mt-4 flex items-center gap-2">
-              <div className="skeleton-shimmer size-8 rounded-full" />
-              <div className="skeleton-shimmer h-5 flex-1" />
-            </div>
-            <div className="mt-3 flex gap-1.5">
-              <div className="skeleton-shimmer h-5 w-20 rounded-full" />
-              <div className="skeleton-shimmer h-5 w-24 rounded-full" />
-            </div>
-            <div className="skeleton-shimmer mt-3 h-10 w-full" />
-          </div>
-        ))}
-      </div>
-    </div>
-  )
-}
-
 
 export function WeeklyPlanSection() {
   const { session } = useAuth()
@@ -1055,6 +999,7 @@ export function WeeklyPlanSection() {
     defaultDayTypes(session?.household.default_dinners_per_week ?? 5),
   )
   const [daysCustomized, setDaysCustomized] = useState(false)
+  const [trackingGeneration, setTrackingGeneration] = useState(false)
 
   const planQuery = useQuery({
     queryKey: ['meal-plan', 'current', weekStart ?? 'household-current'],
@@ -1069,15 +1014,15 @@ export function WeeklyPlanSection() {
     refetchInterval: (query) => {
       if (query.state.errorUpdateCount >= 3) return false
       const currentPlan = query.state.data?.plan
-      return currentPlan?.slots.some((slot) => slot.meal?.enrichment_status === 'pending')
-        ? 2000
-        : false
+      if (!currentPlan?.slots.some((slot) => slot.meal?.enrichment_status === 'pending')) return false
+      return trackingGeneration ? 1500 : 2000
     },
   })
   const plan = planQuery.data?.plan ?? null
   const displayedWeekStart = planQuery.data?.week_start_date ?? weekStart ?? toDateInput(currentSunday())
 
   const navigateWeeks = (weeks: number) => {
+    setTrackingGeneration(false)
     const defaultCount = session?.household.default_dinners_per_week ?? 5
     setDinnerCount(defaultCount)
     setUseDeals(true)
@@ -1152,6 +1097,24 @@ export function WeeklyPlanSection() {
     onSuccess: invalidatePlan,
   })
 
+  const triggerGenerate = () => {
+    setTrackingGeneration(true)
+    generate.mutate()
+  }
+
+  const generationMeals = [...new Map(
+    (plan?.slots ?? [])
+      .filter((slot) => slot.slot_type === 'planned_meal' && slot.meal)
+      .map((slot) => [slot.meal!.id, { id: slot.meal!.id, title: slot.meal!.title, status: slot.meal!.enrichment_status }]),
+  ).values()]
+  const generationPending = generationMeals.filter((meal) => meal.status === 'pending').length
+  const generationFailed = generationMeals.filter((meal) => meal.status === 'failed').length
+
+  const showGenerationProgress =
+    trackingGeneration &&
+    !generate.isError &&
+    (generate.isPending || planQuery.isFetching || (generationPending > 0 && generationFailed === 0))
+
   const allergiesConfirmed = Boolean(session?.household.allergies_confirmed_at)
   const busy = generate.isPending || patchSlot.isPending || reroll.isPending
   const plannedDays = DAY_PRIORITY.filter((day) => dayTypes[day] === 'planned_meal')
@@ -1211,7 +1174,7 @@ export function WeeklyPlanSection() {
             <button
               type="button"
               className="btn btn-secondary"
-              onClick={() => generate.mutate()}
+              onClick={triggerGenerate}
               disabled={busy || plannedDays.length === 0}
             >
               Regenerate Week
@@ -1221,7 +1184,7 @@ export function WeeklyPlanSection() {
           <button
             type="button"
             className="btn btn-primary"
-            onClick={() => generate.mutate()}
+            onClick={triggerGenerate}
             disabled={busy || plannedDays.length === 0}
           >
             Plan My Week
@@ -1347,8 +1310,8 @@ export function WeeklyPlanSection() {
       {actionError && <p role="alert" className="error-banner mt-4">{mutationError(actionError)}</p>}
       {planQuery.error && <p role="alert" className="error-banner mt-4">{planQuery.error.message}</p>}
 
-      {generate.isPending ? (
-        <PlanningSkeleton />
+      {showGenerationProgress ? (
+        <WeekGenerationProgress planning={generate.isPending} meals={generationMeals} />
       ) : planQuery.isPending ? (
         <p className="muted mt-5">Loading this week…</p>
       ) : plan ? (
@@ -1363,8 +1326,8 @@ export function WeeklyPlanSection() {
                 meals={mealsQuery.data ?? []}
                 disabled={busy}
                 rerolling={reroll.isPending && reroll.variables?.slot.id === slot.id}
-                onPatch={(target, body) => patchSlot.mutate({ slot: target, body })}
-                onReroll={(target, mode) => reroll.mutate({ slot: target, mode })}
+                onPatch={(target, body) => { setTrackingGeneration(false); patchSlot.mutate({ slot: target, body }) }}
+                onReroll={(target, mode) => { setTrackingGeneration(false); reroll.mutate({ slot: target, mode }) }}
                 onFeedbackSaved={() => void invalidatePlan()}
               />
             ))}
@@ -1382,8 +1345,8 @@ export function WeeklyPlanSection() {
                     meals={mealsQuery.data ?? []}
                     disabled={busy}
                     rerolling={reroll.isPending && reroll.variables?.slot.id === slot.id}
-                    onPatch={(target, body) => patchSlot.mutate({ slot: target, body })}
-                    onReroll={(target, mode) => reroll.mutate({ slot: target, mode })}
+                    onPatch={(target, body) => { setTrackingGeneration(false); patchSlot.mutate({ slot: target, body }) }}
+                    onReroll={(target, mode) => { setTrackingGeneration(false); reroll.mutate({ slot: target, mode }) }}
                     onFeedbackSaved={() => void invalidatePlan()}
                   />
                 ))}

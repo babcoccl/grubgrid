@@ -38,7 +38,7 @@ test.describe('Onboarding & auth', () => {
     await page.getByRole('button', { name: 'Next: Allergies' }).click()
 
     // Step 2 — required allergy gate fast path.
-    await expect(page.getByRole('heading', { name: /Any food allergies or strong preferences?/ })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Allergies and Likes' })).toBeVisible()
     await page.getByRole('button', { name: 'No known allergies' }).click()
 
     // Step 3 — favorite meals: cuisine, blog, and two manual favorites.
@@ -46,10 +46,20 @@ test.describe('Onboarding & auth', () => {
     await page.getByRole('button', { name: 'Mexican / Tex-Mex' }).click()
     await page.getByRole('button', { name: 'budgetbytes.com' }).click()
     await page.getByLabel('Manual favorite meals').fill('Beef tacos\nChicken stir fry')
+    // Growing Recipe URLs list: add a valid URL, reject an invalid one.
+    await page.getByRole('textbox', { name: 'Recipe URL' }).fill('https://www.budgetbytes.com/chicken-stir-fry')
+    await page.getByRole('textbox', { name: 'Recipe URL' }).press('Enter')
+    await expect(page.getByRole('list', { name: 'Added recipe URLs' })).toContainText('budgetbytes.com')
+    await page.getByRole('textbox', { name: 'Recipe URL' }).fill('not-a-url')
+    await page.getByRole('textbox', { name: 'Recipe URL' }).press('Enter')
+    await expect(page.getByText(/Enter a full recipe URL/)).toBeVisible()
+    await page.getByRole('textbox', { name: 'Recipe URL' }).clear()
     await page.getByRole('button', { name: 'Save & Continue' }).click()
 
     // Step 4 — staples: standard pantry basics plus one weekly staple.
     await expect(page.getByRole('heading', { name: /Pantry & weekly staples/ })).toBeVisible()
+    await expect(page.getByRole('tablist', { name: 'Staple types' })).toBeVisible()
+    await expect(page.getByRole('tabpanel')).toBeVisible()
     await page.getByRole('button', { name: 'Select all standard basics' }).click()
     await expect(page.getByRole('button', { name: 'Olive oil' })).toHaveAttribute('aria-pressed', 'true')
     // The offline enrichment fixture uses chicken; marking it on hand proves pantry auto-checking end to end.
@@ -89,9 +99,9 @@ test.describe('Onboarding & auth', () => {
     await page.getByRole('tab', { name: 'Always in Pantry' }).click()
     await expect(page.getByText('Olive oil').first()).toBeVisible()
 
-    // The two manual favorites persisted; offline enrichment normalizes their titles to the shared stub title.
+    // The two manual favorites plus the added recipe URL persisted; offline enrichment normalizes their titles to the shared stub title.
     await page.goto('/meals')
-    await expect(page.getByRole('article')).toHaveCount(2)
+    await expect(page.getByRole('article')).toHaveCount(3)
 
     // ZIP, cuisine, people, and the generated profile are visible in Settings.
     await page.goto('/settings')

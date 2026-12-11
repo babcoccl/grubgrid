@@ -47,11 +47,6 @@ export function OnboardingLaunchScreen({ zip }: { zip: string }) {
   const exited = useRef(false)
   const replacementRunning = useRef(false)
 
-  useEffect(() => {
-    const timeout = window.setTimeout(() => setCanContinue(true), 25_000)
-    return () => window.clearTimeout(timeout)
-  }, [])
-
   const updateStage = (key: StageKey, status: StageStatus, detail?: string) =>
     setStages((current) => current.map((stage) => stage.key === key ? { ...stage, status, detail: detail ?? stage.detail } : stage))
 

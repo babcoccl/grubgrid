@@ -377,7 +377,7 @@ test.describe('Navigation, Insights & themes', () => {
     await expectNoHorizontalOverflow(page)
     await page.getByRole('button', { name: 'Next: Allergies' }).click()
 
-    await expect(page.getByRole('heading', { name: /Any food allergies/ })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /Allergies and Likes/ })).toBeVisible()
     await expectNoHorizontalOverflow(page)
     await page.getByRole('button', { name: 'No known allergies' }).click()
 

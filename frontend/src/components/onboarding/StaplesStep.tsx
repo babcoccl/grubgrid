@@ -106,42 +106,65 @@ export function StaplesStep({ onBack, onDone }: { onBack: () => void; onDone: ()
       </div>
       {starterPack.error && <p role="alert" className="error-banner">Could not load starter staples: {starterPack.error.message}</p>}
 
-      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Staple types">
-        <button type="button" role="tab" aria-selected={tab === 'always_on_hand'} className={chipClass(tab === 'always_on_hand')} onClick={() => setTab('always_on_hand')}>Always in my pantry</button>
-        <button type="button" role="tab" aria-selected={tab === 'buy_regularly'} className={chipClass(tab === 'buy_regularly')} onClick={() => setTab('buy_regularly')}>Buy regularly</button>
-      </div>
-      <p className="muted text-sm">{tab === 'always_on_hand' ? "Auto-marked 'Already Have It' on your weekly shopping list." : 'Auto-added to every weekly shopping list.'}</p>
-
-      {tab === 'always_on_hand' && (
-        <div className="flex flex-wrap gap-2">
-          <button type="button" className="btn btn-secondary px-3 py-1.5 text-sm" onClick={() => setSelected((current) => new Set([...current, ...pantryItems.map(itemKey)]))}>Select all standard basics</button>
-          <button type="button" className="btn btn-secondary px-3 py-1.5 text-sm" onClick={() => setSelected((current) => new Set([...current].filter((key) => !key.startsWith('always_on_hand:'))))}>Clear</button>
-        </div>
-      )}
-
-      {starterPack.isPending ? <p className="muted text-sm">Loading staples…</p> : (
-        <div className="space-y-4">
-          {groups.map(([group, label]) => {
-            const items = tabItems.filter((item) => item.staple_group === group)
-            if (!items.length) return null
+      <div className="min-w-0">
+        <div className="flex items-end gap-1 border-b border-stone-200 dark:border-stone-700" role="tablist" aria-label="Staple types">
+          {(['always_on_hand', 'buy_regularly'] as StockMode[]).map((mode) => {
+            const count = [...selected].filter((key) => key.startsWith(`${mode}:`)).length
+            const active = tab === mode
             return (
-              <div key={group}>
-                <h3 className="mb-2 text-sm font-semibold">{label}</h3>
-                <div className="flex flex-wrap gap-2">
-                  {items.map((item) => (
-                    <button key={itemKey(item)} type="button" aria-pressed={selected.has(itemKey(item))} className={chipClass(selected.has(itemKey(item)))} onClick={() => toggle(item)}>{item.display_name}</button>
-                  ))}
-                </div>
-              </div>
+              <button
+                key={mode}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                id={`staples-tab-${mode}`}
+                aria-controls={`staples-panel-${mode}`}
+                className={active
+                  ? '-mb-px inline-flex min-w-0 items-center gap-1.5 rounded-t-xl border border-b-0 border-stone-200 bg-white px-3 py-2.5 text-sm font-semibold text-emerald-700 sm:px-4 dark:border-stone-700 dark:bg-stone-900 dark:text-emerald-300'
+                  : 'inline-flex min-w-0 items-center gap-1.5 rounded-t-xl border border-transparent px-3 py-2.5 text-sm font-medium text-stone-600 hover:bg-stone-100/70 hover:text-stone-900 sm:px-4 dark:text-stone-400 dark:hover:bg-stone-800/60 dark:hover:text-stone-200'}
+                onClick={() => setTab(mode)}
+              >
+                <span className="truncate">{mode === 'always_on_hand' ? 'Always in my pantry' : 'Buy regularly'}</span>
+                {count > 0 && <span className="shrink-0 rounded-full bg-emerald-100 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">{count}</span>}
+              </button>
             )
           })}
         </div>
-      )}
+        <div role="tabpanel" id={`staples-panel-${tab}`} aria-labelledby={`staples-tab-${tab}`} className="space-y-4 rounded-b-xl rounded-tr-xl border border-t-0 border-stone-200 bg-white p-4 dark:border-stone-700 dark:bg-stone-900">
+          <p className="muted text-sm">{tab === 'always_on_hand' ? "Auto-marked 'Already Have It' on your weekly shopping list." : 'Auto-added to every weekly shopping list.'}</p>
 
-      <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); addCustom() }}>
-        <input className="input" placeholder={tab === 'always_on_hand' ? 'Add pantry item…' : 'Add weekly staple…'} aria-label="Add custom staple" value={customName} onChange={(event) => setCustomName(event.target.value)} />
-        <button type="submit" className="btn btn-secondary shrink-0"><Plus className="size-4" aria-hidden="true" />Add</button>
-      </form>
+          {tab === 'always_on_hand' && (
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className="btn btn-secondary px-3 py-1.5 text-sm" onClick={() => setSelected((current) => new Set([...current, ...pantryItems.map(itemKey)]))}>Select all standard basics</button>
+              <button type="button" className="btn btn-secondary px-3 py-1.5 text-sm" onClick={() => setSelected((current) => new Set([...current].filter((key) => !key.startsWith('always_on_hand:'))))}>Clear</button>
+            </div>
+          )}
+
+          {starterPack.isPending ? <p className="muted text-sm">Loading staples…</p> : (
+            <div className="space-y-4">
+              {groups.map(([group, label]) => {
+                const items = tabItems.filter((item) => item.staple_group === group)
+                if (!items.length) return null
+                return (
+                  <div key={group}>
+                    <h3 className="mb-2 text-sm font-semibold">{label}</h3>
+                    <div className="flex flex-wrap gap-2">
+                      {items.map((item) => (
+                        <button key={itemKey(item)} type="button" aria-pressed={selected.has(itemKey(item))} className={chipClass(selected.has(itemKey(item)))} onClick={() => toggle(item)}>{item.display_name}</button>
+                      ))}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+
+          <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); addCustom() }}>
+            <input className="input" placeholder={tab === 'always_on_hand' ? 'Add pantry item…' : 'Add weekly staple…'} aria-label="Add custom staple" value={customName} onChange={(event) => setCustomName(event.target.value)} />
+            <button type="submit" className="btn btn-secondary shrink-0"><Plus className="size-4" aria-hidden="true" />Add</button>
+          </form>
+        </div>
+      </div>
 
       {save.error && <p role="alert" className="error-banner">{save.error.message}</p>}
       <div className="flex flex-wrap justify-between gap-2">
