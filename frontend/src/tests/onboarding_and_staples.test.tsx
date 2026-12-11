@@ -721,6 +721,36 @@ describe('onboarding flow', () => {
     expect(calls.some((call) => call.route === 'POST /api/v1/shopping-lists/generate')).toBe(true)
   })
 
+  it('warns on allergy-blocked existing dinners and only replaces the week explicitly', async () => {
+    const user = userEvent.setup()
+    const { routes, state } = onboardingApi(baseSession(null))
+    const blockedPlan = launchPlan()
+    blockedPlan.slots = blockedPlan.slots.map((slot, index) => index === 0
+      ? { ...slot, safety: { status: 'blocked_allergen' as const, detected_top9: ['peanuts'], hits: [], person_alerts: [] } }
+      : slot)
+    state.plan = blockedPlan
+    const calls = mockApi(routes)
+    renderApp('/onboarding')
+    await reachStoresStep(user)
+    await user.type(screen.getByLabelText('ZIP code'), '04101')
+    await user.click(screen.getByRole('button', { name: 'Find local stores' }))
+    await user.click(await screen.findByRole('button', { name: /Aldi/ }))
+    await user.click(screen.getByRole('button', { name: 'Finish & Build My First Week' }))
+
+    expect(await screen.findByText('Allergy-blocked dinner needs review: Launch Tacos.')).toBeInTheDocument()
+    expect(screen.getByText('Skipped until allergy-blocked dinners are replaced on This Week.')).toBeInTheDocument()
+    const replaceButton = screen.getByRole('button', { name: 'Replace with a safe week' })
+    expect(screen.getByRole('button', { name: 'Continue to This Week now' })).toBeInTheDocument()
+    expect(calls.some((call) => call.route === 'POST /api/v1/meal-plans/generate')).toBe(false)
+    expect(calls.some((call) => call.route === 'POST /api/v1/shopping-lists/generate')).toBe(false)
+
+    await user.click(replaceButton)
+    expect(await screen.findByRole('heading', { name: 'This Week' })).toBeInTheDocument()
+    const generateCall = calls.find((call) => call.route === 'POST /api/v1/meal-plans/generate')
+    expect(generateCall?.body).toMatchObject({ replace_locked: true })
+    expect(calls.some((call) => call.route === 'POST /api/v1/shopping-lists/generate')).toBe(true)
+  })
+
   it('does not start sample planning after Continue to This Week now', async () => {
     const user = userEvent.setup()
     const { routes } = onboardingApi(baseSession(null))

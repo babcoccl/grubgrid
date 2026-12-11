@@ -41,8 +41,11 @@ export function OnboardingLaunchScreen({ zip }: { zip: string }) {
   const [notice, setNotice] = useState<string | null>(null)
   const [canContinue, setCanContinue] = useState(false)
   const [allSet, setAllSet] = useState(false)
+  const [blockedDinnerTitles, setBlockedDinnerTitles] = useState<string[]>([])
+  const [replacing, setReplacing] = useState(false)
   const started = useRef(false)
   const exited = useRef(false)
+  const replacementRunning = useRef(false)
 
   useEffect(() => {
     const timeout = window.setTimeout(() => setCanContinue(true), 25_000)
@@ -68,6 +71,81 @@ export function OnboardingLaunchScreen({ zip }: { zip: string }) {
   const continueNow = () => {
     exited.current = true
     void finishNavigation()
+  }
+
+  const reportPipelineError = (error: unknown) => {
+    if (exited.current) return
+    setNotice(error instanceof Error ? error.message : 'Something went wrong while building your first week.')
+    setCanContinue(true)
+    setStages((current) => current.map((stage) => stage.status === 'active' ? { ...stage, status: 'failed' } : stage))
+  }
+
+  const generateWeek = async () => {
+    const { data: generatedPlan, error: planError } = await api.POST('/api/v1/meal-plans/generate', { body: { avoid_current_plan: false, replace_locked: true, use_deals: true } })
+    if (planError || !generatedPlan) throw new Error(errorMessage(planError, 'Could not generate your sample week.'))
+    return generatedPlan
+  }
+
+  const finishPlanPipeline = async (plan: Schemas['MealPlanOut']) => {
+    if (exited.current) return
+    updateStage('recipes', 'active')
+
+    let mealPlan: Schemas['MealPlanOut'] = plan
+    let finalRecipeCount: number
+    for (;;) {
+      if (exited.current) return
+      const { data: current, error: currentError } = await api.GET('/api/v1/meal-plans/current')
+      if (!currentError && current?.plan) mealPlan = current.plan
+      const plannedMeals = [...new Map(
+        mealPlan.slots
+          .filter((slot) => slot.slot_type === 'planned_meal' && slot.meal)
+          .map((slot) => [slot.meal!.id, { id: slot.meal!.id, title: slot.meal!.title, status: slot.meal!.enrichment_status }]),
+      ).values()]
+      setMeals(plannedMeals)
+      const pending = plannedMeals.filter((meal) => meal.status === 'pending').length
+      const failed = plannedMeals.filter((meal) => meal.status === 'failed').length
+      const ready = plannedMeals.length - pending - failed
+      finalRecipeCount = plannedMeals.length
+      updateStage('recipes', 'active', `Preparing recipes: ${ready} of ${plannedMeals.length} ready…`)
+      if (failed > 0) {
+        updateStage('recipes', 'warning', `${failed} recipe${failed === 1 ? '' : 's'} need attention; you can continue and fix them from This Week.`)
+        setCanContinue(true)
+        setNotice('One or more recipes could not be prepared yet. You can continue now without getting stuck.')
+        return
+      }
+      if (pending === 0) break
+      await sleep(1500)
+    }
+
+    if (exited.current) return
+    updateStage('recipes', 'done', `Preparing recipes: ${finalRecipeCount} recipes ready.`)
+    updateStage('shopping', 'active')
+    const { error: shoppingError } = await api.POST('/api/v1/shopping-lists/generate', { body: { allow_staples_only: false, include_optional_ingredients: true, include_routines: true, include_staples: true } })
+    if (shoppingError) throw new Error(errorMessage(shoppingError, 'Could not populate your shopping list.'))
+    updateStage('shopping', 'done')
+    setAllSet(true)
+    await sleep(800)
+    if (!exited.current) await finishNavigation()
+  }
+
+  const replaceWithSafeWeek = async () => {
+    if (replacementRunning.current || exited.current) return
+    replacementRunning.current = true
+    setReplacing(true)
+    setNotice(null)
+    updateStage('plan', 'active', 'Replacing allergy-blocked dinners with a safe week…')
+    updateStage('shopping', 'waiting', 'Merging ingredients & auto-checking your pantry staples…')
+    try {
+      const plan = await generateWeek()
+      if (exited.current) return
+      updateStage('plan', 'done')
+      await finishPlanPipeline(plan)
+    } catch (error) {
+      reportPipelineError(error)
+    } finally {
+      replacementRunning.current = false
+      setReplacing(false)
+    }
   }
 
   useEffect(() => {
@@ -102,57 +180,29 @@ export function OnboardingLaunchScreen({ zip }: { zip: string }) {
 
         let plan: Schemas['MealPlanOut']
         if (existingWeek?.plan) {
+          const blockedTitles = [...new Set(
+            existingWeek.plan.slots
+              .filter((slot) => slot.slot_type === 'planned_meal' && slot.safety?.status === 'blocked_allergen')
+              .map((slot) => slot.meal?.title ?? 'Untitled dinner'),
+          )]
+          if (blockedTitles.length) {
+            setBlockedDinnerTitles(blockedTitles)
+            updateStage('plan', 'warning', `Allergy-blocked ${blockedTitles.length === 1 ? 'dinner needs' : 'dinners need'} review: ${blockedTitles.join(', ')}.`)
+            updateStage('shopping', 'warning', 'Skipped until allergy-blocked dinners are replaced on This Week.')
+            setNotice('Your existing week was preserved. Replace it with a safe week here, or continue and swap the flagged dinner slots manually.')
+            setCanContinue(true)
+            return
+          }
           plan = existingWeek.plan
           updateStage('plan', 'done', 'This week already has a plan; preserving your saved dinners instead of replacing them.')
         } else {
-          const { data: generatedPlan, error: planError } = await api.POST('/api/v1/meal-plans/generate', { body: { avoid_current_plan: false, replace_locked: true, use_deals: true } })
-          if (planError || !generatedPlan) throw new Error(errorMessage(planError, 'Could not generate your sample week.'))
-          plan = generatedPlan
+          plan = await generateWeek()
           updateStage('plan', 'done')
         }
         if (exited.current) return
-        updateStage('recipes', 'active')
-
-        let mealPlan: Schemas['MealPlanOut'] = plan
-        let finalRecipeCount = 0
-        for (;;) {
-          if (exited.current) return
-          const { data: current, error: currentError } = await api.GET('/api/v1/meal-plans/current')
-          if (!currentError && current?.plan) mealPlan = current.plan
-          const plannedMeals = [...new Map(
-            mealPlan.slots
-              .filter((slot) => slot.slot_type === 'planned_meal' && slot.meal)
-              .map((slot) => [slot.meal!.id, { id: slot.meal!.id, title: slot.meal!.title, status: slot.meal!.enrichment_status }]),
-          ).values()]
-          setMeals(plannedMeals)
-          const pending = plannedMeals.filter((meal) => meal.status === 'pending').length
-          const failed = plannedMeals.filter((meal) => meal.status === 'failed').length
-          const ready = plannedMeals.length - pending - failed
-          finalRecipeCount = plannedMeals.length
-          updateStage('recipes', 'active', `Preparing recipes: ${ready} of ${plannedMeals.length} ready…`)
-          if (failed > 0) {
-            updateStage('recipes', 'warning', `${failed} recipe${failed === 1 ? '' : 's'} need attention; you can continue and fix them from This Week.`)
-            setCanContinue(true)
-            setNotice('One or more recipes could not be prepared yet. You can continue now without getting stuck.')
-            return
-          }
-          if (pending === 0) break
-          await sleep(1500)
-        }
-
-        if (exited.current) return
-        updateStage('recipes', 'done', `Preparing recipes: ${finalRecipeCount} recipes ready.`)
-        updateStage('shopping', 'active')
-        const { error: shoppingError } = await api.POST('/api/v1/shopping-lists/generate', { body: { allow_staples_only: false, include_optional_ingredients: true, include_routines: true, include_staples: true } })
-        if (shoppingError) throw new Error(errorMessage(shoppingError, 'Could not populate your shopping list.'))
-        updateStage('shopping', 'done')
-        setAllSet(true)
-        await sleep(800)
-        if (!exited.current) await finishNavigation()
+        await finishPlanPipeline(plan)
       } catch (error) {
-        setNotice(error instanceof Error ? error.message : 'Something went wrong while building your first week.')
-        setCanContinue(true)
-        setStages((current) => current.map((stage) => stage.status === 'active' ? { ...stage, status: 'failed' } : stage))
+        reportPipelineError(error)
       }
     }
     void run()
@@ -202,7 +252,12 @@ export function OnboardingLaunchScreen({ zip }: { zip: string }) {
         {notice && <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">{notice}</div>}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="muted text-xs">{activeIndex >= 0 ? 'This usually takes less than a minute.' : 'Finishing up…'}</span>
-          {canContinue && !allSet && <button type="button" className="btn btn-secondary" onClick={continueNow}>Continue to This Week now</button>}
+          <div className="flex flex-wrap gap-2">
+            {blockedDinnerTitles.length > 0 && !allSet && (
+              <button type="button" className="btn btn-primary" disabled={replacing} onClick={() => void replaceWithSafeWeek()}>Replace with a safe week</button>
+            )}
+            {canContinue && !allSet && <button type="button" className="btn btn-secondary" onClick={continueNow}>Continue to This Week now</button>}
+          </div>
         </div>
       </section>
     </div>
