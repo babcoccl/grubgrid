@@ -2238,7 +2238,7 @@ def test_ratio_one_hundred_does_not_use_favorites_without_hard_allergies() -> No
         {"slots": [_slot(1, existing_meal_id=str(favorite.id))]}
     )
 
-    choices, _warnings, favorites_count, new_count = _resolve_weekly_choices(
+    choices, warnings, favorites_count, new_count = _resolve_weekly_choices(
         draft,
         context,
         DiscoveryContext(results=[], scraped={}, allowed_urls=set()),
@@ -2249,6 +2249,7 @@ def test_ratio_one_hundred_does_not_use_favorites_without_hard_allergies() -> No
     assert favorites_count == 0
     assert new_count == 0
     assert choices[1].slot_type == "skip"
+    assert "unfilled nights were left empty rather than using favorites" in " ".join(warnings)
 
 
 def test_ratio_one_hundred_allows_favorite_only_after_hard_allergen_exhaustion() -> None:
