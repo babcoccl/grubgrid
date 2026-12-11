@@ -712,6 +712,8 @@ async def update_meal(
     if meal.enrichment_status == "failed" and data.ingredients:
         meal.enrichment_status = "ready"
         meal.enrichment_error = None
+    if "source_url" in fields and meal.source_url != previous_source_url:
+        meal.enrichment_skip_url_fetch = False
     if ("title" in fields and meal.title != previous_title) or (
         "source_url" in fields and meal.source_url != previous_source_url
     ):
