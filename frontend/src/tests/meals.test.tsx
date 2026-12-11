@@ -358,6 +358,30 @@ describe('meal detail recipe card', () => {
     )
   })
 
+  it('uses title-only enrichment when writing a recipe for a title-only meal', async () => {
+    const user = userEvent.setup()
+    const detail = mealDetail({
+      components: [],
+      ingredients: [],
+      raw_input: null,
+      source_url: null,
+    })
+    const calls = mockApi(routes([mealSummary()], {
+      'GET /api/v1/meals/m1': () => ({ status: 200, body: detail }),
+      'POST /api/v1/meals/m1/enrich': () => ({ status: 202, body: detail }),
+    }))
+    renderApp('/meals/m1')
+
+    await user.click(await screen.findByRole('button', { name: 'Write full recipe' }))
+
+    await waitFor(() =>
+      expect(calls.some((call) =>
+        call.route === 'POST /api/v1/meals/m1/enrich' &&
+        (call.body as { title_only?: boolean } | undefined)?.title_only === true,
+      )).toBe(true),
+    )
+  })
+
   it('keeps Kitchen Notes for user-written meal notes when steps are missing', async () => {
     const detail = mealDetail({
       components: [],

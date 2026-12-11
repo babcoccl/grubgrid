@@ -212,9 +212,10 @@ export function MealDetailPage() {
   }
 
   const enrich = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (titleOnly: boolean) => {
       const { error } = await api.POST('/api/v1/meals/{meal_id}/enrich', {
         params: { path: { meal_id: mealId } },
+        body: titleOnly ? { title_only: true } : undefined,
       })
       if (error) throw new Error(errorMessage(error))
     },
@@ -469,7 +470,7 @@ export function MealDetailPage() {
               </>
             )}
             {(meal.raw_input || meal.source_url) && (
-              <button type="button" className="btn btn-secondary" disabled={enrich.isPending} onClick={() => enrich.mutate()}>
+              <button type="button" className="btn btn-secondary" disabled={enrich.isPending} onClick={() => enrich.mutate(false)}>
                 Re-run AI Enrich
               </button>
             )}
@@ -579,7 +580,7 @@ export function MealDetailPage() {
             <AssemblySteps
               meal={meal}
               kidForksEnabled={kidForksEnabled}
-              onWriteRecipe={() => enrich.mutate()}
+              onWriteRecipe={() => enrich.mutate(!meal.raw_input && !meal.source_url)}
               writeRecipePending={enrich.isPending}
             />
           </div>
