@@ -1979,6 +1979,7 @@ def _resolve_weekly_choices(
     planned_days: list[int],
     avoid_entries: Sequence[AvoidEntry] | None = None,
     desired_new: int | None = None,
+    ratio: float | None = None,
 ) -> tuple[dict[int, ResolvedChoice], list[str], int, int]:
     warnings: list[str] = []
     has_hard_allergies = bool(context.allergies) or any(
@@ -2008,6 +2009,7 @@ def _resolve_weekly_choices(
     used_title_keys: set[str] = set()
     used_source_urls: set[str] = set()
     choices: dict[int, ResolvedChoice] = {}
+    strict_all_new = desired_new == len(planned_days) and (ratio is None or ratio >= 0.99)
 
     for day in planned_days:
         proposal = drafts_by_day.get(day)
@@ -2025,7 +2027,7 @@ def _resolve_weekly_choices(
             custom_pre_prep_notes = proposal.custom_pre_prep_notes
             reasoning_badge = proposal.reasoning_badge[:160]
             matched_ids = _valid_deal_ids(proposal.matched_deal_ids, context, day_of_week=day)
-            if proposal.existing_meal_id is not None and desired_new != len(planned_days):
+            if proposal.existing_meal_id is not None and not strict_all_new:
                 candidate_id = proposal.existing_meal_id
                 candidate = context.eligible_by_id.get(candidate_id)
                 if (
@@ -2366,7 +2368,7 @@ def _resolve_weekly_choices(
                 break
             if choices[day].new_meal is not None:
                 install_favorite(day)
-        if target_new == len(planned_days) and not has_hard_allergies:
+        if strict_all_new and not has_hard_allergies:
             for day in planned_days:
                 choice = choices[day]
                 if choice.meal_id is not None:
@@ -2622,7 +2624,7 @@ async def _generate_plan_impl(
     )
     stage3_ms = round((time.perf_counter() - stage3_started) * 1000)
     choices, warnings, favorites_count, new_count = _resolve_weekly_choices(
-        draft, context, discovery, planned_days, avoid_entries, desired_new=desired_new
+        draft, context, discovery, planned_days, avoid_entries, desired_new=desired_new, ratio=ratio
     )
 
     stage4_started = time.perf_counter()
