@@ -98,8 +98,9 @@ test.describe('Shopping List', () => {
     const onionRow = page.getByTestId('item-yellow onion')
     await expect(onionRow).toContainText('Beef Tacos')
     await expect(onionRow).toContainText('Turkey Chili')
-    // Rebuilding is idempotent.
+    // Rebuilding is idempotent; reload before using the recreated item rows.
     await buildShoppingList(page)
+    await page.reload()
     await expect(check(page, 'yellow onion')).toHaveCount(1)
     await expect(check(page, 'ground beef')).toHaveCount(1)
 
