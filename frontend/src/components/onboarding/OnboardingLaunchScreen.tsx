@@ -47,11 +47,6 @@ export function OnboardingLaunchScreen({ zip }: { zip: string }) {
   const exited = useRef(false)
   const replacementRunning = useRef(false)
 
-  useEffect(() => {
-    const timeout = window.setTimeout(() => setCanContinue(true), 25_000)
-    return () => window.clearTimeout(timeout)
-  }, [])
-
   const updateStage = (key: StageKey, status: StageStatus, detail?: string) =>
     setStages((current) => current.map((stage) => stage.key === key ? { ...stage, status, detail: detail ?? stage.detail } : stage))
 
@@ -92,10 +87,21 @@ export function OnboardingLaunchScreen({ zip }: { zip: string }) {
 
     let mealPlan: Schemas['MealPlanOut'] = plan
     let finalRecipeCount: number
+    let consecutivePollErrors = 0
     for (;;) {
       if (exited.current) return
       const { data: current, error: currentError } = await api.GET('/api/v1/meal-plans/current')
-      if (!currentError && current?.plan) mealPlan = current.plan
+      if (currentError) {
+        consecutivePollErrors += 1
+        if (consecutivePollErrors >= 5) {
+          reportPipelineError(new Error('Lost connection while preparing your recipes. Continue to This Week and they will finish there.'))
+          return
+        }
+        await sleep(1500)
+        continue
+      }
+      consecutivePollErrors = 0
+      if (current?.plan) mealPlan = current.plan
       const plannedMeals = [...new Map(
         mealPlan.slots
           .filter((slot) => slot.slot_type === 'planned_meal' && slot.meal)
