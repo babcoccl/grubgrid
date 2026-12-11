@@ -882,7 +882,14 @@ _NON_DINNER_RE = re.compile(
 )
 _SAVORY_DINNER_CUES_RE = re.compile(
     r"\b(?:meatloaf|chicken pot pie|shepherd'?s pie|savory|flatbread pizza)\b|"
-    r"\b(?:steak|salmon|chicken) bites\b.*\b(?:potatoes?|rice|bowl|veggie|dinner|skillet)\b|"
+    r"\b(?:steak|salmon|chicken) bites\b.*\b(?:potatoes?|rice|bowl|veggie|dinner|skillet)\b",
+    re.IGNORECASE,
+)
+_CONDIMENT_FLAVORING_RE = re.compile(
+    r"(?:seasoning mix|spice rub|salad dressing|marinade|gravy recipe)",
+    re.IGNORECASE,
+)
+_ENTREE_WITH_FLAVORING_RE = re.compile(
     r"\b(?:chicken|salmon|steak|pork|beef|shrimp|tofu|fish)\b.*\bwith\b.*"
     r"\b(?:marinade|salad dressing|spice rub|seasoning mix|gravy)\b",
     re.IGNORECASE,
@@ -909,7 +916,14 @@ def _is_non_dinner_candidate(title: str, url: str, scraped: ScrapedRecipe | None
         return True
     if _SAVORY_DINNER_CUES_RE.search(text):
         return False
-    return bool(_NON_DINNER_RE.search(text))
+    matches = list(_NON_DINNER_RE.finditer(text))
+    if (
+        matches
+        and _ENTREE_WITH_FLAVORING_RE.search(text)
+        and all(_CONDIMENT_FLAVORING_RE.fullmatch(match.group(0)) for match in matches)
+    ):
+        return False
+    return bool(matches)
 
 
 async def _record_domain_cooldown(
