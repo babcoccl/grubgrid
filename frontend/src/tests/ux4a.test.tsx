@@ -226,6 +226,7 @@ describe('ux4a card hierarchy and resilience', () => {
     const plan = makePlan()
     const calls = mockApi({
       ...baseRoutes(plan),
+      'GET /api/v1/households/current': () => ({ status: 200, body: session().household }),
       'PATCH /api/v1/households/current': () => ({ status: 200, body: {} }),
     })
     renderApp()

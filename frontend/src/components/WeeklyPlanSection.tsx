@@ -357,6 +357,24 @@ function QuickOptionChips({
           {option}
         </button>
       ))}
+      {selected
+        .filter(
+          (option) =>
+            !presetKeys.has(option.toLowerCase()) &&
+            !remembered.some((entry) => entry.toLowerCase() === option.toLowerCase()),
+        )
+        .map((option) => (
+          <button
+            key={option}
+            type="button"
+            aria-pressed={true}
+            className={chipClass(true)}
+            disabled={disabled}
+            onClick={() => onToggle(option)}
+          >
+            {option}
+          </button>
+        ))}
       {remembered.map((option) => (
         <span
           key={option}
@@ -487,7 +505,10 @@ function DayBreakfastLunchFooter({
 
   const forgetCustomOption = useMutation({
     mutationFn: async ({ key, value }: { key: 'breakfast' | 'lunch'; value: string }) => {
-      const current = key === 'breakfast' ? customBreakfastOptions : customLunchOptions
+      // Read the latest household first so options another member just added are kept.
+      const { data: fresh, error: loadError } = await api.GET('/api/v1/households/current')
+      if (loadError) throw new Error(errorMessage(loadError))
+      const current = (key === 'breakfast' ? fresh?.custom_breakfast_options : fresh?.custom_lunch_options) ?? []
       const next = current.filter((option) => option.toLowerCase() !== value.toLowerCase())
       const { error } = await api.PATCH('/api/v1/households/current', {
         body:
@@ -506,7 +527,7 @@ function DayBreakfastLunchFooter({
     setMode(breakfast?.mode ?? 'options')
     setPickedOptions(
       (breakfast?.options_text ?? '')
-        .split(',')
+        .split(/[,·]/)
         .map((option) => option.trim())
         .filter(Boolean),
     )
