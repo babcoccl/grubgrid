@@ -18,7 +18,7 @@ class StubRecipeFetcher:
             ScrapedRecipe(
                 url=url,
                 title="Stub Recipe",
-                raw_ingredients=["1 lb chicken", "2 cups rice"],
+                raw_ingredients=["1 lb chicken", "2 cups rice", "1 tbsp oil", "1 tsp salt"],
                 instructions="Cook chicken and rice.",
                 prep_minutes=10,
                 cook_minutes=25,
