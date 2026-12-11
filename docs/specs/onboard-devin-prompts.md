@@ -10,6 +10,7 @@
 | **2** | `ONBOARD-2` | `docs/specs/onboard-2-local-store-discovery-and-logos.md` | `feat/onboard-2-local-store-discovery-and-logos` | **Lite** | `0021_store_logo_url.py` |
 | **3** | `ONBOARD-3` | `docs/specs/onboard-3-cuisines-and-household-profile-json.md` | `feat/onboard-3-cuisines-and-household-profile-json` | **Higher** | `0022_household_profile_json.py` |
 | **4** | `ONBOARD-4` | `docs/specs/onboard-4-onboarding-v2-wizard-and-launch-screen.md` | `feat/onboard-4-onboarding-v2-wizard-and-launch` | **Lite** | *None* |
+| **5** | `ONBOARD-5` | `docs/specs/onboard-5-onboarding-ux-polish.md` | `feat/onboard-5-onboarding-ux-polish` | **Lite** | *None* |
 
 ---
 
@@ -183,4 +184,50 @@ Inspect `git diff main...HEAD` line by line and verify:
 1. Push branch `feat/onboard-4-onboarding-v2-wizard-and-launch` and open a Pull Request targeting `main`.
 2. **DO NOT merge the Pull Request into `main`.** Leave it open for human review and approval.
 3. Include in the PR description: walkthrough of the 5-step onboarding wizard & animated launch sequence, mobile `390px` check, and all quality gate + E2E results.
+```
+
+---
+
+## Prompt 5 — Launch `ONBOARD-5` (Run After `ONBOARD-4` Is Merged to `main`)
+
+```markdown
+Repository: babcoccl/grubgrid
+Spec ID: ONBOARD-5
+Model Mode: Lite
+Skills to use when appropriate: caveman, caveman-compress, rtk, ponytail
+
+## Task
+Implement Spec ID `ONBOARD-5` defined in:
+- Spec: `docs/specs/onboard-5-onboarding-ux-polish.md`
+
+Before writing any code, read:
+1. `AGENTS.md` (repository guardrails and required quality gates)
+2. `docs/specs/onboard-5-onboarding-ux-polish.md` (authoritative scope and acceptance criteria)
+
+## Strict Execution & Delivery Rules
+1. Start from the latest `main` branch (AFTER `ONBOARD-4` is merged!) and create a new branch named:
+   `feat/onboard-5-onboarding-ux-polish`
+2. NEVER commit or push directly to `main`.
+3. **Frontend & E2E only:** Zero backend edits and zero Alembic migrations.
+4. Implement all five UX polish items strictly as specified:
+   - **AllergiesStep & OnboardingStepper:** Rename step heading to `Allergies and Likes` (stepper label `Allergies & Likes`), and visually separate `Allergies` from `Likes & Dislikes` into two distinct bordered sub-sections inside each family member card.
+   - **FavoriteMealsStep:** Rename `Recipe URLs to scrape` to `Recipe URLs`, and replace the `<textarea>` with a growing URL list (single-line input + `Add` button, inline `http(s)://` validation, batch paste support, per-item `X` remove button, and auto-including any valid typed URL on `Save & Continue`).
+   - **StaplesStep:** Replace pill-chip tab buttons with an unmistakable attached folder-tab + bordered `role="tabpanel"` container showing live selected counts per tab (`Always in my pantry` vs `Buy regularly`).
+   - **OnboardingLaunchScreen:** Remove the 25-second premature `Continue to This Week now` timer so users cannot skip ahead during normal active generation; keep `Continue to This Week now` strictly for real error, failed-recipe, or allergy-blocked-week halt states.
+   - **WeeklyPlanSection (`Plan My Week` / `Regenerate Week`):** Replace `PlanningSkeleton` with the same animated step-by-step progress card style (`role="status"` + `aria-label="Planning this week"`) showing live stage 1 (`Planning your weekly lineup`) and stage 2 (`Writing full recipes & matching dish photos` with live `X of N ready` counter and meal titles ticking green) while a user-triggered generation is running and enriching, revealing the cards automatically when `pending === 0` (while keeping initial-load pending cards and single-slot Reroll inline!).
+5. Update `frontend/src/tests/onboarding_and_staples.test.tsx`, `frontend/src/tests/planner.test.tsx`, and `frontend/e2e/01-onboarding-and-auth.spec.ts`, keep all tests 100% offline, and run EVERY quality gate in `AGENTS.md` (including `scripts/run_e2e.sh` verifying all 31/31 Playwright E2E tests pass cleanly with zero `390px` horizontal overflow!).
+
+## Mandatory Self-Review Before Opening PR
+Inspect `git diff main...HEAD` line by line and verify:
+- [ ] Zero backend changes and zero Alembic migrations.
+- [ ] Zero occurrences of `"to scrape"` remain in `FavoriteMealsStep.tsx`; growing URL list adds/removes/submits cleanly.
+- [ ] `StaplesStep.tsx` uses a visually unmistakable attached tablist + `role="tabpanel"` container (not `chipClass` pills!) with live per-tab selection counts.
+- [ ] `OnboardingLaunchScreen.tsx` has no premature timeout revealing `Continue to This Week now` during active normal generation, while still showing it on failed/error/blocked-week states.
+- [ ] `WeeklyPlanSection.tsx` uses the matching animated step-by-step progress screen (`role="status"`, `aria-label="Planning this week"`) for `Plan My Week` and `Regenerate Week`, reveals cards cleanly when `pending === 0`, and preserves inline pending-card rendering on direct page loads and single-slot Rerolls.
+- [ ] Mobile `390px` has zero horizontal overflow across all 5 steps and This Week; all Vitest and 31/31 Playwright E2E tests pass cleanly.
+
+## Pull Request Output
+1. Push branch `feat/onboard-5-onboarding-ux-polish` and open a Pull Request targeting `main`.
+2. **DO NOT merge the Pull Request into `main`.** Leave it open for human review and approval.
+3. Include in the PR description: summary of the 5 UX polish improvements and all quality gate + E2E results.
 ```
