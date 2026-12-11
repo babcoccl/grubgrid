@@ -23,6 +23,12 @@ from app.deals.models import StoreDeal
 from app.deals.service import current_week_start
 from app.households.models import Household, HouseholdPerson, HouseholdStore
 from app.meals.models import Meal, MealIngredient
+from app.meals.safety import (
+    assess_loaded_meal,
+    load_household_allergies,
+    load_household_people_profiles,
+    load_meal_safety_texts,
+)
 from app.planner.models import MealPlan, MealPlanDayBreakfast, MealPlanDayLunch, MealPlanSlot
 from app.routines.models import RoutineMealTemplate
 from app.shopping.aggregator import (
@@ -123,6 +129,31 @@ def _token_subset_match(deal_name: str, item_name: str) -> bool:
         # Never match a single generic token ("sauce", "oil") against unrelated items.
         return False
     return shorter <= longer
+
+
+async def _blocked_meal_ids(
+    db: AsyncSession,
+    ctx: AuthContext,
+    meals: list[Meal],
+    ingredient_rows: list[MealIngredient],
+) -> set[uuid.UUID]:
+    if not meals:
+        return set()
+    ingredient_texts, component_texts = await load_meal_safety_texts(db, meals, ingredient_rows)
+    household_allergies = await load_household_allergies(db, ctx.household_id)
+    people = await load_household_people_profiles(db, ctx.household_id)
+    return {
+        meal.id
+        for meal in meals
+        if assess_loaded_meal(
+            meal,
+            ingredient_texts.get(meal.id, []),
+            component_texts.get(meal.id, []),
+            household_allergies,
+            people,
+        ).status
+        == "blocked_allergen"
+    }
 
 
 def _match_deal_for_item(
@@ -442,6 +473,84 @@ async def generate(
                 "Resolve failed planned meal recipe preparation before refreshing "
                 "the shopping list.",
             )
+    slots = (
+        list(
+            (
+                await db.scalars(
+                    select(MealPlanSlot).where(
+                        MealPlanSlot.household_id == ctx.household_id,
+                        MealPlanSlot.meal_plan_id == plan.id,
+                        MealPlanSlot.slot_type == "planned_meal",
+                        MealPlanSlot.meal_id.is_not(None),
+                    )
+                )
+            ).all()
+        )
+        if plan is not None
+        else []
+    )
+    breakfast_rows: list[MealPlanDayBreakfast] = []
+    prepared_breakfast_meal_ids: list[uuid.UUID] = []
+    if plan is not None:
+        breakfast_rows = list(
+            (
+                await db.scalars(
+                    select(MealPlanDayBreakfast).where(
+                        MealPlanDayBreakfast.household_id == ctx.household_id,
+                        MealPlanDayBreakfast.meal_plan_id == plan.id,
+                    )
+                )
+            ).all()
+        )
+        prepared_breakfast_meal_ids = [
+            row.meal_id
+            for row in breakfast_rows
+            if row.mode == "prepared_meal" and row.meal_id is not None
+        ]
+    slot_meal_ids = {slot.meal_id for slot in slots if slot.meal_id is not None}
+    meal_ids = slot_meal_ids | set(prepared_breakfast_meal_ids)
+    meals = (
+        list(
+            (
+                await db.scalars(
+                    select(Meal).where(
+                        Meal.household_id == ctx.household_id,
+                        Meal.id.in_(list(meal_ids)),
+                    )
+                )
+            ).all()
+        )
+        if meal_ids
+        else []
+    )
+    meals_by_id = {meal.id: meal for meal in meals}
+    ingredient_rows = (
+        list(
+            (
+                await db.scalars(
+                    select(MealIngredient)
+                    .where(
+                        MealIngredient.household_id == ctx.household_id,
+                        MealIngredient.meal_id.in_(list(meal_ids)),
+                    )
+                    .order_by(MealIngredient.sort_order)
+                )
+            ).all()
+        )
+        if meal_ids
+        else []
+    )
+    ingredients_by_meal: dict[uuid.UUID, list[MealIngredient]] = {}
+    for ingredient in ingredient_rows:
+        ingredients_by_meal.setdefault(ingredient.meal_id, []).append(ingredient)
+    blocked_meal_ids = await _blocked_meal_ids(db, ctx, meals, ingredient_rows)
+    if blocked_meal_ids:
+        blocked_titles = sorted({meals_by_id[meal_id].title for meal_id in blocked_meal_ids})
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Replace allergy-blocked planned meals before building the shopping list: "
+            + ", ".join(blocked_titles),
+        )
     if plan is None:
         existing = await db.scalar(
             select(ShoppingList)
@@ -520,22 +629,6 @@ async def generate(
             ShoppingListItem.source_type != "manual",
         )
     )
-    slots = (
-        list(
-            (
-                await db.scalars(
-                    select(MealPlanSlot).where(
-                        MealPlanSlot.household_id == ctx.household_id,
-                        MealPlanSlot.meal_plan_id == plan.id,
-                        MealPlanSlot.slot_type == "planned_meal",
-                        MealPlanSlot.meal_id.is_not(None),
-                    )
-                )
-            ).all()
-        )
-        if plan is not None
-        else []
-    )
     slot_counts: dict[uuid.UUID, int] = {}
     plan_matched_deal_ids: set[str] = set()
     slot_deal_ids_by_meal: dict[uuid.UUID, set[str]] = {}
@@ -546,30 +639,11 @@ async def generate(
                 str(deal_id) for deal_id in slot.matched_deal_ids or []
             )
         plan_matched_deal_ids.update(str(deal_id) for deal_id in slot.matched_deal_ids or [])
-    meals = (
-        list(
-            (
-                await db.scalars(
-                    select(Meal).where(
-                        Meal.household_id == ctx.household_id,
-                        Meal.id.in_(list(slot_counts)),
-                    )
-                )
-            ).all()
-        )
-        if slot_counts
-        else []
-    )
     inputs: list[IngredientInput] = []
     for meal in meals:
-        ingredients = (
-            await db.scalars(
-                select(MealIngredient).where(
-                    MealIngredient.household_id == ctx.household_id,
-                    MealIngredient.meal_id == meal.id,
-                )
-            )
-        ).all()
+        if meal.id not in slot_counts:
+            continue
+        ingredients = ingredients_by_meal.get(meal.id, [])
         inputs.extend(
             IngredientInput(
                 canonical_name=ingredient.canonical_name,
@@ -583,7 +657,7 @@ async def generate(
             )
             for ingredient in ingredients
             if data.include_optional_ingredients or not ingredient.is_optional
-            for _ in range(slot_counts.get(meal.id, 1))
+            for _ in range(slot_counts[meal.id])
         )
     pantry_on_hand = set(
         (
@@ -624,19 +698,8 @@ async def generate(
             for staple in staples
         )
     # Prepared breakfast meals (Phase 4A): merge their ingredients once per week.
-    breakfast_rows: list[MealPlanDayBreakfast] = []
     lunch_overrides: dict[tuple[int, uuid.UUID | None], str] = {}
     if plan is not None:
-        breakfast_rows = list(
-            (
-                await db.scalars(
-                    select(MealPlanDayBreakfast).where(
-                        MealPlanDayBreakfast.household_id == ctx.household_id,
-                        MealPlanDayBreakfast.meal_plan_id == plan.id,
-                    )
-                )
-            ).all()
-        )
         lunch_rows = list(
             (
                 await db.scalars(
@@ -648,28 +711,11 @@ async def generate(
             ).all()
         )
         lunch_overrides = {(row.day_of_week, row.person_id): row.mode for row in lunch_rows}
-    prepared_breakfast_meal_ids = [
-        row.meal_id
-        for row in breakfast_rows
-        if row.mode == "prepared_meal" and row.meal_id is not None
-    ]
     for breakfast_meal_id in prepared_breakfast_meal_ids:
-        breakfast_meal = await db.scalar(
-            select(Meal).where(
-                Meal.household_id == ctx.household_id,
-                Meal.id == breakfast_meal_id,
-            )
-        )
+        breakfast_meal = meals_by_id.get(breakfast_meal_id)
         if breakfast_meal is None:
             continue
-        ingredients = (
-            await db.scalars(
-                select(MealIngredient).where(
-                    MealIngredient.household_id == ctx.household_id,
-                    MealIngredient.meal_id == breakfast_meal.id,
-                )
-            )
-        ).all()
+        ingredients = ingredients_by_meal.get(breakfast_meal.id, [])
         inputs.extend(
             IngredientInput(
                 canonical_name=ingredient.canonical_name,
