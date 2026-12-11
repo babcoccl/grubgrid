@@ -138,11 +138,12 @@ export function FavoriteMealsStep({ onBack, onDone }: { onBack: () => void; onDo
                   const input = event.currentTarget
                   const start = input.selectionStart ?? recipeUrlInput.length
                   const end = input.selectionEnd ?? recipeUrlInput.length
-                  // a paste replaces the current selection; keep the unselected remainder only when it
-                  // is itself a complete valid URL — partial draft fragments must not merge into or
-                  // block the pasted batch
+                  // a paste replaces the current selection; keep each whitespace-separated remainder
+                  // token only when it is itself a complete valid URL — partial draft fragments must
+                  // not merge into an unintended link or block the pasted batch
                   const remainder = (recipeUrlInput.slice(0, start) + recipeUrlInput.slice(end)).trim()
-                  addRecipeUrls((isValidUrl(remainder) ? `${remainder} ` : '') + text)
+                  const kept = remainder.split(/\s+/).filter((token) => token && isValidUrl(token))
+                  addRecipeUrls([...kept, text].join(' '))
                 }
               }}
             />
