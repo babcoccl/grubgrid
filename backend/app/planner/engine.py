@@ -884,13 +884,14 @@ _NON_DINNER_RE = re.compile(
     rf"\b(?:{_HARD_NON_DINNER_TERMS}|sourdough bread|banana bread|bread recipe|cake|cupcakes?|"
     r"cookies?|brownies?|cheesecake|pie crust|frosting|icing|muffins?|pancakes?|waffles?|"
     r"smoothie|milkshake|cocktail|margarita|lemonade|granola|"
-    r"seasoning mix|spice rub|salad dressing|marinade|gravy recipe|guacamole|hummus|"
+    r"seasoning mix|spice rub|salad dressing|marinade|gravy recipe|dips?|guacamole|hummus|"
     r"salsa recipe|bites)\b",
     re.IGNORECASE,
 )
 _SAVORY_DINNER_CUES_RE = re.compile(
     r"\b(?:meatloaf|chicken pot pie|shepherd'?s pie|savory|flatbread pizza|"
-    r"(?:fried\s+)?chicken\s+(?:and|with)\s+waffles|waffles\s+with\s+(?:fried\s+)?chicken)\b|"
+    r"(?:fried\s+)?chicken\s+(?:and|with)\s+waffles|waffles\s+with\s+(?:fried\s+)?chicken|"
+    r"french dip sandwiches?)\b|"
     r"\b(?:steak|salmon|chicken) bites\b.*?\b(?:potatoes?|rice|bowl|veggie|dinner|skillet)\b",
     re.IGNORECASE,
 )
@@ -898,13 +899,17 @@ _SAVORY_ENTREE_BASE_RE = re.compile(
     r"(?:muffins?|pancakes?|waffles?)",
     re.IGNORECASE,
 )
+_SAVORY_ENTREE_PROTEIN_RE = re.compile(
+    r"\b(?:chicken|beef|pork|steak|salmon|shrimp|tofu|turkey|bacon|sausage|eggs?|"
+    r"crab|fish|lentils?|beans?)\b",
+    re.IGNORECASE,
+)
 _CONDIMENT_FLAVORING_RE = re.compile(
     r"(?:seasoning mix|spice rub|salad dressing|marinade|gravy recipe|guacamole|hummus)",
     re.IGNORECASE,
 )
 _ENTREE_PROTEIN_RE = re.compile(
-    r"\b(?:chicken|beef|pork|steak|salmon|shrimp|tofu|turkey|bacon|sausage|eggs?|"
-    r"crab|fish|lentils?|beans?)\b",
+    r"\b(?:chicken|salmon|steak|pork|beef|shrimp|tofu|fish)\b",
     re.IGNORECASE,
 )
 _COATED_ENTREE_RE = re.compile(
@@ -950,7 +955,7 @@ def _is_non_dinner_candidate(title: str, url: str, scraped: ScrapedRecipe | None
     if (
         uncovered_matches
         and any(match.group(0).lower() == "savory" for match in cue_matches)
-        and _ENTREE_PROTEIN_RE.search(text)
+        and _SAVORY_ENTREE_PROTEIN_RE.search(text)
         and all(_SAVORY_ENTREE_BASE_RE.fullmatch(match.group(0)) for match in uncovered_matches)
     ):
         return False
