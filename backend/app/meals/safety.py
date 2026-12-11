@@ -64,26 +64,27 @@ async def load_household_people_profiles(
 
 
 async def load_meal_safety_texts(
-    db: AsyncSession, meals: Sequence[Meal]
+    db: AsyncSession,
+    meals: Sequence[Meal],
+    ingredient_rows: Sequence[MealIngredient] | None = None,
 ) -> tuple[dict[uuid.UUID, list[str]], dict[uuid.UUID, list[str]]]:
     if not meals:
         return {}, {}
     meal_ids = [meal.id for meal in meals]
     household_id = meals[0].household_id
-    ingredient_rows = (
-        await db.execute(
-            select(
-                MealIngredient.meal_id,
-                MealIngredient.display_name,
-                MealIngredient.canonical_name,
-            )
-            .where(
-                MealIngredient.household_id == household_id,
-                MealIngredient.meal_id.in_(meal_ids),
-            )
-            .order_by(MealIngredient.sort_order)
+    if ingredient_rows is None:
+        ingredient_rows = list(
+            (
+                await db.scalars(
+                    select(MealIngredient)
+                    .where(
+                        MealIngredient.household_id == household_id,
+                        MealIngredient.meal_id.in_(meal_ids),
+                    )
+                    .order_by(MealIngredient.sort_order)
+                )
+            ).all()
         )
-    ).all()
     component_rows = (
         await db.execute(
             select(
@@ -100,8 +101,10 @@ async def load_meal_safety_texts(
     ).all()
     ingredients: dict[uuid.UUID, list[str]] = {meal_id: [] for meal_id in meal_ids}
     components: dict[uuid.UUID, list[str]] = {meal_id: [] for meal_id in meal_ids}
-    for meal_id, display_name, canonical_name in ingredient_rows:
-        ingredients.setdefault(meal_id, []).extend([display_name, canonical_name])
+    for ingredient in ingredient_rows:
+        ingredients.setdefault(ingredient.meal_id, []).extend(
+            [ingredient.display_name, ingredient.canonical_name]
+        )
     for meal_id, name, prep_style in component_rows:
         components.setdefault(meal_id, []).extend(component_safety_values(name, prep_style))
     return ingredients, components

@@ -132,11 +132,14 @@ def _token_subset_match(deal_name: str, item_name: str) -> bool:
 
 
 async def _blocked_meal_ids(
-    db: AsyncSession, ctx: AuthContext, meals: list[Meal]
+    db: AsyncSession,
+    ctx: AuthContext,
+    meals: list[Meal],
+    ingredient_rows: list[MealIngredient],
 ) -> set[uuid.UUID]:
     if not meals:
         return set()
-    ingredient_texts, component_texts = await load_meal_safety_texts(db, meals)
+    ingredient_texts, component_texts = await load_meal_safety_texts(db, meals, ingredient_rows)
     household_allergies = await load_household_allergies(db, ctx.household_id)
     people = await load_household_people_profiles(db, ctx.household_id)
     return {
@@ -521,7 +524,26 @@ async def generate(
         else []
     )
     meals_by_id = {meal.id: meal for meal in meals}
-    blocked_meal_ids = await _blocked_meal_ids(db, ctx, meals)
+    ingredient_rows = (
+        list(
+            (
+                await db.scalars(
+                    select(MealIngredient)
+                    .where(
+                        MealIngredient.household_id == ctx.household_id,
+                        MealIngredient.meal_id.in_(list(meal_ids)),
+                    )
+                    .order_by(MealIngredient.sort_order)
+                )
+            ).all()
+        )
+        if meal_ids
+        else []
+    )
+    ingredients_by_meal: dict[uuid.UUID, list[MealIngredient]] = {}
+    for ingredient in ingredient_rows:
+        ingredients_by_meal.setdefault(ingredient.meal_id, []).append(ingredient)
+    blocked_meal_ids = await _blocked_meal_ids(db, ctx, meals, ingredient_rows)
     if blocked_meal_ids:
         blocked_titles = sorted({meals_by_id[meal_id].title for meal_id in blocked_meal_ids})
         raise HTTPException(
@@ -621,14 +643,7 @@ async def generate(
     for meal in meals:
         if meal.id not in slot_counts:
             continue
-        ingredients = (
-            await db.scalars(
-                select(MealIngredient).where(
-                    MealIngredient.household_id == ctx.household_id,
-                    MealIngredient.meal_id == meal.id,
-                )
-            )
-        ).all()
+        ingredients = ingredients_by_meal.get(meal.id, [])
         inputs.extend(
             IngredientInput(
                 canonical_name=ingredient.canonical_name,
@@ -700,14 +715,7 @@ async def generate(
         breakfast_meal = meals_by_id.get(breakfast_meal_id)
         if breakfast_meal is None:
             continue
-        ingredients = (
-            await db.scalars(
-                select(MealIngredient).where(
-                    MealIngredient.household_id == ctx.household_id,
-                    MealIngredient.meal_id == breakfast_meal.id,
-                )
-            )
-        ).all()
+        ingredients = ingredients_by_meal.get(breakfast_meal.id, [])
         inputs.extend(
             IngredientInput(
                 canonical_name=ingredient.canonical_name,
