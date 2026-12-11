@@ -183,6 +183,17 @@ class MealEnrichmentResult(BaseModel):
         return self
 
 
+class MealEnrichmentResultWithKidForks(MealEnrichmentResult):
+    kid_variation_notes: str = Field(min_length=1, max_length=4000)
+
+    @field_validator("kid_variation_notes")
+    @classmethod
+    def _kid_variation_notes_not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("kid_variation_notes cannot be blank")
+        return value
+
+
 def _sanitized_error(exc: Exception) -> str:
     if _is_blocked_fetch_error(exc) or "automatic import" in str(exc):
         return (
@@ -232,8 +243,9 @@ def _enrichment_user_prompt(
         "Always provide a concise, dish-specific kid_variation_notes tip (under 140 "
         "characters) explaining an easy parallel kid-friendly tweak for THIS exact meal "
         "(e.g., holding back sauce/glaze, keeping veggies separate, mild seasoning, or "
-        "plain pasta/rice/protein on the side). Never repeat generic boilerplate and only "
-        "set null if the dish is already completely plain for kids."
+        "plain pasta/rice/protein on the side). Never repeat generic boilerplate; if the "
+        "dish is already completely plain for kids, still provide a short serving note "
+        "rather than null."
         if enable_kid_forks
         else "Set kid_variation_notes to null (kid variations are disabled for this household)."
     )
@@ -643,7 +655,9 @@ async def _enrich_meal_task(
                 "internal temperatures for any protein."
             ),
             user_prompt=user_prompt,
-            response_model=MealEnrichmentResult,
+            response_model=(
+                MealEnrichmentResultWithKidForks if enable_kid_forks else MealEnrichmentResult
+            ),
             max_tokens=3000,
         )
         result = _normalize_enrichment_result(result)

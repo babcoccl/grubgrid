@@ -43,7 +43,13 @@ class StubLLMProvider:
         )
         if self.error is not None:
             raise self.error
-        return response_model.model_validate(self._json_fixtures[response_model.__name__])
+        fixture = self._json_fixtures.get(response_model.__name__)
+        if fixture is None:
+            for base in response_model.__mro__[1:]:
+                fixture = self._json_fixtures.get(base.__name__)
+                if fixture is not None:
+                    break
+        return response_model.model_validate(fixture)
 
     async def complete_text(
         self,

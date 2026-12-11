@@ -7,7 +7,11 @@ import pytest
 from pydantic import ValidationError
 
 from app.adapters.llm import OpenAILLMAdapter
-from app.meals.enrichment import MealEnrichmentResult, _enrichment_user_prompt
+from app.meals.enrichment import (
+    MealEnrichmentResult,
+    MealEnrichmentResultWithKidForks,
+    _enrichment_user_prompt,
+)
 
 
 def valid_enrichment_payload() -> dict[str, Any]:
@@ -94,6 +98,22 @@ def test_enrichment_result_accepts_store_bought_side_without_steps() -> None:
     assert result.components[1].instructions is None
 
 
+def test_kid_fork_enrichment_schema_requires_kid_variation_notes() -> None:
+    schema = MealEnrichmentResultWithKidForks.model_json_schema()
+    assert "kid_variation_notes" in schema["required"]
+
+    valid = valid_enrichment_payload()
+    for bad_value in (None, "", "   "):
+        payload = copy.deepcopy(valid)
+        payload["kid_variation_notes"] = bad_value
+        with pytest.raises(ValidationError):
+            MealEnrichmentResultWithKidForks.model_validate(payload)
+
+    payload = copy.deepcopy(valid)
+    payload["kid_variation_notes"] = "Reserve a plain portion before adding glaze."
+    assert MealEnrichmentResultWithKidForks.model_validate(payload).kid_variation_notes
+
+
 def test_enrichment_prompt_requires_steps_without_keep_as_is_wording() -> None:
     prompt = _enrichment_user_prompt(
         "Sheet Pan Honey Garlic Salmon",
@@ -106,6 +126,7 @@ def test_enrichment_prompt_requires_steps_without_keep_as_is_wording() -> None:
     assert "role='main' component with explicit oven/stovetop temperatures" in prompt
     assert "standalone protein" in prompt
     assert "REQUIRED: 'components' MUST contain at least one role='main' component" in prompt
+    assert "rather than null" in prompt
 
     casual_prompt = _enrichment_user_prompt("Leftover casserole", None, source_type="text_casual")
     assert "REQUIRED: 'components' MUST contain at least one role='main' component" in casual_prompt

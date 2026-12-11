@@ -38,6 +38,7 @@ from app.meals.schemas import normalize_cooking_method
 from app.planner.engine import (
     SINGLE_SLOT_MAX_TOKENS,
     WEEKLY_LINEUP_MAX_TOKENS,
+    AvoidEntry,
     DayScheduleConfig,
     DiscoveryContext,
     PlannerContext,
@@ -405,7 +406,7 @@ async def _weekly(
     planned_days: list[int],
     *,
     new_ratio: float = 0.4,
-    current_meals: list[tuple[uuid.UUID, str]] | None = None,
+    current_meals: list[AvoidEntry] | None = None,
 ) -> tuple[dict[str, Any], list[dict[str, Any]], SlimPlannedWeekDraft | None]:
     desired_new = desired_new_count(len(planned_days), new_ratio, len(context.eligible_favorites))
     discovery = _discovery()
@@ -457,7 +458,7 @@ async def scenario_a(adapter: OpenAILLMAdapter) -> dict[str, Any]:
     context = _context()
     runs: list[dict[str, Any]] = []
     lineups: list[set[str]] = []
-    avoid: list[tuple[uuid.UUID, str]] = []
+    avoid: list[AvoidEntry] = []
     for run in (1, 2, 3):
         metrics, views, draft = await _weekly(
             adapter, f"A_run{run}", context, [1, 2, 3, 4, 5], current_meals=avoid or None
@@ -466,11 +467,22 @@ async def scenario_a(adapter: OpenAILLMAdapter) -> dict[str, Any]:
         lineups.append({view["title"].lower() for view in views})
         if draft:
             # Mirror HARDEN-1: avoid the current week plus recent prior-generation entries.
-            latest = [
-                (slot.existing_meal_id or uuid.uuid4(), view["title"])
-                for slot, view in zip(draft.slots, views, strict=True)
-            ]
-            latest_titles = {title.lower() for _meal_id, title in latest}
+            latest = []
+            for slot, view in zip(draft.slots, views, strict=True):
+                favorite = (
+                    context.eligible_by_id.get(slot.existing_meal_id)
+                    if slot.existing_meal_id is not None
+                    else None
+                )
+                source_url = (
+                    favorite.source_url
+                    if favorite is not None
+                    else slot.new_meal.source_url
+                    if slot.new_meal is not None
+                    else None
+                )
+                latest.append((slot.existing_meal_id or uuid.uuid4(), view["title"], source_url))
+            latest_titles = {title.lower() for _meal_id, title, _source_url in latest}
             avoid = (latest + [entry for entry in avoid if entry[1].lower() not in latest_titles])[
                 :15
             ]
