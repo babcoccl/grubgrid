@@ -13,6 +13,33 @@ type Store = Schemas['StoreOut']
 type StorePreset = Schemas['StorePresetOut']
 type CompanionToken = Schemas['CompanionTokenOut']
 type CreatedCompanionToken = Schemas['CompanionTokenCreatedResponse']
+type HealthFocus = NonNullable<Schemas['HouseholdOut']['health_focus']>
+
+const HEALTH_FOCUS_OPTIONS: { value: HealthFocus; label: string; helper: string }[] = [
+  {
+    value: 'flexible',
+    label: 'Flexible / Comfort',
+    helper: 'Hearty comfort classics and everyday favorites stay welcome.',
+  },
+  {
+    value: 'balanced',
+    label: 'Balanced Everyday',
+    helper: 'Real whole-food entrees with vegetables and proteins; skips novelty snacks.',
+  },
+  {
+    value: 'healthy',
+    label: 'Healthy & Whole-Food',
+    helper: 'Lean proteins, veggie-forward plates, whole grains, and fewer processed shortcuts.',
+  },
+]
+
+const NUTRITION_GOAL_OPTIONS = [
+  ['high_protein', 'High-Protein'],
+  ['veggie_forward', 'Veggie-Forward'],
+  ['whole_foods', 'Whole / Minimally Processed'],
+  ['lower_carb', 'Lighter / Lower-Carb'],
+  ['budget_friendly', 'Budget-Friendly'],
+] as const
 
 const FDA_TOP_9 = [
   'peanuts',
@@ -44,6 +71,9 @@ function HouseholdCard() {
     default_dinners_per_week: household?.default_dinners_per_week ?? 5,
     default_new_meal_ratio: household?.default_new_meal_ratio ?? 0.35,
     enable_kid_forks: household?.enable_kid_forks ?? true,
+    health_focus: household?.health_focus ?? 'balanced',
+    nutrition_goals: household?.nutrition_goals ?? [],
+    complete_meals_with_sides: household?.complete_meals_with_sides ?? true,
     show_breakfast_lunch_on_week: household?.show_breakfast_lunch_on_week ?? true,
   })
   const [saved, setSaved] = useState(false)
@@ -58,6 +88,9 @@ function HouseholdCard() {
           default_dinners_per_week: form.default_dinners_per_week,
           default_new_meal_ratio: form.default_new_meal_ratio,
           enable_kid_forks: form.enable_kid_forks,
+          health_focus: form.health_focus,
+          nutrition_goals: form.nutrition_goals,
+          complete_meals_with_sides: form.complete_meals_with_sides,
           show_breakfast_lunch_on_week: form.show_breakfast_lunch_on_week,
         },
       })
@@ -124,6 +157,67 @@ function HouseholdCard() {
             value={form.default_new_meal_ratio}
             onChange={(value) => setForm({ ...form, default_new_meal_ratio: value })}
           />
+        </div>
+        <div className="sm:col-span-2" role="group" aria-label="Health & meal style">
+          <span className="text-sm font-medium">Health &amp; meal style</span>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {HEALTH_FOCUS_OPTIONS.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                className={chipClass(form.health_focus === option.value)}
+                aria-pressed={form.health_focus === option.value}
+                onClick={() => setForm({ ...form, health_focus: option.value })}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+          <p className="muted mt-1 text-xs">
+            {HEALTH_FOCUS_OPTIONS.find((option) => option.value === form.health_focus)?.helper}
+          </p>
+        </div>
+        <div className="sm:col-span-2" role="group" aria-label="Nutrition focus">
+          <span className="text-sm font-medium">Nutrition focus <span className="muted font-normal">(optional)</span></span>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {NUTRITION_GOAL_OPTIONS.map(([value, label]) => {
+              const selected = form.nutrition_goals.includes(value)
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  className={chipClass(selected)}
+                  aria-pressed={selected}
+                  onClick={() =>
+                    setForm({
+                      ...form,
+                      nutrition_goals: selected
+                        ? form.nutrition_goals.filter((goal) => goal !== value)
+                        : [...form.nutrition_goals, value],
+                    })
+                  }
+                >
+                  {label}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+        <div className="sm:col-span-2">
+          <label className="flex items-start gap-2.5 text-sm font-medium">
+            <input
+              type="checkbox"
+              className="mt-0.5 size-4 accent-emerald-600"
+              checked={form.complete_meals_with_sides}
+              onChange={(e) => setForm({ ...form, complete_meals_with_sides: e.target.checked })}
+            />
+            <span>
+              Include veggie &amp; starch sides with standalone entrees
+              <span className="muted mt-0.5 block text-xs font-normal">
+                Automatically adds 1–2 quick complementary sides (and their shopping list ingredients) whenever a dinner recipe is just a main dish.
+              </span>
+            </span>
+          </label>
         </div>
         <div className="sm:col-span-2">
           <label className="flex items-start gap-2.5 text-sm font-medium">

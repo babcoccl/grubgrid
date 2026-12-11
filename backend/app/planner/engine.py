@@ -26,6 +26,7 @@ from app.deals.models import StoreDeal
 from app.deals.service import current_week_start
 from app.households.models import Household, HouseholdDaySchedule
 from app.households.profile import HouseholdProfile, load_fresh_household_profile
+from app.households.schemas import HealthFocus
 from app.meals.enrichment import PRE_PREP_PROMPT_RULE
 from app.meals.models import MEAL_SOURCE_URL_MAX_LENGTH, Meal
 from app.meals.pre_prep import sanitize_pre_prep_notes
@@ -639,11 +640,59 @@ def _themed_search_query(theme: str, cuisine: str | None, cuisine_options: list[
     return themed
 
 
+def _health_search_cues(
+    context: PlannerContext, health_focus: HealthFocus | None = None
+) -> tuple[str | None, bool]:
+    effective = health_focus or context.household.health_focus
+    goals = set(context.household.nutrition_goals)
+    cue = None
+    if effective == "healthy":
+        cue = "healthy"
+    elif {"whole_foods", "veggie_forward"} & goals:
+        cue = "balanced"
+    return cue, "high_protein" in goals
+
+
+def _apply_health_search_cues(
+    queries: list[str],
+    context: PlannerContext,
+    health_focus: HealthFocus | None = None,
+) -> list[str]:
+    cue, high_protein = _health_search_cues(context, health_focus)
+    if cue is None and not high_protein:
+        return queries
+    out: list[str] = []
+    for index, query in enumerate(queries):
+        updated = query.replace("dinner recipe", "main dish recipe")
+        if updated == query and updated.endswith(" dinner"):
+            updated = f"{updated[:-7]} main dish recipe"
+        if cue and cue not in updated:
+            updated = updated.replace("weeknight", f"{cue} weeknight", 1)
+            if cue not in updated:
+                updated = updated.replace("family ", f"{cue} family ", 1)
+        if high_protein and index == 0 and "high protein" not in updated:
+            if "main dish" in updated:
+                updated = updated.replace("main dish", "high protein main dish", 1)
+            elif " dinner" in updated:
+                updated = updated.replace(" dinner", " high protein dinner", 1)
+            else:
+                updated = f"{updated} high protein"
+        out.append(" ".join(updated.split()))
+    return out
+
+
+def _appliance_dinner_query(appliance: str, cuisine_part: str, ingredient_or_protein: str) -> str:
+    if appliance == "air fryer":
+        return f"family air fryer{cuisine_part} {ingredient_or_protein} main dish recipe"
+    return f"easy family {appliance}{cuisine_part} dinner {ingredient_or_protein} recipe"
+
+
 def _rich_search_queries(
     context: PlannerContext,
     desired_new: int,
     planned_days: list[int] | None,
     rng: random.Random,
+    health_focus: HealthFocus | None = None,
 ) -> list[str]:
     ingredients = _sample_deal_ingredients(
         context.deals, context.allergies + context.dislikes, rng=rng, count=4
@@ -689,7 +738,7 @@ def _rich_search_queries(
         if index == 1 and theme:
             add(_themed_search_query(theme, cuisine, cuisine_options))
         elif index == 0 and appliance:
-            add(f"easy family {appliance}{cuisine_part} dinner {ingredient or protein} recipe")
+            add(_appliance_dinner_query(appliance, cuisine_part, ingredient or protein))
         elif index == 2:
             add(f"easy family{cuisine_part} weeknight {protein} dinner recipe")
         else:
@@ -706,7 +755,7 @@ def _rich_search_queries(
     if preferred_sites and queries:
         scoped = " OR ".join(f"site:{domain}" for domain in preferred_sites[:5])
         queries[0] = f"({scoped}) {queries[0]}"
-    return queries
+    return _apply_health_search_cues(queries, context, health_focus)
 
 
 def _search_queries(
@@ -714,10 +763,11 @@ def _search_queries(
     desired_new: int,
     planned_days: list[int] | None = None,
     rng: random.Random | None = None,
+    health_focus: HealthFocus | None = None,
 ) -> list[str]:
     active_rng = rng or random.SystemRandom()
     if desired_new >= 3:
-        return _rich_search_queries(context, desired_new, planned_days, active_rng)
+        return _rich_search_queries(context, desired_new, planned_days, active_rng, health_focus)
     ingredients = _sample_deal_ingredients(
         context.deals, context.allergies + context.dislikes, rng=rng
     )
@@ -737,7 +787,7 @@ def _search_queries(
         ingredient = ingredients[0] if ingredients else "chicken"
         scoped = " OR ".join(f"site:{domain}" for domain in preferred_sites[:5])
         first = (
-            f"easy family {appliance}{cuisine_part} dinner {ingredient} recipe"
+            _appliance_dinner_query(appliance, cuisine_part, ingredient)
             if appliance
             else f"easy family{cuisine_part} weeknight dinner {ingredient}"
         )
@@ -746,10 +796,14 @@ def _search_queries(
             if search_theme
             else f"easy family{cuisine_part} weeknight dinner {ingredient} recipe"
         )
-        return [
-            f"({scoped}) {first}",
-            second,
-        ]
+        return _apply_health_search_cues(
+            [
+                f"({scoped}) {first}",
+                second,
+            ],
+            context,
+            health_focus,
+        )
     queries = [
         f"easy family{cuisine_part} weeknight dinner {ingredient} recipe"
         for ingredient in ingredients[:2]
@@ -766,12 +820,12 @@ def _search_queries(
         queries.append("quick kid friendly weeknight dinner recipe")
     if appliance:
         ingredient = ingredients[0] if ingredients else protein
-        queries.insert(0, f"easy family {appliance}{cuisine_part} dinner {ingredient} recipe")
+        queries.insert(0, _appliance_dinner_query(appliance, cuisine_part, ingredient))
     if search_theme and len(queries) < 2 and desired_new > 0:
         fallback = f"easy family{cuisine_part} weeknight {protein} dinner recipe"
         if fallback not in queries:
             queries.append(fallback)
-    return queries[:2]
+    return _apply_health_search_cues(queries[:2], context, health_focus)
 
 
 WAF_BLOCK_STATUS_CODES = {401, 403, 406, 429, 451}
@@ -798,24 +852,44 @@ def normalize_domain(url: str) -> str | None:
 
 def _is_clean_scrape(scraped: ScrapedRecipe) -> bool:
     return bool(scraped.title and scraped.title.strip()) and (
-        len(scraped.raw_ingredients) >= 2
+        len(scraped.raw_ingredients) >= 4
         or bool(scraped.fallback_text and len(scraped.fallback_text.strip()) >= 200)
     )
 
 
+_NON_DINNER_CATEGORY_RE = re.compile(
+    r"\b(?:appetizers?|snacks?|side\s+dish(?:es)?|desserts?|drinks?|beverages?|cocktails?|"
+    r"breakfast|brunch|condiments?|dips?|sauces?|baking|candy|bread)\b",
+    re.IGNORECASE,
+)
+_DINNER_CATEGORY_CUES_RE = re.compile(
+    r"\b(?:main|dinner|entree|entrée|supper)\b",
+    re.IGNORECASE,
+)
 _NON_DINNER_RE = re.compile(
     r"\b(?:sourdough bread|banana bread|bread recipe|cake|cupcakes?|cookies?|brownies?|"
     r"cheesecake|pie crust|frosting|icing|muffins?|pancakes?|waffles?|smoothie|milkshake|"
-    r"cocktail|margarita|lemonade|granola)\b",
+    r"cocktail|margarita|lemonade|granola|appetizers?|snacks?|finger foods?|party dips?|"
+    r"cheese balls?|crostini|bruschetta|mozzarella sticks?|jalape[nñ]o poppers?|"
+    r"corn ?dogs?|pizza rolls?|pretzel bites?|deviled eggs?|party mix|trail mix|"
+    r"spinach artichoke dip|cheese dip|dip recipe|guacamole|hummus|salsa recipe|"
+    r"seasoning mix|spice rub|salad dressing|marinade|gravy recipe|bites)\b",
     re.IGNORECASE,
 )
 _SAVORY_DINNER_CUES_RE = re.compile(
-    r"\b(?:meatloaf|chicken pot pie|shepherd'?s pie|savory|flatbread pizza)\b",
+    r"\b(?:meatloaf|chicken pot pie|shepherd'?s pie|savory|flatbread pizza)\b|"
+    r"\b(?:steak|salmon|chicken) bites\b.*\b(?:potatoes?|rice|bowl|veggie|dinner|skillet)\b",
     re.IGNORECASE,
 )
 
 
 def _is_non_dinner_candidate(title: str, url: str, scraped: ScrapedRecipe | None = None) -> bool:
+    if scraped is not None and scraped.category:
+        category = scraped.category
+        if _NON_DINNER_CATEGORY_RE.search(category) and not _DINNER_CATEGORY_CUES_RE.search(
+            category
+        ):
+            return True
     text = " ".join(
         value
         for value in (
@@ -994,11 +1068,14 @@ async def discover_recipes(
     planned_days: list[int] | None = None,
     bypass_cache: bool = False,
     rng: random.Random | None = None,
+    health_focus: HealthFocus | None = None,
 ) -> DiscoveryContext:
     if desired_new <= 0:
         return DiscoveryContext(results=[], scraped={}, allowed_urls=set())
     active_rng = rng or random.SystemRandom()
-    queries = _search_queries(context, desired_new, planned_days, rng=active_rng)
+    queries = _search_queries(
+        context, desired_new, planned_days, rng=active_rng, health_focus=health_focus
+    )
     preferred_sites = (context.household.settings_json or {}).get("preferred_recipe_sites", [])
     if deal_focused and context.deals and not preferred_sites:
         ingredients = _sample_deal_ingredients(
@@ -1381,21 +1458,29 @@ def _day_budget_prompt_lines(context: PlannerContext, planned_days: list[int]) -
     return "\n".join(lines) or "- none"
 
 
-def _household_profile_prompt_block(context: PlannerContext) -> str:
-    if context.profile is None:
-        return ""
-    brief = context.profile.llm_brief
-    payload = {
-        "preferred_cuisines": context.profile.deterministic.preferred_cuisines,
-        "pantry_on_hand": context.profile.deterministic.pantry_on_hand[:25],
-        "llm_brief": {
+def _household_profile_prompt_block(
+    context: PlannerContext, health_focus: HealthFocus | None = None
+) -> str:
+    payload: dict[str, object] = {
+        "preferred_cuisines": (
+            context.profile.deterministic.preferred_cuisines if context.profile else []
+        ),
+        "health_focus": health_focus or context.household.health_focus,
+        "nutrition_goals": context.household.nutrition_goals,
+        "complete_meals_with_sides": context.household.complete_meals_with_sides,
+        "pantry_on_hand": (
+            context.profile.deterministic.pantry_on_hand[:25] if context.profile else []
+        ),
+    }
+    if context.profile is not None:
+        brief = context.profile.llm_brief
+        payload["llm_brief"] = {
             "cooking_persona": brief.cooking_persona,
             "weeknight_strategy": brief.weeknight_strategy,
             "flavor_directions": brief.flavor_directions,
             "kid_friendly_strategy": brief.kid_friendly_strategy,
             "protein_rotation_hints": brief.protein_rotation_hints,
-        },
-    }
+        }
     return "\n[HOUSEHOLD PROFILE CONTRACT]\n" + json.dumps(payload, separators=(",", ":"))
 
 
@@ -1408,6 +1493,7 @@ def _weekly_prompt(
     notes: str | None,
     current_meals: list[AvoidEntry] | None = None,
     ratio: float | None = None,
+    health_focus: HealthFocus | None = None,
 ) -> str:
     target_days = ", ".join(f"{day}={DAY_NAMES[day]}" for day in planned_days)
     favorites_target = len(planned_days) - desired_new
@@ -1465,7 +1551,7 @@ def _weekly_prompt(
         + "avoid requiring unowned specialized appliances."
         + "\n[DAY-OF-WEEK TIME BUDGETS & RHYTHM]\n"
         + _day_budget_prompt_lines(context, planned_days)
-        + _household_profile_prompt_block(context)
+        + _household_profile_prompt_block(context, health_focus)
         + "\n[FEATURED & WEEKLY DEALS]\n"
         + _deal_prompt_lines(context)
         + f"\n{favorites_heading}\n"
@@ -1493,7 +1579,9 @@ ANTI_CLICHE_RULE = (
 PLANNER_SYSTEM_PROMPT = (
     "You are SupperGrid's fast weekly dinner lineup planner. Return only schema-valid JSON. "
     "Never include allergens from HARD ALLERGY EXCLUSIONS. Avoid consecutive identical main "
-    "proteins. Every slot must include either a non-null existing_meal_id copied exactly "
+    "proteins. Every slot must be a substantial, real dinner entree—never an appetizer, snack, "
+    "finger-food bite, dip, dessert, or standalone side dish. Every slot must include either "
+    "a non-null existing_meal_id copied exactly "
     "from ELIGIBLE FAMILY FAVORITES or a non-null new_meal object. Choose meals; do not "
     "write full ingredient lists, recipe instructions, tags, or allergen flags; "
     "enrichment fills recipe details asynchronously. "
@@ -1508,8 +1596,25 @@ PLANNER_SYSTEM_PROMPT = (
 )
 
 
-def _planner_system_prompt(context: PlannerContext) -> str:
+def _planner_system_prompt(context: PlannerContext, health_focus: HealthFocus | None = None) -> str:
     parts = [PLANNER_SYSTEM_PROMPT, ANTI_CLICHE_RULE]
+    effective_health_focus = health_focus or context.household.health_focus
+    if effective_health_focus == "healthy":
+        parts.append(
+            "Prioritize nutritious, whole-food dinners with lean proteins, plenty of "
+            "vegetables, and whole grains; avoid breaded/fried novelty snacks, heavy "
+            "cream-laden dishes, and ultra-processed convenience entrees."
+        )
+    elif effective_health_focus == "balanced":
+        parts.append(
+            "Focus on well-rounded everyday family dinners featuring real proteins and "
+            "vegetables; avoid novelty snack foods or appetizer-style heat-ups."
+        )
+    else:
+        parts.append(
+            "Comfort classics and family favorites are welcome, but every slot must still "
+            "be a real dinner entree."
+        )
     nonblocking_example = next(
         (
             (person.person_name, person.allergies[0])
@@ -1548,10 +1653,11 @@ async def _complete_weekly_draft(
     notes: str | None,
     current_meals: list[AvoidEntry] | None = None,
     ratio: float | None = None,
+    health_focus: HealthFocus | None = None,
 ) -> SlimPlannedWeekDraft:
     try:
         return await llm.complete_json(
-            system_prompt=_planner_system_prompt(context),
+            system_prompt=_planner_system_prompt(context, health_focus),
             user_prompt=_weekly_prompt(
                 context,
                 discovery,
@@ -1560,6 +1666,7 @@ async def _complete_weekly_draft(
                 notes=notes,
                 current_meals=current_meals,
                 ratio=ratio,
+                health_focus=health_focus,
             ),
             response_model=SlimPlannedWeekDraft,
             max_tokens=WEEKLY_LINEUP_MAX_TOKENS,
@@ -1644,6 +1751,9 @@ def _sanitize_new_meal(
         logger.info("Rejected a proposed new meal that copies a saved favorite")
         return None
     scraped = discovery.scraped.get(new_meal.source_url or "")
+    if _is_non_dinner_candidate(new_meal.title, new_meal.source_url or "", scraped):
+        logger.info("Rejected non-dinner proposed new meal: %s", new_meal.title)
+        return None
     assessment = _assess_discovered_meal_safety(
         context,
         title=new_meal.title,
@@ -2640,6 +2750,7 @@ async def _generate_plan_impl(
         planned_days=planned_days,
         bypass_cache=bool(existing is not None and data.avoid_current_plan),
         rng=planner_rng,
+        health_focus=data.health_focus,
     )
     stage2_ms = round((time.perf_counter() - stage2_started) * 1000)
     stage3_started = time.perf_counter()
@@ -2652,6 +2763,7 @@ async def _generate_plan_impl(
         notes=data.notes,
         current_meals=avoid_entries or None,
         ratio=ratio,
+        health_focus=data.health_focus,
     )
     stage3_ms = round((time.perf_counter() - stage3_started) * 1000)
     choices, warnings, favorites_count, new_count = _resolve_weekly_choices(

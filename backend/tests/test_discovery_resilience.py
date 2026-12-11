@@ -20,7 +20,7 @@ def _clean_recipe(url: str) -> ScrapedRecipe:
     return ScrapedRecipe(
         url=url,
         title="Clean Recipe",
-        raw_ingredients=["1 lb chicken", "2 cups rice"],
+        raw_ingredients=["1 lb chicken", "2 cups rice", "1 tbsp oil", "1 tsp salt"],
         instructions="Cook it.",
     )
 

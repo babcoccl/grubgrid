@@ -29,6 +29,9 @@ const session: Schemas['AuthSessionResponse'] = {
     preferred_recipe_sites: [],
     preferred_cuisines: ['italian'],
     enable_kid_forks: true,
+    health_focus: 'balanced',
+    nutrition_goals: [],
+    complete_meals_with_sides: true,
     show_breakfast_lunch_on_week: true,
   },
   members: [{ user_id: 'u1', email: 'alex@example.com', display_name: 'Alex', role: 'owner' }],
@@ -53,6 +56,9 @@ const profile: Schemas['HouseholdProfile'] = {
     dinner_nights: [],
     preferred_cuisines: ['italian'],
     preferred_recipe_sites: [],
+    health_focus: 'balanced',
+    nutrition_goals: [],
+    complete_meals_with_sides: true,
     pantry_on_hand: ['Olive oil'],
     stores: ['Hannaford'],
     favorite_meal_titles: ['Baked Ziti'],
@@ -158,4 +164,51 @@ describe('settings preferred cuisines and household profile', () => {
     )
     expect(await screen.findByText('A rebuilt family kitchen.')).toBeInTheDocument()
   })
+
+  it('toggles health style, nutrition goals, and complete dinner sides in household defaults', async () => {
+    const user = userEvent.setup()
+    const calls = mockApi({
+      'GET /api/v1/auth/me': () => ({ status: 200, body: session }),
+      'GET /api/v1/households/cuisines': () => ({ status: 200, body: cuisines }),
+      'GET /api/v1/households/profile': () => ({ status: 200, body: profile }),
+      'PATCH /api/v1/households/current': (body) => ({
+        status: 200,
+        body: { ...session.household, ...(body as object) },
+      }),
+    })
+
+    renderSettings()
+
+    const healthy = await screen.findByRole('button', { name: 'Healthy & Whole-Food' })
+    expect(screen.getByRole('button', { name: 'Balanced Everyday' })).toHaveAttribute('aria-pressed', 'true')
+    expect(healthy).toHaveAttribute('aria-pressed', 'false')
+    await user.click(healthy)
+    expect(healthy).toHaveAttribute('aria-pressed', 'true')
+
+    const highProtein = screen.getByRole('button', { name: 'High-Protein' })
+    const lowerCarb = screen.getByRole('button', { name: 'Lighter / Lower-Carb' })
+    expect(highProtein).toHaveAttribute('aria-pressed', 'false')
+    await user.click(highProtein)
+    await user.click(lowerCarb)
+    expect(highProtein).toHaveAttribute('aria-pressed', 'true')
+    expect(lowerCarb).toHaveAttribute('aria-pressed', 'true')
+
+    const completeDinners = screen.getByRole('checkbox', {
+      name: /Include veggie & starch sides with standalone entrees/,
+    })
+    expect(completeDinners).toBeChecked()
+    await user.click(completeDinners)
+    expect(completeDinners).not.toBeChecked()
+
+    await user.click(screen.getByRole('button', { name: 'Save defaults' }))
+    await waitFor(() =>
+      expect(calls.some((call) => call.route === 'PATCH /api/v1/households/current')).toBe(true),
+    )
+    expect(calls.find((call) => call.route === 'PATCH /api/v1/households/current')?.body).toMatchObject({
+      health_focus: 'healthy',
+      nutrition_goals: ['high_protein', 'lower_carb'],
+      complete_meals_with_sides: false,
+    })
+  })
+
 })

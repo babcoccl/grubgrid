@@ -208,6 +208,11 @@ def _enrichment_user_prompt(
     scraped_text: str = "",
     *,
     enable_kid_forks: bool = True,
+    complete_meals_with_sides: bool = True,
+    health_focus: str = "balanced",
+    nutrition_goals: list[str] | None = None,
+    household_allergies: list[str] | None = None,
+    source_type: str | None = None,
 ) -> str:
     kid_forks_instruction = (
         "Always provide a concise, dish-specific kid_variation_notes tip (under 140 "
@@ -218,6 +223,69 @@ def _enrichment_user_prompt(
         if enable_kid_forks
         else "Set kid_variation_notes to null (kid variations are disabled for this household)."
     )
+    nutrition_goals = nutrition_goals or []
+    household_allergies = household_allergies or []
+    side_text = " ".join(value for value in (title, raw_input) if value)
+    user_specified_sides = bool(
+        re.search(
+            r"\b(?:side|sides|rice|potatoes?|pasta|noodles?|salad|vegetables?|veggies?)\b",
+            side_text,
+            re.IGNORECASE,
+        )
+    )
+    short_casual_title = source_type in {None, "text_casual"} and len((title or "").split()) <= 8
+    pair_sides = complete_meals_with_sides and (
+        source_type in {"ai_discovered", "recipe_url"}
+        or (short_casual_title and not user_specified_sides)
+    )
+    complete_dinner_instruction = (
+        " Complete Dinner Rule: Ensure the meal is a full, balanced family dinner. If the "
+        "dish is already a complete all-in-one meal (e.g., soup/stew with protein & veg, "
+        "rice/grain bowl, stir-fry with rice & vegetables, pasta with protein & veg, "
+        "tacos/fajitas with toppings), keep it as-is. If the recipe is a standalone protein "
+        "or main dish without sides (e.g., baked salmon, pork chops, grilled chicken thighs), "
+        "add 1–2 quick, practical complementary components with role='side' (a vegetable "
+        "and/or starch matching the dish's cuisine and weeknight pace), write brief cooking "
+        "steps for each side, and include their grocery ingredients in 'ingredients' so they "
+        "flow onto the shopping list."
+        if pair_sides
+        else ""
+    )
+    health_hints: list[str] = []
+    if health_focus == "healthy":
+        health_hints.append(
+            "prefer roasted or steamed vegetables, crisp salads, whole grains, brown rice, "
+            "quinoa, or sweet potatoes; avoid heavy cream, breading, and ultra-processed shortcuts"
+        )
+    if "lower_carb" in nutrition_goals:
+        health_hints.append(
+            "for lower_carb, favor extra vegetables or salad instead of heavy starch sides"
+        )
+    if "high_protein" in nutrition_goals:
+        health_hints.append("for high_protein, keep protein portions generous")
+    if "veggie_forward" in nutrition_goals:
+        health_hints.append("for veggie_forward, make vegetables prominent")
+    if "whole_foods" in nutrition_goals:
+        health_hints.append("for whole_foods, choose minimally processed ingredients")
+    if "budget_friendly" in nutrition_goals:
+        health_hints.append("for budget_friendly, choose practical low-cost sides")
+    health_instruction = (
+        (
+            " Health & Nutrition Alignment: Keep recipe phrasing and any added sides aligned: "
+            + "; ".join(health_hints)
+            + "."
+        )
+        if health_hints
+        else ""
+    )
+    allergen_instruction = (
+        (
+            " HARD ALLERGEN SAFETY: Never add any side, ingredient, sauce, bread, butter, or "
+            "garnish containing these household allergens: " + ", ".join(household_allergies) + "."
+        )
+        if household_allergies
+        else ""
+    )
     return (
         "Extract a practical family meal into structured JSON. If the user provides only "
         "a short dish name (e.g. 'Beef tacos', 'Cheese burgers', 'Spaghetti'), expand it "
@@ -225,6 +293,9 @@ def _enrichment_user_prompt(
         "ingredients, sensible prep/cook minutes, simple components, and a helpful "
         "kid_variation_notes suggestion (such as holding back seasoning/sauce). "
         + kid_forks_instruction
+        + complete_dinner_instruction
+        + health_instruction
+        + allergen_instruction
         + " If the "
         "user provides specific sides, shortcuts (e.g. frozen Spanish rice), or kid tweaks, "
         "preserve every detail they gave. Provide `description`: one concise, appetizing "
@@ -471,6 +542,18 @@ async def _enrich_meal_task(
             list(household.preferred_recipe_sites) if household is not None else []
         )
         enable_kid_forks = household.enable_kid_forks if household is not None else True
+        complete_meals_with_sides = (
+            household.complete_meals_with_sides if household is not None else True
+        )
+        health_focus = household.health_focus if household is not None else "balanced"
+        nutrition_goals = household.nutrition_goals if household is not None else []
+        household_allergies = await load_household_allergies(session, household_id)
+        people = await load_household_people_profiles(session, household_id)
+        for person in people:
+            if person.block_household_plan:
+                for allergy in person.allergies:
+                    if allergy not in household_allergies:
+                        household_allergies.append(allergy)
         preserve_clipped_metadata = (
             meal.enrichment_skip_url_fetch
             and meal.source_type == "recipe_url"
@@ -521,7 +604,15 @@ async def _enrich_meal_task(
                 f"\nFallback page text: {(scraped.fallback_text or '')[:2000]}"
             )
         user_prompt = _enrichment_user_prompt(
-            title, raw_input, scraped_text, enable_kid_forks=enable_kid_forks
+            title,
+            raw_input,
+            scraped_text,
+            enable_kid_forks=enable_kid_forks,
+            complete_meals_with_sides=complete_meals_with_sides,
+            health_focus=health_focus,
+            nutrition_goals=nutrition_goals,
+            household_allergies=household_allergies,
+            source_type=source_type,
         )
         result = await llm.complete_json(
             system_prompt=(

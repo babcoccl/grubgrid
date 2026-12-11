@@ -14,6 +14,7 @@ class ScrapedRecipe(BaseModel):
     yields: str | None = None
     fallback_text: str | None = None
     image_url: str | None = None
+    category: str | None = None
 
 
 class RecipeFetcher(Protocol):

@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.households.schemas import HealthFocus
 from app.meals.schemas import MealTags
 from app.safety.allergens import AllergenAssessment
 from app.shopping.schemas import SlotFeedbackSummaryOut
@@ -18,6 +19,7 @@ class MealPlanGenerateRequest(BaseModel):
     dinners_count: int | None = Field(default=None, ge=1, le=7)
     days: list[DayOfWeek] | None = None
     new_meal_ratio: float | None = Field(default=None, ge=0.0, le=1.0)
+    health_focus: HealthFocus | None = None
     slot_overrides: dict[int, OverrideSlotType] = Field(default_factory=dict)
     use_deals: bool = True
     notes: str | None = Field(default=None, max_length=500)

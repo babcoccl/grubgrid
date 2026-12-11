@@ -16,6 +16,7 @@ from app.households.models import (
     HouseholdPerson,
     HouseholdStore,
 )
+from app.households.schemas import HealthFocus
 from app.households.service import _default_day_type
 from app.meals.models import Meal
 from app.staples.models import PantryStaple
@@ -53,6 +54,9 @@ class HouseholdProfileFacts(BaseModel):
     dinner_nights: list[ProfileDinnerNightFact]
     preferred_cuisines: list[str]
     preferred_recipe_sites: list[str]
+    health_focus: HealthFocus = "balanced"
+    nutrition_goals: list[str] = Field(default_factory=list)
+    complete_meals_with_sides: bool = True
     pantry_on_hand: list[str] = Field(default_factory=list, max_length=60)
     stores: list[str]
     favorite_meal_titles: list[str] = Field(default_factory=list, max_length=20)
@@ -200,6 +204,9 @@ async def compile_deterministic_facts(
         dinner_nights=dinner_nights,
         preferred_cuisines=household.preferred_cuisines,
         preferred_recipe_sites=household.preferred_recipe_sites,
+        health_focus=household.health_focus,
+        nutrition_goals=household.nutrition_goals,
+        complete_meals_with_sides=household.complete_meals_with_sides,
         pantry_on_hand=[str(name) for name in pantry_rows],
         stores=[store.name for store in stores],
         favorite_meal_titles=[str(title) for title in favorite_titles],
@@ -220,13 +227,23 @@ def fallback_profile_brief(facts: HouseholdProfileFacts) -> HouseholdProfileBrie
         + (f" with a preference for {cuisine_text}" if cuisine_text else "")
         + "."
     )
-    strategy = "Favor repeatable weeknight dinners"
+    health_text = {
+        "healthy": "healthy whole-food",
+        "flexible": "flexible comfort",
+    }.get(facts.health_focus, "balanced everyday")
+    strategy = f"Favor repeatable {health_text} weeknight dinners"
     if appliance_text:
         strategy += f" that fit the {appliance_text}"
     strategy += ", short active-time windows, and shared ingredients."
     flavors = facts.preferred_cuisines[:5] or ["comfort"]
     proteins = ["chicken", "ground beef", "beans", "pork", "fish"]
     themes: list[str] = []
+    if facts.health_focus == "healthy":
+        themes.append("healthy whole food main dish dinner")
+    if "high_protein" in facts.nutrition_goals:
+        themes.append("high protein family main dish dinner")
+    if "veggie_forward" in facts.nutrition_goals or "whole_foods" in facts.nutrition_goals:
+        themes.append("vegetable forward whole food dinner")
     for cuisine in facts.preferred_cuisines[:3]:
         themes.append(f"easy {_cuisine_label(cuisine)} family dinner")
     if facts.appliances:

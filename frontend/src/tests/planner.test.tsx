@@ -35,6 +35,9 @@ function session(allergiesConfirmed = true): Schemas['AuthSessionResponse'] {
       dislikes: [],
       dietary_notes: null,
       enable_kid_forks: true,
+      health_focus: 'balanced',
+      nutrition_goals: [],
+      complete_meals_with_sides: true,
       show_breakfast_lunch_on_week: true,
     },
     members: [{ user_id: 'u1', email: 'alex@example.com', display_name: 'Alex', role: 'owner' }],
@@ -218,6 +221,10 @@ describe('weekly meal planner', () => {
     renderApp()
 
     await user.click(await screen.findByRole('button', { name: 'Customize this week' }))
+    const healthy = screen.getByRole('button', { name: 'Healthy' })
+    expect(healthy).toHaveAttribute('aria-pressed', 'false')
+    await user.click(healthy)
+    expect(healthy).toHaveAttribute('aria-pressed', 'true')
     fireEvent.change(screen.getByLabelText('New meal ratio'), { target: { value: '80' } })
     expect(screen.getByText('80% — Mostly new ideas')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Plan My Week' }))
@@ -248,6 +255,7 @@ describe('weekly meal planner', () => {
       week_start_date: weekStart,
       use_deals: true,
       new_meal_ratio: 0.8,
+      health_focus: 'healthy',
       dinners_count: 5,
       avoid_current_plan: true,
     })

@@ -168,6 +168,7 @@ def parse_recipe_html(html: str, final_url: str) -> ScrapedRecipe:
     prep_minutes = cook_minutes = total_minutes = None
     yields: str | None = None
     raw_image: str | None = None
+    category: str | None = None
 
     try:
         scraper = scrape_html(html, org_url=final_url, wild_mode=True)
@@ -181,6 +182,14 @@ def parse_recipe_html(html: str, final_url: str) -> ScrapedRecipe:
         yields_value = _safe_call(scraper, "yields")
         yields = str(yields_value) if yields_value else None
         raw_image = _extract_scraper_image(_safe_call(scraper, "image"))
+        raw_category = _safe_call(scraper, "category")
+        if isinstance(raw_category, str):
+            category = raw_category.strip()[:200] or None
+        elif isinstance(raw_category, (list, tuple)):
+            category = (
+                ", ".join(str(item).strip() for item in raw_category if str(item).strip())[:200]
+                or None
+            )
     except Exception:
         ingredients = []
 
@@ -218,6 +227,7 @@ def parse_recipe_html(html: str, final_url: str) -> ScrapedRecipe:
         yields=yields,
         fallback_text=fallback_text,
         image_url=image_url,
+        category=category,
     )
 
 

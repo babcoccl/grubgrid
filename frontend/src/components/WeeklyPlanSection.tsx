@@ -1245,6 +1245,9 @@ export function WeeklyPlanSection() {
   const [dinnerCount, setDinnerCount] = useState(session?.household.default_dinners_per_week ?? 5)
   const [newMealRatio, setNewMealRatio] = useState(session?.household.default_new_meal_ratio ?? 0.35)
   const [useDeals, setUseDeals] = useState(true)
+  const [healthFocus, setHealthFocus] = useState<Schemas['HouseholdOut']['health_focus']>(
+    session?.household.health_focus ?? 'balanced',
+  )
   const [notes, setNotes] = useState('')
   const [dayTypes, setDayTypes] = useState<Record<number, SlotType>>(() =>
     defaultDayTypes(session?.household.default_dinners_per_week ?? 5),
@@ -1278,6 +1281,7 @@ export function WeeklyPlanSection() {
     setDinnerCount(defaultCount)
     setNewMealRatio(session?.household.default_new_meal_ratio ?? 0.35)
     setUseDeals(true)
+    setHealthFocus(session?.household.health_focus ?? 'balanced')
     setNotes('')
     setDayTypes(defaultDayTypes(defaultCount))
     setDaysCustomized(false)
@@ -1314,6 +1318,7 @@ export function WeeklyPlanSection() {
         ...(daysCustomized ? { days: plannedDays, slot_overrides: overrides } : {}),
         use_deals: useDeals,
         new_meal_ratio: newMealRatio,
+        health_focus: healthFocus,
         notes: notes.trim() || null,
         replace_locked: true,
         avoid_current_plan: true,
@@ -1376,6 +1381,9 @@ export function WeeklyPlanSection() {
   const plannedDays = DAY_PRIORITY.filter((day) => dayTypes[day] === 'planned_meal')
   const actionError = generate.error ?? patchSlot.error ?? reroll.error
   const canCustomize = plan?.status !== 'completed'
+  const healthFocusLabels = { flexible: 'Flexible', balanced: 'Balanced', healthy: 'Healthy' } as const
+  const defaultHealthFocus = session?.household.health_focus ?? 'balanced'
+  const showHealthFocusSummary = healthFocus !== defaultHealthFocus || healthFocus === 'healthy'
 
   const updateDinnerCount = (count: number) => {
     const clamped = Math.max(1, Math.min(7, count))
@@ -1460,7 +1468,7 @@ export function WeeklyPlanSection() {
             <span>
               <span className="text-sm font-semibold">Customize this week</span>
               <span className="muted ml-2 text-xs">
-                {plannedDays.length} dinners · {Math.round(newMealRatio * 100)}% new · Deals {useDeals ? 'on' : 'off'}
+                {plannedDays.length} dinners · {Math.round(newMealRatio * 100)}% new{showHealthFocusSummary ? ` · ${healthFocusLabels[healthFocus]}` : ''} · Deals {useDeals ? 'on' : 'off'}
               </span>
             </span>
             <ChevronDown className={`size-4 transition-transform ${customizeOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
@@ -1483,6 +1491,26 @@ export function WeeklyPlanSection() {
                   />
                 </div>
                 <NewMealRatioSlider compact value={newMealRatio} onChange={setNewMealRatio} />
+                <div role="group" aria-label="Meal style">
+                  <span className="label">Meal style</span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(['flexible', 'balanced', 'healthy'] as const).map((value) => (
+                      <button
+                        key={value}
+                        type="button"
+                        className={`rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+                          healthFocus === value
+                            ? 'border-emerald-600 bg-emerald-50 text-emerald-800 dark:border-emerald-500 dark:bg-emerald-950/50 dark:text-emerald-300'
+                            : 'border-zinc-300 text-zinc-700 hover:border-zinc-400 dark:border-zinc-700 dark:text-zinc-300 dark:hover:border-zinc-500'
+                        }`}
+                        aria-pressed={healthFocus === value}
+                        onClick={() => setHealthFocus(value)}
+                      >
+                        {healthFocusLabels[value]}
+                      </button>
+                    ))}
+                  </div>
+                </div>
                 <div className="flex items-end">
                   <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-medium">
                     <input
