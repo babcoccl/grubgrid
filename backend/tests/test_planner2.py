@@ -89,6 +89,7 @@ def test_non_dinner_filter_rejects_snacks_and_keeps_real_entrees() -> None:
     assert not _is_non_dinner_candidate("French Dip Sandwich", "")
     assert not _is_non_dinner_candidate("French Dip", "https://example.com/french-dip-sandwiches")
     assert _is_non_dinner_candidate("Tofu Dip", "https://example.com/tofu-hummus")
+    assert not _is_non_dinner_candidate("Chicken Tenders with Honey Mustard Dip", "")
     assert not _is_non_dinner_candidate("Savory Chicken Pot Pie", "")
     assert not _is_non_dinner_candidate("Savory Cheddar Waffles with Fried Chicken", "")
     assert not _is_non_dinner_candidate("Chicken and Waffles", "")

@@ -905,7 +905,7 @@ _SAVORY_ENTREE_PROTEIN_RE = re.compile(
     re.IGNORECASE,
 )
 _CONDIMENT_FLAVORING_RE = re.compile(
-    r"(?:seasoning mix|spice rub|salad dressing|marinade|gravy recipe|guacamole|hummus)",
+    r"(?:seasoning mix|spice rub|salad dressing|marinade|gravy recipe|dips?|guacamole|hummus)",
     re.IGNORECASE,
 )
 _ENTREE_PROTEIN_RE = re.compile(
@@ -919,7 +919,7 @@ _COATED_ENTREE_RE = re.compile(
 )
 _ENTREE_WITH_FLAVORING_RE = re.compile(
     r"\b(?:chicken|salmon|steak|pork|beef|shrimp|tofu|fish)\b.*\bwith\b.*"
-    r"\b(?:marinade|salad dressing|spice rub|seasoning mix|gravy|guacamole|hummus)\b",
+    r"\b(?:marinade|salad dressing|spice rub|seasoning mix|gravy|dips?|guacamole|hummus)\b",
     re.IGNORECASE,
 )
 
