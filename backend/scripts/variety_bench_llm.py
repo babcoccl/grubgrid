@@ -859,11 +859,14 @@ async def run_benchmark(
     async def execute_chain(chain: ChainSpec) -> tuple[ChainSpec, list[dict[str, Any]]]:
         memory: list[tuple[Any, str, str | None]] = []
         runs: list[dict[str, Any]] = []
+        discovery = rich if chain.pool == "rich" else sparse
+        if chain.strict_ratio and all(ratio == 0 for ratio in chain.ratios):
+            discovery = DiscoveryContext(results=[], scraped={}, allowed_urls=set())
         for run_index in range(chain.runs):
             result = await _run_weekly(
                 adapter_for(chain),
                 context,
-                rich if chain.pool == "rich" else sparse,
+                discovery,
                 chain,
                 run_index,
                 memory,
