@@ -1,4 +1,5 @@
 import json
+import logging
 import re
 from typing import Any, cast
 
@@ -7,6 +8,8 @@ from openai.types import ResponseFormatJSONObject
 from pydantic import ValidationError
 
 from app.adapters.llm.base import T
+
+logger = logging.getLogger(__name__)
 
 
 class LLMOutputError(ValueError):
@@ -50,6 +53,7 @@ class OpenAILLMAdapter:
         model: str,
         timeout: float = 60.0,
         disable_thinking: bool = False,
+        min_p: float | None = None,
     ) -> None:
         self._client = AsyncOpenAI(
             base_url=base_url,
@@ -59,6 +63,7 @@ class OpenAILLMAdapter:
         )
         self._model = model
         self._disable_thinking = disable_thinking
+        self._min_p = min_p
         self.last_response_format: str | None = None
 
     async def complete_text(
@@ -88,6 +93,9 @@ class OpenAILLMAdapter:
         max_tokens: int | None = None,
         repair: bool = True,
         temperature: float | None = None,
+        presence_penalty: float | None = None,
+        frequency_penalty: float | None = None,
+        top_p: float | None = None,
     ) -> T:
         schema = json.dumps(response_model.model_json_schema(), separators=(",", ":"))
         schema_system_prompt = (
@@ -106,6 +114,9 @@ class OpenAILLMAdapter:
             response_model=response_model,
             max_tokens=max_tokens,
             temperature=temperature,
+            presence_penalty=presence_penalty,
+            frequency_penalty=frequency_penalty,
+            top_p=top_p,
             fallback_system_prompt=schema_system_prompt,
         )
         try:
@@ -129,6 +140,9 @@ class OpenAILLMAdapter:
                 response_model=response_model,
                 max_tokens=max_tokens,
                 temperature=temperature,
+                presence_penalty=presence_penalty,
+                frequency_penalty=frequency_penalty,
+                top_p=top_p,
             )
             try:
                 return response_model.model_validate_json(_strip_json_fences(repaired))
@@ -146,11 +160,25 @@ class OpenAILLMAdapter:
         response_format: object,
         max_tokens: int | None,
         temperature: float | None = None,
+        presence_penalty: float | None = None,
+        frequency_penalty: float | None = None,
+        top_p: float | None = None,
     ) -> str:
         create = cast(Any, self._client.chat.completions.create)
         kwargs: dict[str, Any] = {}
+        extra_body: dict[str, Any] = {}
         if self._disable_thinking and response_format is not NOT_GIVEN:
-            kwargs["extra_body"] = {"chat_template_kwargs": {"enable_thinking": False}}
+            extra_body["chat_template_kwargs"] = {"enable_thinking": False}
+        if self._min_p is not None:
+            extra_body["min_p"] = self._min_p
+        if extra_body:
+            kwargs["extra_body"] = extra_body
+        if presence_penalty is not None:
+            kwargs["presence_penalty"] = presence_penalty
+        if frequency_penalty is not None:
+            kwargs["frequency_penalty"] = frequency_penalty
+        if top_p is not None:
+            kwargs["top_p"] = top_p
         completion = await create(
             model=model or self._model,
             messages=[
@@ -162,7 +190,13 @@ class OpenAILLMAdapter:
             temperature=temperature if temperature is not None else NOT_GIVEN,
             **kwargs,
         )
-        return completion.choices[0].message.content or ""
+        choice = completion.choices[0]
+        if getattr(choice, "finish_reason", None) == "length":
+            logger.warning(
+                "LLM completion truncated at max_tokens=%s; output may be incomplete",
+                max_tokens,
+            )
+        return choice.message.content or ""
 
     async def _complete(
         self,
@@ -174,6 +208,9 @@ class OpenAILLMAdapter:
         response_model: type[T] | None,
         max_tokens: int | None,
         temperature: float | None = None,
+        presence_penalty: float | None = None,
+        frequency_penalty: float | None = None,
+        top_p: float | None = None,
         fallback_system_prompt: str | None = None,
     ) -> str:
         if not json_mode or response_model is None:
@@ -185,6 +222,9 @@ class OpenAILLMAdapter:
                 response_format=NOT_GIVEN,
                 max_tokens=max_tokens,
                 temperature=temperature,
+                presence_penalty=presence_penalty,
+                frequency_penalty=frequency_penalty,
+                top_p=top_p,
             )
 
         try:
@@ -196,6 +236,9 @@ class OpenAILLMAdapter:
                 response_format=_json_schema_format(response_model),
                 max_tokens=max_tokens,
                 temperature=temperature,
+                presence_penalty=presence_penalty,
+                frequency_penalty=frequency_penalty,
+                top_p=top_p,
             )
         except Exception as exc:
             if not _json_schema_unsupported(exc):
@@ -209,4 +252,7 @@ class OpenAILLMAdapter:
                 response_format=ResponseFormatJSONObject(type="json_object"),
                 max_tokens=max_tokens,
                 temperature=temperature,
+                presence_penalty=presence_penalty,
+                frequency_penalty=frequency_penalty,
+                top_p=top_p,
             )

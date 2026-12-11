@@ -17,6 +17,7 @@ import { api, errorMessage, type Schemas } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import { mealVisual } from '../lib/mealVisuals'
 import { MealPhoto } from './MealPhoto'
+import { NewMealRatioSlider } from './NewMealRatioSlider'
 import { FeedbackBar } from './FeedbackBar'
 import { SafetyBadge } from './SafetyBadge'
 import { WeekGenerationProgress } from './WeekGenerationProgress'
@@ -993,6 +994,7 @@ export function WeeklyPlanSection() {
   const [weekStart, setWeekStart] = useState<string | null>(null)
   const [customizeOpen, setCustomizeOpen] = useState(false)
   const [dinnerCount, setDinnerCount] = useState(session?.household.default_dinners_per_week ?? 5)
+  const [newMealRatio, setNewMealRatio] = useState(session?.household.default_new_meal_ratio ?? 0.35)
   const [useDeals, setUseDeals] = useState(true)
   const [notes, setNotes] = useState('')
   const [dayTypes, setDayTypes] = useState<Record<number, SlotType>>(() =>
@@ -1025,6 +1027,7 @@ export function WeeklyPlanSection() {
     setTrackingGeneration(false)
     const defaultCount = session?.household.default_dinners_per_week ?? 5
     setDinnerCount(defaultCount)
+    setNewMealRatio(session?.household.default_new_meal_ratio ?? 0.35)
     setUseDeals(true)
     setNotes('')
     setDayTypes(defaultDayTypes(defaultCount))
@@ -1061,6 +1064,7 @@ export function WeeklyPlanSection() {
         dinners_count: Math.max(1, Math.min(7, plannedDays.length || dinnerCount)),
         ...(daysCustomized ? { days: plannedDays, slot_overrides: overrides } : {}),
         use_deals: useDeals,
+        new_meal_ratio: newMealRatio,
         notes: notes.trim() || null,
         replace_locked: true,
         avoid_current_plan: true,
@@ -1207,14 +1211,14 @@ export function WeeklyPlanSection() {
             <span>
               <span className="text-sm font-semibold">Customize this week</span>
               <span className="muted ml-2 text-xs">
-                {plannedDays.length} dinners · Deals {useDeals ? 'on' : 'off'}
+                {plannedDays.length} dinners · {Math.round(newMealRatio * 100)}% new · Deals {useDeals ? 'on' : 'off'}
               </span>
             </span>
             <ChevronDown className={`size-4 transition-transform ${customizeOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
           </button>
           {customizeOpen && (
             <div className="border-t border-stone-200 p-4 dark:border-stone-800">
-              <div className="grid gap-4 md:grid-cols-3">
+              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
                 <div>
                   <label htmlFor="planner-dinner-count" className="label">
                     Dinners this week
@@ -1229,6 +1233,7 @@ export function WeeklyPlanSection() {
                     onChange={(event) => updateDinnerCount(Number(event.target.value))}
                   />
                 </div>
+                <NewMealRatioSlider compact value={newMealRatio} onChange={setNewMealRatio} />
                 <div className="flex items-end">
                   <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-medium">
                     <input

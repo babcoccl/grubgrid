@@ -5,6 +5,7 @@ import { Link } from 'react-router'
 
 import { api, errorMessage, type Schemas } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
+import { NewMealRatioSlider } from '../components/NewMealRatioSlider'
 import { StoreCapabilityBadge } from '../components/StoreCapabilityBadge'
 import { StoreEmblem } from '../components/StoreEmblem'
 
@@ -23,12 +24,6 @@ const FDA_TOP_9 = [
   'fish',
   'shellfish',
   'sesame',
-]
-
-const RATIO_PRESETS = [
-  { label: 'Mostly Favorites (20%)', value: 0.2 },
-  { label: 'Balanced (35%)', value: 0.35 },
-  { label: 'Adventurous (60%)', value: 0.6 },
 ]
 
 function chipClass(selected: boolean) {
@@ -125,20 +120,10 @@ function HouseholdCard() {
           />
         </label>
         <div className="sm:col-span-2">
-          <span className="text-sm font-medium">New meal ratio</span>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {RATIO_PRESETS.map((preset) => (
-              <button
-                key={preset.value}
-                type="button"
-                aria-pressed={form.default_new_meal_ratio === preset.value}
-                className={chipClass(form.default_new_meal_ratio === preset.value)}
-                onClick={() => setForm({ ...form, default_new_meal_ratio: preset.value })}
-              >
-                {preset.label}
-              </button>
-            ))}
-          </div>
+          <NewMealRatioSlider
+            value={form.default_new_meal_ratio}
+            onChange={(value) => setForm({ ...form, default_new_meal_ratio: value })}
+          />
         </div>
         <div className="sm:col-span-2">
           <label className="flex items-start gap-2.5 text-sm font-medium">

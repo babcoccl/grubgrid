@@ -26,7 +26,7 @@ APPLIANCE_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_]{0,39}$")
 DaySlotType = Literal["planned_meal", "leftovers", "eat_out", "skip"]
 
 CUISINE_LABELS: dict[str, str] = {
-    "american": "American Classics",
+    "american": "American",
     "italian": "Italian",
     "mexican": "Mexican / Tex-Mex",
     "asian": "Asian / Stir-Fry",
@@ -53,6 +53,7 @@ def normalize_cuisine_slugs(items: list[str]) -> list[str]:
         for slug, label in CUISINE_LABELS.items()
         for candidate in (slug, label)
     }
+    aliases[_cuisine_key("American Classics")] = "american"
     out: list[str] = []
     for item in items:
         slug = aliases.get(_cuisine_key(item.strip()))

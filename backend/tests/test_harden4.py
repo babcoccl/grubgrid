@@ -213,7 +213,9 @@ async def test_generate_and_reroll_backfill_placed_active_favorites(
     _reference_fixtures(search_provider, recipe_fetcher)
     llm_provider.set_json_fixture("SlimPlannedWeekDraft", {"slots": [_week_slot(1, first["id"])]})
 
-    created = await client.post("/api/v1/meal-plans/generate", json={"dinners_count": 1})
+    created = await client.post(
+        "/api/v1/meal-plans/generate", json={"dinners_count": 1, "new_meal_ratio": 0.0}
+    )
     assert created.status_code == 201, created.text
     first_body = (await client.get(f"/api/v1/meals/{first['id']}")).json()
     assert first_body["reference_recipes"]

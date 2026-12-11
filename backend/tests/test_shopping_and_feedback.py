@@ -82,7 +82,10 @@ async def _generate_plan(client: AsyncClient, meal_ids: list[str]) -> dict:
 
     provider = app.dependency_overrides.get(get_llm_provider, get_llm_provider)()
     provider.set_json_fixture("SlimPlannedWeekDraft", fixture)
-    resp = await client.post("/api/v1/meal-plans/generate", json={"dinners_count": len(meal_ids)})
+    resp = await client.post(
+        "/api/v1/meal-plans/generate",
+        json={"dinners_count": len(meal_ids), "new_meal_ratio": 0.0},
+    )
     assert resp.status_code == 201, resp.text
     return resp.json()
 
@@ -510,6 +513,42 @@ async def test_generate_rejects_blocked_allergen_meals_until_replaced(
     assert "chicken" not in names
     assert "caesar dressing" not in names
     assert "casserole eggs" not in names
+
+
+async def test_generate_honors_person_allergen_block_mode(client: AsyncClient) -> None:
+    await _register(client, "person-block-shopping@example.com")
+    meal = await _add_meal(
+        client,
+        "Caesar chicken",
+        [
+            {"display_name": "Chicken", "category": "meat"},
+            {"display_name": "Caesar dressing", "category": "pantry"},
+        ],
+    )
+    person = await client.post(
+        "/api/v1/households/people",
+        json={
+            "name": "Emma",
+            "role": "kid",
+            "allergies": ["fish"],
+            "block_household_plan": False,
+        },
+    )
+    assert person.status_code == 201, person.text
+    await _generate_plan(client, [meal["id"]])
+
+    allowed = await client.post("/api/v1/shopping-lists/generate", json={})
+    assert allowed.status_code == 201, allowed.text
+    assert "chicken" in {item["canonical_name"] for item in allowed.json()["items"]}
+
+    blocked = await client.patch(
+        f"/api/v1/households/people/{person.json()['id']}",
+        json={"block_household_plan": True},
+    )
+    assert blocked.status_code == 200, blocked.text
+    rejected = await client.post("/api/v1/shopping-lists/generate", json={})
+    assert rejected.status_code == 409, rejected.text
+    assert "Caesar chicken" in rejected.json()["detail"]
 
 
 async def test_regenerate_preserves_manual_and_statuses(client: AsyncClient) -> None:
