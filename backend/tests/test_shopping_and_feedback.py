@@ -474,6 +474,8 @@ async def test_generate_rejects_blocked_allergen_meals_until_replaced(
         json={"mode": "prepared_meal", "meal_id": blocked_breakfast["id"]},
     )
     assert resp.status_code == 200, resp.text
+    resp = await client.post("/api/v1/shopping-lists/generate", json={})
+    assert resp.status_code == 201, resp.text
 
     resp = await client.patch("/api/v1/households/current", json={"allergies": ["fish"]})
     assert resp.status_code == 200, resp.text
@@ -483,6 +485,10 @@ async def test_generate_rejects_blocked_allergen_meals_until_replaced(
     assert "Replace allergy-blocked planned meals" in detail
     assert "Caesar chicken" in detail
     assert "Caesar breakfast casserole" in detail
+    current = await client.get("/api/v1/shopping-lists/current")
+    assert current.status_code == 200, current.text
+    current_names = {item["canonical_name"] for item in current.json()["shopping_list"]["items"]}
+    assert "ground beef" in current_names
 
     for slot in plan["slots"]:
         if slot["meal_id"] == blocked_dinner["id"]:
