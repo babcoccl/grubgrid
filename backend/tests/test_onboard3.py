@@ -45,13 +45,31 @@ async def test_cuisine_catalog_and_preferred_cuisine_normalization(client: Async
 
     resp = await client.patch(
         "/api/v1/households/current",
-        json={"preferred_cuisines": ["Italian", "mexican", "Mexican / Tex-Mex", "healthy bowls"]},
+        json={
+            "preferred_cuisines": [
+                "Italian",
+                "mexican",
+                "Mexican / Tex-Mex",
+                "healthy bowls",
+                "American Classics",
+            ]
+        },
     )
     assert resp.status_code == 200, resp.text
-    assert resp.json()["preferred_cuisines"] == ["italian", "mexican", "healthy_bowls"]
+    assert resp.json()["preferred_cuisines"] == [
+        "italian",
+        "mexican",
+        "healthy_bowls",
+        "american",
+    ]
 
     resp = await client.get("/api/v1/auth/me")
-    assert resp.json()["household"]["preferred_cuisines"] == ["italian", "mexican", "healthy_bowls"]
+    assert resp.json()["household"]["preferred_cuisines"] == [
+        "italian",
+        "mexican",
+        "healthy_bowls",
+        "american",
+    ]
 
     resp = await client.patch(
         "/api/v1/households/current", json={"preferred_cuisines": ["martian"]}

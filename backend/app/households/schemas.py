@@ -53,6 +53,7 @@ def normalize_cuisine_slugs(items: list[str]) -> list[str]:
         for slug, label in CUISINE_LABELS.items()
         for candidate in (slug, label)
     }
+    aliases[_cuisine_key("American Classics")] = "american"
     out: list[str] = []
     for item in items:
         slug = aliases.get(_cuisine_key(item.strip()))
