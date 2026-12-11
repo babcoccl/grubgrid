@@ -928,9 +928,15 @@ def _is_non_dinner_candidate(title: str, url: str, scraped: ScrapedRecipe | None
     if _HARD_NON_DINNER_RE.search(text):
         return True
     cue_matches = list(_SAVORY_DINNER_CUES_RE.finditer(text))
-    if any(match.group(0).lower() != "savory" for match in cue_matches):
-        return False
     matches = list(_NON_DINNER_RE.finditer(text))
+    strong_cue_match = next(
+        (match for match in cue_matches if match.group(0).lower() != "savory"),
+        None,
+    )
+    if strong_cue_match is not None:
+        bite_matches = [match for match in matches if match.group(0).lower() == "bites"]
+        if not bite_matches or "bites" in strong_cue_match.group(0).lower():
+            return False
     if (
         matches
         and any(match.group(0).lower() == "savory" for match in cue_matches)
