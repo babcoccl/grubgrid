@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 
-import { addMeal, addPerson, expect, expectNoHorizontalOverflow, seedHousehold, test } from './fixtures'
+import { addMeal, addPerson, expect, expectNoHorizontalOverflow, registerHousehold, seedHousehold, test } from './fixtures'
 
 const dealsList = (page: Page) => page.getByRole('region', { name: 'Deals list' })
 const check = (page: Page, name: string) => page.getByRole('checkbox', { name: `Check off ${name}`, exact: true })
@@ -98,8 +98,9 @@ test.describe('Shopping List', () => {
     const onionRow = page.getByTestId('item-yellow onion')
     await expect(onionRow).toContainText('Beef Tacos')
     await expect(onionRow).toContainText('Turkey Chili')
-    // Rebuilding is idempotent.
+    // Rebuilding is idempotent; reload before using the recreated item rows.
     await buildShoppingList(page)
+    await page.reload()
     await expect(check(page, 'yellow onion')).toHaveCount(1)
     await expect(check(page, 'ground beef')).toHaveCount(1)
 
@@ -363,11 +364,39 @@ test.describe('Navigation, Insights & themes', () => {
     await expectContentFits(page)
   })
 
-  test('@mobile onboarding and sign-in screens fit a phone', async ({ page }) => {
+  test('@mobile onboarding wizard steps and launch screen fit a phone', async ({ page }) => {
     await page.goto('/login')
     await expect(page.getByRole('button', { name: /sign in/i })).toBeVisible()
     await expectNoHorizontalOverflow(page)
     await page.goto('/register')
+    await expectNoHorizontalOverflow(page)
+
+    await registerHousehold(page, 'Mobile Onboarding')
+    await page.goto('/onboarding')
+    await expect(page.getByRole('heading', { name: /Who's cooking dinner?/ })).toBeVisible()
+    await expectNoHorizontalOverflow(page)
+    await page.getByRole('button', { name: 'Next: Allergies' }).click()
+
+    await expect(page.getByRole('heading', { name: /Any food allergies/ })).toBeVisible()
+    await expectNoHorizontalOverflow(page)
+    await page.getByRole('button', { name: 'No known allergies' }).click()
+
+    await expect(page.getByRole('heading', { name: /Favorite meals/ })).toBeVisible()
+    await expectNoHorizontalOverflow(page)
+    await page.getByRole('button', { name: 'Skip' }).click()
+
+    await expect(page.getByRole('heading', { name: /Pantry & weekly staples/ })).toBeVisible()
+    await expectNoHorizontalOverflow(page)
+    await page.getByRole('button', { name: 'Skip' }).click()
+
+    await expect(page.getByRole('heading', { name: /Where do you shop?/ })).toBeVisible()
+    await page.getByLabel('ZIP code').fill('04101')
+    await page.getByRole('button', { name: 'Find local stores' }).click()
+    await page.getByRole('button', { name: /^Hannaford/ }).click()
+    await expectNoHorizontalOverflow(page)
+    await page.getByRole('button', { name: 'Finish & Build My First Week' }).click()
+
+    await expect(page.getByRole('heading', { name: /Building your first week|All set!/ })).toBeVisible({ timeout: 30_000 })
     await expectNoHorizontalOverflow(page)
   })
 })

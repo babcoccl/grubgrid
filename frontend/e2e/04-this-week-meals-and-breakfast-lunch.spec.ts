@@ -165,7 +165,9 @@ test.describe('This Week', () => {
     await tuesday.getByRole('button', { name: 'Edit breakfast for Tuesday' }).click()
     await tuesday.getByRole('tab', { name: 'Prepared Meal' }).click()
     await tuesday.getByLabel('Prepared breakfast meal').selectOption({ label: 'Overnight Oats' })
+    const breakfastSaved = page.waitForResponse((response) => response.request().method() === 'PUT' && response.url().includes('/days/2/breakfast') && response.ok())
     await tuesday.getByRole('button', { name: 'Save', exact: true }).click()
+    await breakfastSaved
     await expect(tuesday.getByLabel('Breakfast and school lunch')).toContainText('Overnight Oats')
 
     await refreshShoppingList(page)
