@@ -907,8 +907,8 @@ _CONDIMENT_FLAVORING_RE = re.compile(
     r"(?:seasoning mix|spice rub|salad dressing|marinade|gravy recipe|guacamole|hummus)",
     re.IGNORECASE,
 )
-_ENTREE_WITH_RE = re.compile(
-    r"\b(?:chicken|salmon|steak|pork|beef|shrimp|tofu|fish)\b.*\bwith\b",
+_ENTREE_PROTEIN_RE = re.compile(
+    r"\b(?:chicken|salmon|steak|pork|beef|shrimp|tofu|fish)\b",
     re.IGNORECASE,
 )
 _ENTREE_WITH_SUBSTANCE_RE = re.compile(
@@ -980,7 +980,7 @@ def _is_non_dinner_candidate(title: str, url: str, scraped: ScrapedRecipe | None
         _ENTREE_WITH_FLAVORING_RE.search(flavoring_text)
         or _ENTREE_WITH_SUBSTANCE_RE.search(flavoring_text)
         or _COATED_ENTREE_RE.search(flavoring_text)
-        or (_ENTREE_WITH_RE.search(flavoring_text) and not flavoring_in_title)
+        or (_ENTREE_PROTEIN_RE.search(flavoring_text) and not flavoring_in_title)
     )
     if (
         uncovered_matches
