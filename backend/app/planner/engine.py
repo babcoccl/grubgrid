@@ -911,6 +911,12 @@ _ENTREE_WITH_RE = re.compile(
     r"\b(?:chicken|salmon|steak|pork|beef|shrimp|tofu|fish)\b.*\bwith\b",
     re.IGNORECASE,
 )
+_ENTREE_WITH_SUBSTANCE_RE = re.compile(
+    r"\b(?:chicken|salmon|steak|pork|beef|shrimp|tofu|fish)\b.*\bwith\b.*"
+    r"\b(?:rice|potatoes?|pasta|noodles?|vegetables?|veggies?|salad|beans?|lentils?|"
+    r"quinoa|couscous)\b",
+    re.IGNORECASE,
+)
 _ENTREE_WITH_FLAVORING_RE = re.compile(
     r"\b(?:chicken|salmon|steak|pork|beef|shrimp|tofu|fish)\b.*\bwith\b.*"
     r"\b(?:marinade|salad dressing|spice rub|seasoning mix|gravy|guacamole|hummus)\b",
@@ -965,8 +971,10 @@ def _is_non_dinner_candidate(title: str, url: str, scraped: ScrapedRecipe | None
         _CONDIMENT_FLAVORING_RE.fullmatch(match.group(0))
         for match in _NON_DINNER_RE.finditer(flavoring_text)
     )
-    entree_with_flavoring = _ENTREE_WITH_FLAVORING_RE.search(flavoring_text) or (
-        _ENTREE_WITH_RE.search(flavoring_text) and not flavoring_in_title
+    entree_with_flavoring = (
+        _ENTREE_WITH_FLAVORING_RE.search(flavoring_text)
+        or _ENTREE_WITH_SUBSTANCE_RE.search(flavoring_text)
+        or (_ENTREE_WITH_RE.search(flavoring_text) and not flavoring_in_title)
     )
     if (
         uncovered_matches
