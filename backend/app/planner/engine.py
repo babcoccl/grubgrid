@@ -918,7 +918,7 @@ _COATED_ENTREE_RE = re.compile(
     re.IGNORECASE,
 )
 _ENTREE_WITH_FLAVORING_RE = re.compile(
-    r"\b(?:chicken|salmon|steak|pork|beef|shrimp|tofu|fish)\b.*\bwith\b.*"
+    r"\b(?:chicken|salmon|steak|pork|beef|shrimp|tofu|fish)\b.*\b(?:with|in)\b.*"
     r"\b(?:marinade|salad dressing|spice rub|seasoning mix|gravy|dips?|guacamole|hummus)\b",
     re.IGNORECASE,
 )
