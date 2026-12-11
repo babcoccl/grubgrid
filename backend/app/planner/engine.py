@@ -917,7 +917,7 @@ _ENTREE_PROTEIN_RE = re.compile(
 _COATED_ENTREE_RE = re.compile(
     rf"\b(?:marinade|salad dressing|spice rub|seasoning mix|gravy|guacamole|hummus)[-\s]+"
     rf"(?:crusted|topped|coated|glazed)\s+(?:{_ENTREE_PROTEIN_PATTERN})\b"
-    r"(?!\s+(?:dips?|marinade|guacamole|hummus|seasoning mix|spice rub|salad dressing))",
+    r"(?!\s+(?:dips?|marinade|guacamole|hummus|seasoning mix|spice rub|salad dressing)\b)",
     re.IGNORECASE,
 )
 _ENTREE_WITH_FLAVORING_RE = re.compile(
