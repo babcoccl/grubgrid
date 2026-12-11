@@ -8,6 +8,7 @@
 |---|---|---|---|---|---|
 | **1** | `QA-1` | `docs/specs/qa-1-playwright-settings-matrix-e2e.md` | `test/qa-1-playwright-settings-matrix-e2e` | **Higher** | No *(100% offline stubs + CI job)* |
 | **2** | `QA-2` | `docs/specs/qa-2-outpost-live-llm-and-full-app-audit.md` | `test/qa-2-outpost-live-llm-audit` | **Higher** | **Yes — attach GPU Outpost!** *(local throwaway Postgres + live `llama.cpp`)* |
+| **3** | `QA-3` | `docs/specs/qa-3-outpost-variety-and-randomness-benchmark.md` | `test/qa-3-outpost-variety-benchmark` | **Higher** | **Yes — attach GPU Outpost!** *(live `llama.cpp` multi-arm variety & ratio benchmark)* |
 
 ---
 
@@ -91,4 +92,49 @@ Inspect `git diff main...HEAD` line by line and verify:
 1. Push branch `test/qa-2-outpost-live-llm-audit` and open a Pull Request targeting `main`.
 2. **DO NOT merge the Pull Request into `main`.** Leave it open for human review and approval.
 3. Include in the PR description: sanitized LLM timing highlights, smoke-test summary, and finding counts by severity.
+```
+
+---
+
+## Prompt 3 — Launch `QA-3` on Your GPU Outpost (Variety, Anti-Repetition & Ratio Adherence Benchmark)
+
+```markdown
+Repository: babcoccl/grubgrid
+Spec ID: QA-3
+Model Mode: Higher
+Skills to use when appropriate: caveman, caveman-compress, rtk, ponytail
+
+## Task
+Implement Spec ID `QA-3` defined in:
+- Spec: `docs/specs/qa-3-outpost-variety-and-randomness-benchmark.md`
+
+Before writing any code, read:
+1. `AGENTS.md` (repository guardrails and required quality gates)
+2. `docs/specs/qa-3-outpost-variety-and-randomness-benchmark.md` (authoritative experiments, metrics, and report format)
+3. `backend/scripts/stress_test_llm.py` and `backend/app/planner/engine.py`
+
+## GPU Outpost Execution Rules
+This session is attached to the GPU Outpost connected to the local `llama.cpp` server (`LLM_BASE_URL` / `LLM_MODEL`).
+- Run ALL 5 experiments in `backend/scripts/variety_bench_llm.py` against the live local `llama.cpp` endpoint with `LLM_DISABLE_THINKING=true` (matching production Synology, plus the baseline thinking-ON comparison in Experiment 1) — **NEVER connect to or touch any production database or `suppergrid.com`!**
+- Keep `pytest` and CI 100% offline (`variety_bench_llm.py` is an opt-in CLI script only).
+
+## Strict Report-Only & Delivery Rules
+1. Start from the latest `main` branch and create a new branch named:
+   `test/qa-3-outpost-variety-benchmark`
+2. NEVER commit directly to `main`.
+3. **REPORT-ONLY:** Do **NOT** modify any application code under `backend/app/`, `frontend/src/`, or `extension/`. Commit ONLY `backend/scripts/variety_bench_llm.py` and the sanitized empirical report `docs/qa/qa-3-variety-and-randomness-report.md`.
+4. **STRICT SANITIZATION:** NEVER include personal LAN IPs, GPU hostnames, tokens, passwords, or raw private URLs in any script, report, or PR text!
+5. Run all quality gates in `AGENTS.md` (`ruff check .`, `ruff format --check .`, `mypy app`, offline `pytest -q`, frontend, extension, and offline `scripts/run_e2e.sh`) and confirm zero regressions.
+
+## Mandatory Self-Review Before Opening PR
+Inspect `git diff main...HEAD` line by line and verify:
+- [ ] Zero files under `backend/app/`, `frontend/src/`, or `extension/` were modified.
+- [ ] All 5 experiments (Baseline reproduction, Sampling sweep, Prompt de-priming + anti-cliché + rotated style palette, Sparse vs. Rich multi-cuisine candidate pool, and Strict `0%`/`50%`/`100%` ratio adherence) ran live on the GPU Outpost and are reported with quantitative tables AND real side-by-side 5-week sample title lists in `docs/qa/qa-3-variety-and-randomness-report.md`.
+- [ ] Concrete, data-backed parameter and prompt recommendations are provided for `PLANNER-1`.
+- [ ] Zero personal LAN IPs, hostnames, credentials, or temp JSON output files are committed.
+
+## Pull Request Output
+1. Push branch `test/qa-3-outpost-variety-benchmark` and open a Pull Request targeting `main`.
+2. **DO NOT merge the Pull Request into `main`.** Leave it open for human review and approval.
+3. Include in the PR description: headline baseline vs. winning-arm variety metrics (lead-word clustering %, 10-run uniqueness, ratio adherence, latency/validity) and top recommendations for `PLANNER-1`.
 ```
