@@ -248,7 +248,7 @@ function MealCard({
         </div>
         {meal.enrichment_status === 'pending' && (
           <span className="rounded-full bg-amber-100 px-2 py-1 text-xs font-medium text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
-            Enriching with AI…
+            Writing recipe…
           </span>
         )}
         {meal.enrichment_status === 'failed' && (
@@ -555,7 +555,7 @@ export function MealsPage() {
       {legacyStockCount > 0 && (
         <div className="mt-4 flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
           <span className="min-w-0 flex-1">
-            Legacy stock photos are still cached on {legacyStockCount} meal(s).
+            {legacyStockCount} meal(s) still have older stock photos.
           </span>
           <button
             type="button"
@@ -595,7 +595,7 @@ export function MealsPage() {
 
       {!mealsQuery.isLoading && meals.length === 0 && (
         <section className="card mt-6 text-center">
-          <h2 className="font-semibold">Start your family meal corpus</h2>
+          <h2 className="font-semibold">Add your first family meals</h2>
           <p className="muted mt-2 text-sm">
             Add your first 10 family dinners with Quick Add or paste them all at once with Quick Seed Multiple.
           </p>

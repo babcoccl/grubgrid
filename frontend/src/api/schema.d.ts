@@ -1461,6 +1461,8 @@ export interface components {
              * @enum {string}
              */
             mode: "pack" | "school_plus_snacks" | "off";
+            /** Notes */
+            notes?: string | null;
             /** Person Id */
             person_id: string | null;
             /** Person Name */
@@ -1743,6 +1745,10 @@ export interface components {
             allergies_confirmed_at: string | null;
             /** Appliances */
             appliances: string[];
+            /** Custom Breakfast Options */
+            custom_breakfast_options?: string[];
+            /** Custom Lunch Options */
+            custom_lunch_options?: string[];
             /** Default Dinners Per Week */
             default_dinners_per_week: number;
             /** Default New Meal Ratio */
@@ -1952,6 +1958,10 @@ export interface components {
             appliances?: string[] | null;
             /** Confirm Allergies */
             confirm_allergies?: boolean | null;
+            /** Custom Breakfast Options */
+            custom_breakfast_options?: string[] | null;
+            /** Custom Lunch Options */
+            custom_lunch_options?: string[] | null;
             /** Default Dinners Per Week */
             default_dinners_per_week?: number | null;
             /** Default New Meal Ratio */

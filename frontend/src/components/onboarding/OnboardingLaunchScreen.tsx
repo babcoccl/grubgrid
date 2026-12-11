@@ -23,11 +23,11 @@ type MealProgress = {
 }
 
 const initialStages = (zip: string): Stage[] => [
-  { key: 'profile', title: 'Building your Household Profile', detail: 'Combining your family, allergies, appliances, cuisines & pantry into a standardized AI planning contract…', status: 'waiting' },
-  { key: 'deals', title: 'Scanning local weekly deals', detail: zip ? `Checking this week's flyers near ${zip}…` : 'No ZIP supplied; skipping flyer scan…', status: 'waiting' },
-  { key: 'plan', title: 'Planning your sample week', detail: 'Matching favorites, local deals & web recipes to your dinner nights…', status: 'waiting' },
-  { key: 'recipes', title: 'Writing full recipes & matching dish photos', detail: 'Preparing recipes…', status: 'waiting' },
-  { key: 'shopping', title: 'Populating your first shopping list', detail: 'Merging ingredients & auto-checking your pantry staples…', status: 'waiting' },
+  { key: 'profile', title: 'Setting up your family profile', detail: 'Learning your family\u2019s tastes and kitchen setup…', status: 'waiting' },
+  { key: 'deals', title: 'Checking local grocery deals', detail: zip ? `Looking up weekly sales near ${zip}…` : 'Skipped — no ZIP code added.', status: 'waiting' },
+  { key: 'plan', title: 'Picking your first week of dinners', detail: 'Balancing your preferences, deals, and fresh ideas…', status: 'waiting' },
+  { key: 'recipes', title: 'Writing recipes', detail: 'Preparing recipes…', status: 'waiting' },
+  { key: 'shopping', title: 'Building your shopping list', detail: 'Gathering ingredients and checking off pantry basics…', status: 'waiting' },
 ]
 
 const sleep = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms))
@@ -225,7 +225,7 @@ export function OnboardingLaunchScreen({ zip }: { zip: string }) {
             {allSet ? <Check className="size-7 motion-safe:animate-pulse" aria-hidden="true" /> : <LoaderCircle className="size-7 motion-safe:animate-spin" aria-hidden="true" />}
           </div>
           <h1 id="launch-heading" className="text-2xl font-semibold">{allSet ? 'All set!' : 'Building your first week'}</h1>
-          <p className="muted mt-1 text-sm">Watch SupperGrid assemble your household profile, meals, recipes, and shopping list.</p>
+          <p className="muted mt-1 text-sm">Getting your dinners, recipes, and shopping list ready.</p>
         </div>
 
         <ol className="space-y-3">

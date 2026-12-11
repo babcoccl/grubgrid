@@ -86,6 +86,16 @@ class Household(TimestampMixin, Base):
         value = (self.settings_json or {}).get("show_breakfast_lunch_on_week", True)
         return bool(value) if isinstance(value, bool) else True
 
+    @property
+    def custom_breakfast_options(self) -> list[str]:
+        value = (self.settings_json or {}).get("custom_breakfast_options", [])
+        return [str(item) for item in value] if isinstance(value, list) else []
+
+    @property
+    def custom_lunch_options(self) -> list[str]:
+        value = (self.settings_json or {}).get("custom_lunch_options", [])
+        return [str(item) for item in value] if isinstance(value, list) else []
+
 
 class HouseholdMember(TenantMixin, Base):
     __tablename__ = "household_members"

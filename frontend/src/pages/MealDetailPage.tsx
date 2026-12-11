@@ -506,7 +506,7 @@ export function MealDetailPage() {
 
       {meal.enrichment_status === 'pending' && (
         <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900 dark:border-amber-900/70 dark:bg-amber-950/35 dark:text-amber-200">
-          Enriching recipe details with AI…
+          Writing recipe…
           {meal.ingredients.length === 0 && meal.components.length === 0 && (
             <div className="mt-3 grid gap-2 sm:grid-cols-2">
               <div className="skeleton-shimmer h-8" />
@@ -518,7 +518,7 @@ export function MealDetailPage() {
 
       {meal.enrichment_status === 'failed' && (
         <section className="card mt-4 border-red-200 dark:border-red-900/70" aria-label="Enrichment failure">
-          <h2 className="font-semibold text-red-800 dark:text-red-300">Recipe enrichment needs a hand</h2>
+          <h2 className="font-semibold text-red-800 dark:text-red-300">Could not finish this recipe</h2>
           {meal.enrichment_error && (
             <p role="alert" className="error-banner mt-3">
               {meal.enrichment_error.slice(0, 240)}

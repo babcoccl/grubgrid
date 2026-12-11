@@ -1528,9 +1528,10 @@ def _planner_system_prompt(context: PlannerContext) -> str:
         )
     if context.household.enable_kid_forks:
         parts.append(
-            "When helpful (meals with sauces, spice, or mixed textures), write a short, "
-            "meal-specific `custom_kid_notes` tip tailored to that exact dish; NEVER repeat "
-            "the same generic sentence across multiple nights."
+            "For each dinner where kids might prefer a simpler plate (sauces, spice, "
+            "glazes, or mixed dishes), write a short, meal-specific `custom_kid_notes` tip "
+            "tailored to that exact dish; NEVER repeat the same generic sentence across "
+            "multiple nights."
         )
     else:
         parts.append("Leave `custom_kid_notes` null unless a non-blocking allergy swap is needed.")
