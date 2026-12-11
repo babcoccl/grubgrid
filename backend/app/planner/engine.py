@@ -891,7 +891,7 @@ _NON_DINNER_RE = re.compile(
 _SAVORY_DINNER_CUES_RE = re.compile(
     r"\b(?:meatloaf|chicken pot pie|shepherd'?s pie|savory|flatbread pizza|"
     r"(?:fried\s+)?chicken\s+(?:and|with)\s+waffles|waffles\s+with\s+(?:fried\s+)?chicken)\b|"
-    r"\b(?:steak|salmon|chicken) bites\b.*\b(?:potatoes?|rice|bowl|veggie|dinner|skillet)\b",
+    r"\b(?:steak|salmon|chicken) bites\b.*?\b(?:potatoes?|rice|bowl|veggie|dinner|skillet)\b",
     re.IGNORECASE,
 )
 _SAVORY_ENTREE_BASE_RE = re.compile(
@@ -933,19 +933,19 @@ def _is_non_dinner_candidate(title: str, url: str, scraped: ScrapedRecipe | None
         return True
     cue_matches = list(_SAVORY_DINNER_CUES_RE.finditer(text))
     matches = list(_NON_DINNER_RE.finditer(text))
-    strong_cue_match = next(
-        (match for match in cue_matches if match.group(0).lower() != "savory"),
-        None,
-    )
-    if strong_cue_match is not None:
-        bite_matches = [match for match in matches if match.group(0).lower() == "bites"]
-        if not bite_matches or "bites" in strong_cue_match.group(0).lower():
-            return False
+    strong_cue_spans = [match.span() for match in cue_matches if match.group(0).lower() != "savory"]
+    uncovered_matches = [
+        match
+        for match in matches
+        if not any(start <= match.start() and match.end() <= end for start, end in strong_cue_spans)
+    ]
+    if strong_cue_spans and not uncovered_matches:
+        return False
     if (
-        matches
+        uncovered_matches
         and any(match.group(0).lower() == "savory" for match in cue_matches)
         and _SAVORY_ENTREE_PROTEIN_RE.search(text)
-        and all(_SAVORY_ENTREE_BASE_RE.fullmatch(match.group(0)) for match in matches)
+        and all(_SAVORY_ENTREE_BASE_RE.fullmatch(match.group(0)) for match in uncovered_matches)
     ):
         return False
     flavoring_text = " ".join(
@@ -957,9 +957,9 @@ def _is_non_dinner_candidate(title: str, url: str, scraped: ScrapedRecipe | None
         if value
     )
     if (
-        matches
+        uncovered_matches
         and _ENTREE_WITH_RE.search(flavoring_text)
-        and all(_CONDIMENT_FLAVORING_RE.fullmatch(match.group(0)) for match in matches)
+        and all(_CONDIMENT_FLAVORING_RE.fullmatch(match.group(0)) for match in uncovered_matches)
     ):
         return False
     return bool(matches)

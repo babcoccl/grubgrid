@@ -83,6 +83,8 @@ def test_non_dinner_filter_rejects_snacks_and_keeps_real_entrees() -> None:
     assert not _is_non_dinner_candidate("Savory Cheddar Waffles with Fried Chicken", "")
     assert not _is_non_dinner_candidate("Chicken and Waffles", "")
     assert _is_non_dinner_candidate("Chicken and Waffles: Party Bites", "")
+    assert _is_non_dinner_candidate("Chicken and Waffles Cupcakes", "")
+    assert not _is_non_dinner_candidate("Chicken and Waffles with Hummus", "")
     assert _is_non_dinner_candidate("Chicken Pot Pie Bites", "")
     assert _is_non_dinner_candidate("Savory Cornbread Muffins", "")
     assert not _is_non_dinner_candidate("Savory Pancakes with Sausage", "")
