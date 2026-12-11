@@ -857,6 +857,14 @@ def _is_clean_scrape(scraped: ScrapedRecipe) -> bool:
     )
 
 
+def _is_underfilled_scrape(scraped: ScrapedRecipe) -> bool:
+    return (
+        bool(scraped.title and scraped.title.strip())
+        and 0 < len(scraped.raw_ingredients) < 4
+        and not bool(scraped.fallback_text and len(scraped.fallback_text.strip()) >= 200)
+    )
+
+
 _NON_DINNER_CATEGORY_RE = re.compile(
     r"\b(?:appetizers?|snacks?|side\s+dish(?:es)?|desserts?|drinks?|beverages?|cocktails?|"
     r"breakfast|brunch|condiments?|dips?|sauces?|baking|candy|bread)\b",
@@ -1284,6 +1292,10 @@ async def discover_recipes(
             continue
         if _is_non_dinner_candidate(result.title, result.url, fetched_recipe):
             logger.info("Skipping non-dinner scraped recipe: %s", result.title)
+            unsafe_urls.add(result.url)
+            continue
+        if _is_underfilled_scrape(fetched_recipe):
+            logger.info("Skipping underfilled scraped recipe: %s", result.title)
             unsafe_urls.add(result.url)
             continue
         assessment = _assess_discovered_meal_safety(
