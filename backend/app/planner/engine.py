@@ -898,6 +898,11 @@ _SAVORY_ENTREE_BASE_RE = re.compile(
     r"(?:muffins?|pancakes?|waffles?)",
     re.IGNORECASE,
 )
+_SAVORY_ENTREE_PROTEIN_RE = re.compile(
+    r"\b(?:chicken|beef|pork|steak|salmon|shrimp|tofu|turkey|bacon|sausage|eggs?|"
+    r"crab|fish|lentils?|beans?)\b",
+    re.IGNORECASE,
+)
 _CONDIMENT_FLAVORING_RE = re.compile(
     r"(?:seasoning mix|spice rub|salad dressing|marinade|gravy recipe|guacamole|hummus)",
     re.IGNORECASE,
@@ -940,6 +945,7 @@ def _is_non_dinner_candidate(title: str, url: str, scraped: ScrapedRecipe | None
     if (
         matches
         and any(match.group(0).lower() == "savory" for match in cue_matches)
+        and _SAVORY_ENTREE_PROTEIN_RE.search(text)
         and all(_SAVORY_ENTREE_BASE_RE.fullmatch(match.group(0)) for match in matches)
     ):
         return False
