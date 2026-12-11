@@ -443,6 +443,69 @@ async def test_generate_merges_meals_staples_deals_and_stores(client: AsyncClien
     assert "bread" in names
 
 
+async def test_generate_rejects_blocked_allergen_meals_until_replaced(
+    client: AsyncClient,
+) -> None:
+    await _register(client, "blocked-shopping@example.com")
+    safe = await _add_meal(
+        client,
+        "Tacos",
+        [{"display_name": "Ground beef", "quantity": 1.0, "unit": "lb", "category": "meat"}],
+    )
+    blocked_dinner = await _add_meal(
+        client,
+        "Caesar chicken",
+        [
+            {"display_name": "Chicken", "category": "meat"},
+            {"display_name": "Caesar dressing", "category": "pantry"},
+        ],
+    )
+    blocked_breakfast = await _add_meal(
+        client,
+        "Caesar breakfast casserole",
+        [
+            {"display_name": "Casserole eggs", "category": "dairy"},
+            {"display_name": "Caesar dressing", "category": "pantry"},
+        ],
+    )
+    plan = await _generate_plan(client, [safe["id"], blocked_dinner["id"]])
+    resp = await client.put(
+        f"/api/v1/meal-plans/{plan['id']}/days/0/breakfast",
+        json={"mode": "prepared_meal", "meal_id": blocked_breakfast["id"]},
+    )
+    assert resp.status_code == 200, resp.text
+
+    resp = await client.patch("/api/v1/households/current", json={"allergies": ["fish"]})
+    assert resp.status_code == 200, resp.text
+    resp = await client.post("/api/v1/shopping-lists/generate", json={})
+    assert resp.status_code == 409, resp.text
+    detail = resp.json()["detail"]
+    assert "Replace allergy-blocked planned meals" in detail
+    assert "Caesar chicken" in detail
+    assert "Caesar breakfast casserole" in detail
+
+    for slot in plan["slots"]:
+        if slot["meal_id"] == blocked_dinner["id"]:
+            resp = await client.patch(
+                f"/api/v1/meal-plans/{plan['id']}/slots/{slot['id']}",
+                json={"slot_type": "skip"},
+            )
+            assert resp.status_code == 200, resp.text
+    resp = await client.put(
+        f"/api/v1/meal-plans/{plan['id']}/days/0/breakfast",
+        json={"mode": "skip"},
+    )
+    assert resp.status_code == 200, resp.text
+
+    resp = await client.post("/api/v1/shopping-lists/generate", json={})
+    assert resp.status_code == 201, resp.text
+    names = {item["canonical_name"] for item in resp.json()["items"]}
+    assert "ground beef" in names
+    assert "chicken" not in names
+    assert "caesar dressing" not in names
+    assert "casserole eggs" not in names
+
+
 async def test_regenerate_preserves_manual_and_statuses(client: AsyncClient) -> None:
     await _register(client, "preserve@example.com")
     await _add_hannaford(client)
