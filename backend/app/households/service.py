@@ -308,6 +308,18 @@ async def update_household(
         settings_json = dict(household.settings_json or {})
         settings_json["enable_kid_forks"] = data.enable_kid_forks
         household.settings_json = settings_json
+    if data.health_focus is not None:
+        settings_json = dict(household.settings_json or {})
+        settings_json["health_focus"] = data.health_focus
+        household.settings_json = settings_json
+    if data.nutrition_goals is not None:
+        settings_json = dict(household.settings_json or {})
+        settings_json["nutrition_goals"] = data.nutrition_goals
+        household.settings_json = settings_json
+    if data.complete_meals_with_sides is not None:
+        settings_json = dict(household.settings_json or {})
+        settings_json["complete_meals_with_sides"] = data.complete_meals_with_sides
+        household.settings_json = settings_json
     if data.show_breakfast_lunch_on_week is not None:
         settings_json = dict(household.settings_json or {})
         settings_json["show_breakfast_lunch_on_week"] = data.show_breakfast_lunch_on_week

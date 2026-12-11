@@ -20,7 +20,7 @@ def _clean_recipe(url: str) -> ScrapedRecipe:
     return ScrapedRecipe(
         url=url,
         title="Clean Recipe",
-        raw_ingredients=["1 lb chicken", "2 cups rice"],
+        raw_ingredients=["1 lb chicken", "2 cups rice", "1 tbsp oil", "1 tsp salt"],
         instructions="Cook it.",
     )
 
@@ -310,6 +310,33 @@ async def test_partial_scrapes_rank_below_clean_but_above_unscraped() -> None:
     assert ordered[0] == results[1].url  # clean scrape first
     assert ordered[1] == results[0].url  # partial scrape next
     assert ordered[2] == results[2].url  # unscraped snippet last
+
+
+async def test_underfilled_scrape_is_not_offered_to_planner() -> None:
+    results = _results(2)
+    underfilled = ScrapedRecipe(
+        url=results[0].url,
+        title="Three Ingredient Chicken",
+        raw_ingredients=["chicken", "rice", "salt"],
+        instructions="Cook it.",
+    )
+    discovery = await discover_recipes(
+        _context(),
+        StaticSearchProvider(results),
+        ScriptedFetcher(
+            {
+                results[0].url: underfilled,
+                results[1].url: _clean_recipe(results[1].url),
+            }
+        ),
+        desired_new=2,  # type: ignore[arg-type]
+    )
+
+    urls = [result.url for result in discovery.results]
+    assert results[0].url not in urls
+    assert results[0].url not in discovery.scraped
+    assert results[0].url not in discovery.allowed_urls
+    assert results[1].url in urls
 
 
 def test_normalize_domain_never_returns_household_data() -> None:

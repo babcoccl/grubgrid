@@ -27,6 +27,9 @@ const session = (role: 'owner' | 'member' = 'owner'): Schemas['AuthSessionRespon
     dislikes: [],
     dietary_notes: null,
     enable_kid_forks: true,
+    health_focus: 'balanced',
+    nutrition_goals: [],
+    complete_meals_with_sides: true,
       show_breakfast_lunch_on_week: true,
   },
   members: [

@@ -420,7 +420,7 @@ class _ConcurrentFetcher:
         return ScrapedRecipe(
             url=url,
             title=f"Recipe for {url.rsplit('/', 1)[-1]}",
-            raw_ingredients=["1 lb chicken", "2 cups rice"],
+            raw_ingredients=["1 lb chicken", "2 cups rice", "1 tbsp oil", "1 tsp salt"],
             instructions="Cook and serve.",
         )
 
@@ -491,7 +491,7 @@ async def test_unfetched_same_domain_recipe_is_not_source_selectable() -> None:
             return ScrapedRecipe(
                 url=url,
                 title="Safe Chicken",
-                raw_ingredients=["1 lb chicken", "2 cups rice"],
+                raw_ingredients=["1 lb chicken", "2 cups rice", "1 tbsp oil", "1 tsp salt"],
                 instructions="Cook and serve.",
             )
 

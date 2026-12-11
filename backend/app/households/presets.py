@@ -7,6 +7,7 @@ from app.households.schemas import (
     CuisinePresetOut,
     StorePresetOut,
 )
+from app.households.schemas import NUTRITION_GOAL_LABELS as NUTRITION_GOAL_LABELS
 
 
 class ChainMetadata(TypedDict, total=False):

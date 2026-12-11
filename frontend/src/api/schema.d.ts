@@ -1745,6 +1745,11 @@ export interface components {
             allergies_confirmed_at: string | null;
             /** Appliances */
             appliances: string[];
+            /**
+             * Complete Meals With Sides
+             * @default true
+             */
+            complete_meals_with_sides: boolean;
             /** Custom Breakfast Options */
             custom_breakfast_options?: string[];
             /** Custom Lunch Options */
@@ -1763,12 +1768,20 @@ export interface components {
              */
             enable_kid_forks: boolean;
             /**
+             * Health Focus
+             * @default balanced
+             * @enum {string}
+             */
+            health_focus: "flexible" | "balanced" | "healthy";
+            /**
              * Id
              * Format: uuid
              */
             id: string;
             /** Name */
             name: string;
+            /** Nutrition Goals */
+            nutrition_goals?: string[];
             /** Preferred Cuisines */
             preferred_cuisines?: string[];
             /** Preferred Recipe Sites */
@@ -1925,6 +1938,11 @@ export interface components {
             adults_count: number;
             /** Appliances */
             appliances: string[];
+            /**
+             * Complete Meals With Sides
+             * @default true
+             */
+            complete_meals_with_sides: boolean;
             /** Dietary Notes */
             dietary_notes: string | null;
             /** Dinner Nights */
@@ -1933,12 +1951,20 @@ export interface components {
             favorite_meal_titles?: string[];
             /** Hard Allergies */
             hard_allergies: string[];
+            /**
+             * Health Focus
+             * @default balanced
+             * @enum {string}
+             */
+            health_focus: "flexible" | "balanced" | "healthy";
             /** Household Dislikes */
             household_dislikes: string[];
             /** Household Name */
             household_name: string;
             /** Kids Count */
             kids_count: number;
+            /** Nutrition Goals */
+            nutrition_goals?: string[];
             /** Pantry On Hand */
             pantry_on_hand?: string[];
             /** People */
@@ -1956,6 +1982,8 @@ export interface components {
             allergies?: string[] | null;
             /** Appliances */
             appliances?: string[] | null;
+            /** Complete Meals With Sides */
+            complete_meals_with_sides?: boolean | null;
             /** Confirm Allergies */
             confirm_allergies?: boolean | null;
             /** Custom Breakfast Options */
@@ -1972,8 +2000,12 @@ export interface components {
             dislikes?: string[] | null;
             /** Enable Kid Forks */
             enable_kid_forks?: boolean | null;
+            /** Health Focus */
+            health_focus?: ("flexible" | "balanced" | "healthy") | null;
             /** Name */
             name?: string | null;
+            /** Nutrition Goals */
+            nutrition_goals?: string[] | null;
             /** Preferred Cuisines */
             preferred_cuisines?: string[] | null;
             /** Preferred Recipe Sites */
@@ -2369,6 +2401,8 @@ export interface components {
             days?: number[] | null;
             /** Dinners Count */
             dinners_count?: number | null;
+            /** Health Focus */
+            health_focus?: ("flexible" | "balanced" | "healthy") | null;
             /** New Meal Ratio */
             new_meal_ratio?: number | null;
             /** Notes */

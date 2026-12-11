@@ -24,6 +24,15 @@ ZIP_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9\- ]{1,14}[A-Za-z0-9]$|^[A-Za-z0-9]$
 DOMAIN_RE = re.compile(r"^[a-z0-9.-]+\.[a-z]{2,}$")
 APPLIANCE_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_]{0,39}$")
 DaySlotType = Literal["planned_meal", "leftovers", "eat_out", "skip"]
+HealthFocus = Literal["flexible", "balanced", "healthy"]
+
+NUTRITION_GOAL_LABELS: dict[str, str] = {
+    "high_protein": "High-Protein",
+    "veggie_forward": "Veggie-Forward",
+    "whole_foods": "Whole / Minimally Processed",
+    "lower_carb": "Lighter / Lower-Carb",
+    "budget_friendly": "Budget-Friendly",
+}
 
 CUISINE_LABELS: dict[str, str] = {
     "american": "American",
@@ -62,6 +71,22 @@ def normalize_cuisine_slugs(items: list[str]) -> list[str]:
         if slug not in out:
             out.append(slug)
     return out[:20]
+
+
+def normalize_nutrition_goals(items: list[str]) -> list[str]:
+    aliases = {
+        re.sub(r"[^a-z0-9]+", "", candidate.lower()): slug
+        for slug, label in NUTRITION_GOAL_LABELS.items()
+        for candidate in (slug, label)
+    }
+    out: list[str] = []
+    for item in items:
+        slug = aliases.get(re.sub(r"[^a-z0-9]+", "", item.strip().lower()))
+        if slug is None:
+            raise ValueError("Nutrition goals must come from the curated nutrition goal catalog")
+        if slug not in out:
+            out.append(slug)
+    return out[:10]
 
 
 def normalize_appliance_slugs(items: list[str]) -> list[str]:
@@ -137,6 +162,9 @@ class HouseholdOut(BaseModel):
     preferred_recipe_sites: list[str] = Field(default_factory=list, max_length=20)
     preferred_cuisines: list[str] = Field(default_factory=list, max_length=20)
     enable_kid_forks: bool = True
+    health_focus: HealthFocus = "balanced"
+    nutrition_goals: list[str] = Field(default_factory=list, max_length=10)
+    complete_meals_with_sides: bool = True
     show_breakfast_lunch_on_week: bool = True
     custom_breakfast_options: list[str] = Field(default_factory=list, max_length=12)
     custom_lunch_options: list[str] = Field(default_factory=list, max_length=12)
@@ -175,6 +203,9 @@ class HouseholdUpdateRequest(BaseModel):
     preferred_recipe_sites: list[str] | None = None
     preferred_cuisines: list[str] | None = Field(default=None, max_length=20)
     enable_kid_forks: bool | None = None
+    health_focus: HealthFocus | None = None
+    nutrition_goals: list[str] | None = Field(default=None, max_length=10)
+    complete_meals_with_sides: bool | None = None
     show_breakfast_lunch_on_week: bool | None = None
     custom_breakfast_options: list[str] | None = Field(default=None, max_length=12)
     custom_lunch_options: list[str] | None = Field(default=None, max_length=12)
@@ -183,6 +214,11 @@ class HouseholdUpdateRequest(BaseModel):
     @classmethod
     def _validate_custom_options(cls, value: list[str] | None) -> list[str] | None:
         return _normalize_custom_options(value)
+
+    @field_validator("nutrition_goals")
+    @classmethod
+    def _normalize_nutrition_goals(cls, value: list[str] | None) -> list[str] | None:
+        return None if value is None else normalize_nutrition_goals(value)
 
     @field_validator("preferred_recipe_sites")
     @classmethod

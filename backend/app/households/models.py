@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal, cast
 
 from sqlalchemy import (
     Boolean,
@@ -95,6 +95,23 @@ class Household(TimestampMixin, Base):
     def custom_lunch_options(self) -> list[str]:
         value = (self.settings_json or {}).get("custom_lunch_options", [])
         return [str(item) for item in value] if isinstance(value, list) else []
+
+    @property
+    def health_focus(self) -> Literal["flexible", "balanced", "healthy"]:
+        value = (self.settings_json or {}).get("health_focus", "balanced")
+        if isinstance(value, str) and value in {"flexible", "balanced", "healthy"}:
+            return cast(Literal["flexible", "balanced", "healthy"], value)
+        return "balanced"
+
+    @property
+    def nutrition_goals(self) -> list[str]:
+        value = (self.settings_json or {}).get("nutrition_goals", [])
+        return [str(item) for item in value] if isinstance(value, list) else []
+
+    @property
+    def complete_meals_with_sides(self) -> bool:
+        value = (self.settings_json or {}).get("complete_meals_with_sides", True)
+        return bool(value) if isinstance(value, bool) else True
 
 
 class HouseholdMember(TenantMixin, Base):

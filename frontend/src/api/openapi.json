@@ -1355,6 +1355,11 @@
             "title": "Appliances",
             "type": "array"
           },
+          "complete_meals_with_sides": {
+            "default": true,
+            "title": "Complete Meals With Sides",
+            "type": "boolean"
+          },
           "custom_breakfast_options": {
             "items": {
               "type": "string"
@@ -1402,6 +1407,16 @@
             "title": "Enable Kid Forks",
             "type": "boolean"
           },
+          "health_focus": {
+            "default": "balanced",
+            "enum": [
+              "flexible",
+              "balanced",
+              "healthy"
+            ],
+            "title": "Health Focus",
+            "type": "string"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -1410,6 +1425,14 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "nutrition_goals": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Nutrition Goals",
+            "type": "array"
           },
           "preferred_cuisines": {
             "items": {
@@ -1906,6 +1929,11 @@
             "title": "Appliances",
             "type": "array"
           },
+          "complete_meals_with_sides": {
+            "default": true,
+            "title": "Complete Meals With Sides",
+            "type": "boolean"
+          },
           "dietary_notes": {
             "anyOf": [
               {
@@ -1939,6 +1967,16 @@
             "title": "Hard Allergies",
             "type": "array"
           },
+          "health_focus": {
+            "default": "balanced",
+            "enum": [
+              "flexible",
+              "balanced",
+              "healthy"
+            ],
+            "title": "Health Focus",
+            "type": "string"
+          },
           "household_dislikes": {
             "items": {
               "type": "string"
@@ -1953,6 +1991,13 @@
           "kids_count": {
             "title": "Kids Count",
             "type": "integer"
+          },
+          "nutrition_goals": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Nutrition Goals",
+            "type": "array"
           },
           "pantry_on_hand": {
             "items": {
@@ -2039,6 +2084,17 @@
               }
             ],
             "title": "Appliances"
+          },
+          "complete_meals_with_sides": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Complete Meals With Sides"
           },
           "confirm_allergies": {
             "anyOf": [
@@ -2145,6 +2201,22 @@
             ],
             "title": "Enable Kid Forks"
           },
+          "health_focus": {
+            "anyOf": [
+              {
+                "enum": [
+                  "flexible",
+                  "balanced",
+                  "healthy"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Health Focus"
+          },
           "name": {
             "anyOf": [
               {
@@ -2157,6 +2229,21 @@
               }
             ],
             "title": "Name"
+          },
+          "nutrition_goals": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 10,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nutrition Goals"
           },
           "preferred_cuisines": {
             "anyOf": [
@@ -3443,6 +3530,22 @@
               }
             ],
             "title": "Dinners Count"
+          },
+          "health_focus": {
+            "anyOf": [
+              {
+                "enum": [
+                  "flexible",
+                  "balanced",
+                  "healthy"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Health Focus"
           },
           "new_meal_ratio": {
             "anyOf": [
