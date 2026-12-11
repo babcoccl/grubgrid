@@ -77,6 +77,10 @@ def test_non_dinner_filter_rejects_snacks_and_keeps_real_entrees() -> None:
     assert not _is_non_dinner_candidate(
         "Grilled Chicken", "https://example.com/grilled-chicken-marinade"
     )
+    assert not _is_non_dinner_candidate(
+        "Roast Turkey", "https://example.com/roast-turkey-with-herb-marinade"
+    )
+    assert not _is_non_dinner_candidate("Roast Turkey with Herb Marinade", "")
     assert _is_non_dinner_candidate("Chicken Bites with Garlic Marinade", "")
     assert _is_non_dinner_candidate("Homemade Lemon Marinade", "")
     assert _is_non_dinner_candidate("Chicken Marinade with Lemon and Garlic", "")

@@ -899,9 +899,11 @@ _SAVORY_ENTREE_BASE_RE = re.compile(
     r"(?:muffins?|pancakes?|waffles?)",
     re.IGNORECASE,
 )
+_ENTREE_PROTEIN_PATTERN = (
+    r"chicken|salmon|steak|pork|beef|shrimp|tofu|fish|turkey|bacon|sausage|eggs?|crab"
+)
 _SAVORY_ENTREE_PROTEIN_RE = re.compile(
-    r"\b(?:chicken|beef|pork|steak|salmon|shrimp|tofu|turkey|bacon|sausage|eggs?|"
-    r"crab|fish|lentils?|beans?)\b",
+    rf"\b(?:{_ENTREE_PROTEIN_PATTERN}|lentils?|beans?)\b",
     re.IGNORECASE,
 )
 _CONDIMENT_FLAVORING_RE = re.compile(
@@ -909,16 +911,16 @@ _CONDIMENT_FLAVORING_RE = re.compile(
     re.IGNORECASE,
 )
 _ENTREE_PROTEIN_RE = re.compile(
-    r"\b(?:chicken|salmon|steak|pork|beef|shrimp|tofu|fish)\b",
+    rf"\b(?:{_ENTREE_PROTEIN_PATTERN})\b",
     re.IGNORECASE,
 )
 _COATED_ENTREE_RE = re.compile(
-    r"\b(?:marinade|salad dressing|spice rub|seasoning mix|gravy|guacamole|hummus)[-\s]+"
-    r"(?:crusted|topped|coated|glazed)\s+(?:chicken|salmon|steak|pork|beef|shrimp|tofu|fish)\b",
+    rf"\b(?:marinade|salad dressing|spice rub|seasoning mix|gravy|guacamole|hummus)[-\s]+"
+    rf"(?:crusted|topped|coated|glazed)\s+(?:{_ENTREE_PROTEIN_PATTERN})\b",
     re.IGNORECASE,
 )
 _ENTREE_WITH_FLAVORING_RE = re.compile(
-    r"\b(?:chicken|salmon|steak|pork|beef|shrimp|tofu|fish)\b.*\b(?:with|in)\b.*"
+    rf"\b(?:{_ENTREE_PROTEIN_PATTERN})\b.*\b(?:with|in)\b.*"
     r"\b(?:marinade|salad dressing|spice rub|seasoning mix|gravy|dips?|guacamole|hummus)\b",
     re.IGNORECASE,
 )
