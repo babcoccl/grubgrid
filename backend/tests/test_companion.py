@@ -232,6 +232,43 @@ async def test_clip_extracts_json_ld_enriches_without_url_fetch(
     assert source_url not in recipe_fetcher.fetched_urls
 
 
+async def test_clearing_clipped_source_url_keeps_clip_metadata_protection(
+    client: AsyncClient,
+) -> None:
+    await register(client, "clip-clear-url@example.com")
+    source_url = "https://foodblog.example.com/cozy-chicken-rice"
+    created = await client.post(
+        "/api/v1/meals/clip",
+        json={
+            "source_url": source_url,
+            "json_ld_recipe": {
+                "@type": "Recipe",
+                "name": "Cozy Chicken Rice",
+                "prepTime": "PT20M",
+                "cookTime": "PT1H15M",
+                "recipeIngredient": ["1 lb chicken", "2 cups rice"],
+                "recipeInstructions": ["Season the chicken.", "Bake until tender."],
+            },
+        },
+    )
+    assert created.status_code == 201, created.text
+    meal_id = created.json()["id"]
+
+    cleared = await client.patch(f"/api/v1/meals/{meal_id}", json={"source_url": None})
+    assert cleared.status_code == 200, cleared.text
+    async with TestSession() as db:
+        meal = await db.scalar(select(Meal).where(Meal.id == uuid.UUID(meal_id)))
+    assert meal is not None
+    assert meal.enrichment_skip_url_fetch is True
+
+    retry = await client.post(f"/api/v1/meals/{meal_id}/enrich")
+    assert retry.status_code == 202, retry.text
+    detail = (await client.get(f"/api/v1/meals/{meal_id}")).json()
+    assert detail["title"] == "Cozy Chicken Rice"
+    assert detail["prep_minutes"] == 20
+    assert detail["cook_minutes"] == 75
+
+
 async def test_clip_extracted_text_fallback_and_content_validation(client: AsyncClient) -> None:
     await register(client, "clip-fallback@example.com")
     response = await client.post(
