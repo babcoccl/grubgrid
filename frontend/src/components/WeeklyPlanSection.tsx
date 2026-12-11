@@ -525,22 +525,21 @@ function DayBreakfastLunchFooter({
 
   const openBreakfastEditor = () => {
     setMode(breakfast?.mode ?? 'options')
-    // New saves join picks with ', ' (unambiguous even when a pick contains
-    // '·'), so comma text splits on commas only. Legacy '·'-joined text splits
-    // on '·' and greedily re-merges fragments forming a remembered custom option.
+    // Saves join picks with ', ' and custom options never contain commas (the
+    // backend comma-splits them), so commas always separate top-level picks.
+    // Within each comma chunk, legacy '·'-joined fragments are split and
+    // greedily re-merged when they together form a remembered custom option.
     const rawText = breakfast?.options_text ?? ''
-    let picks: string[]
-    if (rawText.includes(',')) {
-      picks = rawText
-        .split(',')
-        .map((option) => option.trim())
-        .filter(Boolean)
-    } else {
-      const atoms = rawText
+    const picks: string[] = []
+    const chunks = rawText
+      .split(',')
+      .map((chunk) => chunk.trim())
+      .filter(Boolean)
+    for (const chunk of chunks) {
+      const atoms = chunk
         .split(/\s*·\s*/)
         .map((option) => option.trim())
         .filter(Boolean)
-      picks = []
       let index = 0
       while (index < atoms.length) {
         let merged = false
