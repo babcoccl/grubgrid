@@ -17,7 +17,7 @@ def test_enrichment_prompt_disables_kid_notes_when_disabled() -> None:
     assert "Set kid_variation_notes to null" in prompt
 
 
-async def test_custom_breakfast_option_remembered_in_household_settings(client: AsyncClient) -> None:
+async def test_custom_breakfast_option_remembered(client: AsyncClient) -> None:
     await _register(client, "ux5a-breakfast@example.com")
     meal = await _add_meal(client, "UX5A Dinner")
     plan = await _generate_plan(client, meal["id"])
