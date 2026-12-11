@@ -1651,6 +1651,65 @@ async def test_reroll_accepts_new_meal_when_existing_id_is_invalid(
     assert resp.json()["slot_type"] == "planned_meal"
 
 
+async def test_reroll_new_fallback_skips_saved_recipe_copy(
+    client: AsyncClient,
+    llm_provider: StubLLMProvider,
+    search_provider: StubSearchProvider,
+    recipe_fetcher: StubRecipeFetcher,
+) -> None:
+    await _register(client, "reroll-copy-fallback@example.com", dinners=1)
+    copied = await _add_meal(client, "Other Favorite")
+    current = await _add_meal(client, "Current Dinner")
+    assert copied["id"] != current["id"]
+    llm_provider.set_json_fixture(
+        "SlimPlannedWeekDraft", {"slots": [_slot(1, existing_meal_id=current["id"])]}
+    )
+    plan = await _generate(client, {"dinners_count": 1, "new_meal_ratio": 0.0})
+    target = next(slot for slot in plan["slots"] if slot["day_of_week"] == 1)
+
+    copy_url = "https://copy.example.com/copy-of-other-favorite"
+    fresh_url = "https://fresh.example.com/fresh-replacement"
+    search_provider._results = [  # noqa: SLF001 - offline fixture
+        SearchResult(title="Other Favorite", url=copy_url, snippet="Saved recipe copy."),
+        SearchResult(title="Fresh Replacement", url=fresh_url, snippet="Chicken and rice."),
+    ]
+    recipe_fetcher.fixtures.update(
+        {
+            copy_url: ScrapedRecipe(
+                url=copy_url,
+                title="Other Favorite",
+                raw_ingredients=["1 lb chicken", "2 cups rice"],
+                instructions="Cook and serve.",
+            ),
+            fresh_url: ScrapedRecipe(
+                url=fresh_url,
+                title="Fresh Replacement",
+                raw_ingredients=["1 lb chicken", "2 cups rice"],
+                instructions="Cook and serve.",
+            ),
+        }
+    )
+    llm_provider.set_json_fixture(
+        "SlimSingleSlotProposal",
+        {
+            "existing_meal_id": current["id"],
+            "new_meal": None,
+            "custom_kid_notes": None,
+            "custom_pre_prep_notes": None,
+            "reasoning_badge": "Wrong type",
+            "matched_deal_ids": [],
+        },
+    )
+
+    resp = await client.post(
+        f"/api/v1/meal-plans/{plan['id']}/slots/{target['id']}/reroll",
+        json={"mode": "new"},
+    )
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["meal"]["title"] == "Fresh Replacement"
+
+
 def test_allergy_swap_fallback_ignores_unknown_and_ambiguous_warnings() -> None:
     warning_alert = PersonAllergenAlert(
         person_id="emma",

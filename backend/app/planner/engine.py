@@ -3007,15 +3007,15 @@ async def _reroll_slot_impl(
                 if excluded_ids
                 else set()
             )
-            scraped_new = _scraped_new_meal(
+            new_meal = _sanitized_scraped_new_meal(
                 context,
                 discovery,
                 used,
                 {canonicalize(title) for title in excluded_titles},
+                set(),
+                warnings,
             )
-            if scraped_new is not None:
-                new_meal = _sanitize_new_meal(scraped_new, context, discovery, warnings)
-                used_scraped_fallback = new_meal is not None
+            used_scraped_fallback = new_meal is not None
         else:
             fallback = _unused_favorite(context, used, excluded_ids)
             if fallback is not None:
