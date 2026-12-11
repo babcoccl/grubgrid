@@ -335,6 +335,43 @@ describe('meal detail recipe card', () => {
     expect(screen.queryByRole('button', { name: 'Save Changes' })).not.toBeInTheDocument()
   })
 
+  it('hides internal planner briefs and writes the full recipe in one click', async () => {
+    const user = userEvent.setup()
+    const detail = mealDetail({
+      components: [],
+      ingredients: [],
+      raw_input: 'AI-planned meal brief:\nTitle: Sheet Pan Salmon\nDetails: salmon with carrots',
+    })
+    const calls = mockApi(routes([mealSummary()], {
+      'GET /api/v1/meals/m1': () => ({ status: 200, body: detail }),
+      'POST /api/v1/meals/m1/enrich': () => ({ status: 202, body: detail }),
+    }))
+    renderApp('/meals/m1')
+
+    expect(await screen.findByText("Cooking steps haven't been written for this meal yet.")).toBeInTheDocument()
+    expect(screen.queryByText(/AI-planned meal brief:/)).not.toBeInTheDocument()
+    expect(screen.queryByText('Kitchen Notes')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Write full recipe' }))
+    await waitFor(() =>
+      expect(calls.some((call) => call.route === 'POST /api/v1/meals/m1/enrich')).toBe(true),
+    )
+  })
+
+  it('keeps Kitchen Notes for user-written meal notes when steps are missing', async () => {
+    const detail = mealDetail({
+      components: [],
+      raw_input: 'Brown beef, serve with shells',
+    })
+    mockApi(routes([mealSummary()], {
+      'GET /api/v1/meals/m1': () => ({ status: 200, body: detail }),
+    }))
+    renderApp('/meals/m1')
+
+    expect(await screen.findByText('Kitchen Notes')).toBeInTheDocument()
+    expect(screen.getByText('Brown beef, serve with shells')).toBeInTheDocument()
+    expect(screen.queryByText("Cooking steps haven't been written for this meal yet.")).not.toBeInTheDocument()
+  })
 
   it('shows a prominent allergen conflict callout and informational contains line', async () => {
     const detail = mealDetail({

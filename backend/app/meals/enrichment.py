@@ -5,10 +5,10 @@ import logging
 import re
 import uuid
 from collections.abc import Callable
-from typing import Literal
+from typing import Literal, Self
 from urllib.parse import urlparse
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -165,8 +165,22 @@ class MealEnrichmentResult(BaseModel):
     kid_variation_notes: str | None = Field(default=None, max_length=4000)
     tags: MealTags = Field(default_factory=MealTags)
     allergen_flags: list[str] = Field(default_factory=list, max_length=30)
-    components: list[EnrichedComponent] = Field(default_factory=list, max_length=30)
-    ingredients: list[EnrichedIngredient] = Field(default_factory=list, max_length=100)
+    components: list[EnrichedComponent] = Field(min_length=1, max_length=30)
+    ingredients: list[EnrichedIngredient] = Field(min_length=1, max_length=100)
+
+    @model_validator(mode="after")
+    def _require_actionable_steps(self) -> Self:
+        if not any(component.role == "main" for component in self.components):
+            raise ValueError("Meal must include at least one main component")
+        if any(
+            len(" ".join((component.instructions or "").split())) < 15
+            for component in self.components
+            if component.role == "main" or component.prep_style == "from_scratch"
+        ):
+            raise ValueError(
+                "Main and from-scratch components must include step-by-step cooking instructions"
+            )
+        return self
 
 
 def _sanitized_error(exc: Exception) -> str:
@@ -240,15 +254,18 @@ def _enrichment_user_prompt(
         or (short_casual_title and not user_specified_sides)
     )
     complete_dinner_instruction = (
-        " Complete Dinner Rule: Ensure the meal is a full, balanced family dinner. If the "
-        "dish is already a complete all-in-one meal (e.g., soup/stew with protein & veg, "
-        "rice/grain bowl, stir-fry with rice & vegetables, pasta with protein & veg, "
-        "tacos/fajitas with toppings), keep it as-is. If the recipe is a standalone protein "
-        "or main dish without sides (e.g., baked salmon, pork chops, grilled chicken thighs), "
-        "add 1–2 quick, practical complementary components with role='side' (a vegetable "
-        "and/or starch matching the dish's cuisine and weeknight pace), write brief cooking "
-        "steps for each side, and include their grocery ingredients in 'ingredients' so they "
-        "flow onto the shopping list."
+        " Complete Dinner Rule: ALWAYS write full grocery ingredients and clear, numbered "
+        "step-by-step cooking instructions inside 'components' (including at least one "
+        "role='main' component with explicit oven/stovetop temperatures, cook times, and "
+        "doneness cues). If the dish already includes a vegetable or starch (e.g., sheet pan "
+        "salmon with carrots and broccoli, one-pot chicken with spinach, soup/stew, bowl, "
+        "stir-fry over rice, pasta with veg, tacos), do NOT add extra side components—simply "
+        "write the complete recipe steps and ingredients for the dish itself. Only when the "
+        "dish is a standalone protein or main with no vegetable or starch (e.g., plain baked "
+        "salmon, pork chops, grilled chicken thighs), also add 1–2 quick, practical "
+        "complementary components with role='side', write brief cooking steps for each side, "
+        "and include their grocery ingredients in 'ingredients' so they flow onto the "
+        "shopping list."
         if pair_sides
         else ""
     )
@@ -316,7 +333,9 @@ def _enrichment_user_prompt(
         "faithfully while filling any missing food-safety details; when expanding a casual "
         "description, write concise practical steps rather than vague summaries. "
         + PRE_PREP_PROMPT_RULE
-        + "\n"
+        + " REQUIRED: 'components' MUST contain at least one role='main' component with "
+        "numbered step-by-step cooking instructions (never empty or null), and 'ingredients' "
+        "MUST list every grocery item needed to cook the meal." + "\n"
         f"Meal title: {title or ''}\n"
         f"User input: {raw_input or ''}"
         f"{scraped_text}"
