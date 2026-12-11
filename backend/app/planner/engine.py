@@ -1628,6 +1628,17 @@ def _sanitize_new_meal(
 ) -> SlimProposedNewMeal | None:
     if new_meal.source_url and len(new_meal.source_url) > MEAL_SOURCE_URL_MAX_LENGTH:
         return None
+    favorite_title_keys = {canonicalize(meal.title) for meal in context.eligible_favorites}
+    favorite_url_keys = {
+        _canonical_url_key(meal.source_url)
+        for meal in context.eligible_favorites
+        if meal.source_url
+    }
+    if canonicalize(new_meal.title) in favorite_title_keys or (
+        new_meal.source_url and _canonical_url_key(new_meal.source_url) in favorite_url_keys
+    ):
+        logger.info("Rejected a proposed new meal that copies a saved favorite")
+        return None
     scraped = discovery.scraped.get(new_meal.source_url or "")
     assessment = _assess_discovered_meal_safety(
         context,
@@ -2259,12 +2270,6 @@ def _resolve_weekly_choices(
                     old_url_key = _canonical_url_key(old_meal.source_url)
             excluded_titles = avoided_title_keys | used_title_keys
             excluded_urls = avoided_source_urls | used_source_urls
-            if old_title is not None:
-                excluded_titles = set(excluded_titles)
-                excluded_titles.discard(canonicalize(old_title))
-            if old_url_key:
-                excluded_urls = set(excluded_urls)
-                excluded_urls.discard(old_url_key)
             candidate = _sanitized_scraped_new_meal(
                 context,
                 discovery,
@@ -2279,6 +2284,23 @@ def _resolve_weekly_choices(
                     discovery,
                     excluded_titles,
                     excluded_urls,
+                    warnings,
+                )
+            if candidate is None:
+                candidate = _sanitized_scraped_new_meal(
+                    context,
+                    discovery,
+                    used_meal_ids,
+                    set(used_title_keys),
+                    set(used_source_urls),
+                    warnings,
+                )
+            if candidate is None:
+                candidate = _sanitized_discovery_result_new_meal(
+                    context,
+                    discovery,
+                    used_title_keys,
+                    used_source_urls,
                     warnings,
                 )
             if candidate is None:

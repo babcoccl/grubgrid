@@ -2209,6 +2209,78 @@ def test_ratio_one_hundred_allows_favorite_only_after_hard_allergen_exhaustion()
     assert choices[1].meal_id == favorite.id
 
 
+def test_mixed_ratio_rounded_all_new_keeps_favorite_when_no_new_candidate() -> None:
+    context = _unit_context(uuid.uuid4())
+    favorite = _unit_favorite("Saved Favorite")
+    context.eligible_favorites.append(favorite)
+    draft = SlimPlannedWeekDraft.model_validate(
+        {"slots": [_slot(1, existing_meal_id=str(favorite.id))]}
+    )
+
+    choices, _warnings, favorites_count, new_count = _resolve_weekly_choices(
+        draft,
+        context,
+        DiscoveryContext(results=[], scraped={}, allowed_urls=set()),
+        [1],
+        desired_new=1,
+        ratio=0.95,
+    )
+
+    assert choices[1].meal_id == favorite.id
+    assert favorites_count == 1
+    assert new_count == 0
+
+
+def test_discovery_copy_of_saved_favorite_does_not_count_as_new() -> None:
+    context = _unit_context(uuid.uuid4())
+    url = "https://recipes.example.com/fresh-web"
+    favorite = _unit_favorite("Fresh Web Dinner")
+    favorite.source_url = url
+    context.eligible_favorites.append(favorite)
+    draft = SlimPlannedWeekDraft.model_validate(
+        {"slots": [_slot(1, existing_meal_id=str(favorite.id))]}
+    )
+
+    choices, _warnings, favorites_count, new_count = _resolve_weekly_choices(
+        draft,
+        context,
+        _web_discovery(url),
+        [1],
+        desired_new=1,
+        ratio=1.0,
+    )
+
+    assert choices[1].new_meal is None
+    assert choices[1].slot_type == "skip"
+    assert favorites_count == 0
+    assert new_count == 0
+
+
+def test_all_new_ratio_relaxes_avoided_web_recipe_before_leaving_night_empty() -> None:
+    context = _unit_context(uuid.uuid4())
+    url = "https://recipes.example.com/fresh-web"
+    favorite = _unit_favorite("Saved Favorite")
+    context.eligible_favorites.append(favorite)
+    draft = SlimPlannedWeekDraft.model_validate(
+        {"slots": [_slot(1, existing_meal_id=str(favorite.id))]}
+    )
+
+    choices, _warnings, favorites_count, new_count = _resolve_weekly_choices(
+        draft,
+        context,
+        _web_discovery(url),
+        [1],
+        avoid_entries=[(uuid.uuid4(), "Fresh Web Dinner", url)],
+        desired_new=1,
+        ratio=1.0,
+    )
+
+    assert choices[1].new_meal is not None
+    assert choices[1].new_meal.title == "Fresh Web Dinner"
+    assert favorites_count == 0
+    assert new_count == 1
+
+
 async def test_discovery_skips_search_entirely_at_zero_desired_new() -> None:
     search = RecordingSearchProvider()
 
