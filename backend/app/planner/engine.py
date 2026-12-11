@@ -869,13 +869,14 @@ _DINNER_CATEGORY_CUES_RE = re.compile(
 _HARD_NON_DINNER_TERMS = (
     r"appetizers?|snacks?|finger foods?|party dips?|cheese balls?|crostini|bruschetta|"
     r"mozzarella sticks?|jalape[nñ]o poppers?|corn ?dogs?|pizza rolls?|pretzel bites?|"
-    r"deviled eggs?|party mix|trail mix|spinach artichoke dip|cheese dip|dip recipe"
+    r"deviled eggs?|party mix|trail mix|spinach artichoke dip|cheese dip|dip recipe|"
+    r"guacamole|hummus|salsa recipe"
 )
 _HARD_NON_DINNER_RE = re.compile(rf"\b(?:{_HARD_NON_DINNER_TERMS})\b", re.IGNORECASE)
 _NON_DINNER_RE = re.compile(
     rf"\b(?:{_HARD_NON_DINNER_TERMS}|sourdough bread|banana bread|bread recipe|cake|cupcakes?|"
     r"cookies?|brownies?|cheesecake|pie crust|frosting|icing|muffins?|pancakes?|waffles?|"
-    r"smoothie|milkshake|cocktail|margarita|lemonade|granola|guacamole|hummus|salsa recipe|"
+    r"smoothie|milkshake|cocktail|margarita|lemonade|granola|"
     r"seasoning mix|spice rub|salad dressing|marinade|gravy recipe|bites)\b",
     re.IGNORECASE,
 )
