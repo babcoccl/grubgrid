@@ -2207,6 +2207,28 @@ def test_mixed_ratio_overlay_produces_exact_favorite_new_split() -> None:
     assert sum(choice.meal_id is not None for choice in choices.values()) == 1
 
 
+def test_ratio_zero_shortage_warning_does_not_blame_new_ratio() -> None:
+    context = _unit_context(uuid.uuid4())
+    draft = SlimPlannedWeekDraft.model_validate(
+        {"slots": [_slot(1, existing_meal_id=str(uuid.uuid4()))]}
+    )
+
+    choices, warnings, favorites_count, new_count = _resolve_weekly_choices(
+        draft,
+        context,
+        DiscoveryContext(results=[], scraped={}, allowed_urls=set()),
+        [1],
+        desired_new=1,
+        ratio=0.0,
+    )
+
+    assert choices[1].slot_type == "skip"
+    assert favorites_count == 0
+    assert new_count == 0
+    assert "Could not find enough distinct meals" in " ".join(warnings)
+    assert "new-meal ratio" not in " ".join(warnings)
+
+
 def test_ratio_one_hundred_replaces_favorites_when_safe_web_candidates_exist() -> None:
     context = _unit_context(uuid.uuid4())
     favorite = _unit_favorite("Saved Favorite")

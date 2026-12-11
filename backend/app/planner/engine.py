@@ -2405,17 +2405,10 @@ def _resolve_weekly_choices(
                     choice.matched_deal_ids = []
                     choice.reasoning_badge = None
                     choice.slot_type = "skip"
-        if new_count < target_new:
+        if strict_all_new and not has_hard_allergies and new_count < target_new:
             warnings.append(
                 "Not enough safe new meals were available to reach the requested new-meal "
                 "ratio; unfilled nights were left empty rather than using favorites."
-                if strict_all_new and not has_hard_allergies
-                else "Not enough safe new meals were available to reach the requested "
-                "new-meal ratio."
-            )
-        elif new_count > target_new:
-            warnings.append(
-                "Not enough safe favorites were available to reach the requested new-meal ratio."
             )
 
     _postprocess_weekly_choice_notes(context, discovery, choices, planned_days)
