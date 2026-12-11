@@ -525,29 +525,38 @@ function DayBreakfastLunchFooter({
 
   const openBreakfastEditor = () => {
     setMode(breakfast?.mode ?? 'options')
-    // Split on both separators, then greedily re-merge adjacent fragments that
-    // together form a remembered custom option (which may itself contain '·').
+    // New saves join picks with ', ' (unambiguous even when a pick contains
+    // '·'), so comma text splits on commas only. Legacy '·'-joined text splits
+    // on '·' and greedily re-merges fragments forming a remembered custom option.
     const rawText = breakfast?.options_text ?? ''
-    const atoms = rawText
-      .split(/\s*[,·]\s*/)
-      .map((option) => option.trim())
-      .filter(Boolean)
-    const picks: string[] = []
-    let index = 0
-    while (index < atoms.length) {
-      let merged = false
-      for (let len = Math.min(4, atoms.length - index); len > 1; len--) {
-        const candidate = atoms.slice(index, index + len).join(' · ')
-        if (customBreakfastOptions.some((option) => option.toLowerCase() === candidate.toLowerCase())) {
-          picks.push(candidate)
-          index += len
-          merged = true
-          break
+    let picks: string[]
+    if (rawText.includes(',')) {
+      picks = rawText
+        .split(',')
+        .map((option) => option.trim())
+        .filter(Boolean)
+    } else {
+      const atoms = rawText
+        .split(/\s*·\s*/)
+        .map((option) => option.trim())
+        .filter(Boolean)
+      picks = []
+      let index = 0
+      while (index < atoms.length) {
+        let merged = false
+        for (let len = Math.min(4, atoms.length - index); len > 1; len--) {
+          const candidate = atoms.slice(index, index + len).join(' · ')
+          if (customBreakfastOptions.some((option) => option.toLowerCase() === candidate.toLowerCase())) {
+            picks.push(candidate)
+            index += len
+            merged = true
+            break
+          }
         }
-      }
-      if (!merged) {
-        picks.push(atoms[index]!)
-        index += 1
+        if (!merged) {
+          picks.push(atoms[index]!)
+          index += 1
+        }
       }
     }
     setPickedOptions(picks.filter(Boolean))
