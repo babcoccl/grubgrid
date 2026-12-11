@@ -248,7 +248,6 @@ describe('phase 4a daily breakfast and school lunch footer', () => {
 
     const monday = await screen.findByRole('article', { name: 'Monday dinner' })
     await user.click(within(monday).getByRole('button', { name: 'Edit breakfast for Monday' }))
-    await user.click(within(monday).getByRole('tab', { name: 'Prepared Meal' }))
     await user.selectOptions(within(monday).getByLabelText('Prepared breakfast meal'), 'meal-casserole')
     await user.click(within(monday).getByRole('button', { name: 'Save' }))
 
@@ -278,7 +277,6 @@ describe('phase 4a daily breakfast and school lunch footer', () => {
     const footer = within(sunday).getByLabelText('Breakfast and school lunch')
     expect(within(footer).getByText('Breakfast')).toBeInTheDocument()
     await user.click(within(footer).getByRole('button', { name: 'Edit breakfast for Sunday' }))
-    await user.click(within(sunday).getByRole('tab', { name: 'Prepared Meal' }))
     await user.selectOptions(within(sunday).getByLabelText('Prepared breakfast meal'), 'meal-casserole')
     await user.click(within(sunday).getByRole('button', { name: 'Save' }))
 

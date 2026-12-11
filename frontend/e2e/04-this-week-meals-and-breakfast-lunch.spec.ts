@@ -145,30 +145,49 @@ test.describe('This Week', () => {
     await expect(night(page, 'Wednesday')).toContainText('Leftovers')
   })
 
-  test('inline breakfast ✎: shopping item and prepared meal both flow into the Shopping List', async ({ page }) => {
+  test('breakfast picker: curated + custom chips remembered across days, prepared meal flows to Shopping List', async ({ page }) => {
     await seedHousehold(page)
     await seedFavorites(page)
     await addMeal(page, 'Overnight Oats', ['rolled oats', 'chia seeds'])
     await planWeek(page)
 
     const monday = night(page, 'Monday')
+    // No legacy inline shopping-item CRUD box on the dinner card.
     await monday.getByRole('button', { name: 'Edit breakfast for Monday' }).click()
-    await expect(monday.getByRole('tab', { name: 'Quick Options' })).toHaveAttribute('aria-selected', 'true')
-    await monday.getByLabel('Breakfast options').fill('Cereal, Yogurt')
-    await monday.getByLabel('Add breakfast shopping item').fill('Granola clusters')
+    await expect(monday.getByLabel('Add breakfast shopping item')).toHaveCount(0)
+    // Curated chips toggle into the selection; custom input adds a remembered option.
+    await monday.getByRole('button', { name: 'Cereal', exact: true }).click()
+    await monday.getByRole('button', { name: 'Yogurt & Fruit', exact: true }).click()
+    await monday.getByLabel('Breakfast options').fill('Granola bowls')
     await monday.getByRole('button', { name: 'Add', exact: true }).click()
-    await expect(monday.getByRole('button', { name: /Granola clusters/ })).toBeVisible()
     await monday.getByRole('button', { name: 'Save', exact: true }).click()
-    await expect(monday.getByLabel('Breakfast and school lunch')).toContainText('Cereal, Yogurt')
+    await expect(monday.getByLabel('Breakfast and school lunch')).toContainText('Cereal')
+    await expect(monday.getByLabel('Breakfast and school lunch')).toContainText('Granola bowls')
 
+    // The remembered custom option chip appears on another day's card.
+    const wednesday = night(page, 'Wednesday')
+    await wednesday.getByRole('button', { name: 'Edit breakfast for Wednesday' }).click()
+    await expect(wednesday.getByRole('button', { name: 'Granola bowls', exact: true })).toBeVisible()
+    await wednesday.getByRole('button', { name: 'Edit breakfast for Wednesday' }).click()
+
+    // Prepared breakfast recipe select stays available and flows to the Shopping List.
     const tuesday = night(page, 'Tuesday')
     await tuesday.getByRole('button', { name: 'Edit breakfast for Tuesday' }).click()
-    await tuesday.getByRole('tab', { name: 'Prepared Meal' }).click()
     await tuesday.getByLabel('Prepared breakfast meal').selectOption({ label: 'Overnight Oats' })
     const breakfastSaved = page.waitForResponse((response) => response.request().method() === 'PUT' && response.url().includes('/days/2/breakfast') && response.ok())
     await tuesday.getByRole('button', { name: 'Save', exact: true }).click()
     await breakfastSaved
     await expect(tuesday.getByLabel('Breakfast and school lunch')).toContainText('Overnight Oats')
+
+    // Recurring grocery items are managed cleanly on /staples?tab=routines.
+    await page.goto('/staples?tab=routines')
+    await page.getByRole('button', { name: 'New Routine' }).click()
+    const form = page.getByRole('form', { name: 'New routine' })
+    await form.getByLabel('Title').fill('Weekday Breakfast')
+    await form.getByLabel('Item 1 name').fill('Granola clusters')
+    // New routines default to Mon–Fri active days.
+    await form.getByRole('button', { name: 'Save routine' }).click()
+    await expect(page.getByRole('button', { name: 'Edit Weekday Breakfast' })).toBeVisible()
 
     await refreshShoppingList(page)
     await expect(page.getByRole('checkbox', { name: 'Check off Granola clusters' })).toBeVisible()
@@ -176,23 +195,47 @@ test.describe('This Week', () => {
     await expect(page.getByRole('checkbox', { name: /Check off chia seeds/i })).toBeVisible()
   })
 
-  test('inline lunch ✎: Emma main + snack items and Pack ↔ School + snacks ↔ Off drive what lands on the Shopping List', async ({ page }) => {
+  test('lunch picker: curated + custom lunch options, kid modes drive the Shopping List', async ({ page }) => {
     await seedHousehold(page)
     await addPerson(page, { name: 'Emma', role: 'kid' })
     await seedFavorites(page)
     await planWeek(page)
 
+    // Seed Emma's lunch routine items via /staples?tab=routines (the dedicated home for groceries).
+    await page.goto('/staples?tab=routines')
+    await page.getByRole('button', { name: 'New Routine' }).click()
+    const form = page.getByRole('form', { name: 'New routine' })
+    await form.getByLabel('Title').fill("Emma's School Lunch")
+    await form.getByLabel('Type').selectOption({ label: 'School Lunch' })
+    await form.getByLabel('For Person').selectOption({ label: 'Emma' })
+    // New routines default to Mon–Fri active days.
+    await form.getByLabel('Item 1 name').fill('Sandwich bread')
+    await form.getByLabel('Item 1 lunch role').selectOption({ label: 'Main (Pack only)' })
+    await form.getByRole('button', { name: 'Add item' }).click()
+    await form.getByLabel('Item 2 name').fill('Apples')
+    await form.getByLabel('Item 2 lunch role').selectOption({ label: 'Snack (Pack & School)' })
+    await form.getByRole('button', { name: 'Save routine' }).click()
+    await expect(page.getByRole('button', { name: "Edit Emma's School Lunch" })).toBeVisible()
+
+    await page.goto('/')
     const monday = night(page, 'Monday')
     await monday.getByRole('button', { name: 'Edit lunches for Monday' }).click()
-    await monday.getByRole('tab', { name: 'Emma' }).click()
-    await monday.getByLabel('Lunch shopping item').fill('Sandwich bread')
-    await monday.getByLabel('Lunch item role').selectOption({ label: 'Main (Pack)' })
-    await monday.getByRole('button', { name: 'Add', exact: true }).click()
-    await expect(monday.getByRole('button', { name: /Sandwich bread/ })).toBeVisible()
-    await monday.getByLabel('Lunch shopping item').fill('Apples')
-    await monday.getByLabel('Lunch item role').selectOption({ label: 'Snack (Pack & School)' })
-    await monday.getByRole('button', { name: 'Add', exact: true }).click()
-    await expect(monday.getByRole('button', { name: /Apples/ })).toBeVisible()
+    // No legacy inline shopping-item CRUD box on the dinner card.
+    await expect(monday.getByLabel('Lunch shopping item')).toHaveCount(0)
+    await expect(monday.getByLabel('Lunch item role')).toHaveCount(0)
+    // Curated chip select + save (single child: no tab row needed).
+    await monday.getByRole('button', { name: 'Sandwiches', exact: true }).click()
+    await monday.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(monday.getByRole('button', { name: /Emma: Pack · Sandwiches/ })).toBeVisible()
+
+    // Custom lunch option is remembered and appears as a chip on another day.
+    await monday.getByLabel('Lunch option').fill('Thermos pasta')
+    await monday.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(monday.getByRole('button', { name: /Emma: Pack · Thermos pasta/ })).toBeVisible()
+    const tuesday = night(page, 'Tuesday')
+    await tuesday.getByRole('button', { name: 'Edit lunches for Tuesday' }).click()
+    await expect(tuesday.getByRole('button', { name: 'Thermos pasta', exact: true })).toBeVisible()
+    await tuesday.getByRole('button', { name: 'Edit lunches for Tuesday' }).click()
 
     const row = (name: string) => page.getByRole('checkbox', { name: `Check off ${name}` })
     const SCHOOL_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']

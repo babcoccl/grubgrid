@@ -32,6 +32,8 @@ function session(): Schemas['AuthSessionResponse'] {
       dietary_notes: null,
       enable_kid_forks: true,
       show_breakfast_lunch_on_week: true,
+      custom_breakfast_options: ['Avocado toast'],
+      custom_lunch_options: ['Thermos pasta'],
     },
     members: [{ user_id: 'u1', email: 'alex@example.com', display_name: 'Alex', role: 'owner' }],
   }
@@ -181,59 +183,105 @@ describe('ux4a card hierarchy and resilience', () => {
     expect(feedback.closest('div')?.parentElement?.lastElementChild?.contains(feedback)).toBe(true)
   })
 
-  it('adds a per-kid lunch shopping item via the lunches ✎ editor', async () => {
+  it('saves curated and custom lunch options via the unified lunch picker', async () => {
     const user = userEvent.setup()
     const plan = makePlan()
     const calls = mockApi({
       ...baseRoutes(plan),
-      'POST /api/v1/routines': () => ({ status: 201, body: { id: 'r1' } }),
+      'PUT /api/v1/meal-plans/plan-1/days/1/lunch': () => ({ status: 200, body: {} }),
+      'PATCH /api/v1/households/current': () => ({ status: 200, body: {} }),
+    })
+    renderApp()
+
+    const monday = await screen.findByRole('article', { name: 'Monday dinner' })
+    // No legacy shopping-item CRUD box on the dinner card
+    expect(within(monday).queryByLabelText('Lunch shopping item')).not.toBeInTheDocument()
+    expect(within(monday).queryByLabelText('Lunch item role')).not.toBeInTheDocument()
+
+    await user.click(within(monday).getByRole('button', { name: 'Edit lunches for Monday' }))
+    await user.click(within(monday).getByRole('tab', { name: 'Emma' }))
+    // Curated chip + remembered custom chip are both offered
+    await user.click(within(monday).getByRole('button', { name: 'Sandwiches' }))
+    expect(within(monday).getByRole('button', { name: 'Thermos pasta' })).toBeInTheDocument()
+    // Custom typed option wins over the chip when saved
+    await user.clear(within(monday).getByLabelText('Lunch option'))
+    await user.type(within(monday).getByLabelText('Lunch option'), 'Thermos pasta')
+    await user.click(within(monday).getByRole('button', { name: 'Save' }))
+
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (call) =>
+            call.route === 'PUT /api/v1/meal-plans/plan-1/days/1/lunch' &&
+            (call.body as { person_id?: string }).person_id === 'person-emma' &&
+            (call.body as { notes?: string }).notes === 'Thermos pasta',
+        ),
+      ).toBe(true),
+    )
+    expect(within(monday).getByRole('link', { name: 'Manage weekly groceries →' })).toBeInTheDocument()
+  })
+
+  it('forgets a remembered custom lunch option via its × button', async () => {
+    const user = userEvent.setup()
+    const plan = makePlan()
+    const calls = mockApi({
+      ...baseRoutes(plan),
+      'GET /api/v1/households/current': () => ({ status: 200, body: session().household }),
+      'PATCH /api/v1/households/current': () => ({ status: 200, body: {} }),
     })
     renderApp()
 
     const monday = await screen.findByRole('article', { name: 'Monday dinner' })
     await user.click(within(monday).getByRole('button', { name: 'Edit lunches for Monday' }))
-    await user.click(within(monday).getByRole('tab', { name: 'Emma' }))
-    await user.type(within(monday).getByLabelText('Lunch shopping item'), 'Peanut butter')
-    await user.click(within(monday).getByRole('button', { name: 'Add' }))
+    await user.click(within(monday).getByRole('button', { name: 'Forget Thermos pasta' }))
 
     await waitFor(() =>
       expect(
         calls.some(
           (call) =>
-            call.route === 'POST /api/v1/routines' &&
-            (call.body as { person_id?: string }).person_id === 'person-emma' &&
-            (call.body as { period?: string }).period === 'school_lunch' &&
-            (call.body as { items?: { display_name: string; item_role: string }[] }).items?.some(
-              (item) => item.display_name === 'Peanut butter' && item.item_role === 'main',
-            ),
+            call.route === 'PATCH /api/v1/households/current' &&
+            Array.isArray((call.body as { custom_lunch_options?: string[] }).custom_lunch_options) &&
+            (call.body as { custom_lunch_options: string[] }).custom_lunch_options.length === 0,
         ),
       ).toBe(true),
     )
   })
 
-  it('adds a breakfast shopping item via the breakfast ✎ editor', async () => {
+  it('saves curated and custom breakfast options via the unified breakfast picker', async () => {
     const user = userEvent.setup()
     const plan = makePlan()
     const calls = mockApi({
       ...baseRoutes(plan),
-      'POST /api/v1/routines': () => ({ status: 201, body: { id: 'r1' } }),
+      'PUT /api/v1/meal-plans/plan-1/days/1/breakfast': () => ({ status: 200, body: {} }),
+      'PATCH /api/v1/households/current': () => ({ status: 200, body: {} }),
     })
     renderApp()
 
     const monday = await screen.findByRole('article', { name: 'Monday dinner' })
+    // No legacy shopping-item CRUD box on the dinner card
+    expect(within(monday).queryByLabelText('Add breakfast shopping item')).not.toBeInTheDocument()
+
     await user.click(within(monday).getByRole('button', { name: 'Edit breakfast for Monday' }))
-    await user.type(within(monday).getByLabelText('Add breakfast shopping item'), 'Oatmeal')
+    expect(within(monday).getByRole('link', { name: 'Manage weekly groceries →' })).toBeInTheDocument()
+    // Curated chips toggle into the selection
+    await user.click(within(monday).getByRole('button', { name: 'Eggs & Toast' }))
+    // Remembered custom chip is offered
+    expect(within(monday).getByRole('button', { name: 'Avocado toast' })).toBeInTheDocument()
+    // Custom input adds a new option to the selection
+    await user.type(within(monday).getByLabelText('Breakfast options'), 'Smoothie bowl')
     await user.click(within(monday).getByRole('button', { name: 'Add' }))
+    // Saved recipe select stays available
+    expect(within(monday).getByLabelText('Prepared breakfast meal')).toBeInTheDocument()
+    await user.click(within(monday).getByRole('button', { name: 'Save' }))
 
     await waitFor(() =>
       expect(
         calls.some(
           (call) =>
-            call.route === 'POST /api/v1/routines' &&
-            (call.body as { period?: string }).period === 'breakfast' &&
-            (call.body as { items?: { display_name: string }[] }).items?.some(
-              (item) => item.display_name === 'Oatmeal',
-            ),
+            call.route === 'PUT /api/v1/meal-plans/plan-1/days/1/breakfast' &&
+            (call.body as { mode?: string }).mode === 'options' &&
+            ((call.body as { options_text?: string }).options_text ?? '').includes('Eggs & Toast') &&
+            ((call.body as { options_text?: string }).options_text ?? '').includes('Smoothie bowl'),
         ),
       ).toBe(true),
     )

@@ -877,7 +877,7 @@ function HouseholdProfileCard() {
           disabled={rebuild.isPending}
           onClick={() => rebuild.mutate()}
         >
-          {rebuild.isPending ? 'Rebuilding…' : 'Rebuild Profile'}
+          {rebuild.isPending ? 'Refreshing…' : 'Refresh profile'}
         </button>
       </div>
 
@@ -937,7 +937,7 @@ function HouseholdProfileCard() {
             {profile.brief_source === 'fallback' ? ' · deterministic fallback brief' : ''}
           </p>
           <details className="max-w-full rounded-xl border border-stone-200 p-3 dark:border-stone-800">
-            <summary className="cursor-pointer text-sm font-semibold">View JSON contract</summary>
+            <summary className="cursor-pointer text-sm font-semibold">View profile details (advanced)</summary>
             <pre className="mt-3 max-w-full overflow-x-auto rounded-lg bg-stone-950 p-3 text-xs text-stone-100">
               {JSON.stringify(profile, null, 2)}
             </pre>

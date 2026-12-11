@@ -138,6 +138,27 @@ class HouseholdOut(BaseModel):
     preferred_cuisines: list[str] = Field(default_factory=list, max_length=20)
     enable_kid_forks: bool = True
     show_breakfast_lunch_on_week: bool = True
+    custom_breakfast_options: list[str] = Field(default_factory=list, max_length=12)
+    custom_lunch_options: list[str] = Field(default_factory=list, max_length=12)
+
+
+def _normalize_custom_options(value: list[str] | None) -> list[str] | None:
+    if value is None:
+        return None
+    seen: set[str] = set()
+    cleaned: list[str] = []
+    for item in value:
+        trimmed = " ".join(str(item).split())
+        if not trimmed or len(trimmed) > 60:
+            continue
+        key = trimmed.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        cleaned.append(trimmed)
+        if len(cleaned) >= 12:
+            break
+    return cleaned
 
 
 class HouseholdUpdateRequest(BaseModel):
@@ -155,6 +176,13 @@ class HouseholdUpdateRequest(BaseModel):
     preferred_cuisines: list[str] | None = Field(default=None, max_length=20)
     enable_kid_forks: bool | None = None
     show_breakfast_lunch_on_week: bool | None = None
+    custom_breakfast_options: list[str] | None = Field(default=None, max_length=12)
+    custom_lunch_options: list[str] | None = Field(default=None, max_length=12)
+
+    @field_validator("custom_breakfast_options", "custom_lunch_options")
+    @classmethod
+    def _validate_custom_options(cls, value: list[str] | None) -> list[str] | None:
+        return _normalize_custom_options(value)
 
     @field_validator("preferred_recipe_sites")
     @classmethod

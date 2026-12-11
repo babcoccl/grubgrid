@@ -300,6 +300,114 @@ const LUNCH_TITLES: Record<LunchMode, string> = {
   off: 'No school lunch (holiday / home)',
 }
 
+const BREAKFAST_PRESETS = [
+  'Cereal',
+  'Oatmeal',
+  'Eggs & Toast',
+  'Yogurt & Fruit',
+  'Pancakes / Waffles',
+  'Smoothies',
+  'Bagels',
+]
+const LUNCH_PRESETS = [
+  'Sandwiches',
+  'Leftovers',
+  'Wraps',
+  'Snack Box',
+  'Soup & Crackers',
+  'Salad',
+  'Mac & Cheese',
+]
+
+function chipClass(active: boolean) {
+  return active
+    ? 'rounded-full bg-emerald-600 px-2 py-0.5 text-xs font-semibold text-white'
+    : 'rounded-full bg-stone-200 px-2 py-0.5 text-xs font-semibold text-stone-600 dark:bg-stone-800 dark:text-stone-300'
+}
+
+function QuickOptionChips({
+  presets,
+  customOptions,
+  selected,
+  disabled,
+  onToggle,
+  onForget,
+}: {
+  presets: string[]
+  customOptions: string[]
+  selected: string[]
+  disabled: boolean
+  onToggle: (option: string) => void
+  onForget: (option: string) => void
+}) {
+  const selectedKeys = new Set(selected.map((option) => option.toLowerCase()))
+  const presetKeys = new Set(presets.map((option) => option.toLowerCase()))
+  const remembered = customOptions.filter((option) => !presetKeys.has(option.toLowerCase()))
+  return (
+    <div className="flex flex-wrap gap-1">
+      {presets.map((option) => (
+        <button
+          key={option}
+          type="button"
+          aria-pressed={selectedKeys.has(option.toLowerCase())}
+          className={chipClass(selectedKeys.has(option.toLowerCase()))}
+          disabled={disabled}
+          onClick={() => onToggle(option)}
+        >
+          {option}
+        </button>
+      ))}
+      {selected
+        .filter(
+          (option) =>
+            !presetKeys.has(option.toLowerCase()) &&
+            !remembered.some((entry) => entry.toLowerCase() === option.toLowerCase()),
+        )
+        .map((option) => (
+          <button
+            key={option}
+            type="button"
+            aria-pressed={true}
+            className={chipClass(true)}
+            disabled={disabled}
+            onClick={() => onToggle(option)}
+          >
+            {option}
+          </button>
+        ))}
+      {remembered.map((option) => (
+        <span
+          key={option}
+          className={`inline-flex items-center overflow-hidden rounded-full text-xs font-semibold ${
+            selectedKeys.has(option.toLowerCase())
+              ? 'bg-emerald-600 text-white'
+              : 'bg-stone-200 text-stone-600 dark:bg-stone-800 dark:text-stone-300'
+          }`}
+        >
+          <button
+            type="button"
+            aria-pressed={selectedKeys.has(option.toLowerCase())}
+            className="px-2 py-0.5"
+            disabled={disabled}
+            onClick={() => onToggle(option)}
+          >
+            {option}
+          </button>
+          <button
+            type="button"
+            aria-label={`Forget ${option}`}
+            className="pr-1.5 opacity-60 hover:opacity-100"
+            disabled={disabled}
+            onClick={() => onForget(option)}
+          >
+            ×
+          </button>
+        </span>
+      ))}
+    </div>
+  )
+}
+
 function DayBreakfastLunchFooter({
   plan,
   slot,
@@ -311,41 +419,21 @@ function DayBreakfastLunchFooter({
   meals: Meal[]
   disabled: boolean
 }) {
-  const { session } = useAuth()
+  const { session, refreshSession } = useAuth()
   const queryClient = useQueryClient()
-  const [editorOpen, setEditorOpen] = useState(false)
+  const [breakfastOpen, setBreakfastOpen] = useState(false)
+  const [lunchEditor, setLunchEditor] = useState<string | null>(null)
   const [mode, setMode] = useState<BreakfastMode>(slot.breakfast?.mode ?? 'options')
-  const [optionsText, setOptionsText] = useState(slot.breakfast?.options_text ?? '')
+  const [pickedOptions, setPickedOptions] = useState<string[]>([])
+  const [customInput, setCustomInput] = useState('')
+  const [lunchNotes, setLunchNotes] = useState('')
   const [mealId, setMealId] = useState(slot.breakfast?.meal_id ?? '')
-  const [routineEditor, setRoutineEditor] = useState<'breakfast' | string>('breakfast')
-  const [newItem, setNewItem] = useState('')
-  const [newItemRole, setNewItemRole] = useState<'main' | 'snack'>('main')
 
   const showFooter = session?.household.show_breakfast_lunch_on_week ?? true
   const breakfast = slot.breakfast ?? null
   const lunches = slot.lunches ?? []
-  const routinesQuery = useQuery({
-    queryKey: ['routines', 'card-editor'],
-    enabled: editorOpen,
-    queryFn: async () => {
-      const { data, error } = await api.GET('/api/v1/routines')
-      if (error) throw new Error(errorMessage(error))
-      return data ?? []
-    },
-  })
-  const matchingRoutines = (routinesQuery.data ?? []).filter(
-    (routine) =>
-      routine.is_active &&
-      routine.period === (routineEditor === 'breakfast' ? 'breakfast' : 'school_lunch') &&
-      (routineEditor === 'breakfast'
-        ? routine.person_id == null
-        : routine.person_id === (routineEditor === 'household' ? null : routineEditor)),
-  )
-  // Prefer the routine covering this card's day; fall back to any match so
-  // off-day edits still update the existing routine instead of duplicating it.
-  const selectedRoutine =
-    matchingRoutines.find((routine) => routine.active_days.includes(slot.day_of_week)) ??
-    matchingRoutines[0]
+  const customBreakfastOptions = session?.household.custom_breakfast_options ?? []
+  const customLunchOptions = session?.household.custom_lunch_options ?? []
 
   const invalidate = async () => {
     await queryClient.invalidateQueries({ queryKey: ['meal-plan'] })
@@ -360,32 +448,24 @@ function DayBreakfastLunchFooter({
       if (error) throw new Error(errorMessage(error))
     },
     onSuccess: async () => {
-      setEditorOpen(false)
+      setBreakfastOpen(false)
       await invalidate()
+      await refreshSession()
     },
   })
 
-  const updateRoutine = useMutation({
-    mutationFn: async ({ routine, items, period, personId, title }: {
-      routine: Schemas['RoutineTemplateOut'] | undefined
-      items: Schemas['RoutineItemIn'][]
-      period: 'breakfast' | 'school_lunch'
-      personId: string | null
-      title: string
-    }) => {
-      if (routine) {
-        const { error } = await api.PATCH('/api/v1/routines/{template_id}', {
-          params: { path: { template_id: routine.id } }, body: { items },
-        })
-        if (error) throw new Error(errorMessage(error))
-      } else {
-        const { error } = await api.POST('/api/v1/routines', {
-          body: { period, title, person_id: personId, active_days: [1, 2, 3, 4, 5], is_active: true, items },
-        })
-        if (error) throw new Error(errorMessage(error))
-      }
+  const saveLunch = useMutation({
+    mutationFn: async (body: Schemas['DayLunchUpdateRequest']) => {
+      const { error } = await api.PUT('/api/v1/meal-plans/{plan_id}/days/{day_of_week}/lunch', {
+        params: { path: { plan_id: plan.id, day_of_week: slot.day_of_week } },
+        body,
+      })
+      if (error) throw new Error(errorMessage(error))
     },
-    onSuccess: () => { setNewItem(''); void queryClient.invalidateQueries({ queryKey: ['routines', 'card-editor'] }) },
+    onSuccess: async () => {
+      await invalidate()
+      await refreshSession()
+    },
   })
 
   const cycleLunch = useMutation({
@@ -423,7 +503,88 @@ function DayBreakfastLunchFooter({
     onSettled: invalidate,
   })
 
+  const forgetCustomOption = useMutation({
+    mutationFn: async ({ key, value }: { key: 'breakfast' | 'lunch'; value: string }) => {
+      // Read the latest household first so options another member just added are kept.
+      const { data: fresh, error: loadError } = await api.GET('/api/v1/households/current')
+      if (loadError) throw new Error(errorMessage(loadError))
+      const current = (key === 'breakfast' ? fresh?.custom_breakfast_options : fresh?.custom_lunch_options) ?? []
+      const next = current.filter((option) => option.toLowerCase() !== value.toLowerCase())
+      const { error } = await api.PATCH('/api/v1/households/current', {
+        body:
+          key === 'breakfast'
+            ? { custom_breakfast_options: next }
+            : { custom_lunch_options: next },
+      })
+      if (error) throw new Error(errorMessage(error))
+    },
+    onSuccess: () => refreshSession(),
+  })
+
   if (!showFooter) return null
+
+  const openBreakfastEditor = () => {
+    setMode(breakfast?.mode ?? 'options')
+    // Saves join picks with ', ' and custom options never contain commas (the
+    // backend comma-splits them), so commas always separate top-level picks.
+    // Within each comma chunk, legacy '·'-joined fragments are split and
+    // greedily re-merged when they together form a remembered custom option.
+    const rawText = breakfast?.options_text ?? ''
+    const picks: string[] = []
+    const chunks = rawText
+      .split(',')
+      .map((chunk) => chunk.trim())
+      .filter(Boolean)
+    for (const chunk of chunks) {
+      const atoms = chunk
+        .split(/\s*·\s*/)
+        .map((option) => option.trim())
+        .filter(Boolean)
+      let index = 0
+      while (index < atoms.length) {
+        let merged = false
+        for (let len = Math.min(4, atoms.length - index); len > 1; len--) {
+          const candidate = atoms.slice(index, index + len).join(' · ')
+          if (customBreakfastOptions.some((option) => option.toLowerCase() === candidate.toLowerCase())) {
+            picks.push(candidate)
+            index += len
+            merged = true
+            break
+          }
+        }
+        if (!merged) {
+          picks.push(atoms[index]!)
+          index += 1
+        }
+      }
+    }
+    setPickedOptions(picks.filter(Boolean))
+    setMealId(breakfast?.meal_id ?? '')
+    setCustomInput('')
+    setLunchEditor(null)
+    setBreakfastOpen((open) => !open)
+  }
+
+  const toggleOption = (option: string) => {
+    setMode('options')
+    setPickedOptions((current) =>
+      current.some((entry) => entry.toLowerCase() === option.toLowerCase())
+        ? current.filter((entry) => entry.toLowerCase() !== option.toLowerCase())
+        : [...current, option],
+    )
+  }
+
+  const addCustomBreakfastOption = () => {
+    const trimmed = customInput.trim()
+    if (!trimmed) return
+    setMode('options')
+    setPickedOptions((current) =>
+      current.some((entry) => entry.toLowerCase() === trimmed.toLowerCase())
+        ? current
+        : [...current, trimmed],
+    )
+    setCustomInput('')
+  }
 
   const breakfastLabel =
     breakfast?.mode === 'skip'
@@ -434,105 +595,122 @@ function DayBreakfastLunchFooter({
 
   return (
     <div className="mt-3 border-t border-stone-200/70 pt-2.5 text-xs dark:border-stone-800" aria-label="Breakfast and school lunch">
-      {(
-        <div className="flex items-center gap-1.5 text-stone-600 dark:text-stone-400">
-          <span aria-hidden="true">☀</span>
-          <span className="font-semibold">Breakfast</span>
-          {breakfast == null ? (
-            <span className="muted truncate">—</span>
-          ) : breakfast.mode === 'prepared_meal' && breakfast.meal_id ? (
-            <Link
-              to={`/meals/${breakfast.meal_id}`}
-              state={{ backTo: '/', backLabel: 'Back to This Week' }}
-              className="truncate text-emerald-700 hover:underline dark:text-emerald-400"
-            >
-              {breakfastLabel}
-            </Link>
-          ) : (
-            <span className="truncate" title={breakfastLabel ?? undefined}>
-              {breakfastLabel}
-            </span>
-          )}
+      <div className="flex items-center gap-1.5 text-stone-600 dark:text-stone-400">
+        <span aria-hidden="true">☀</span>
+        <span className="font-semibold">Breakfast</span>
+        {breakfast == null ? (
           <button
             type="button"
-            className="ml-auto -my-1 inline-flex min-h-8 min-w-8 shrink-0 items-center justify-center rounded p-0.5 text-stone-400 hover:text-emerald-700 dark:hover:text-emerald-400"
-            aria-label={`Edit breakfast for ${DAY_NAMES[slot.day_of_week]}`}
-            aria-expanded={editorOpen}
+            className="muted truncate hover:text-emerald-700 dark:hover:text-emerald-400"
             disabled={disabled}
-            onClick={() => {
-              setMode(breakfast?.mode ?? 'options')
-              setOptionsText(breakfast?.options_text ?? '')
-              setMealId(breakfast?.meal_id ?? '')
-              setRoutineEditor('breakfast')
-              setEditorOpen((open) => !open)
-            }}
+            onClick={openBreakfastEditor}
           >
-            ✎
+            Add breakfast…
           </button>
-        </div>
-      )}
-      {editorOpen && routineEditor === 'breakfast' && (
+        ) : breakfast.mode === 'prepared_meal' && breakfast.meal_id ? (
+          <Link
+            to={`/meals/${breakfast.meal_id}`}
+            state={{ backTo: '/', backLabel: 'Back to This Week' }}
+            className="truncate text-emerald-700 hover:underline dark:text-emerald-400"
+          >
+            {breakfastLabel}
+          </Link>
+        ) : (
+          <button
+            type="button"
+            className="truncate hover:text-emerald-700 dark:hover:text-emerald-400"
+            title={breakfastLabel ?? undefined}
+            disabled={disabled}
+            onClick={openBreakfastEditor}
+          >
+            {breakfastLabel}
+          </button>
+        )}
+        <button
+          type="button"
+          className="ml-auto -my-1 inline-flex min-h-8 min-w-8 shrink-0 items-center justify-center rounded p-0.5 text-stone-400 hover:text-emerald-700 dark:hover:text-emerald-400"
+          aria-label={`Edit breakfast for ${DAY_NAMES[slot.day_of_week]}`}
+          aria-expanded={breakfastOpen}
+          disabled={disabled}
+          onClick={openBreakfastEditor}
+        >
+          ✎
+        </button>
+      </div>
+      {breakfastOpen && (
         <div className="mt-2 space-y-2 rounded-lg border border-stone-200 bg-stone-50 p-2 dark:border-stone-700 dark:bg-stone-900/60">
-          {routinesQuery.error && <p role="alert" className="error-banner">{routinesQuery.error.message}</p>}
-          <div className="flex gap-1" role="tablist" aria-label="Breakfast mode">
-            {(
-              [
-                ['options', 'Quick Options'],
-                ['prepared_meal', 'Prepared Meal'],
-                ['skip', 'Skip'],
-              ] as const
-            ).map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                role="tab"
-                aria-selected={mode === value}
-                className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
-                  mode === value
-                    ? 'bg-emerald-600 text-white'
-                    : 'bg-stone-200 text-stone-600 dark:bg-stone-800 dark:text-stone-300'
-                }`}
-                onClick={() => setMode(value)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          {mode === 'options' && (
-            <div className="space-y-1.5">
-              <input className="input py-1 text-xs" aria-label="Breakfast options" placeholder="Cereal, Oatmeal, Yogurt & Granola" value={optionsText} onChange={(event) => setOptionsText(event.target.value)} />
-              <div className="flex flex-wrap gap-1">
-                {(selectedRoutine?.items ?? []).map((item) => (
-                  <button key={item.id} type="button" className="rounded-full bg-white px-2 py-0.5 text-xs dark:bg-stone-800" onClick={() => selectedRoutine && updateRoutine.mutate({ routine: selectedRoutine, period: 'breakfast', personId: null, title: 'Weekday Breakfast', items: selectedRoutine.items.filter((current) => current.id !== item.id).map((current) => ({ display_name: current.display_name, quantity: current.quantity, unit: current.unit, category: current.category, default_store_id: current.default_store_id, item_role: current.item_role, per_occurrence: current.per_occurrence })) })}>{item.display_name} ×</button>
-                ))}
-              </div>
-              <div className="flex flex-wrap gap-1"><input className="input min-w-0 flex-1 basis-40 py-1 text-xs" aria-label="Add breakfast shopping item" placeholder="Add shopping item" value={newItem} onChange={(event) => setNewItem(event.target.value)} /><button type="button" className="btn btn-secondary px-2 py-0.5 text-xs" disabled={!newItem.trim() || updateRoutine.isPending || routinesQuery.isPending} onClick={() => updateRoutine.mutate({ routine: selectedRoutine, period: 'breakfast', personId: null, title: 'Weekday Breakfast', items: [...(selectedRoutine?.items ?? []).map((item) => ({ display_name: item.display_name, quantity: item.quantity, unit: item.unit, category: item.category, default_store_id: item.default_store_id, item_role: item.item_role, per_occurrence: item.per_occurrence })), { display_name: newItem.trim(), category: 'pantry', item_role: 'main', per_occurrence: false }] })}>Add</button></div>
-            </div>
-          )}
-          {mode === 'prepared_meal' && (
-            <select
-              className="input py-1 text-xs"
-              aria-label="Prepared breakfast meal"
-              value={mealId}
-              onChange={(event) => setMealId(event.target.value)}
+          <QuickOptionChips
+            presets={BREAKFAST_PRESETS}
+            customOptions={customBreakfastOptions}
+            selected={mode === 'options' ? pickedOptions : []}
+            disabled={disabled || saveBreakfast.isPending}
+            onToggle={toggleOption}
+            onForget={(option) => forgetCustomOption.mutate({ key: 'breakfast', value: option })}
+          />
+          <div className="flex flex-wrap gap-1">
+            <input
+              className="input min-w-0 flex-1 basis-40 py-1 text-xs"
+              aria-label="Breakfast options"
+              placeholder="Add custom option (remembered)…"
+              value={customInput}
+              onChange={(event) => setCustomInput(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault()
+                  addCustomBreakfastOption()
+                }
+              }}
+            />
+            <button
+              type="button"
+              className="btn btn-secondary px-2 py-0.5 text-xs"
+              disabled={!customInput.trim()}
+              onClick={addCustomBreakfastOption}
             >
-              <option value="">Pick a saved meal…</option>
+              Add
+            </button>
+          </div>
+          <div className="flex flex-wrap items-center gap-1">
+            <button
+              type="button"
+              aria-pressed={mode === 'skip'}
+              className={chipClass(mode === 'skip')}
+              disabled={disabled || saveBreakfast.isPending}
+              onClick={() => setMode((current) => (current === 'skip' ? 'options' : 'skip'))}
+            >
+              Skip
+            </button>
+            <select
+              className="input w-auto min-w-0 flex-1 py-1 text-xs"
+              aria-label="Prepared breakfast meal"
+              value={mode === 'prepared_meal' ? mealId : ''}
+              onChange={(event) => {
+                const value = event.target.value
+                setMealId(value)
+                setMode(value ? 'prepared_meal' : 'options')
+              }}
+            >
+              <option value="">Or pick a saved recipe…</option>
               {meals.map((item) => (
                 <option key={item.id} value={item.id}>
                   {item.title}
                 </option>
               ))}
             </select>
-          )}
+          </div>
           <div className="flex items-center gap-2">
             <button
               type="button"
               className="btn btn-primary px-2 py-0.5 text-xs"
-              disabled={saveBreakfast.isPending || (mode === 'prepared_meal' && !mealId)}
+              disabled={
+                saveBreakfast.isPending ||
+                (mode === 'prepared_meal' && !mealId) ||
+                (mode === 'options' && pickedOptions.length === 0)
+              }
               onClick={() =>
                 saveBreakfast.mutate({
                   mode,
-                  options_text: mode === 'options' ? optionsText || null : null,
+                  options_text: mode === 'options' ? pickedOptions.join(', ') || null : null,
                   meal_id: mode === 'prepared_meal' ? mealId : null,
                   reset_to_default: false,
                 })
@@ -545,9 +723,7 @@ function DayBreakfastLunchFooter({
                 type="button"
                 className="text-xs font-semibold text-emerald-700 hover:underline dark:text-emerald-400"
                 disabled={saveBreakfast.isPending}
-                onClick={() =>
-                  saveBreakfast.mutate({ mode: 'options', reset_to_default: true })
-                }
+                onClick={() => saveBreakfast.mutate({ mode: 'options', reset_to_default: true })}
               >
                 Reset to default
               </button>
@@ -558,6 +734,12 @@ function DayBreakfastLunchFooter({
               {saveBreakfast.error.message}
             </p>
           )}
+          <Link
+            className="inline-block text-xs font-semibold text-emerald-700 hover:underline dark:text-emerald-400"
+            to="/staples?tab=routines"
+          >
+            Manage weekly groceries →
+          </Link>
         </div>
       )}
       {lunches.length > 0 && (
@@ -586,56 +768,123 @@ function DayBreakfastLunchFooter({
                 onClick={() => cycleLunch.mutate({ personId: lunch.person_id, next })}
               >
                 {lunch.person_name}: {LUNCH_LABELS[lunchMode] ?? lunch.mode}
+                {lunch.notes ? ` · ${lunch.notes}` : ''}
               </button>
             )
           })}
-          <button type="button" className="ml-auto -my-1 inline-flex min-h-8 min-w-8 items-center justify-center rounded p-0.5 text-stone-400 hover:text-emerald-700" aria-label={`Edit lunches for ${DAY_NAMES[slot.day_of_week]}`} aria-expanded={editorOpen && routineEditor !== 'breakfast'} disabled={disabled} onClick={() => { setRoutineEditor(lunches[0]?.person_id ?? 'household'); setEditorOpen((open) => !open) }}>✎</button>
+          <button
+            type="button"
+            className="ml-auto -my-1 inline-flex min-h-8 min-w-8 items-center justify-center rounded p-0.5 text-stone-400 hover:text-emerald-700"
+            aria-label={`Edit lunches for ${DAY_NAMES[slot.day_of_week]}`}
+            aria-expanded={lunchEditor !== null}
+            disabled={disabled}
+            onClick={() => {
+              setBreakfastOpen(false)
+              setLunchNotes(lunches[0]?.notes ?? '')
+              setLunchEditor((current) =>
+                current === null ? (lunches[0]?.person_id ?? 'household') : null,
+              )
+            }}
+          >
+            ✎
+          </button>
         </div>
       )}
-      {editorOpen && routineEditor !== 'breakfast' && (() => {
-        const activeLunch = lunches.find((lunch) => (lunch.person_id ?? 'household') === routineEditor) ?? lunches[0]
+      {lunchEditor !== null && (() => {
+        const activeLunch =
+          lunches.find((lunch) => (lunch.person_id ?? 'household') === lunchEditor) ?? lunches[0]
         const personId = activeLunch?.person_id ?? null
         const personName = activeLunch?.person_name ?? 'Household'
-        const routineTitle = personId ? `${personName}'s School Lunch` : 'Household School Lunch'
-        const toPayload = (items: NonNullable<Schemas['RoutineTemplateOut']['items']>) =>
-          items.map((item) => ({
-            display_name: item.display_name,
-            quantity: item.quantity,
-            unit: item.unit,
-            category: item.category,
-            default_store_id: item.default_store_id,
-            item_role: item.item_role,
-            per_occurrence: item.per_occurrence,
-          }))
+        const selectLunchChip = (option: string) => {
+          setLunchNotes((current) => (current.toLowerCase() === option.toLowerCase() ? '' : option))
+        }
         return (
-        <div className="relative z-10 mt-2 space-y-2 rounded-lg border border-stone-200 bg-stone-50 p-2 dark:border-stone-700 dark:bg-stone-900/60">
-          <div className="flex flex-wrap gap-1" role="tablist" aria-label="Choose child">
-            {lunches.map((lunch) => (
-              <button key={lunch.person_id ?? 'household'} type="button" role="tab" aria-selected={routineEditor === (lunch.person_id ?? 'household')} className={`rounded-full px-2 py-0.5 text-xs font-semibold ${routineEditor === (lunch.person_id ?? 'household') ? 'bg-emerald-600 text-white' : 'bg-stone-200 dark:bg-stone-800'}`} onClick={() => setRoutineEditor(lunch.person_id ?? 'household')}>{lunch.person_name}</button>
-            ))}
+          <div className="relative z-10 mt-2 space-y-2 rounded-lg border border-stone-200 bg-stone-50 p-2 dark:border-stone-700 dark:bg-stone-900/60">
+            {lunches.length > 1 && (
+              <div className="flex flex-wrap gap-1" role="tablist" aria-label="Choose child">
+                {lunches.map((lunch) => (
+                  <button
+                    key={lunch.person_id ?? 'household'}
+                    type="button"
+                    role="tab"
+                    aria-selected={lunchEditor === (lunch.person_id ?? 'household')}
+                    className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
+                      lunchEditor === (lunch.person_id ?? 'household')
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-stone-200 dark:bg-stone-800'
+                    }`}
+                    onClick={() => {
+                      setLunchEditor(lunch.person_id ?? 'household')
+                      setLunchNotes(lunch.notes ?? '')
+                    }}
+                  >
+                    {lunch.person_name}
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="flex flex-wrap gap-1" aria-label={`${personName} lunch mode`}>
+              {(['pack', 'school_plus_snacks', 'off'] as const).map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
+                    activeLunch?.mode === value
+                      ? 'bg-sky-600 text-white'
+                      : 'bg-stone-200 dark:bg-stone-800'
+                  }`}
+                  disabled={disabled || cycleLunch.isPending}
+                  onClick={() => cycleLunch.mutate({ personId, next: value })}
+                >
+                  {LUNCH_LABELS[value]}
+                </button>
+              ))}
+            </div>
+            <QuickOptionChips
+              presets={LUNCH_PRESETS}
+              customOptions={customLunchOptions}
+              selected={lunchNotes ? [lunchNotes] : []}
+              disabled={disabled || saveLunch.isPending}
+              onToggle={selectLunchChip}
+              onForget={(option) => forgetCustomOption.mutate({ key: 'lunch', value: option })}
+            />
+            <div className="flex flex-wrap gap-1">
+              <input
+                className="input min-w-0 flex-1 basis-40 py-1 text-xs"
+                aria-label="Lunch option"
+                placeholder="Add custom lunch (remembered)…"
+                value={lunchNotes}
+                onChange={(event) => setLunchNotes(event.target.value)}
+              />
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                className="btn btn-primary px-2 py-0.5 text-xs"
+                disabled={saveLunch.isPending}
+                onClick={() =>
+                  saveLunch.mutate({
+                    person_id: personId,
+                    mode: (activeLunch?.mode as LunchMode) ?? 'pack',
+                    notes: lunchNotes.trim() || null,
+                  })
+                }
+              >
+                Save
+              </button>
+            </div>
+            {saveLunch.error && (
+              <p role="alert" className="error-banner">
+                {saveLunch.error.message}
+              </p>
+            )}
+            <Link
+              className="inline-block text-xs font-semibold text-emerald-700 hover:underline dark:text-emerald-400"
+              to="/staples?tab=routines"
+            >
+              Manage weekly groceries →
+            </Link>
           </div>
-          <div className="flex flex-wrap gap-1" aria-label={`${personName} lunch mode`}>
-            {(['pack', 'school_plus_snacks', 'off'] as const).map((value) => (
-              <button key={value} type="button" className={`rounded-full px-2 py-0.5 text-xs font-semibold ${activeLunch?.mode === value ? 'bg-sky-600 text-white' : 'bg-stone-200 dark:bg-stone-800'}`} disabled={disabled || cycleLunch.isPending} onClick={() => cycleLunch.mutate({ personId, next: value })}>{LUNCH_LABELS[value]}</button>
-            ))}
-          </div>
-          <p className="muted text-xs">Items added here automatically populate your weekly Shopping List based on each kid&apos;s Pack vs. School + snacks days.</p>
-          <div className="flex flex-wrap gap-1">
-            {(selectedRoutine?.items ?? []).map((item) => (
-              <button key={item.id} type="button" className="rounded-full bg-white px-2 py-0.5 text-xs dark:bg-stone-800" onClick={() => selectedRoutine && updateRoutine.mutate({ routine: selectedRoutine, period: 'school_lunch', personId, title: routineTitle, items: toPayload(selectedRoutine.items.filter((current) => current.id !== item.id)) })}>{item.display_name} · {item.item_role === 'main' ? 'Main' : 'Snack'} ×</button>
-            ))}
-          </div>
-          <div className="flex flex-wrap gap-1">
-            <input className="input min-w-0 flex-1 basis-40 py-1 text-xs" aria-label="Lunch shopping item" placeholder="Peanut butter, Sandwich bread, Apples" value={newItem} onChange={(event) => setNewItem(event.target.value)} />
-            <select className="input w-auto py-1 text-xs" aria-label="Lunch item role" value={newItemRole} onChange={(event) => setNewItemRole(event.target.value as 'main' | 'snack')}>
-              <option value="main">Main (Pack)</option>
-              <option value="snack">Snack (Pack & School)</option>
-            </select>
-            <button type="button" className="btn btn-secondary px-2 py-0.5 text-xs" disabled={!newItem.trim() || updateRoutine.isPending || routinesQuery.isPending} onClick={() => updateRoutine.mutate({ routine: selectedRoutine, period: 'school_lunch', personId, title: routineTitle, items: [...toPayload(selectedRoutine?.items ?? []), { display_name: newItem.trim(), category: 'pantry', item_role: newItemRole, per_occurrence: false }] })}>Add</button>
-          </div>
-          {updateRoutine.error && <p role="alert" className="error-banner">{updateRoutine.error.message}</p>}
-          <Link className="inline-block text-xs font-semibold text-emerald-700 hover:underline dark:text-emerald-400" to="/staples?tab=routines">Manage all routines →</Link>
-        </div>
         )
       })()}
     </div>

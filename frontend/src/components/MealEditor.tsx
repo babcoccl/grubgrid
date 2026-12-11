@@ -389,7 +389,7 @@ export function MealEditor({
         <p role="alert" className="error-banner mt-4">{validationError ?? save.error?.message}</p>
       )}
       {meal.enrichment_status === 'pending' && (
-        <p className="muted mt-4 text-sm">AI enrichment is still running — save will be enabled once it finishes so you don't overwrite fresh ingredients.</p>
+        <p className="muted mt-4 text-sm">This recipe is still finishing up — saving will unlock in a moment.</p>
       )}
       <div className="mt-4 flex justify-end gap-2">
         <button type="button" className="btn btn-secondary" onClick={onCancel}>Cancel</button>

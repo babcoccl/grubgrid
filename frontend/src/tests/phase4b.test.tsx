@@ -321,7 +321,7 @@ describe('phase 4b meal photography', () => {
     })
     renderApp('/meals')
 
-    await screen.findByText(/Legacy stock photos are still cached on 1 meal/)
+    await screen.findByText(/1 meal\(s\) still have older stock photos/)
     await user.click(screen.getByRole('button', { name: 'Replace with recipe photos' }))
     await waitFor(() =>
       expect(calls.some((call) => call.route === 'POST /api/v1/meals/photos/refresh')).toBe(true),

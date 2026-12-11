@@ -532,6 +532,17 @@
             "title": "Mode",
             "type": "string"
           },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
           "person_id": {
             "anyOf": [
               {
@@ -1344,6 +1355,22 @@
             "title": "Appliances",
             "type": "array"
           },
+          "custom_breakfast_options": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 12,
+            "title": "Custom Breakfast Options",
+            "type": "array"
+          },
+          "custom_lunch_options": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 12,
+            "title": "Custom Lunch Options",
+            "type": "array"
+          },
           "default_dinners_per_week": {
             "title": "Default Dinners Per Week",
             "type": "integer"
@@ -2023,6 +2050,36 @@
               }
             ],
             "title": "Confirm Allergies"
+          },
+          "custom_breakfast_options": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 12,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Breakfast Options"
+          },
+          "custom_lunch_options": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 12,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Lunch Options"
           },
           "default_dinners_per_week": {
             "anyOf": [

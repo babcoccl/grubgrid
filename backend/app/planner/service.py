@@ -1,5 +1,6 @@
 import uuid
 from datetime import UTC, datetime, timedelta
+from typing import Literal
 
 from fastapi import HTTPException, status
 from sqlalchemy import func, select, update
@@ -55,6 +56,54 @@ async def get_plan_or_404(
     if plan is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Meal plan not found")
     return plan
+
+
+DEFAULT_BREAKFAST_OPTIONS = {
+    "cereal",
+    "oatmeal",
+    "eggs & toast",
+    "yogurt & fruit",
+    "pancakes / waffles",
+    "smoothies",
+    "bagels",
+}
+DEFAULT_LUNCH_OPTIONS = {
+    "sandwiches",
+    "leftovers",
+    "wraps",
+    "snack box",
+    "soup & crackers",
+    "salad",
+    "mac & cheese",
+}
+
+
+def _remember_custom_option(
+    household: Household | None,
+    key: Literal["custom_breakfast_options", "custom_lunch_options"],
+    value: str | None,
+    defaults: set[str],
+) -> None:
+    if household is None or value is None:
+        return
+    settings_json = dict(household.settings_json or {})
+    existing = settings_json.get(key, [])
+    if not isinstance(existing, list):
+        existing = []
+    existing = [str(item) for item in existing]
+    changed = False
+    for segment in value.split(","):
+        trimmed = " ".join(segment.split())
+        if not trimmed or len(trimmed) > 60:
+            continue
+        lowered = trimmed.lower()
+        if lowered in defaults or lowered in {item.lower() for item in existing}:
+            continue
+        existing.append(trimmed)
+        changed = True
+    if changed:
+        settings_json[key] = existing[-12:]
+        household.settings_json = settings_json
 
 
 async def get_slot_or_404(
@@ -254,6 +303,7 @@ async def _load_day_footer_data(
                     person_name=person.name if person is not None else "Lunch",
                     mode=mode,
                     summary=summary,
+                    notes=row.notes if row is not None else None,
                     is_override=is_override,
                 )
 
@@ -754,6 +804,11 @@ async def update_day_breakfast(
         existing.mode = data.mode
         existing.options_text = options_text
         existing.meal_id = meal_id
+    if data.mode == "options" and options_text:
+        household = await db.scalar(select(Household).where(Household.id == ctx.household_id))
+        _remember_custom_option(
+            household, "custom_breakfast_options", options_text, DEFAULT_BREAKFAST_OPTIONS
+        )
     await db.commit()
 
 
@@ -799,6 +854,11 @@ async def update_day_lunch(
         db.add(existing)
     else:
         existing.mode = data.mode
-        if data.notes is not None:
+        if "notes" in data.model_fields_set:
             existing.notes = data.notes
+    if data.notes:
+        household = await db.scalar(select(Household).where(Household.id == ctx.household_id))
+        _remember_custom_option(
+            household, "custom_lunch_options", data.notes, DEFAULT_LUNCH_OPTIONS
+        )
     await db.commit()

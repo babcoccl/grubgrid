@@ -203,14 +203,29 @@ async def _set_enrichment_notice(
 
 
 def _enrichment_user_prompt(
-    title: str | None, raw_input: str | None, scraped_text: str = ""
+    title: str | None,
+    raw_input: str | None,
+    scraped_text: str = "",
+    *,
+    enable_kid_forks: bool = True,
 ) -> str:
+    kid_forks_instruction = (
+        "Always provide a concise, dish-specific kid_variation_notes tip (under 140 "
+        "characters) explaining an easy parallel kid-friendly tweak for THIS exact meal "
+        "(e.g., holding back sauce/glaze, keeping veggies separate, mild seasoning, or "
+        "plain pasta/rice/protein on the side). Never repeat generic boilerplate and only "
+        "set null if the dish is already completely plain for kids."
+        if enable_kid_forks
+        else "Set kid_variation_notes to null (kid variations are disabled for this household)."
+    )
     return (
         "Extract a practical family meal into structured JSON. If the user provides only "
         "a short dish name (e.g. 'Beef tacos', 'Cheese burgers', 'Spaghetti'), expand it "
         "into a practical, realistic family-of-5 weeknight dinner with typical grocery "
         "ingredients, sensible prep/cook minutes, simple components, and a helpful "
-        "kid_variation_notes suggestion (such as holding back seasoning/sauce). If the "
+        "kid_variation_notes suggestion (such as holding back seasoning/sauce). "
+        + kid_forks_instruction
+        + " If the "
         "user provides specific sides, shortcuts (e.g. frozen Spanish rice), or kid tweaks, "
         "preserve every detail they gave. Provide `description`: one concise, appetizing "
         "sentence describing what the finished dish is (main protein/base, flavors, sides)—NOT "
@@ -455,6 +470,7 @@ async def _enrich_meal_task(
         preferred_recipe_sites = (
             list(household.preferred_recipe_sites) if household is not None else []
         )
+        enable_kid_forks = household.enable_kid_forks if household is not None else True
         preserve_clipped_metadata = (
             meal.enrichment_skip_url_fetch
             and meal.source_type == "recipe_url"
@@ -504,7 +520,9 @@ async def _enrich_meal_task(
                 f"\nScraped cook minutes: {scraped.cook_minutes}"
                 f"\nFallback page text: {(scraped.fallback_text or '')[:2000]}"
             )
-        user_prompt = _enrichment_user_prompt(title, raw_input, scraped_text)
+        user_prompt = _enrichment_user_prompt(
+            title, raw_input, scraped_text, enable_kid_forks=enable_kid_forks
+        )
         result = await llm.complete_json(
             system_prompt=(
                 "You are SupperGrid's meal enrichment parser. Return only practical structured "
@@ -626,7 +644,14 @@ async def _enrich_meal_task(
                 total_minutes=total_minutes,
                 cooking_methods=result.tags.cooking_methods,
             )
-            meal.kid_variation_notes = result.kid_variation_notes
+            user_requested_kid_tweak = bool(
+                raw_input
+                and re.search(r"\b(kid|child|toddler|baby|infant)s?\b", raw_input, re.IGNORECASE)
+            )
+            if enable_kid_forks or user_requested_kid_tweak:
+                meal.kid_variation_notes = result.kid_variation_notes
+            else:
+                meal.kid_variation_notes = None
             existing_tags = meal.tags if isinstance(meal.tags, dict) else {}
             tag_data = result.tags.model_dump()
             summary = valid_recipe_summary_text(result.description) or valid_recipe_summary_text(

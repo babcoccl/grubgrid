@@ -30,16 +30,16 @@ export function WeekGenerationProgress({ planning, meals }: Props) {
   const stages: { key: string; title: string; detail: string; status: StageStatus }[] = [
     {
       key: 'plan',
-      title: 'Planning your weekly lineup',
-      detail: 'Matching your household profile, favorites, local deals & web recipes…',
+      title: "Picking this week\u2019s dinners",
+      detail: 'Balancing your favorites, weekly deals, and new ideas…',
       status: stage1,
     },
     {
       key: 'recipes',
-      title: 'Writing full recipes & matching dish photos',
+      title: 'Writing recipes',
       detail:
         stage2 === 'waiting'
-          ? 'Waiting for your weekly lineup…'
+          ? 'Preparing recipes…'
           : stage2 === 'done'
             ? `Preparing recipes: ${meals.length} recipes ready.`
             : stage2 === 'failed'

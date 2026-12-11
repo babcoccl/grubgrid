@@ -236,7 +236,7 @@ describe('meals library', () => {
     }))
     renderApp('/meals')
 
-    expect(await screen.findByText('Enriching with AI…')).toBeInTheDocument()
+    expect(await screen.findByText('Writing recipe…')).toBeInTheDocument()
     expect(screen.getByText('AI enrich failed')).toBeInTheDocument()
     expect(screen.getByText(/403 Forbidden/)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Retry' }))

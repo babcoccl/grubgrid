@@ -312,6 +312,14 @@ async def update_household(
         settings_json = dict(household.settings_json or {})
         settings_json["show_breakfast_lunch_on_week"] = data.show_breakfast_lunch_on_week
         household.settings_json = settings_json
+    if data.custom_breakfast_options is not None:
+        settings_json = dict(household.settings_json or {})
+        settings_json["custom_breakfast_options"] = data.custom_breakfast_options
+        household.settings_json = settings_json
+    if data.custom_lunch_options is not None:
+        settings_json = dict(household.settings_json or {})
+        settings_json["custom_lunch_options"] = data.custom_lunch_options
+        household.settings_json = settings_json
     if data.confirm_allergies:
         household.allergies_confirmed_at = datetime.now(UTC)
     await db.commit()

@@ -224,8 +224,8 @@ describe('weekly meal planner', () => {
 
     // animated step-by-step progress view shows live meal titles while recipes are pending
     const progress = await screen.findByRole('status', { name: 'Planning this week' })
-    expect(progress).toHaveTextContent('Planning your weekly lineup')
-    expect(progress).toHaveTextContent('Writing full recipes & matching dish photos')
+    expect(progress).toHaveTextContent('Picking this week')
+    expect(progress).toHaveTextContent('Writing recipes')
     expect(progress).toHaveTextContent('Sheet Pan Chicken')
     expect(progress).toHaveTextContent('1 of 2 ready')
 
@@ -518,8 +518,8 @@ describe('weekly meal planner', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Plan My Week' }))
     const status = await screen.findByRole('status', { name: 'Planning this week' })
-    expect(status).toHaveTextContent('Planning your weekly lineup')
-    expect(status).toHaveTextContent('Writing full recipes & matching dish photos')
+    expect(status).toHaveTextContent('Picking this week')
+    expect(status).toHaveTextContent('Writing recipes')
     expect(container.querySelectorAll('.skeleton-shimmer')).toHaveLength(0)
 
     finishGenerate()

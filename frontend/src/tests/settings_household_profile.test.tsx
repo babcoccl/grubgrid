@@ -108,7 +108,7 @@ function renderSettings() {
 }
 
 describe('settings preferred cuisines and household profile', () => {
-  it('toggles cuisines, renders the profile brief and JSON contract, and rebuilds', async () => {
+  it('toggles cuisines, renders the profile brief and advanced details, and refreshes', async () => {
     const user = userEvent.setup()
     let currentProfile = profile
     const calls = mockApi({
@@ -148,11 +148,11 @@ describe('settings preferred cuisines and household profile', () => {
     expect(screen.getByText('Use fast oven dinners with shared ingredients.')).toBeInTheDocument()
     expect(screen.getByText('easy italian baked chicken dinner')).toBeInTheDocument()
 
-    await user.click(screen.getByText('View JSON contract'))
+    await user.click(screen.getByText('View profile details (advanced)'))
     expect(screen.getByText(/"schema_version": 1/)).toBeInTheDocument()
     expect(screen.getByText(/"pantry_on_hand"/)).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'Rebuild Profile' }))
+    await user.click(screen.getByRole('button', { name: 'Refresh profile' }))
     await waitFor(() =>
       expect(calls.some((call) => call.route === 'POST /api/v1/households/profile/generate')).toBe(true),
     )

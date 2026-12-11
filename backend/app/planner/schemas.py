@@ -187,6 +187,7 @@ class DayPersonLunchOut(BaseModel):
     person_name: str
     mode: Literal["pack", "school_plus_snacks", "off"]
     summary: str | None = None
+    notes: str | None = None
     is_override: bool = False
 
 
