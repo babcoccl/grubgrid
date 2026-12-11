@@ -422,8 +422,8 @@ def _choice_view(
     return {
         "day_of_week": day,
         "kind": kind,
-        "title": title,
-        "brief_description": description,
+        "title": _redact(str(title)),
+        "brief_description": _redact(description) if description is not None else None,
         "source_url_is_candidate": bool(
             kind == "new" and source_url and source_url in discovery.allowed_urls
         ),
@@ -431,7 +431,9 @@ def _choice_view(
         "format": _format(text),
         "cuisine": _cuisine(text, tags),
         "hard_allergen_hit": bool(PEANUT_ALLERGEN.search(text)),
-        "reasoning_badge": choice.reasoning_badge,
+        "reasoning_badge": _redact(choice.reasoning_badge)
+        if choice.reasoning_badge is not None
+        else None,
     }
 
 
