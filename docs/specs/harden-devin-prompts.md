@@ -10,6 +10,7 @@
 | **2** | `HARDEN-2` | `docs/specs/harden-2-frontend-mobile-a11y-and-ux-hardening.md` | `feat/harden-2-frontend-mobile-a11y-and-ux-hardening` | **Lite** | No *(100% offline Vitest + Playwright E2E)* |
 | **3** | `HARDEN-3` | `docs/specs/harden-3-planner-warnings-and-llm-throughput.md` | `feat/harden-3-planner-warnings-and-llm-throughput` | **Lite** | No *(100% offline pytest + E2E; tiny backend/config polish)* |
 | **4** | `HARDEN-4` | `docs/specs/harden-4-planner-fallback-references-and-compact-cards.md` | `feat/harden-4-planner-fallback-and-compact-cards` | **Lite** | No *(100% offline pytest + vitest + E2E; zero migrations)* |
+| **5** | `HARDEN-5` | `docs/specs/harden-5-enrichment-steps-guard-and-fallback.md` | `fix/harden-5-enrichment-steps-regression` | **Lite** | No *(100% offline pytest + vitest + E2E; zero migrations)* |
 
 ---
 
@@ -171,4 +172,46 @@ Inspect `git diff main...HEAD` line by line and verify:
 1. Push branch `feat/harden-4-planner-fallback-and-compact-cards` and open a Pull Request targeting `main`.
 2. **DO NOT merge the Pull Request into `main`.** Leave it open for human review and approval.
 3. Include in the PR description: summary of fixes across planner fallback, reference/favorite auto-backfill, and compact card feedback, plus all quality gate results.
+```
+
+---
+
+## Prompt 5 — Launch `HARDEN-5` (Regression Fix: Guaranteed Recipe Steps & Clean Fallback UI)
+
+```markdown
+Repository: babcoccl/grubgrid
+Spec ID: HARDEN-5
+Model Mode: Lite
+Skills to use when appropriate: caveman, caveman-compress, rtk, ponytail
+
+## Task
+Implement Spec ID `HARDEN-5` defined in:
+- Spec: `docs/specs/harden-5-enrichment-steps-guard-and-fallback.md`
+
+Before writing any code, read:
+1. `AGENTS.md` (repository guardrails, multi-tenancy invariants, and required quality gates)
+2. `docs/specs/harden-5-enrichment-steps-guard-and-fallback.md` (authoritative root cause, schema/prompt fixes, and UI fallback spec)
+
+## Strict Execution & Delivery Rules
+1. Start from the latest `main` branch (AFTER `PLANNER-2` is merged, at Alembic `0022`) and create a new branch named:
+   `fix/harden-5-enrichment-steps-regression`
+2. NEVER commit or push directly to `main`.
+3. **Zero Alembic migrations** and **zero OpenAPI schema changes**.
+4. Implement all three fixes strictly as specified:
+   - **Structural Enforcement on `MealEnrichmentResult` (`backend/app/meals/enrichment.py`):** Remove `default_factory=list` from `components` and `ingredients` and enforce `min_length=1` so both appear in JSON Schema `"required"`; add `@model_validator(mode="after")` requiring at least one `role == "main"` component and non-empty `instructions` (`>= 15` chars) on every `role == "main"` / `prep_style == "from_scratch"` component. Update `default_meal_enrichment_fixture()` in `backend/app/core/deps.py` (and any affected test fixtures) so fixtures include real numbered instructions.
+   - **Fix `complete_dinner_instruction` Ambiguity (`backend/app/meals/enrichment.py`):** Remove `"keep it as-is"` wording and explicitly instruct the LLM to ALWAYS output full ingredients and numbered cooking steps in `components` even for all-in-one meals, only adding extra `role='side'` components when a main dish lacks a vegetable or starch.
+   - **Clean `MealDetailPage.tsx` Fallback:** Never leak raw `"AI-planned meal brief:"` text under `"Kitchen Notes"`; when `components.length === 0` and `raw_input` is an internal brief, show a plain-English message with a 1-click `Write full recipe` button wired to `enrich.mutate()` (while keeping `Kitchen Notes` for real user-written notes).
+5. Keep all tests 100% offline and pass EVERY quality gate in `AGENTS.md` (backend, frontend, extension, and `scripts/run_e2e.sh` 31/31 green!).
+
+## Mandatory Self-Review Before Opening PR
+Inspect `git diff main...HEAD` line by line and verify:
+- [ ] `MealEnrichmentResult.model_json_schema()["required"]` includes both `"components"` and `"ingredients"`; empty components or blank main-component instructions raise `ValidationError`.
+- [ ] `"keep it as-is"` is removed from `_enrichment_user_prompt()`.
+- [ ] `MealDetailPage.tsx` never renders `"AI-planned meal brief:"` under `"Kitchen Notes"` and offers a working `Write full recipe` button when steps are missing.
+- [ ] Zero Alembic migrations, zero secrets or personal data, and all backend (`ruff`, `mypy`, `pytest`), frontend (`lint`, `typecheck`, `test`, `build`), extension, and 31/31 Playwright E2E checks pass cleanly.
+
+## Pull Request Output
+1. Push branch `fix/harden-5-enrichment-steps-regression` and open a Pull Request targeting `main`.
+2. **DO NOT merge the Pull Request into `main`.** Leave it open for human review and approval.
+3. Include in the PR description: root-cause summary, schema/prompt/UI changes, and all quality gate + E2E results.
 ```
