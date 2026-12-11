@@ -888,9 +888,14 @@ _NON_DINNER_RE = re.compile(
     r"salsa recipe|bites)\b",
     re.IGNORECASE,
 )
-_DINNER_ENTREE_CUES_RE = re.compile(
-    r"\b(?:meatloaf|chicken pot pie|shepherd'?s pie|flatbread pizza)\b|"
+_SAVORY_DINNER_CUES_RE = re.compile(
+    r"\b(?:meatloaf|chicken pot pie|shepherd'?s pie|savory|flatbread pizza|"
+    r"(?:fried\s+)?chicken\s+(?:and|with)\s+waffles|waffles\s+with\s+(?:fried\s+)?chicken)\b|"
     r"\b(?:steak|salmon|chicken) bites\b.*\b(?:potatoes?|rice|bowl|veggie|dinner|skillet)\b",
+    re.IGNORECASE,
+)
+_SAVORY_ENTREE_BASE_RE = re.compile(
+    r"(?:muffins?|pancakes?|waffles?)",
     re.IGNORECASE,
 )
 _CONDIMENT_FLAVORING_RE = re.compile(
@@ -922,9 +927,16 @@ def _is_non_dinner_candidate(title: str, url: str, scraped: ScrapedRecipe | None
     )
     if _HARD_NON_DINNER_RE.search(text):
         return True
-    if _DINNER_ENTREE_CUES_RE.search(text):
+    cue_matches = list(_SAVORY_DINNER_CUES_RE.finditer(text))
+    if any(match.group(0).lower() != "savory" for match in cue_matches):
         return False
     matches = list(_NON_DINNER_RE.finditer(text))
+    if (
+        matches
+        and any(match.group(0).lower() == "savory" for match in cue_matches)
+        and all(_SAVORY_ENTREE_BASE_RE.fullmatch(match.group(0)) for match in matches)
+    ):
+        return False
     flavoring_text = " ".join(
         value
         for value in (
