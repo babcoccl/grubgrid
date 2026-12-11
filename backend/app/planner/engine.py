@@ -866,13 +866,16 @@ _DINNER_CATEGORY_CUES_RE = re.compile(
     r"\b(?:main|dinner|entree|entrée|supper)\b",
     re.IGNORECASE,
 )
+_HARD_NON_DINNER_TERMS = (
+    r"appetizers?|snacks?|finger foods?|party dips?|cheese balls?|crostini|bruschetta|"
+    r"mozzarella sticks?|jalape[nñ]o poppers?|corn ?dogs?|pizza rolls?|pretzel bites?|"
+    r"deviled eggs?|party mix|trail mix|spinach artichoke dip|cheese dip|dip recipe"
+)
+_HARD_NON_DINNER_RE = re.compile(rf"\b(?:{_HARD_NON_DINNER_TERMS})\b", re.IGNORECASE)
 _NON_DINNER_RE = re.compile(
-    r"\b(?:sourdough bread|banana bread|bread recipe|cake|cupcakes?|cookies?|brownies?|"
-    r"cheesecake|pie crust|frosting|icing|muffins?|pancakes?|waffles?|smoothie|milkshake|"
-    r"cocktail|margarita|lemonade|granola|appetizers?|snacks?|finger foods?|party dips?|"
-    r"cheese balls?|crostini|bruschetta|mozzarella sticks?|jalape[nñ]o poppers?|"
-    r"corn ?dogs?|pizza rolls?|pretzel bites?|deviled eggs?|party mix|trail mix|"
-    r"spinach artichoke dip|cheese dip|dip recipe|guacamole|hummus|salsa recipe|"
+    rf"\b(?:{_HARD_NON_DINNER_TERMS}|sourdough bread|banana bread|bread recipe|cake|cupcakes?|"
+    r"cookies?|brownies?|cheesecake|pie crust|frosting|icing|muffins?|pancakes?|waffles?|"
+    r"smoothie|milkshake|cocktail|margarita|lemonade|granola|guacamole|hummus|salsa recipe|"
     r"seasoning mix|spice rub|salad dressing|marinade|gravy recipe|bites)\b",
     re.IGNORECASE,
 )
@@ -901,6 +904,8 @@ def _is_non_dinner_candidate(title: str, url: str, scraped: ScrapedRecipe | None
         )
         if value
     )
+    if _HARD_NON_DINNER_RE.search(text):
+        return True
     if _SAVORY_DINNER_CUES_RE.search(text):
         return False
     return bool(_NON_DINNER_RE.search(text))
