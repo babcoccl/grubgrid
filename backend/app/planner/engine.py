@@ -934,13 +934,15 @@ _ENTREE_IN_FLAVORING_RE = re.compile(
 def _has_uncovered_flavoring_head(head_text: str) -> bool:
     if _COATED_ENTREE_RE.search(head_text):
         return False
+    head_end = len(head_text.rstrip())
     strong_cue_spans = [
         match.span()
         for match in _SAVORY_DINNER_CUES_RE.finditer(head_text)
         if match.group(0).lower() != "savory"
     ]
     return any(
-        _CONDIMENT_FLAVORING_RE.fullmatch(match.group(0))
+        match.end() == head_end
+        and _CONDIMENT_FLAVORING_RE.fullmatch(match.group(0))
         and not any(
             start <= match.start() and match.end() <= end for start, end in strong_cue_spans
         )
