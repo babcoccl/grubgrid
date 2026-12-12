@@ -1596,7 +1596,7 @@ export function WeeklyPlanSection() {
       {planQuery.error && <p role="alert" className="error-banner mt-4">{planQuery.error.message}</p>}
 
       {showGenerationProgress ? (
-        <WeekGenerationProgress planning={generate.isPending} meals={generationMeals} />
+        <WeekGenerationProgress planning={generate.isPending} meals={generate.isPending ? [] : generationMeals} />
       ) : planQuery.isPending ? (
         <p className="muted mt-5">Loading this week…</p>
       ) : plan ? (

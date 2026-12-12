@@ -535,6 +535,36 @@ describe('weekly meal planner', () => {
     expect(await screen.findByText('Sheet Pan Chicken')).toBeInTheDocument()
   })
 
+  it('clears prior week meals from step 2 while regeneration is planning', async () => {
+    const user = userEvent.setup()
+    let finishGenerate!: () => void
+    const gate = new Promise<void>((resolve) => {
+      finishGenerate = resolve
+    })
+    const generated = makePlan()
+    mockApi({
+      ...baseRoutes(makePlan()),
+      'POST /api/v1/meal-plans/generate': async () => {
+        await gate
+        return { status: 201, body: generated }
+      },
+    })
+    renderApp()
+
+    expect(await screen.findByRole('article', { name: 'Monday dinner' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Regenerate Week' }))
+    const status = await screen.findByRole('status', { name: 'Planning this week' })
+
+    expect(status).toHaveTextContent('Picking this week')
+    expect(status).toHaveTextContent('Preparing recipes…')
+    expect(within(status).queryByText('Taco Night')).not.toBeInTheDocument()
+    expect(within(status).queryByText('Sheet Pan Chicken')).not.toBeInTheDocument()
+    expect(within(status).queryByText(/\d+ of \d+ ready/)).not.toBeInTheDocument()
+
+    finishGenerate()
+    expect(await screen.findByText('Sheet Pan Chicken')).toBeInTheDocument()
+  })
+
   it('shows skipped nights in a compact editable strip below planned dinners', async () => {
     mockApi(baseRoutes(makePlan()))
     renderApp()

@@ -30,10 +30,16 @@ function timeLabel(meal: Meal) {
 }
 
 function statusPillClass(status: string) {
-  if (status === 'candidate') return 'bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300'
-  if (status === 'archived') return 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+  if (status === 'active') return 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
   if (status === 'blocked') return 'bg-red-100 text-red-800 dark:bg-red-950/60 dark:text-red-300'
   return 'bg-stone-100 text-stone-700 dark:bg-stone-800 dark:text-stone-300'
+}
+
+function statusPillLabel(status: string) {
+  if (status === 'active') return 'Favorite'
+  if (status === 'blocked') return 'Blocked'
+  if (status === 'archived') return 'Archived'
+  return null
 }
 
 function prepStyleClass(style: string) {
@@ -426,7 +432,9 @@ export function MealDetailPage() {
                     {titleCase(meal.tags.effort_level)}
                   </span>
                 )}
-                <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${statusPillClass(meal.status)}`}>{titleCase(meal.status)}</span>
+                {statusPillLabel(meal.status) && (
+                  <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${statusPillClass(meal.status)}`}>{statusPillLabel(meal.status)}</span>
+                )}
                 <SafetyBadge safety={meal.safety} />
               </div>
             </div>

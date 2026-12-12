@@ -57,7 +57,7 @@ export function WeekGenerationProgress({ planning, meals }: Props) {
             <LoaderCircle className="size-7 motion-safe:animate-spin" aria-hidden="true" />
           </div>
           <h3 className="text-xl font-semibold">Planning this week</h3>
-          <p className="muted mt-1 text-sm">Watch SupperGrid assemble your dinners, recipes, and dish photos.</p>
+          <p className="muted mt-1 text-sm">Getting your dinners and recipes ready.</p>
         </div>
 
         <ol className="mt-5 space-y-3">
@@ -69,10 +69,10 @@ export function WeekGenerationProgress({ planning, meals }: Props) {
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h4 className="text-sm font-semibold">{stage.title}</h4>
-                  {stage.key === 'recipes' && meals.length > 0 && <span className="muted text-xs">{ready} of {meals.length} ready</span>}
+                  {stage.key === 'recipes' && !planning && meals.length > 0 && <span className="muted text-xs">{ready} of {meals.length} ready</span>}
                 </div>
                 <p className="muted mt-0.5 text-xs">{stage.detail}</p>
-                {stage.key === 'recipes' && meals.length > 0 && (
+                {stage.key === 'recipes' && !planning && meals.length > 0 && (
                   <ul className="mt-2 space-y-1.5">
                     {meals.map((meal) => (
                       <li key={meal.id} className="flex min-w-0 items-center gap-2 text-sm">
