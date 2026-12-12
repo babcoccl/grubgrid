@@ -54,7 +54,11 @@ def default_meal_enrichment_fixture() -> dict[str, object]:
                 "role": "main",
                 "name": "Family dinner",
                 "prep_style": "from_scratch",
-                "instructions": None,
+                "instructions": (
+                    "1. Season chicken and cook in a skillet over medium-high heat for "
+                    "6–7 minutes per side until internal temperature reaches 165°F. "
+                    "2. Rest 5 minutes, slice, and serve."
+                ),
                 "recipe_url": None,
             }
         ],

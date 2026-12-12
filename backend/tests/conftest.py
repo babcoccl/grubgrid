@@ -97,7 +97,11 @@ def meal_enrichment_fixture() -> dict[str, object]:
                 "role": "main",
                 "name": "Seasoned taco beef",
                 "prep_style": "from_scratch",
-                "instructions": "Brown and season.",
+                "instructions": (
+                    "1. Brown beef in a skillet over medium-high heat for 8 minutes, "
+                    "breaking it into crumbles. 2. Stir in seasoning and simmer until "
+                    "the beef reaches 160°F."
+                ),
                 "recipe_url": None,
             },
             {
@@ -111,7 +115,7 @@ def meal_enrichment_fixture() -> dict[str, object]:
                 "role": "kid_fork",
                 "name": "Plain beef tacos",
                 "prep_style": "from_scratch",
-                "instructions": "Use reserved plain beef.",
+                "instructions": "1. Warm the reserved plain beef and serve it in tortillas.",
                 "recipe_url": None,
             },
         ],

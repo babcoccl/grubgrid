@@ -90,8 +90,19 @@ function IngredientsList({ meal, kidForksEnabled }: { meal: Meal; kidForksEnable
   )
 }
 
-function AssemblySteps({ meal, kidForksEnabled }: { meal: Meal; kidForksEnabled: boolean }) {
+function AssemblySteps({
+  meal,
+  kidForksEnabled,
+  onWriteRecipe,
+  writeRecipePending,
+}: {
+  meal: Meal
+  kidForksEnabled: boolean
+  onWriteRecipe: () => void
+  writeRecipePending: boolean
+}) {
   const components = [...meal.components].sort((a, b) => a.sort_order - b.sort_order)
+  const isInternalBrief = Boolean(meal.raw_input && /^AI-planned meal brief:/i.test(meal.raw_input.trim()))
   return (
     <section className="card p-4" aria-label="Assembly and steps">
       <h2 className="mb-3 font-semibold">Assembly & Steps</h2>
@@ -127,15 +138,31 @@ function AssemblySteps({ meal, kidForksEnabled }: { meal: Meal; kidForksEnabled:
             </li>
           ))}
         </ol>
-      ) : meal.raw_input ? (
+      ) : isInternalBrief || !meal.raw_input ? (
+        meal.enrichment_status === 'pending' ? (
+          <p className="muted text-sm">Writing cooking steps…</p>
+        ) : (
+          <div>
+            <p className="text-sm text-stone-700 dark:text-stone-300">
+              Cooking steps haven't been written for this meal yet.
+            </p>
+            <button
+              type="button"
+              className="btn btn-secondary mt-3"
+              disabled={writeRecipePending}
+              onClick={onWriteRecipe}
+            >
+              Write full recipe
+            </button>
+          </div>
+        )
+      ) : (
         <div>
           <h3 className="text-sm font-semibold">Kitchen Notes</h3>
           <p className="mt-2 whitespace-pre-line rounded-xl bg-stone-100 px-3 py-2 text-sm text-stone-700 dark:bg-stone-800 dark:text-stone-300">
             {meal.raw_input}
           </p>
         </div>
-      ) : (
-        <p className="muted text-sm">No assembly steps listed yet.</p>
       )}
     </section>
   )
@@ -185,9 +212,10 @@ export function MealDetailPage() {
   }
 
   const enrich = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (titleOnly: boolean) => {
       const { error } = await api.POST('/api/v1/meals/{meal_id}/enrich', {
         params: { path: { meal_id: mealId } },
+        body: titleOnly ? { title_only: true } : undefined,
       })
       if (error) throw new Error(errorMessage(error))
     },
@@ -442,7 +470,7 @@ export function MealDetailPage() {
               </>
             )}
             {(meal.raw_input || meal.source_url) && (
-              <button type="button" className="btn btn-secondary" disabled={enrich.isPending} onClick={() => enrich.mutate()}>
+              <button type="button" className="btn btn-secondary" disabled={enrich.isPending} onClick={() => enrich.mutate(false)}>
                 Re-run AI Enrich
               </button>
             )}
@@ -549,7 +577,12 @@ export function MealDetailPage() {
 
           <div className="mt-4 grid gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
             <IngredientsList meal={meal} kidForksEnabled={kidForksEnabled} />
-            <AssemblySteps meal={meal} kidForksEnabled={kidForksEnabled} />
+            <AssemblySteps
+              meal={meal}
+              kidForksEnabled={kidForksEnabled}
+              onWriteRecipe={() => enrich.mutate(!meal.raw_input && !meal.source_url)}
+              writeRecipePending={enrich.isPending}
+            />
           </div>
 
           <section className="card mt-4" aria-label="Similar Recipes & Citations">

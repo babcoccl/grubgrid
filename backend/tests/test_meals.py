@@ -372,6 +372,29 @@ async def test_enrich_with_pasted_text_and_title_only_skip_url_fetch(
     )
 
 
+async def test_adding_source_url_after_title_only_enrichment_allows_fetch(
+    client: AsyncClient, recipe_fetcher: StubRecipeFetcher
+) -> None:
+    await _register(client, "title-then-url@example.com")
+    resp = await client.post("/api/v1/meals", json={"title": "Chicken rice", "auto_enrich": False})
+    assert resp.status_code == 201, resp.text
+    meal_id = resp.json()["id"]
+
+    resp = await client.post(f"/api/v1/meals/{meal_id}/enrich", json={"title_only": True})
+    assert resp.status_code == 202, resp.text
+    source_url = "https://recipes.example.com/chicken-rice"
+    assert source_url not in recipe_fetcher.fetched_urls
+
+    resp = await client.patch(f"/api/v1/meals/{meal_id}", json={"source_url": source_url})
+    assert resp.status_code == 200, resp.text
+    resp = await client.post(f"/api/v1/meals/{meal_id}/enrich")
+    assert resp.status_code == 202, resp.text
+
+    detail = (await client.get(f"/api/v1/meals/{meal_id}")).json()
+    assert detail["enrichment_status"] == "ready"
+    assert source_url in recipe_fetcher.fetched_urls
+
+
 async def test_long_pasted_recipe_can_be_resaved_during_edit(client: AsyncClient) -> None:
     await _register(client, "long-paste@example.com")
     long_recipe = "Chicken tacos\n" + "1 lb chicken\n" * 400
