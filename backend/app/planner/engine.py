@@ -1984,18 +1984,18 @@ async def _complete_weekly_draft(
 
 
 def _valid_deal_ids(
-    raw_ids: list[uuid.UUID], context: PlannerContext, *, day_of_week: int | None = None
+    raw_ids: list[uuid.UUID | str], context: PlannerContext, *, day_of_week: int | None = None
 ) -> list[str]:
     if day_of_week is None:
-        valid = context.deal_ids
+        valid = {str(deal_id) for deal_id in context.deal_ids}
     else:
         slot_date = context.week_start_date + timedelta(days=day_of_week)
         valid = {
-            deal.id
+            str(deal.id)
             for deal in context.deals
             if deal.valid_through is None or deal.valid_through >= slot_date
         }
-    return [str(deal_id) for deal_id in dict.fromkeys(raw_ids) if deal_id in valid]
+    return [str(deal_id) for deal_id in dict.fromkeys(raw_ids) if str(deal_id) in valid]
 
 
 def _canonical_url_key(value: str | None) -> str:
@@ -3147,6 +3147,12 @@ def _resolve_weekly_choices(
             )
 
     _decluster_consecutive_proteins(context, discovery, choices, planned_days)
+    for day in planned_days:
+        choice = choices.get(day)
+        if choice is not None:
+            choice.matched_deal_ids = _valid_deal_ids(
+                choice.matched_deal_ids, context, day_of_week=day
+            )
     _append_weekly_choice_warnings(context, discovery, choices, planned_days, warnings)
     _postprocess_weekly_choice_notes(context, discovery, choices, planned_days)
     warnings = list(dict.fromkeys(warnings))

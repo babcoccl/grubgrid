@@ -2759,6 +2759,47 @@ def test_decluster_consecutive_proteins_separates_identical_main_proteins() -> N
     assert warnings == []
 
 
+def test_decluster_consecutive_proteins_drops_expired_deals_on_destination_day() -> None:
+    context = _unit_context(uuid.uuid4())
+    deal_id = uuid.uuid4()
+    context.deals.append(
+        SimpleNamespace(
+            id=deal_id,
+            valid_through=context.week_start_date + timedelta(days=2),
+        )
+    )
+    meals = [
+        _timed_favorite("Pork Tenderloin", 10, 20),
+        _timed_favorite("Pulled Pork Bowl", 10, 20),
+        _timed_favorite("Baked Salmon", 10, 20),
+    ]
+    context.eligible_favorites.extend(meals)
+    days = [1, 2, 3]
+    draft = SlimPlannedWeekDraft.model_validate(
+        {
+            "slots": [
+                _slot(days[0], existing_meal_id=str(meals[0].id)),
+                _slot(
+                    days[1],
+                    existing_meal_id=str(meals[1].id),
+                    matched_deal_ids=[str(deal_id)],
+                ),
+                _slot(days[2], existing_meal_id=str(meals[2].id)),
+            ]
+        }
+    )
+
+    choices, _warnings, _favorites, _new_count = _resolve_weekly_choices(
+        draft,
+        context,
+        DiscoveryContext(results=[], scraped={}, allowed_urls=set()),
+        days,
+    )
+
+    assert choices[3].meal_id == meals[1].id
+    assert choices[3].matched_deal_ids == []
+
+
 def test_decluster_consecutive_proteins_preserves_day_time_budgets() -> None:
     context = _unit_context(uuid.uuid4())
     meals = [
