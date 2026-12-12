@@ -1984,7 +1984,7 @@ async def _complete_weekly_draft(
 
 
 def _valid_deal_ids(
-    raw_ids: list[uuid.UUID | str], context: PlannerContext, *, day_of_week: int | None = None
+    raw_ids: Sequence[uuid.UUID | str], context: PlannerContext, *, day_of_week: int | None = None
 ) -> list[str]:
     if day_of_week is None:
         valid = {str(deal_id) for deal_id in context.deal_ids}
@@ -3150,10 +3150,10 @@ def _resolve_weekly_choices(
 
     _decluster_consecutive_proteins(context, discovery, choices, planned_days)
     for day in planned_days:
-        choice = choices.get(day)
-        if choice is not None:
-            choice.matched_deal_ids = _valid_deal_ids(
-                choice.matched_deal_ids, context, day_of_week=day
+        resolved_choice = choices.get(day)
+        if resolved_choice is not None:
+            resolved_choice.matched_deal_ids = _valid_deal_ids(
+                resolved_choice.matched_deal_ids, context, day_of_week=day
             )
     _append_weekly_choice_warnings(context, discovery, choices, planned_days, warnings)
     _postprocess_weekly_choice_notes(context, discovery, choices, planned_days)
