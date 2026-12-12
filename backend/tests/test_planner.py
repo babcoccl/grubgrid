@@ -15,11 +15,14 @@ from app.meals.models import Meal
 from app.planner.engine import (
     PLANNER_SYSTEM_PROMPT,
     WEEKLY_LINEUP_MAX_TOKENS,
+    DayScheduleConfig,
     DiscoveryContext,
     PlannerContext,
     _canonical_url_key,
     _discovery_prompt_lines,
     _is_non_dinner_candidate,
+    _is_too_similar_in_week,
+    _meal_similarity_signature,
     _merge_avoid_entries,
     _planner_system_prompt,
     _resolve_weekly_choices,
@@ -1929,7 +1932,14 @@ async def test_generate_and_manual_assignment_track_distinct_planned_meals(
     await _register(client, "tracking@example.com")
     favorites = await _seed_favorites(client)
     llm_provider.set_json_fixture(
-        "SlimPlannedWeekDraft", _week_fixture([meal["id"] for meal in favorites])
+        "SlimPlannedWeekDraft",
+        _week_fixture(
+            [meal["id"] for meal in favorites],
+            new_meals=[
+                _new_meal("Sheet Pan Salmon"),
+                _new_meal("Lentil Rice Bowls", url="https://recipes.example.com/2"),
+            ],
+        ),
     )
 
     plan = await _generate(client)
@@ -2504,3 +2514,254 @@ def test_rejected_new_meal_repairs_in_place_with_web_new_before_favorite() -> No
     assert choices[2].meal_id in {first.id, second.id}
     assert favorites_count == 1
     assert new_count == 1
+
+
+def test_meal_similarity_signature_detects_protein_archetype_and_core_tokens() -> None:
+    signature = _meal_similarity_signature("Slow Cooker Pork Carnitas Tacos")
+
+    assert signature.protein == "pork"
+    assert signature.archetype == "tacos"
+    assert signature.core_tokens == frozenset({"pork", "carnitas", "tacos"})
+    assert _is_too_similar_in_week(
+        _meal_similarity_signature("Garlic Honey Baked Salmon"),
+        [_meal_similarity_signature("Honey Garlic Glazed Salmon")],
+    )
+
+
+def test_within_week_duplicate_pork_tacos_use_distinct_favorite_without_warning_noise() -> None:
+    context = _unit_context(uuid.uuid4())
+    favorite = _unit_favorite("Beef Chili")
+    context.eligible_favorites.append(favorite)
+    draft = SlimPlannedWeekDraft.model_validate(
+        {
+            "slots": [
+                _slot(
+                    1,
+                    new_meal=_new_meal(
+                        "Slow Cooker Pork Carnitas Tacos", url="https://recipes.example.com/pork-1"
+                    ),
+                ),
+                _slot(
+                    2,
+                    new_meal=_new_meal(
+                        "Crispy Pulled Pork Tacos", url="https://recipes.example.com/pork-2"
+                    ),
+                ),
+            ]
+        }
+    )
+
+    choices, warnings, _favorites, _new_count = _resolve_weekly_choices(
+        draft,
+        context,
+        DiscoveryContext(results=[], scraped={}, allowed_urls=set()),
+        [1, 2],
+    )
+
+    assert choices[1].new_meal is not None
+    assert choices[1].new_meal.title == "Slow Cooker Pork Carnitas Tacos"
+    assert choices[2].meal_id == favorite.id
+    assert choices[2].new_meal is None
+    assert warnings == []
+
+
+def test_within_week_duplicate_chicken_pasta_uses_distinct_web_fallback() -> None:
+    context = _unit_context(uuid.uuid4())
+    draft = SlimPlannedWeekDraft.model_validate(
+        {
+            "slots": [
+                _slot(
+                    1,
+                    new_meal=_new_meal(
+                        "Chicken Alfredo Pasta", url="https://recipes.example.com/pasta-1"
+                    ),
+                ),
+                _slot(
+                    2,
+                    new_meal=_new_meal(
+                        "Baked Chicken Pasta", url="https://recipes.example.com/pasta-2"
+                    ),
+                ),
+            ]
+        }
+    )
+
+    choices, warnings, _favorites, _new_count = _resolve_weekly_choices(
+        draft, context, _web_discovery(), [1, 2]
+    )
+
+    assert choices[1].new_meal is not None
+    assert choices[1].new_meal.title == "Chicken Alfredo Pasta"
+    assert choices[2].new_meal is not None
+    assert choices[2].new_meal.title == "Fresh Web Dinner"
+    assert warnings == []
+
+
+def test_within_week_high_overlap_salmon_titles_use_safe_alternative() -> None:
+    context = _unit_context(uuid.uuid4())
+    favorite = _unit_favorite("Beef Chili")
+    context.eligible_favorites.append(favorite)
+    draft = SlimPlannedWeekDraft.model_validate(
+        {
+            "slots": [
+                _slot(
+                    1,
+                    new_meal=_new_meal(
+                        "Honey Garlic Glazed Salmon", url="https://recipes.example.com/salmon-1"
+                    ),
+                ),
+                _slot(
+                    2,
+                    new_meal=_new_meal(
+                        "Garlic Honey Baked Salmon", url="https://recipes.example.com/salmon-2"
+                    ),
+                ),
+            ]
+        }
+    )
+
+    choices, warnings, _favorites, _new_count = _resolve_weekly_choices(
+        draft,
+        context,
+        DiscoveryContext(results=[], scraped={}, allowed_urls=set()),
+        [1, 2],
+    )
+
+    assert choices[1].new_meal is not None
+    assert choices[2].meal_id == favorite.id
+    assert warnings == []
+
+
+def test_within_week_similarity_relaxes_only_when_no_safe_alternative_exists() -> None:
+    context = _unit_context(uuid.uuid4())
+    draft = SlimPlannedWeekDraft.model_validate(
+        {
+            "slots": [
+                _slot(
+                    1,
+                    new_meal=_new_meal(
+                        "Slow Cooker Pork Carnitas Tacos", url="https://recipes.example.com/pork-1"
+                    ),
+                ),
+                _slot(
+                    2,
+                    new_meal=_new_meal(
+                        "Crispy Pulled Pork Tacos", url="https://recipes.example.com/pork-2"
+                    ),
+                ),
+            ]
+        }
+    )
+
+    choices, warnings, _favorites, _new_count = _resolve_weekly_choices(
+        draft,
+        context,
+        DiscoveryContext(results=[], scraped={}, allowed_urls=set()),
+        [1, 2],
+    )
+
+    assert choices[1].slot_type == "planned_meal"
+    assert choices[2].slot_type == "planned_meal"
+    assert choices[2].new_meal is not None
+    assert choices[2].new_meal.title == "Crispy Pulled Pork Tacos"
+    assert warnings == []
+
+
+def _timed_favorite(title: str, prep: int, cook: int) -> Meal:
+    meal = _unit_favorite(title)
+    meal.prep_minutes = prep
+    meal.cook_minutes = cook
+    return meal
+
+
+def test_decluster_consecutive_proteins_separates_identical_main_proteins() -> None:
+    context = _unit_context(uuid.uuid4())
+    meals = [
+        _timed_favorite("Pork Tenderloin", 10, 20),
+        _timed_favorite("Pulled Pork Bowl", 10, 20),
+        _timed_favorite("Baked Salmon", 10, 20),
+        _timed_favorite("Chicken Stir Fry", 10, 20),
+        _timed_favorite("Beef Chili", 10, 20),
+    ]
+    context.eligible_favorites.extend(meals)
+    days = [1, 2, 3, 4, 5]
+    draft = SlimPlannedWeekDraft.model_validate(
+        {
+            "slots": [
+                _slot(day, existing_meal_id=str(meal.id))
+                for day, meal in zip(days, meals, strict=True)
+            ]
+        }
+    )
+
+    choices, warnings, _favorites, _new_count = _resolve_weekly_choices(
+        draft,
+        context,
+        DiscoveryContext(results=[], scraped={}, allowed_urls=set()),
+        days,
+    )
+
+    assert {choices[day].meal_id for day in days} == {meal.id for meal in meals}
+    signatures = {
+        day: _meal_similarity_signature(context.eligible_by_id[choices[day].meal_id].title)
+        for day in days
+    }
+    assert all(
+        not (
+            signatures[day].protein is not None
+            and signatures[day].protein == signatures[day + 1].protein
+        )
+        and not (
+            signatures[day].archetype is not None
+            and signatures[day].archetype == signatures[day + 1].archetype
+        )
+        for day in days[:-1]
+    )
+    assert warnings == []
+
+
+def test_decluster_consecutive_proteins_preserves_day_time_budgets() -> None:
+    context = _unit_context(uuid.uuid4())
+    meals = [
+        _timed_favorite("Pork Tenderloin", 10, 30),
+        _timed_favorite("Pulled Pork Bowl", 15, 30),
+        _timed_favorite("Baked Salmon", 10, 20),
+        _timed_favorite("Chicken Stir Fry", 10, 20),
+        _timed_favorite("Beef Chili", 10, 20),
+    ]
+    context.eligible_favorites.extend(meals)
+    days = [1, 2, 3, 4, 5]
+    budgets = {1: 45, 2: 45, 3: 30, 4: 30, 5: 45}
+    context.day_schedules = {
+        day: DayScheduleConfig(max_active_minutes=budget) for day, budget in budgets.items()
+    }
+    draft = SlimPlannedWeekDraft.model_validate(
+        {
+            "slots": [
+                _slot(day, existing_meal_id=str(meal.id))
+                for day, meal in zip(days, meals, strict=True)
+            ]
+        }
+    )
+
+    choices, warnings, _favorites, _new_count = _resolve_weekly_choices(
+        draft,
+        context,
+        DiscoveryContext(results=[], scraped={}, allowed_urls=set()),
+        days,
+    )
+
+    for day in days:
+        meal = context.eligible_by_id[choices[day].meal_id]
+        active = (meal.prep_minutes or 0) + (meal.cook_minutes or 0)
+        assert active <= budgets[day]
+    signatures = {
+        day: _meal_similarity_signature(context.eligible_by_id[choices[day].meal_id].title)
+        for day in days
+    }
+    assert all(
+        signatures[day].protein is not None
+        and signatures[day].protein != signatures[day + 1].protein
+        for day in days[:-1]
+    )
+    assert not any("minute budget" in warning for warning in warnings)

@@ -601,7 +601,9 @@ describe('meal detail recipe card', () => {
     }))
     renderApp('/meals/m1')
 
-    await user.click(await screen.findByRole('button', { name: 'Save to Favorites' }))
+    expect(await screen.findByRole('button', { name: 'Save to Favorites' })).toBeInTheDocument()
+    expect(screen.queryByText('Candidate')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Save to Favorites' }))
 
     await waitFor(() =>
       expect(calls).toContainEqual(
@@ -614,6 +616,7 @@ describe('meal detail recipe card', () => {
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: 'Save to Favorites' })).not.toBeInTheDocument(),
     )
+    expect(await screen.findByText('Favorite')).toBeInTheDocument()
   })
 
   it('hides Save to Favorites for an already active favorite', async () => {
@@ -624,6 +627,7 @@ describe('meal detail recipe card', () => {
     renderApp('/meals/m1')
 
     expect(await screen.findByRole('heading', { name: 'Tacos' })).toBeInTheDocument()
+    expect(screen.getByText('Favorite')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Save to Favorites' })).not.toBeInTheDocument()
   })
 
