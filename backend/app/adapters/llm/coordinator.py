@@ -154,16 +154,8 @@ class LLMCoordinator:
 _coordinator = LLMCoordinator()
 
 
-def get_llm_coordinator() -> LLMCoordinator:
-    return _coordinator
-
-
 def reset_llm_coordinator() -> None:
     _coordinator.reset()
-
-
-def configure_llm_coordinator(max_concurrency: int | None = None) -> None:
-    _coordinator.reset(max_concurrency)
 
 
 def register_enrichment(household_id: uuid.UUID, meal_id: uuid.UUID) -> bool:
