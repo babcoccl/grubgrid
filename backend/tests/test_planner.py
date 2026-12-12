@@ -2675,6 +2675,44 @@ def _timed_favorite(title: str, prep: int, cook: int) -> Meal:
     return meal
 
 
+def test_strict_all_new_restores_rejected_similar_new_meal_before_empty_night() -> None:
+    context = _unit_context(uuid.uuid4())
+    context.eligible_favorites.append(_unit_favorite("Beef Chili"))
+    draft = SlimPlannedWeekDraft.model_validate(
+        {
+            "slots": [
+                _slot(
+                    1,
+                    new_meal=_new_meal(
+                        "Slow Cooker Pork Carnitas Tacos", url="https://recipes.example.com/pork-1"
+                    ),
+                ),
+                _slot(
+                    2,
+                    new_meal=_new_meal(
+                        "Crispy Pulled Pork Tacos", url="https://recipes.example.com/pork-2"
+                    ),
+                ),
+            ]
+        }
+    )
+
+    choices, warnings, favorites_count, new_count = _resolve_weekly_choices(
+        draft,
+        context,
+        DiscoveryContext(results=[], scraped={}, allowed_urls=set()),
+        [1, 2],
+        desired_new=2,
+    )
+
+    assert favorites_count == 0
+    assert new_count == 2
+    assert choices[2].slot_type == "planned_meal"
+    assert choices[2].new_meal is not None
+    assert choices[2].new_meal.title == "Crispy Pulled Pork Tacos"
+    assert warnings == []
+
+
 def test_decluster_consecutive_proteins_separates_identical_main_proteins() -> None:
     context = _unit_context(uuid.uuid4())
     meals = [

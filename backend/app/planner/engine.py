@@ -2698,6 +2698,7 @@ def _resolve_weekly_choices(
         )
 
     strict_all_new = desired_new == len(planned_days) and (ratio is None or ratio >= 0.99)
+    disallow_favorite_fallback = strict_all_new and not has_hard_allergies
 
     for day in planned_days:
         proposal = drafts_by_day.get(day)
@@ -2812,10 +2813,14 @@ def _resolve_weekly_choices(
                 reasoning_badge = "Recipe from the web"
 
         if meal_id is None and new_meal is None:
-            fallback = favorite_repair(
-                avoided_meal_ids,
-                avoided_title_keys | used_title_keys,
-                avoided_source_urls | used_source_urls,
+            fallback = (
+                favorite_repair(
+                    avoided_meal_ids,
+                    avoided_title_keys | used_title_keys,
+                    avoided_source_urls | used_source_urls,
+                )
+                if not disallow_favorite_fallback
+                else None
             )
             if fallback is None and not strict_web_repair_attempted:
                 new_meal = scraped_repair(
@@ -2832,9 +2837,13 @@ def _resolve_weekly_choices(
             # Recency avoidance relaxes before similarity: a distinct recently shown meal is
             # still better than a near-duplicate fresh one.
             if fallback is None and meal_id is None and new_meal is None:
-                fallback = favorite_repair(
-                    excluded_titles=used_title_keys,
-                    excluded_urls=used_source_urls,
+                fallback = (
+                    favorite_repair(
+                        excluded_titles=used_title_keys,
+                        excluded_urls=used_source_urls,
+                    )
+                    if not disallow_favorite_fallback
+                    else None
                 )
             if fallback is None and meal_id is None and new_meal is None:
                 new_meal = scraped_repair(set(used_title_keys), set(used_source_urls))
@@ -2847,19 +2856,44 @@ def _resolve_weekly_choices(
                     matched_ids = []
                     reasoning_badge = "Recipe from the web"
 
+            if (
+                strict_all_new
+                and meal_id is None
+                and new_meal is None
+                and rejected_new_meal is not None
+                and canonicalize(rejected_new_meal.title) not in used_title_keys
+                and _canonical_url_key(rejected_new_meal.source_url) not in used_source_urls
+            ):
+                new_meal = rejected_new_meal
+                used_title_keys.add(canonicalize(new_meal.title))
+                logger.info(
+                    "Kept a deprioritized new meal because strict all-new planning had "
+                    "no distinct alternative (household_id=%s day=%s)",
+                    context.household.id,
+                    day,
+                )
+
             # Similarity is the last constraint relaxed so tiny meal corpora can still fill a night.
             if fallback is None and meal_id is None and new_meal is None:
-                fallback = favorite_repair(
-                    avoided_meal_ids,
-                    avoided_title_keys | used_title_keys,
-                    avoided_source_urls | used_source_urls,
-                    allow_similar=True,
+                fallback = (
+                    favorite_repair(
+                        avoided_meal_ids,
+                        avoided_title_keys | used_title_keys,
+                        avoided_source_urls | used_source_urls,
+                        allow_similar=True,
+                    )
+                    if not disallow_favorite_fallback
+                    else None
                 )
             if fallback is None and meal_id is None and new_meal is None:
-                fallback = favorite_repair(
-                    excluded_titles=used_title_keys,
-                    excluded_urls=used_source_urls,
-                    allow_similar=True,
+                fallback = (
+                    favorite_repair(
+                        excluded_titles=used_title_keys,
+                        excluded_urls=used_source_urls,
+                        allow_similar=True,
+                    )
+                    if not disallow_favorite_fallback
+                    else None
                 )
             if fallback is not None:
                 meal_id = fallback.id
