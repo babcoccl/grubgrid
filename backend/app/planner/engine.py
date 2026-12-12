@@ -736,23 +736,6 @@ def _sample_deal_ingredients(
     return selected
 
 
-def _deal_ingredients(deals: list[StoreDeal], excluded_terms: list[str] | None = None) -> list[str]:
-    featured = [deal for deal in deals if deal.is_featured]
-    prioritized = featured + [
-        deal for deal in deals if not deal.is_featured and deal.category in {"meat", "produce"}
-    ]
-    excluded_terms = excluded_terms or []
-    ingredients: list[str] = []
-    for deal in prioritized:
-        ingredient = deal.normalized_ingredient or canonicalize(deal.item_name)
-        if not ingredient or ingredient in ingredients:
-            continue
-        if any(_term_in_text(term, ingredient) for term in excluded_terms):
-            continue
-        ingredients.append(ingredient)
-    return ingredients
-
-
 def _preferred_discovery_appliance(
     context: PlannerContext, planned_days: list[int] | None
 ) -> str | None:
