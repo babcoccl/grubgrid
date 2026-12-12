@@ -2832,6 +2832,41 @@ def test_strict_all_new_hard_allergies_keep_distinct_favorite_without_dual_choic
     assert choices[2].new_meal is None
 
 
+def test_strict_all_new_hard_allergies_restore_distinct_recent_new_meal() -> None:
+    context = _unit_context(uuid.uuid4(), allergies=["peanuts"])
+    context.eligible_favorites.append(_unit_favorite("Beef Chili"))
+    recent_url = "https://recipes.example.com/chicken-stir-fry"
+    draft = SlimPlannedWeekDraft.model_validate(
+        {
+            "slots": [
+                _slot(
+                    1,
+                    new_meal=_new_meal("Baked Salmon", url="https://recipes.example.com/salmon"),
+                ),
+                _slot(
+                    2,
+                    new_meal=_new_meal("Chicken Stir Fry", url=recent_url),
+                ),
+            ]
+        }
+    )
+
+    choices, _warnings, favorites_count, new_count = _resolve_weekly_choices(
+        draft,
+        context,
+        DiscoveryContext(results=[], scraped={}, allowed_urls=set()),
+        [1, 2],
+        avoid_entries=[(None, "Chicken Stir Fry", recent_url)],
+        desired_new=2,
+    )
+
+    assert favorites_count == 0
+    assert new_count == 2
+    assert choices[2].meal_id is None
+    assert choices[2].new_meal is not None
+    assert choices[2].new_meal.title == "Chicken Stir Fry"
+
+
 def test_decluster_consecutive_proteins_drops_expired_deals_on_destination_day() -> None:
     context = _unit_context(uuid.uuid4())
     deal_id = uuid.uuid4()

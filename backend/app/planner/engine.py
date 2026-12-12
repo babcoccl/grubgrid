@@ -2709,6 +2709,7 @@ def _resolve_weekly_choices(
         reasoning_badge: str | None = None
         matched_ids: list[str] = []
         rejected_new_meal: SlimProposedNewMeal | None = None
+        rejected_new_meal_too_similar = False
         if proposal is not None:
             custom_kid_notes = (
                 proposal.custom_kid_notes if context.household.enable_kid_forks else None
@@ -2775,13 +2776,16 @@ def _resolve_weekly_choices(
                 elif sanitized is not None:
                     if too_similar:
                         rejected_new_meal = sanitized
+                        rejected_new_meal_too_similar = True
                         logger.info(
                             "Rejected a too-similar new meal choice from the planner "
                             "(household_id=%s day=%s)",
                             context.household.id,
                             day,
                         )
-                    if title_key in avoided_title_keys or sanitized_url_key in avoided_source_urls:
+                    elif (
+                        title_key in avoided_title_keys or sanitized_url_key in avoided_source_urls
+                    ):
                         rejected_new_meal = sanitized
                         logger.info(
                             "Rejected a recently shown new meal choice from the planner "
@@ -2858,13 +2862,14 @@ def _resolve_weekly_choices(
 
             if (
                 strict_all_new
-                and fallback is None
                 and meal_id is None
                 and new_meal is None
                 and rejected_new_meal is not None
+                and (fallback is None or not rejected_new_meal_too_similar)
                 and canonicalize(rejected_new_meal.title) not in used_title_keys
                 and _canonical_url_key(rejected_new_meal.source_url) not in used_source_urls
             ):
+                fallback = None
                 new_meal = rejected_new_meal
                 used_title_keys.add(canonicalize(new_meal.title))
                 logger.info(
