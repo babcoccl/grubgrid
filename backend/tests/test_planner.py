@@ -2239,6 +2239,42 @@ def test_ratio_zero_shortage_warning_does_not_blame_new_ratio() -> None:
     assert "new-meal ratio" not in " ".join(warnings)
 
 
+def test_ratio_repair_tries_all_nights_before_relaxing_similarity() -> None:
+    context = _unit_context(uuid.uuid4())
+    chicken_pasta = _unit_favorite("Chicken Pasta")
+    beef_chili = _unit_favorite("Beef Chili")
+    context.eligible_favorites.extend([chicken_pasta, beef_chili])
+    draft = SlimPlannedWeekDraft.model_validate(
+        {
+            "slots": [
+                _slot(1, existing_meal_id=str(chicken_pasta.id)),
+                _slot(2, existing_meal_id=str(beef_chili.id)),
+            ]
+        }
+    )
+    url = "https://recipes.example.com/baked-chicken-pasta"
+    discovery = DiscoveryContext(
+        results=[SearchResult(title="Baked Chicken Pasta", url=url, snippet="Chicken pasta.")],
+        scraped={url: _scraped_dinner(url, "Baked Chicken Pasta")},
+        allowed_urls={url},
+    )
+
+    choices, warnings, favorites_count, new_count = _resolve_weekly_choices(
+        draft,
+        context,
+        discovery,
+        [1, 2],
+        desired_new=1,
+    )
+
+    assert favorites_count == 1
+    assert new_count == 1
+    assert choices[1].new_meal is not None
+    assert choices[1].new_meal.title == "Baked Chicken Pasta"
+    assert choices[2].meal_id == beef_chili.id
+    assert warnings == []
+
+
 def test_ratio_one_hundred_replaces_favorites_when_safe_web_candidates_exist() -> None:
     context = _unit_context(uuid.uuid4())
     favorite = _unit_favorite("Saved Favorite")

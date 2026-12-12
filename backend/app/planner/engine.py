@@ -2971,7 +2971,7 @@ def _resolve_weekly_choices(
     if desired_new is not None:
         target_new = max(0, min(len(planned_days), desired_new))
 
-        def install_web_new(day: int) -> bool:
+        def install_web_new(day: int, *, allow_similar: bool = False) -> bool:
             nonlocal favorites_count, new_count
             choice = choices[day]
             if choice.new_meal is not None:
@@ -2994,34 +2994,35 @@ def _resolve_weekly_choices(
                 )
             if candidate is None:
                 candidate = discovery_repair(used_title_keys, used_source_urls, excluding_day=day)
-            if candidate is None:
-                candidate = scraped_repair(
-                    excluded_titles,
-                    excluded_urls,
-                    allow_similar=True,
-                    excluding_day=day,
-                )
-            if candidate is None:
-                candidate = discovery_repair(
-                    excluded_titles,
-                    excluded_urls,
-                    allow_similar=True,
-                    excluding_day=day,
-                )
-            if candidate is None:
-                candidate = scraped_repair(
-                    set(used_title_keys),
-                    set(used_source_urls),
-                    allow_similar=True,
-                    excluding_day=day,
-                )
-            if candidate is None:
-                candidate = discovery_repair(
-                    used_title_keys,
-                    used_source_urls,
-                    allow_similar=True,
-                    excluding_day=day,
-                )
+            if allow_similar:
+                if candidate is None:
+                    candidate = scraped_repair(
+                        excluded_titles,
+                        excluded_urls,
+                        allow_similar=True,
+                        excluding_day=day,
+                    )
+                if candidate is None:
+                    candidate = discovery_repair(
+                        excluded_titles,
+                        excluded_urls,
+                        allow_similar=True,
+                        excluding_day=day,
+                    )
+                if candidate is None:
+                    candidate = scraped_repair(
+                        set(used_title_keys),
+                        set(used_source_urls),
+                        allow_similar=True,
+                        excluding_day=day,
+                    )
+                if candidate is None:
+                    candidate = discovery_repair(
+                        used_title_keys,
+                        used_source_urls,
+                        allow_similar=True,
+                        excluding_day=day,
+                    )
             if candidate is None:
                 return False
             if choice.meal_id is not None:
@@ -3117,11 +3118,12 @@ def _resolve_weekly_choices(
             )
             return True
 
-        for day in reversed(planned_days):
-            if new_count >= target_new:
-                break
-            if choices[day].new_meal is None:
-                install_web_new(day)
+        for allow_similar in (False, True):
+            for day in reversed(planned_days):
+                if new_count >= target_new:
+                    break
+                if choices[day].new_meal is None:
+                    install_web_new(day, allow_similar=allow_similar)
         for day in planned_days:
             if new_count <= target_new:
                 break
