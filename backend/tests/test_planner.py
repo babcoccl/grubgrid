@@ -24,6 +24,7 @@ from app.planner.engine import (
     _is_too_similar_in_week,
     _meal_similarity_signature,
     _merge_avoid_entries,
+    _pinned_days_from_notes,
     _planner_system_prompt,
     _resolve_weekly_choices,
     _search_queries,
@@ -2793,6 +2794,50 @@ def test_decluster_consecutive_proteins_separates_identical_main_proteins() -> N
         for day in days[:-1]
     )
     assert warnings == []
+
+
+def test_decluster_consecutive_proteins_keeps_weekday_note_pinned() -> None:
+    context = _unit_context(uuid.uuid4())
+    meals = [
+        _timed_favorite("Pork Tenderloin", 10, 20),
+        _timed_favorite("Baked Salmon", 10, 20),
+        _timed_favorite("Pulled Pork Bowl", 10, 20),
+        _timed_favorite("Chicken Stir Fry", 10, 20),
+        _timed_favorite("Chicken Pasta", 10, 20),
+    ]
+    context.eligible_favorites.extend(meals)
+    days = [1, 2, 3, 4, 5]
+    draft = SlimPlannedWeekDraft.model_validate(
+        {
+            "slots": [
+                _slot(day, existing_meal_id=str(meal.id))
+                for day, meal in zip(days, meals, strict=True)
+            ]
+        }
+    )
+
+    choices, _warnings, _favorites, _new_count = _resolve_weekly_choices(
+        draft,
+        context,
+        DiscoveryContext(results=[], scraped={}, allowed_urls=set()),
+        days,
+        notes="quick 30-min meal Tuesday",
+    )
+
+    assert choices[2].meal_id == meals[1].id
+    signatures = {
+        day: _meal_similarity_signature(context.eligible_by_id[choices[day].meal_id].title)
+        for day in days
+    }
+    assert all(
+        signatures[day].protein is not None
+        and signatures[day].protein != signatures[day + 1].protein
+        for day in days[:-1]
+    )
+
+
+def test_weekday_notes_do_not_match_food_words() -> None:
+    assert _pinned_days_from_notes("use up sun-dried tomatoes and salmon") == set()
 
 
 def test_strict_all_new_hard_allergies_keep_distinct_favorite_without_dual_choice() -> None:

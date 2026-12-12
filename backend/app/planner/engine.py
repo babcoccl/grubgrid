@@ -220,6 +220,26 @@ _COMPARISON_STOP_TOKENS = (_SIMILARITY_STOP_TOKENS - {"garlic", "honey", "glazed
 
 _REPEAT_ARCHETYPE_CAP = {"tacos", "curry", "stir_fry", "pizza_flatbread", "burgers_sandwiches"}
 
+_WEEKDAY_NOTE_PATTERNS = (
+    (1, re.compile(r"(?<![a-z-])(?:monday|mon)(?![a-z-])", re.IGNORECASE)),
+    (2, re.compile(r"(?<![a-z-])(?:tuesday|tues|tue)(?![a-z-])", re.IGNORECASE)),
+    (3, re.compile(r"(?<![a-z-])(?:wednesday|weds|wed)(?![a-z-])", re.IGNORECASE)),
+    (4, re.compile(r"(?<![a-z-])(?:thursday|thurs|thur|thu)(?![a-z-])", re.IGNORECASE)),
+    (5, re.compile(r"(?<![a-z-])(?:friday|fri)(?![a-z-])", re.IGNORECASE)),
+    (6, re.compile(r"(?<![a-z-])(?:saturday|sat)(?![a-z-])", re.IGNORECASE)),
+    (0, re.compile(r"(?<![a-z-])(?:sunday|sun)(?![a-z-])", re.IGNORECASE)),
+)
+_WEEKEND_NOTE_PATTERN = re.compile(r"(?<![a-z-])weekend(?![a-z-])", re.IGNORECASE)
+
+
+def _pinned_days_from_notes(notes: str | None) -> set[int]:
+    if not notes:
+        return set()
+    pinned = {day for day, pattern in _WEEKDAY_NOTE_PATTERNS if pattern.search(notes)}
+    if _WEEKEND_NOTE_PATTERN.search(notes):
+        pinned.update({5, 6})
+    return pinned
+
 
 def _meal_similarity_signature(
     title: str, tags: dict[str, Any] | None = None
@@ -2421,8 +2441,10 @@ def _decluster_consecutive_proteins(
     discovery: DiscoveryContext,
     choices: dict[int, ResolvedChoice],
     planned_days: list[int],
+    pinned_days: set[int] | None = None,
 ) -> None:
     ordered_days = sorted(planned_days)
+    pinned = pinned_days or set()
 
     def signature(day: int) -> MealSimilaritySignature | None:
         choice = choices.get(day)
@@ -2481,6 +2503,8 @@ def _decluster_consecutive_proteins(
         best_score = current_score
         for left_index, day_a in enumerate(ordered_days):
             for day_b in ordered_days[left_index + 1 :]:
+                if day_a in pinned or day_b in pinned:
+                    continue
                 if not swap_preserves_budgets(day_a, day_b):
                     continue
                 choices[day_a], choices[day_b] = choices[day_b], choices[day_a]
@@ -2600,6 +2624,7 @@ def _resolve_weekly_choices(
     avoid_entries: Sequence[AvoidEntry] | None = None,
     desired_new: int | None = None,
     ratio: float | None = None,
+    notes: str | None = None,
 ) -> tuple[dict[int, ResolvedChoice], list[str], int, int]:
     warnings: list[str] = []
     has_hard_allergies = bool(context.allergies) or any(
@@ -3154,7 +3179,9 @@ def _resolve_weekly_choices(
                 "ratio; unfilled nights were left empty rather than using favorites."
             )
 
-    _decluster_consecutive_proteins(context, discovery, choices, planned_days)
+    _decluster_consecutive_proteins(
+        context, discovery, choices, planned_days, pinned_days=_pinned_days_from_notes(notes)
+    )
     for day in planned_days:
         resolved_choice = choices.get(day)
         if resolved_choice is not None:
@@ -3407,7 +3434,14 @@ async def _generate_plan_impl(
     )
     stage3_ms = round((time.perf_counter() - stage3_started) * 1000)
     choices, warnings, favorites_count, new_count = _resolve_weekly_choices(
-        draft, context, discovery, planned_days, avoid_entries, desired_new=desired_new, ratio=ratio
+        draft,
+        context,
+        discovery,
+        planned_days,
+        avoid_entries,
+        desired_new=desired_new,
+        ratio=ratio,
+        notes=data.notes,
     )
 
     stage4_started = time.perf_counter()
