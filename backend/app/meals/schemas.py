@@ -10,7 +10,6 @@ from app.staples.schemas import Category
 
 MealSourceType = Literal["text_casual", "recipe_url", "ai_discovered", "meal_helper"]
 MealStatus = Literal["active", "candidate", "archived", "blocked"]
-EnrichmentStatus = Literal["pending", "ready", "failed"]
 ComponentRole = Literal["main", "side", "kid_fork", "sauce_topping"]
 PrepStyle = Literal["from_scratch", "semi_prepared", "store_bought"]
 EffortLevel = Literal["quick", "medium", "project"]

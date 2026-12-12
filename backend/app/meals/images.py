@@ -19,11 +19,6 @@ MAX_UPLOAD_BYTES = 3 * 1024 * 1024
 MAX_UPLOAD_DIMENSIONS = (1200, 800)
 MAX_RECIPE_THUMBNAIL_DIMENSIONS = (640, 420)
 MAX_DECODE_PIXELS = 40_000_000  # bound decoded raster memory (~160 MB RGB)
-CONTENT_TYPE_EXTENSIONS = {
-    "image/jpeg": "jpg",
-    "image/png": "png",
-    "image/webp": "webp",
-}
 
 
 def meal_image_key(household_id: uuid.UUID, meal_id: uuid.UUID, ext: str) -> str:
