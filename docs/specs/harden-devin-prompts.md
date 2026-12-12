@@ -11,6 +11,7 @@
 | **3** | `HARDEN-3` | `docs/specs/harden-3-planner-warnings-and-llm-throughput.md` | `feat/harden-3-planner-warnings-and-llm-throughput` | **Lite** | No *(100% offline pytest + E2E; tiny backend/config polish)* |
 | **4** | `HARDEN-4` | `docs/specs/harden-4-planner-fallback-references-and-compact-cards.md` | `feat/harden-4-planner-fallback-and-compact-cards` | **Lite** | No *(100% offline pytest + vitest + E2E; zero migrations)* |
 | **5** | `HARDEN-5` | `docs/specs/harden-5-enrichment-steps-guard-and-fallback.md` | `fix/harden-5-enrichment-steps-regression` | **Lite** | **Yes — attach GPU Outpost!** *(live `Qwen3.6-27B` enrichment check with `LLM_DISABLE_THINKING=true`)* |
+| **6** | `HARDEN-6` | `docs/specs/harden-6-within-week-similarity-and-ui-polish.md` | `fix/harden-6-weekly-similarity-and-ui-polish` | **Lite** | No *(deterministic Stage 4 logic + 2 small UI fixes; 100% offline)* |
 
 ---
 
@@ -216,4 +217,46 @@ Inspect `git diff main...HEAD` line by line and verify:
 1. Push branch `fix/harden-5-enrichment-steps-regression` and open a Pull Request targeting `main`.
 2. **DO NOT merge the Pull Request into `main`.** Leave it open for human review and approval.
 3. Include in the PR description: root-cause summary, schema/prompt/UI changes, and all quality gate + E2E results.
+```
+
+---
+
+## Prompt 6 — Launch `HARDEN-6` (Within-Week Similarity Guard, Consecutive-Protein De-Clustering & UI Polish)
+
+```markdown
+Repository: babcoccl/grubgrid
+Spec ID: HARDEN-6
+Model Mode: Lite
+Skills to use when appropriate: caveman, caveman-compress, rtk, ponytail
+
+## Task
+Implement Spec ID `HARDEN-6` defined in:
+- Spec: `docs/specs/harden-6-within-week-similarity-and-ui-polish.md`
+
+Before writing any code, read:
+1. `AGENTS.md` (repository guardrails, multi-tenancy invariants, and required quality gates)
+2. `docs/specs/harden-6-within-week-similarity-and-ui-polish.md` (authoritative scope and acceptance criteria)
+
+## Strict Execution & Delivery Rules
+1. Start from the latest `main` branch (AFTER `HARDEN-5` is merged, at Alembic `0022`) and create a new branch named:
+   `fix/harden-6-weekly-similarity-and-ui-polish`
+2. NEVER commit or push directly to `main`.
+3. **Zero Alembic migrations, zero OpenAPI schema changes, and zero LLM prompt/schema changes.**
+4. Implement all three fixes strictly as specified:
+   - **Deterministic Within-Week Similarity & Consecutive-Protein Guard (`backend/app/planner/engine.py`):** Add `_meal_similarity_signature()` (`protein`, `archetype`, `core_tokens`) and `_is_too_similar_in_week()` rejecting same `(protein, archetype)` pairs (e.g., two pork taco dishes), repeated distinct archetypes (`tacos`, `curry`, `stir_fry`, `pizza_flatbread`, `burgers_sandwiches`), and high core-token Jaccard overlap (`>= 2` shared core tokens & Jaccard `>= 0.5`) during `_resolve_weekly_choices()` (relaxing only as a last resort if zero distinct safe meals remain, never surfacing internal repair noise in user `warnings`). Add schedule-safe `_decluster_consecutive_proteins()` swapping day slots (respecting `max_active_minutes` budgets) so identical main proteins never sit on sequential nights, emitting day-specific warnings after final day assignment.
+   - **Remove `"Candidate"` Status Pill (`frontend/src/pages/MealDetailPage.tsx`):** Hide the status pill completely when `meal.status === 'candidate'` (keeping `Save to Favorites`), and display `'Favorite'` / `'Blocked'` / `'Archived'` for other statuses.
+   - **Clear Step 2 Meal List During Step 1 (`frontend/src/components/WeekGenerationProgress.tsx` & `WeeklyPlanSection.tsx`):** Gate Step 2's meal list and ready-count badge on `!planning && meals.length > 0`, pass `meals={generate.isPending ? [] : generationMeals}` from `WeeklyPlanSection.tsx`, and soften the progress subtitle to `"Getting your dinners and recipes ready."`.
+5. Keep all tests 100% offline and pass EVERY quality gate in `AGENTS.md` (backend, frontend, extension, and `scripts/run_e2e.sh` 31/31 green!).
+
+## Mandatory Self-Review Before Opening PR
+Inspect `git diff main...HEAD` line by line and verify:
+- [ ] Two pork taco proposals in the same week are deterministically de-duplicated when safe alternatives exist, and adjacent identical main proteins are separated across days without violating day time budgets.
+- [ ] Hard-allergen enforcement and ratio-aware Stage 4 resolution remain 100% intact.
+- [ ] `MealDetailPage.tsx` never displays a `"Candidate"` badge; `WeekGenerationProgress` never shows prior week's meals in Step 2 while Step 1 (`planning === true`) is running.
+- [ ] Zero Alembic migrations, zero LLM prompt edits, zero secrets or personal data, and all backend (`ruff`, `mypy`, `pytest`), frontend (`lint`, `typecheck`, `test`, `build`), extension, and 31/31 Playwright E2E checks pass cleanly.
+
+## Pull Request Output
+1. Push branch `fix/harden-6-weekly-similarity-and-ui-polish` and open a Pull Request targeting `main`.
+2. **DO NOT merge the Pull Request into `main`.** Leave it open for human review and approval.
+3. Include in the PR description: summary of the 3 fixes, unit tests added, and all quality gate + E2E results.
 ```
