@@ -167,7 +167,7 @@ _ARCHETYPE_PATTERNS = (
     (
         "burgers_sandwiches",
         re.compile(
-            r"\b(?:burgers?|sliders?|sandwiches?|panini|melts?|gyros?|wraps?)\b",
+            r"\b(?:burgers?|sliders?|sandwich(?:es)?|panini|melts?|gyros?|wraps?)\b",
             re.IGNORECASE,
         ),
     ),

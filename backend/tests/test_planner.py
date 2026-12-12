@@ -2522,6 +2522,7 @@ def test_meal_similarity_signature_detects_protein_archetype_and_core_tokens() -
     assert signature.protein == "pork"
     assert signature.archetype == "tacos"
     assert signature.core_tokens == frozenset({"pork", "carnitas", "tacos"})
+    assert _meal_similarity_signature("Chicken Club Sandwich").archetype == "burgers_sandwiches"
     assert _is_too_similar_in_week(
         _meal_similarity_signature("Garlic Honey Baked Salmon"),
         [_meal_similarity_signature("Honey Garlic Glazed Salmon")],
