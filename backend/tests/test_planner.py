@@ -2795,6 +2795,43 @@ def test_decluster_consecutive_proteins_separates_identical_main_proteins() -> N
     assert warnings == []
 
 
+def test_strict_all_new_hard_allergies_keep_distinct_favorite_without_dual_choice() -> None:
+    context = _unit_context(uuid.uuid4(), allergies=["peanuts"])
+    favorite = _unit_favorite("Beef Chili")
+    context.eligible_favorites.append(favorite)
+    draft = SlimPlannedWeekDraft.model_validate(
+        {
+            "slots": [
+                _slot(
+                    1,
+                    new_meal=_new_meal(
+                        "Slow Cooker Pork Carnitas Tacos", url="https://recipes.example.com/pork-1"
+                    ),
+                ),
+                _slot(
+                    2,
+                    new_meal=_new_meal(
+                        "Crispy Pulled Pork Tacos", url="https://recipes.example.com/pork-2"
+                    ),
+                ),
+            ]
+        }
+    )
+
+    choices, _warnings, favorites_count, new_count = _resolve_weekly_choices(
+        draft,
+        context,
+        DiscoveryContext(results=[], scraped={}, allowed_urls=set()),
+        [1, 2],
+        desired_new=2,
+    )
+
+    assert favorites_count == 1
+    assert new_count == 1
+    assert choices[2].meal_id == favorite.id
+    assert choices[2].new_meal is None
+
+
 def test_decluster_consecutive_proteins_drops_expired_deals_on_destination_day() -> None:
     context = _unit_context(uuid.uuid4())
     deal_id = uuid.uuid4()

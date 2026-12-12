@@ -2858,6 +2858,7 @@ def _resolve_weekly_choices(
 
             if (
                 strict_all_new
+                and fallback is None
                 and meal_id is None
                 and new_meal is None
                 and rejected_new_meal is not None
