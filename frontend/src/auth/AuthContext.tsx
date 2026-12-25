@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createContext, useContext, type ReactNode } from 'react'
 
 import { api, errorMessage, type Schemas } from '../api/client'
-import { clearAllWizardDrafts } from '../components/onboarding/wizardDraft'
+import { allowWizardDraftWrites, blockWizardDraftWrites, clearAllWizardDrafts } from '../components/onboarding/wizardDraft'
 
 type Session = Schemas['AuthSessionResponse']
 
@@ -30,6 +30,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const start = (result: { data?: Session; error?: unknown }) => {
     if (!result.data) throw new Error(errorMessage(result.error))
     queryClient.setQueryData(SESSION_KEY, result.data)
+    allowWizardDraftWrites()
   }
 
   const value: AuthValue = {
@@ -45,6 +46,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
     logout: async () => {
       await api.POST('/api/v1/auth/logout')
+      blockWizardDraftWrites()
       clearAllWizardDrafts()
       queryClient.setQueryData(SESSION_KEY, null)
       // Drop every other cached query so the next user never sees this household's data.

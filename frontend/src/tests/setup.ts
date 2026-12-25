@@ -1,6 +1,8 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup } from '@testing-library/react'
 
+import { allowWizardDraftWrites } from '../components/onboarding/wizardDraft'
+
 // Tests are offline: every fetch must be answered by a per-test mock.
 vi.stubGlobal(
   'fetch',
@@ -30,6 +32,7 @@ afterEach(() => {
   cleanup()
   localStorage.clear()
   sessionStorage.clear()
+  allowWizardDraftWrites()
   document.documentElement.classList.remove('dark')
   systemTheme.dark = false
   systemTheme.listeners.clear()

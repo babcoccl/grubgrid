@@ -565,6 +565,34 @@ describe('onboarding flow', () => {
     expect(screen.getByLabelText(/Kitchen-wide allergies/)).toHaveValue('')
   })
 
+  it('does not restore an allergy draft when a save finishes after sign out', async () => {
+    const user = userEvent.setup()
+    const { routes } = onboardingApi(baseSession(null))
+    routes['POST /api/v1/auth/logout'] = () => ({ status: 204 })
+    const originalHouseholdPatch = routes['PATCH /api/v1/households/current']!
+    mockApi(routes)
+    renderApp('/onboarding')
+    await completeHouseholdStep(user)
+
+    let patchPending = false
+    let finishPatch: () => void = () => {}
+    routes['PATCH /api/v1/households/current'] = (body, url) => new Promise<HandlerResult>((resolve) => {
+      patchPending = true
+      finishPatch = () => resolve(originalHouseholdPatch(body, url))
+    })
+    await user.click(await screen.findByRole('button', { name: 'Alex allergy peanuts' }))
+    await user.click(screen.getByRole('button', { name: /Save & Confirm Allergies/ }))
+
+    await waitFor(() => expect(patchPending).toBe(true))
+    expect(screen.getByRole('button', { name: 'Alex allergy peanuts' })).toBeDisabled()
+    await user.click(screen.getAllByRole('button', { name: 'Sign out' })[0]!)
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Sign in' })).toBeInTheDocument())
+
+    finishPatch()
+    await act(async () => {})
+    expect(window.sessionStorage.getItem('suppergrid:onboarding-draft:h1')).toBeNull()
+  })
+
   it('Step 2 saves per-member allergens, kitchen blocking, likes, and dislikes', async () => {
     const user = userEvent.setup()
     const { routes } = onboardingApi(baseSession(null))

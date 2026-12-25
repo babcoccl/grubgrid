@@ -41,6 +41,15 @@ export type WizardDraft = {
 }
 
 const PREFIX = 'suppergrid:onboarding-draft:'
+let writesBlocked = false
+
+export function blockWizardDraftWrites() {
+  writesBlocked = true
+}
+
+export function allowWizardDraftWrites() {
+  writesBlocked = false
+}
 
 export function wizardDraftKey(householdId: string) {
   return `${PREFIX}${householdId}`
@@ -57,7 +66,7 @@ export function readWizardDraft(householdId: string | undefined): WizardDraft | 
 }
 
 export function writeWizardDraft(householdId: string | undefined, draft: WizardDraft) {
-  if (!householdId) return
+  if (!householdId || writesBlocked) return
   try {
     window.sessionStorage.setItem(wizardDraftKey(householdId), JSON.stringify(draft))
   } catch {
