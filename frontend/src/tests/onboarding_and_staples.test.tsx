@@ -1286,6 +1286,35 @@ describe('UX6-E onboarding draft recovery', () => {
     expect(state.people[0]?.allergies).toEqual(['peanuts'])
   })
 
+  it('reconciles the allergy roster after family members are added or removed', async () => {
+    const user = userEvent.setup()
+    const { routes } = onboardingApi(baseSession(null))
+    mockApi(routes)
+    renderApp('/onboarding')
+
+    await screen.findByDisplayValue('Alex')
+    await user.click(screen.getByRole('button', { name: /Add family member/ }))
+    await user.type(await screen.findByPlaceholderText('Family member 2'), 'Emma')
+    await user.click(screen.getByRole('button', { name: 'Next: Allergies' }))
+    await screen.findByRole('heading', { name: /Allergies and Likes/ })
+    await user.click(screen.getByRole('button', { name: 'No known allergies' }))
+    await screen.findByRole('heading', { name: /Favorite meals & recipe inspiration/ })
+
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    await screen.findByRole('heading', { name: /Allergies and Likes/ })
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    await screen.findByRole('heading', { name: /Who's cooking dinner?/ })
+    await user.click(screen.getByRole('button', { name: /Add family member/ }))
+    await user.type(await screen.findByPlaceholderText('Family member 3'), 'Noah')
+    await user.click(screen.getByRole('button', { name: 'Remove Emma' }))
+    await user.click(screen.getByRole('button', { name: 'Next: Allergies' }))
+
+    await screen.findByRole('heading', { name: /Allergies and Likes/ })
+    expect(await screen.findByText('Noah')).toBeInTheDocument()
+    expect(screen.getByText('Alex')).toBeInTheDocument()
+    expect(screen.queryByText('Emma')).not.toBeInTheDocument()
+  })
+
   it('does not persist an empty pre-hydration household draft when leaving the wizard', async () => {
     const { routes } = onboardingApi(baseSession(null))
     let peopleCalls = 0

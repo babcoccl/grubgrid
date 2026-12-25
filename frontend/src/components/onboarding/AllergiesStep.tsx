@@ -43,12 +43,23 @@ export function AllergiesStep({ onBack, onDone }: { onBack: () => void; onDone: 
   useEffect(() => {
     if (hydrated.current || !peopleQuery.data) return
     const active = peopleQuery.data.filter((person) => person.is_active).map(personFromApi)
-    if (!initialDraft) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- server data hydration is intentionally one-shot
-      setMembers(active)
-      setLikesText(Object.fromEntries(active.map((person, index) => [personKey(person, index), person.likes.join(', ')])))
-      setDislikesText(Object.fromEntries(active.map((person, index) => [personKey(person, index), person.dislikes.join(', ')])))
-    }
+    const draftById = new Map((initialDraft?.members ?? []).flatMap((person) => (person.id ? [[person.id, person] as const] : [])))
+    const serverLikes = Object.fromEntries(active.map((person, index) => [personKey(person, index), person.likes.join(', ')]))
+    const serverDislikes = Object.fromEntries(active.map((person, index) => [personKey(person, index), person.dislikes.join(', ')]))
+    setMembers(active.map((person) => {
+      const draft = person.id ? draftById.get(person.id) : undefined
+      return draft
+        ? {
+            ...person,
+            allergies: draft.allergies,
+            block_household_plan: draft.block_household_plan,
+            likes: draft.likes,
+            dislikes: draft.dislikes,
+          }
+        : person
+    }))
+    setLikesText((current) => ({ ...serverLikes, ...current }))
+    setDislikesText((current) => ({ ...serverDislikes, ...current }))
     hydrated.current = true
   }, [peopleQuery.data, initialDraft])
 
