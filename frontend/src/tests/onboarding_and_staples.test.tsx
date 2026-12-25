@@ -1262,6 +1262,14 @@ describe('settings page', () => {
 })
 
 describe('UX6-E onboarding draft recovery', () => {
+  it('generates distinct family member keys across simulated reloads', async () => {
+    vi.resetModules()
+    const first = (await import('../components/onboarding/wizardUtils')).newWizardPersonKey()
+    vi.resetModules()
+    const second = (await import('../components/onboarding/wizardUtils')).newWizardPersonKey()
+    expect(second).not.toBe(first)
+  })
+
   it('does not overwrite confirmed allergy data when Household is saved again', async () => {
     const user = userEvent.setup()
     const { routes, state } = onboardingApi(baseSession(null))
