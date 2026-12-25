@@ -1,14 +1,14 @@
 # Core Hardening & QA Sprint — Sequential Devin.ai Launch Sheet
 
 > **Repository:** `babcoccl/grubgrid`  
-> **Prerequisites:** Merge **`PHASE-4B`** and **`UX4-A`** to `main` first (`main` at Alembic `0018`).  
-> **Strict Rule for Both QA PRs:** **Report-only!** Do **NOT** edit `backend/app/` or `frontend/src/`. Surface all bugs and UX/LLM findings in `docs/qa/` so the human owner + architect can review and prescribe exact fixes.
+> **Strict Rule for All QA PRs:** **Report-only!** Do **NOT** edit `backend/app/`, `frontend/src/`, or `extension/`. Surface all bugs, measurements, and UX/LLM findings in `docs/qa/` so the human owner + architect can review and prescribe exact fixes.
 
 | Order | Spec ID | Spec File | Branch | Model Mode | Outpost Required? |
 |---|---|---|---|---|---|
 | **1** | `QA-1` | `docs/specs/qa-1-playwright-settings-matrix-e2e.md` | `test/qa-1-playwright-settings-matrix-e2e` | **Higher** | No *(100% offline stubs + CI job)* |
 | **2** | `QA-2` | `docs/specs/qa-2-outpost-live-llm-and-full-app-audit.md` | `test/qa-2-outpost-live-llm-audit` | **Higher** | **Yes — attach GPU Outpost!** *(local throwaway Postgres + live `llama.cpp`)* |
 | **3** | `QA-3` | `docs/specs/qa-3-outpost-variety-and-randomness-benchmark.md` | `test/qa-3-outpost-variety-benchmark` | **Higher** | **Yes — attach GPU Outpost!** *(live `llama.cpp` multi-arm variety & ratio benchmark)* |
+| **4** | `QA-4` | `docs/specs/qa-4-mobile-ux-and-usability-audit.md` | `test/qa-4-mobile-ux-audit` | **Astra 6.3** | No *(100% offline local Postgres + stub FastAPI + Playwright mobile)* |
 
 ---
 
@@ -137,4 +137,54 @@ Inspect `git diff main...HEAD` line by line and verify:
 1. Push branch `test/qa-3-outpost-variety-benchmark` and open a Pull Request targeting `main`.
 2. **DO NOT merge the Pull Request into `main`.** Leave it open for human review and approval.
 3. Include in the PR description: headline baseline vs. winning-arm variety metrics (lead-word clustering %, 10-run uniqueness, ratio adherence, latency/validity) and top recommendations for `PLANNER-1`.
+```
+
+---
+
+## Prompt 4 — Launch `QA-4` with Astra 6.3 (Mobile-First UX, Input Ergonomics & General Usability Audit)
+
+```markdown
+Repository: babcoccl/grubgrid
+Spec ID: QA-4
+Model: Astra 6.3
+Skills to use when appropriate: caveman, caveman-compress, rtk, ponytail
+
+## Task
+Execute Spec ID `QA-4` defined in:
+- Spec: `docs/specs/qa-4-mobile-ux-and-usability-audit.md`
+
+Before starting the audit, read:
+1. `AGENTS.md` (repository guardrails and required quality gates)
+2. `docs/specs/qa-4-mobile-ux-and-usability-audit.md` (authoritative mobile audit dimensions, personas, viewports, and deliverable structure)
+3. `docs/adr/0009-onboarding-flow-and-read-first-recipe-cards.md`, `docs/adr/0010-warm-kitchen-editorial-design-system.md`, and `docs/adr/0017-household-profile-contract-pantry-inventory-and-onboarding-v2.md`
+4. `docs/qa/qa-1-ui-settings-matrix-report.md` (prior baseline so you focus on current code and new/unsolved mobile & flow issues)
+
+## Execution Rules (Live Isolated Mobile Audit — No Production, No Outpost)
+- Spin up the **100% isolated offline local stack** matching `scripts/run_e2e.sh` (local Docker Postgres 16 `suppergrid_e2e` + FastAPI `APP_ENV=test` stub adapters + Vite preview build of `frontend/`). NEVER touch production or make live internet calls.
+- Drive the live rendered app in Playwright Chromium with mobile touch emulation (`hasTouch: true, isMobile: true`) across:
+  - **`375×667` (iPhone SE, Light)** — all 10 routes + expanded drawers/pickers/editors
+  - **`390×844` (iPhone 14/15, Light & Dark)** — all 10 routes + Persona A (fresh `/register` → 5-step `/onboarding` → Launch Screen) + Persona B (populated family of 5 across Couch Planning, In-Store Shopping, and Kitchen Cooking flows)
+  - **`1440×900` (Desktop)** — quick spot-check for general flow/usability issues affecting all users
+- Capture temporary mobile screenshots into `frontend/test-results/qa-4-mobile-audit/` (gitignored) and **visually inspect them** alongside programmatic DOM measurements (overflow, `<44px` touch targets, `<16px` mobile inputs causing iOS focus zoom, scroll depth, dinner-card height, console/network errors) AND source-code inspection.
+- Specifically verify and audit the reported leading-zero controlled numeric input bug (`Dinners per week` in `SettingsPage.tsx`, `Dinners this week` in `WeeklyPlanSection.tsx`) and test clearing/retyping every other numeric/constrained input across `frontend/src/`.
+- Think like a senior mobile product designer: go beyond CSS bugs to propose 5–8 high-leverage **structural usability, navigation, and workflow improvements** with clear trade-offs and a suggested multi-PR implementation plan.
+
+## Strict Report-Only & Delivery Rules
+1. Start from the latest `main` branch and create a new branch named:
+   `test/qa-4-mobile-ux-audit`
+2. NEVER commit directly to `main`.
+3. **STRICTLY REPORT-ONLY:** Do **NOT** modify any file under `backend/app/`, `frontend/src/`, `extension/`, `frontend/e2e/`, or `.github/`. Commit **ONLY** `docs/qa/qa-4-mobile-ux-audit-report.md` (zero committed PNGs, traces, or temporary audit scripts).
+4. **STRICT SANITIZATION:** Never include personal LAN IPs, hostnames, local machine paths, credentials, or production URLs in the report or PR text.
+
+## Mandatory Self-Review Before Opening PR
+Inspect `git status` and `git diff main...HEAD` line by line and verify:
+- [ ] `git diff --name-only main...HEAD` lists **ONLY** `docs/qa/qa-4-mobile-ux-audit-report.md`.
+- [ ] All 6 required sections from `docs/specs/qa-4-mobile-ux-and-usability-audit.md` are complete, with concrete DOM measurements, verified `file:line` citations, severity tags (`P0`–`P3`), effort estimates, and actionable fixes.
+- [ ] Zero generic fluff—every finding and flow proposal is grounded in SupperGrid's actual rendered screens and code.
+- [ ] Zero temporary files, screenshots, personal paths, LAN IPs, or production URLs exist in the diff or PR description.
+
+## Pull Request Output
+1. Push branch `test/qa-4-mobile-ux-audit` and open a Pull Request targeting `main`.
+2. **DO NOT merge the Pull Request into `main`.** Leave it open for human review and approval.
+3. Include in the PR description: severity counts (`P0`–`P3`), mobile readiness scorecard (Onboarding / Couch Planning / In-Store Shopping / Kitchen Cooking), top 5 highest-impact findings, and top 3 strategic flow proposals.
 ```
