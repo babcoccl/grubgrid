@@ -106,6 +106,24 @@ describe('UX6-F welcome easter egg overlay', () => {
     expect(within(dialog).getByRole('button', { name: "Let's set up our kitchen" })).toBeInTheDocument()
   })
 
+  it('keeps keyboard focus cycling inside the dialog', async () => {
+    const user = userEvent.setup()
+    mockSession(sessionWith(welcome))
+    renderShell()
+
+    const dialog = await screen.findByRole('dialog', { name: 'Welcome Chef!' })
+    const close = within(dialog).getByRole('button', { name: 'Close welcome message' })
+    const cta = within(dialog).getByRole('button', { name: "Let's set up our kitchen" })
+    expect(cta).toHaveFocus()
+
+    await user.keyboard('{Tab}')
+    expect(close).toHaveFocus()
+    await user.keyboard('{Tab}')
+    expect(cta).toHaveFocus()
+    await user.keyboard('{Shift>}{Tab}{/Shift}')
+    expect(close).toHaveFocus()
+  })
+
   it('dismisses from the CTA, stores the per-user seen key, and stays hidden on remount', async () => {
     const user = userEvent.setup()
     mockSession(sessionWith(welcome))

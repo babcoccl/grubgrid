@@ -55,6 +55,7 @@ export function WelcomeEasterEggOverlay() {
   const seenKey = session ? `suppergrid:welcome-easter-egg-seen:${session.user.id}` : ''
   const [dismissedKey, setDismissedKey] = useState<string | null>(null)
   const primaryRef = useRef<HTMLButtonElement>(null)
+  const dialogRef = useRef<HTMLDivElement>(null)
   const visible = Boolean(session && welcome && dismissedKey !== seenKey && !readSeen(seenKey))
 
   const dismiss = useCallback(() => {
@@ -68,8 +69,35 @@ export function WelcomeEasterEggOverlay() {
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') dismiss()
     }
+    const trapTab = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab') return
+      const dialog = dialogRef.current
+      if (!dialog) return
+      const focusable = Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((element) => !element.hasAttribute('disabled'))
+      const first = focusable[0]
+      const last = focusable.at(-1)
+      if (!first || !last) return
+      if (!dialog.contains(document.activeElement)) {
+        event.preventDefault()
+        first.focus()
+      } else if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
     window.addEventListener('keydown', closeOnEscape)
-    return () => window.removeEventListener('keydown', closeOnEscape)
+    window.addEventListener('keydown', trapTab)
+    return () => {
+      window.removeEventListener('keydown', closeOnEscape)
+      window.removeEventListener('keydown', trapTab)
+    }
   }, [dismiss, visible])
 
   if (!session || !welcome || !visible) return null
@@ -99,6 +127,7 @@ export function WelcomeEasterEggOverlay() {
       </div>
 
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="welcome-easter-egg-title"
