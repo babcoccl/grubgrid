@@ -547,6 +547,24 @@ describe('onboarding flow', () => {
     expect(householdPatches.at(-1)?.body).toMatchObject({ allergies: [], confirm_allergies: true })
   })
 
+  it('Step 2 keeps cleared allergies cleared when navigating back', async () => {
+    const user = userEvent.setup()
+    const { routes } = onboardingApi(baseSession(null))
+    mockApi(routes)
+    renderApp('/onboarding')
+    await completeHouseholdStep(user)
+
+    await user.click(await screen.findByRole('button', { name: 'Alex allergy peanuts' }))
+    await user.type(screen.getByLabelText(/Kitchen-wide allergies/), 'milk')
+    await user.click(screen.getByRole('button', { name: /No known allergies/ }))
+    await screen.findByRole('heading', { name: /Favorite meals & recipe inspiration/ })
+
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    await screen.findByRole('heading', { name: /Allergies and Likes/ })
+    expect(screen.getByRole('button', { name: 'Alex allergy peanuts' })).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByLabelText(/Kitchen-wide allergies/)).toHaveValue('')
+  })
+
   it('Step 2 saves per-member allergens, kitchen blocking, likes, and dislikes', async () => {
     const user = userEvent.setup()
     const { routes } = onboardingApi(baseSession(null))
@@ -578,6 +596,11 @@ describe('onboarding flow', () => {
     })
     const householdPatches = calls.filter((call) => call.route === 'PATCH /api/v1/households/current')
     expect(householdPatches.at(-1)?.body).toMatchObject({ dietary_notes: 'vegetarian Mondays', confirm_allergies: true })
+
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    await screen.findByRole('heading', { name: /Allergies and Likes/ })
+    expect(screen.getByRole('button', { name: 'mustard' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByLabelText('Custom allergen for Alex')).toHaveValue('')
   })
 
   it('Step 3 saves cuisines, normalized blog domains, recipe URLs, and favorite meals', async () => {

@@ -103,7 +103,30 @@ export function AllergiesStep({ onBack, onDone }: { onBack: () => void; onDone: 
       })
       if (error) throw new Error(errorMessage(error))
     },
-    onSuccess: async () => {
+    onSuccess: async (_data, none) => {
+      const savedMembers = members.map((person, index) => {
+        const key = personKey(person, index)
+        const pendingCustomAllergies = commaList(customAllergies[key] ?? '')
+        return {
+          ...person,
+          allergies: none ? [] : unique([...person.allergies, ...pendingCustomAllergies]),
+          block_household_plan: none ? false : person.block_household_plan,
+        }
+      })
+      const nextKitchenAllergies = none ? '' : kitchenAllergies
+      setMembers(savedMembers)
+      setCustomAllergies({})
+      if (none) setKitchenAllergies('')
+      updateWizardDraft(householdId, {
+        allergies: {
+          members: savedMembers,
+          likesText,
+          dislikesText,
+          customAllergies: {},
+          kitchenAllergies: nextKitchenAllergies,
+          notes,
+        },
+      })
       await Promise.all([refreshSession(), queryClient.invalidateQueries({ queryKey: ['household-people'] })])
       onDone()
     },
