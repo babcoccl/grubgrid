@@ -115,19 +115,25 @@ export function HouseholdStep({ onDone }: { onDone: () => void }) {
         if (error) throw new Error(errorMessage(error))
       }
       for (const [index, member] of savedMembers.entries()) {
-        const body = {
+        const householdBody = {
           name: member.name.trim(),
           role: member.role,
-          allergies: member.allergies,
-          block_household_plan: member.block_household_plan,
-          likes: member.likes,
-          dislikes: member.dislikes,
           sort_order: index,
           clear_linked_user: false,
         }
         const result = member.id
-          ? await api.PATCH('/api/v1/households/people/{person_id}', { params: { path: { person_id: member.id } }, body })
-          : await api.POST('/api/v1/households/people', { body: { ...body, linked_user_id: member.linked_user_id ?? null, notes: null } })
+          ? await api.PATCH('/api/v1/households/people/{person_id}', { params: { path: { person_id: member.id } }, body: householdBody })
+          : await api.POST('/api/v1/households/people', {
+              body: {
+                ...householdBody,
+                allergies: member.allergies,
+                block_household_plan: member.block_household_plan,
+                likes: member.likes,
+                dislikes: member.dislikes,
+                linked_user_id: member.linked_user_id ?? null,
+                notes: null,
+              },
+            })
         if (result.error) throw new Error(errorMessage(result.error))
         if (!member.id && result.data) {
           member.id = result.data.id

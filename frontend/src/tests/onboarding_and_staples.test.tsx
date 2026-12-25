@@ -1262,6 +1262,30 @@ describe('settings page', () => {
 })
 
 describe('UX6-E onboarding draft recovery', () => {
+  it('does not overwrite confirmed allergy data when Household is saved again', async () => {
+    const user = userEvent.setup()
+    const { routes, state } = onboardingApi(baseSession(null))
+    const calls = mockApi(routes)
+    renderApp('/onboarding')
+
+    await completeHouseholdStep(user)
+    await user.click(await screen.findByRole('button', { name: 'Alex allergy peanuts' }))
+    await user.click(screen.getByRole('button', { name: /Save & Confirm Allergies/ }))
+    await screen.findByRole('heading', { name: /Favorite meals & recipe inspiration/ })
+    expect(state.people[0]?.allergies).toEqual(['peanuts'])
+
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    await screen.findByRole('heading', { name: /Allergies and Likes/ })
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    await screen.findByRole('heading', { name: /Who's cooking dinner?/ })
+    await user.click(screen.getByRole('button', { name: 'Next: Allergies' }))
+    await screen.findByRole('heading', { name: /Allergies and Likes/ })
+
+    const lastRosterPatch = calls.filter((call) => call.route === 'PATCH /api/v1/households/people/p1').at(-1)
+    expect(lastRosterPatch?.body).not.toHaveProperty('allergies')
+    expect(state.people[0]?.allergies).toEqual(['peanuts'])
+  })
+
   it('does not persist an empty pre-hydration household draft when leaving the wizard', async () => {
     const { routes } = onboardingApi(baseSession(null))
     let peopleCalls = 0
