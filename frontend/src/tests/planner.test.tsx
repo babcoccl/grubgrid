@@ -535,6 +535,27 @@ describe('weekly meal planner', () => {
     expect(await screen.findByText('Sheet Pan Chicken')).toBeInTheDocument()
   })
 
+  it('keeps first generation disabled until a saved-week lookup finishes', async () => {
+    let releaseLookup!: () => void
+    const lookupGate = new Promise<void>((resolve) => {
+      releaseLookup = resolve
+    })
+    mockApi({
+      ...baseRoutes(null),
+      'GET /api/v1/meal-plans/current': async () => {
+        await lookupGate
+        return { status: 200, body: { week_start_date: weekStart, plan: makePlan() } }
+      },
+    })
+    renderApp()
+
+    const planButton = await screen.findByRole('button', { name: 'Plan My Week' })
+    expect(planButton).toBeDisabled()
+    releaseLookup()
+    expect(await screen.findByRole('button', { name: 'Regenerate Week' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Plan My Week' })).not.toBeInTheDocument()
+  })
+
   it('clears prior week meals from step 2 while regeneration is planning', async () => {
     const user = userEvent.setup()
     let finishGenerate!: () => void

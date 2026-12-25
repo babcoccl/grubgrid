@@ -1488,7 +1488,7 @@ export function WeeklyPlanSection() {
             type="button"
             className="btn btn-primary"
             onClick={triggerGenerate}
-            disabled={busy || plannedDays.length === 0 || !dinnerDraftValid}
+            disabled={planQuery.isPending || busy || plannedDays.length === 0 || !dinnerDraftValid}
           >
             Plan My Week
           </button>
