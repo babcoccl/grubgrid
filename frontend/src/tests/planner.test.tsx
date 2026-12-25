@@ -323,6 +323,20 @@ describe('weekly meal planner', () => {
     }
   })
 
+  it('selects Tonight using the household timezone instead of the device date', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2030-01-08T02:00:00Z'))
+    try {
+      mockApi(baseRoutes(makePlan()))
+      renderApp()
+
+      expect(await screen.findByRole('article', { name: 'Monday dinner' })).toHaveAttribute('id', 'tonight-slot-card')
+      expect(screen.getByRole('article', { name: 'Tuesday dinner' })).not.toHaveAttribute('id', 'tonight-slot-card')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('keeps draft dinner cards clean with Edit Night removed', async () => {
     const user = userEvent.setup()
     mockApi(baseRoutes(makePlan()))

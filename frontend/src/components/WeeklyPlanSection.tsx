@@ -51,6 +51,23 @@ function toDateInput(date: Date) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
 }
 
+function dateInputInTimeZone(date: Date, timeZone: string) {
+  try {
+    const parts = Object.fromEntries(
+      new Intl.DateTimeFormat('en-US', {
+        timeZone,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).formatToParts(date).map((part) => [part.type, part.value]),
+    )
+    if (parts.year && parts.month && parts.day) return `${parts.year}-${parts.month}-${parts.day}`
+  } catch {
+    // Invalid or unsupported stored time zones fall back to the device date.
+  }
+  return toDateInput(date)
+}
+
 function currentSunday() {
   const now = new Date()
   const date = new Date(now.getFullYear(), now.getMonth(), now.getDate())
@@ -1470,7 +1487,7 @@ export function WeeklyPlanSection() {
 
   const existingPlannedDinnerCount = (plan?.slots ?? []).filter((slot) => slot.slot_type === 'planned_meal').length
   const sortedSlots = [...(plan?.slots ?? [])].sort((a, b) => a.slot_date.localeCompare(b.slot_date))
-  const todayIso = toDateInput(new Date())
+  const todayIso = dateInputInTimeZone(new Date(), session?.household.timezone ?? 'America/New_York')
   const tonightSlot = sortedSlots.find((slot) => slot.slot_date === todayIso) ?? null
   const scrollToTonight = () => {
     const element = document.getElementById('tonight-slot-card')
