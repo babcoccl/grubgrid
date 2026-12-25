@@ -229,7 +229,7 @@ function MealCard({
             </span>
           )}
           <div className="min-w-0">
-            <Link to={`/meals/${meal.id}`} className="text-base font-semibold text-stone-900 hover:text-emerald-700 dark:text-stone-100 dark:hover:text-emerald-400">
+            <Link to={`/meals/${meal.id}`} className="block min-w-0 text-base font-semibold text-stone-900 [overflow-wrap:anywhere] hover:text-emerald-700 dark:text-stone-100 dark:hover:text-emerald-400">
               {meal.title}
             </Link>
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">

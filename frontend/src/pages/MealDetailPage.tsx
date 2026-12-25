@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Clock, ExternalLink, Heart, ImagePlus, Pencil, RefreshCw, Trash2, X } from 'lucide-react'
+import { ArrowLeft, Clock, ExternalLink, Heart, ImagePlus, Pencil, RefreshCw, Trash2, Utensils, X } from 'lucide-react'
 import { useState, type KeyboardEvent } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 
@@ -85,9 +85,9 @@ function IngredientsList({ meal, kidForksEnabled }: { meal: Meal; kidForksEnable
       ) : (
         <ul className="space-y-1 text-sm text-stone-800 dark:text-stone-200">
           {meal.ingredients.map((ingredient) => (
-            <li key={ingredient.id} className="flex gap-2">
+            <li key={ingredient.id} className="flex min-w-0 gap-2">
               <span aria-hidden="true" className="text-stone-400 dark:text-stone-500">•</span>
-              <span>{ingredientLine(ingredient, kidForksEnabled)}</span>
+              <span className="min-w-0 [overflow-wrap:anywhere]">{ingredientLine(ingredient, kidForksEnabled)}</span>
             </li>
           ))}
         </ul>
@@ -120,7 +120,7 @@ function AssemblySteps({
                 <span className="inline-flex size-6 items-center justify-center rounded-full bg-emerald-600 text-xs font-bold text-white dark:bg-emerald-500 dark:text-stone-950">
                   {index + 1}
                 </span>
-                <h3 className="font-semibold">{component.name}</h3>
+                <h3 className="min-w-0 font-semibold [overflow-wrap:anywhere]">{component.name}</h3>
                 {(kidForksEnabled || component.role !== 'kid_fork') && (
                   <span className="rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-700 dark:bg-stone-800 dark:text-stone-300">
                     {roleLabel(component.role)}
@@ -130,7 +130,7 @@ function AssemblySteps({
                   {prepStyleLabel(component.prep_style)}
                 </span>
               </div>
-              {component.instructions && <p className="mt-2 whitespace-pre-line text-sm text-stone-700 dark:text-stone-300">{component.instructions}</p>}
+              {component.instructions && <p className="mt-2 min-w-0 whitespace-pre-line text-sm text-stone-700 [overflow-wrap:anywhere] dark:text-stone-300">{component.instructions}</p>}
               {component.recipe_url && (
                 <a
                   href={component.recipe_url}
@@ -188,6 +188,7 @@ export function MealDetailPage() {
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [ratingOverride, setRatingOverride] = useState<number | null>(null)
+  const [failedPhotoKey, setFailedPhotoKey] = useState<string | null>(null)
 
   const mealQuery = useQuery({
     queryKey: ['meal', mealId],
@@ -321,6 +322,8 @@ export function MealDetailPage() {
   const visual = mealVisual(meal.tags)
   const totalTime = timeLabel(meal)
   const tags = mealTagValues(meal.tags)
+  const photoKey = meal.image_url ? `${meal.id}:${meal.image_url}` : null
+  const photoFailed = Boolean(photoKey && failedPhotoKey === photoKey)
 
   return (
     <div>
@@ -331,7 +334,7 @@ export function MealDetailPage() {
       <section className="card" aria-label="Recipe overview">
         {!isEditing && (
           <div className="mb-4">
-            {meal.image_url ? (
+            {meal.image_url && !photoFailed ? (
               <div className="relative">
                 <MealPhoto
                   imageUrl={meal.image_url}
@@ -341,8 +344,9 @@ export function MealDetailPage() {
                   imageSource={meal.image_source}
                   attributionUrl={meal.image_attribution_url}
                   attributionLabel={meal.image_attribution_label}
+                  onImageError={() => setFailedPhotoKey(photoKey)}
                 />
-                <div className="absolute right-2 top-2 flex items-center gap-1.5">
+                <div className="absolute right-2 top-2 flex flex-wrap items-center justify-end gap-1.5">
                   <button
                     type="button"
                     className="inline-flex items-center gap-1 rounded-full bg-black/50 px-2.5 py-1 text-xs font-medium text-white backdrop-blur-sm hover:bg-black/70 disabled:opacity-60"
@@ -379,31 +383,58 @@ export function MealDetailPage() {
                 </div>
               </div>
             ) : (
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  className="btn btn-secondary text-xs"
-                  onClick={() => refreshImage.mutate()}
-                  disabled={refreshImage.isPending}
-                >
-                  <RefreshCw className="size-3.5" aria-hidden="true" />
-                  {refreshImage.isPending ? 'Finding photo…' : 'Find a photo'}
-                </button>
-                <label tabIndex={0} onKeyDown={uploadLabelKeyDown} className="btn btn-secondary cursor-pointer text-xs">
-                  <ImagePlus className="size-3.5" aria-hidden="true" />
-                  Upload photo
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    className="hidden"
-                    aria-label="Upload photo"
-                    onChange={(event) => {
-                      const file = event.target.files?.[0]
-                      if (file) uploadImage.mutate(file)
-                      event.target.value = ''
+              <div data-testid="meal-photo-fallback" className="flex min-h-48 flex-col rounded-2xl border border-dashed border-stone-300 bg-stone-50 p-4 sm:min-h-56 dark:border-stone-700 dark:bg-stone-950/40">
+                <div className="flex min-h-0 flex-1 flex-col items-center justify-center text-center">
+                  <Utensils className="size-8 text-stone-400 dark:text-stone-500" aria-hidden="true" />
+                  <p className="muted mt-2 text-sm">
+                    {photoFailed ? 'Photo unavailable' : 'No photo yet'}
+                  </p>
+                </div>
+                <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    className="btn btn-secondary min-h-10 px-3 text-xs"
+                    onClick={() => {
+                      setFailedPhotoKey(null)
+                      refreshImage.mutate()
                     }}
-                  />
-                </label>
+                    disabled={refreshImage.isPending}
+                  >
+                    <RefreshCw className="size-3.5" aria-hidden="true" />
+                    {refreshImage.isPending
+                      ? photoFailed
+                        ? 'Trying…'
+                        : 'Finding photo…'
+                      : photoFailed
+                        ? 'Try another photo'
+                        : 'Find a photo'}
+                  </button>
+                  <label tabIndex={0} onKeyDown={uploadLabelKeyDown} className="btn btn-secondary min-h-10 cursor-pointer px-3 text-xs">
+                    <ImagePlus className="size-3.5" aria-hidden="true" />
+                    Upload photo
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      className="hidden"
+                      aria-label="Upload photo"
+                      onChange={(event) => {
+                        const file = event.target.files?.[0]
+                        if (file) uploadImage.mutate(file)
+                        event.target.value = ''
+                      }}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    aria-label="Remove photo"
+                    className="btn btn-secondary min-h-10 px-3 text-xs"
+                    onClick={() => removeImage.mutate()}
+                    disabled={!meal.image_url || removeImage.isPending}
+                  >
+                    <X className="size-3.5" aria-hidden="true" />
+                    Remove
+                  </button>
+                </div>
               </div>
             )}
             {refreshImage.error && <p role="alert" className="error-banner mt-2">{refreshImage.error.message}</p>}
@@ -419,7 +450,7 @@ export function MealDetailPage() {
               </span>
             )}
             <div className="min-w-0">
-              <h1 className="text-2xl font-semibold">{isEditing ? `Editing: ${meal.title}` : meal.title}</h1>
+              <h1 className="min-w-0 text-2xl font-semibold [overflow-wrap:anywhere]">{isEditing ? `Editing: ${meal.title}` : meal.title}</h1>
               <div className="mt-2 flex flex-wrap items-center gap-1.5">
                 {totalTime && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-stone-100 px-2.5 py-1 text-xs font-medium text-stone-700 dark:bg-stone-800 dark:text-stone-300">

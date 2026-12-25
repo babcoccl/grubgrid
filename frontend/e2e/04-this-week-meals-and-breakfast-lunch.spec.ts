@@ -377,4 +377,62 @@ test.describe('Meals library & Meal Detail', () => {
     await page.getByRole('link', { name: 'Beef Tacos' }).click()
     await expect(page.getByRole('link', { name: 'Back to Meals' })).toBeVisible()
   })
+
+  test('@mobile UX6-C failed cached photo stays in flow without overlapping a long title', async ({ page }) => {
+    await seedHousehold(page)
+    const title = 'UnbrokenFamilyDinnerTitleWithNoSpacesAtAll'
+    const meal = await addMeal(page, title, ['superlongunbrokeningredientname'])
+    const imagePath = `/api/v1/meals/${meal.id}/image`
+    await page.route(`**/api/v1/meals/${meal.id}`, async (route) => {
+      const response = await route.fetch()
+      const body = (await response.json()) as Record<string, unknown>
+      body.image_url = imagePath
+      await route.fulfill({ response, json: body })
+    })
+    await page.route(`**${imagePath}**`, (route) => route.abort())
+
+    await page.goto(`/meals/${meal.id}`)
+    await expect(page.getByText('Photo unavailable')).toBeVisible()
+
+    for (const viewport of [
+      { width: 375, height: 667 },
+      { width: 390, height: 844 },
+      { width: 1440, height: 900 },
+    ]) {
+      const { width } = viewport
+      await page.setViewportSize(viewport)
+      const geometry = await page.evaluate(() => {
+        const rect = (element: Element) => {
+          const box = element.getBoundingClientRect()
+          return { top: box.top, right: box.right, bottom: box.bottom, left: box.left, height: box.height }
+        }
+        const fallback = document.querySelector('[data-testid="meal-photo-fallback"]')
+        const title = document.querySelector('h1')
+        if (!fallback || !title) return null
+        const caption = [...fallback.querySelectorAll('p')].find((element) => element.textContent === 'Photo unavailable')
+        if (!caption) return null
+        return {
+          frame: rect(fallback),
+          caption: rect(caption),
+          controls: [...fallback.querySelectorAll('button, label')].map(rect),
+          title: rect(title),
+          viewportWidth: window.innerWidth,
+          fallbackBeforeTitle: Boolean(fallback.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING),
+          titleOverflows: title.scrollWidth > title.clientWidth + 1,
+        }
+      })
+      expect(geometry, `missing photo fallback geometry at ${width}px`).not.toBeNull()
+      if (!geometry) continue
+      expect(geometry.fallbackBeforeTitle).toBe(true)
+      expect(geometry.frame.right).toBeLessThanOrEqual(geometry.viewportWidth)
+      expect(geometry.titleOverflows).toBe(false)
+      expect(geometry.caption.top).toBeGreaterThanOrEqual(geometry.frame.top)
+      expect(geometry.caption.bottom).toBeLessThanOrEqual(geometry.frame.bottom)
+      for (const control of geometry.controls) {
+        expect(control.height).toBeGreaterThanOrEqual(40)
+        expect(control.bottom).toBeLessThanOrEqual(geometry.frame.bottom + 0.5)
+        expect(control.bottom, `photo control overlaps title at ${width}px`).toBeLessThanOrEqual(geometry.title.top + 0.5)
+      }
+    }
+  })
 })

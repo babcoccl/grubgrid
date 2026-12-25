@@ -698,7 +698,7 @@ function PeopleCard() {
         {(people.data ?? []).map((person) => (
           <div key={person.id} className="rounded-xl border border-zinc-200 p-3 dark:border-zinc-800">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <strong>{person.name}</strong>
+              <strong className="min-w-0 [overflow-wrap:anywhere]">{person.name}</strong>
               <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs dark:bg-zinc-800">{person.role === 'adult' ? 'Adult' : 'Kid'}</span>
             </div>
             <div className="mt-2 flex flex-wrap gap-1.5 text-xs">
@@ -1405,7 +1405,7 @@ function StoreRow({
     <li className="py-3">
       <div className="flex flex-wrap items-center gap-2">
         <StoreEmblem slug={store.chain_slug} name={store.name} logoUrl={store.logo_url} size="sm" />
-        <span className="font-medium">{store.name}</span>
+        <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{store.name}</span>
         {store.is_primary_curbside && (
           <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
             <Star className="size-3" aria-hidden="true" />
@@ -1695,9 +1695,9 @@ function MembersCard() {
       <ul className="mt-2 divide-y divide-zinc-200 dark:divide-zinc-800">
         {members.map((member) => (
           <li key={member.user_id} className="flex items-center justify-between py-2 text-sm">
-            <span>
-              {member.display_name}
-              <span className="muted block text-xs">{member.email}</span>
+            <span className="min-w-0">
+              <span className="block [overflow-wrap:anywhere]">{member.display_name}</span>
+              <span className="muted block text-xs [overflow-wrap:anywhere]">{member.email}</span>
             </span>
             <span className="muted text-xs capitalize">{member.role}</span>
           </li>
@@ -1962,8 +1962,8 @@ function SavedStoreProductsCard() {
                 Any store
               </span>
             )}
-            <span className="font-medium">{link.canonical_name}</span>
-            {link.product_label && <span className="muted text-sm">{link.product_label}</span>}
+            <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{link.canonical_name}</span>
+            {link.product_label && <span className="muted min-w-0 text-sm [overflow-wrap:anywhere]">{link.product_label}</span>}
             <a
               href={link.product_url}
               target="_blank"

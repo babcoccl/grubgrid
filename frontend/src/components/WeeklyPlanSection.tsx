@@ -634,14 +634,14 @@ function DayBreakfastLunchFooter({
           <Link
             to={`/meals/${breakfast.meal_id}`}
             state={{ backTo: '/', backLabel: 'Back to This Week' }}
-            className="truncate text-emerald-700 hover:underline dark:text-emerald-400"
+            className="min-w-0 flex-1 text-emerald-700 [overflow-wrap:anywhere] hover:underline dark:text-emerald-400"
           >
             {breakfastLabel}
           </Link>
         ) : (
           <button
             type="button"
-            className="truncate hover:text-emerald-700 dark:hover:text-emerald-400"
+            className="min-w-0 flex-1 text-left [overflow-wrap:anywhere] hover:text-emerald-700 dark:hover:text-emerald-400"
             title={breakfastLabel ?? undefined}
             disabled={disabled}
             onClick={openBreakfastEditor}
@@ -779,7 +779,7 @@ function DayBreakfastLunchFooter({
               <button
                 key={lunch.person_id ?? 'household'}
                 type="button"
-                className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
+                className={`max-w-full min-w-0 rounded-full px-2 py-0.5 text-left text-xs font-semibold whitespace-normal [overflow-wrap:anywhere] ${
                   lunchMode === 'off'
                     ? 'bg-stone-200 text-stone-500 dark:bg-stone-800 dark:text-stone-500'
                     : lunchMode === 'school_plus_snacks'
@@ -1057,7 +1057,7 @@ function DinnerSlotCard({
               <Link
                 to={`/meals/${meal.id}`}
                 state={{ backTo: '/', backLabel: 'Back to This Week' }}
-                className="text-base font-semibold text-stone-900 hover:text-emerald-700 dark:text-stone-100 dark:hover:text-emerald-400"
+                className="block min-w-0 text-base font-semibold text-stone-900 [overflow-wrap:anywhere] hover:text-emerald-700 dark:text-stone-100 dark:hover:text-emerald-400"
               >
                 {meal.title}
               </Link>
@@ -1139,8 +1139,8 @@ function DinnerSlotCard({
                         {slot.matched_deals.map((deal) => (
                           <li key={deal.id} className="flex items-center gap-1.5 text-xs font-semibold text-emerald-800 dark:text-emerald-300">
                             <Tag className="size-3 shrink-0" aria-hidden="true" />
-                            <span className="min-w-0 flex-1 truncate">{deal.item_name} {deal.sale_price_text}</span>
-                            <span className="muted shrink-0 font-normal">{deal.store_name}</span>
+                            <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{deal.item_name} {deal.sale_price_text}</span>
+                            <span className="muted min-w-0 font-normal [overflow-wrap:anywhere]">{deal.store_name}</span>
                           </li>
                         ))}
                       </ul>

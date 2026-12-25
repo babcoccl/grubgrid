@@ -6,8 +6,9 @@ const baseUrl = (
 
 /**
  * Cached meal photo banner with optional clickable source attribution pill.
- * Falls back to `null` (caller renders the Warm Kitchen icon instead) when no
- * photo is cached or the image fails to load.
+ * Returns `null` when no photo is cached or the image fails to load. Callers
+ * that need recovery controls can observe `onImageError` and render their own
+ * in-flow fallback.
  */
 export function MealPhoto({
   imageUrl,
@@ -17,6 +18,7 @@ export function MealPhoto({
   imageSource,
   attributionUrl,
   attributionLabel,
+  onImageError,
 }: {
   imageUrl: string | null | undefined
   alt: string
@@ -25,6 +27,7 @@ export function MealPhoto({
   imageSource?: string | null
   attributionUrl?: string | null
   attributionLabel?: string | null
+  onImageError?: () => void
 }) {
   const [failedFor, setFailedFor] = useState<string | null>(null)
   const failed = failedFor === imageUrl
@@ -47,7 +50,10 @@ export function MealPhoto({
         alt={alt}
         className={className}
         loading="lazy"
-        onError={() => setFailedFor(imageUrl)}
+        onError={() => {
+          setFailedFor(imageUrl)
+          onImageError?.()
+        }}
       />
       {showAttribution && (
         <a

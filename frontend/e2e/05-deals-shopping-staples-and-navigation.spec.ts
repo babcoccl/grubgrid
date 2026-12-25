@@ -164,6 +164,69 @@ test.describe('Shopping List', () => {
     await page.getByRole('button', { name: 'Remove Paper towels from list' }).click()
     await expect(check(page, 'Paper towels')).toHaveCount(0)
   })
+
+  test('@mobile UX6-C saved-row controls fit 390px/375px and ten check-offs preserve scroll position', async ({ page }) => {
+    await seedHousehold(page, { settings: { default_new_meal_ratio: 0 } })
+    const longItem = 'superlongunbrokenorganicchickenbreastfamilypack'
+    await addMeal(page, 'UnbrokenFamilyDinnerTitleWithNoSpacesAtAll', [longItem, 'yellow onion'])
+    await addMeal(page, 'Beef Tacos', ['ground beef', 'taco shells'])
+    await addMeal(page, 'Turkey Chili', ['ground turkey', 'black beans'])
+    await addMeal(page, 'Pasta Night', ['pasta', 'parmesan cheese'])
+    await addMeal(page, 'Salmon Bowls', ['salmon fillets', 'jasmine rice'])
+    await planWeek(page)
+    await buildShoppingList(page)
+
+    const row = page.getByTestId(`item-${longItem}`)
+    await expect(check(page, longItem)).toBeVisible()
+    await row.getByRole('combobox', { name: `Store for ${longItem}` }).selectOption({ label: 'Aldi' })
+    await expect(row.getByRole('combobox', { name: `Store for ${longItem}` })).not.toHaveValue('')
+    await expect(
+      page.getByRole('region', { name: 'Aldi items' }).getByRole('checkbox', { name: `Check off ${longItem}` }),
+    ).toBeVisible()
+    await row.getByRole('button', { name: `Link saved product for ${longItem}` }).click()
+    await page.getByLabel(`Product URL for ${longItem}`).fill('https://shop.example.com/p/chicken-family-pack')
+    await page.getByLabel(`Product label for ${longItem}`).fill('Family pack')
+    await page.getByRole('button', { name: 'Save for future weeks' }).click()
+    await expect(row.getByRole('link', { name: `Open saved product for ${longItem}` })).toBeVisible()
+
+    for (const width of [390, 375]) {
+      await page.setViewportSize({ width, height: 844 })
+      await row.scrollIntoViewIfNeeded()
+      const result = await row.evaluate((element, viewportWidth) => {
+        const controls = [...element.querySelectorAll('button, select, a')]
+        return controls.map((control) => {
+          const rect = control.getBoundingClientRect()
+          const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)
+          return {
+            label: control.getAttribute('aria-label') ?? control.textContent?.trim() ?? control.tagName,
+            right: rect.right,
+            height: rect.height,
+            hit: hit === control || control.contains(hit),
+          }
+        }).map((control) => ({
+          ...control,
+          fits: control.right <= viewportWidth - 16 + 0.5,
+        }))
+      }, width)
+      for (const control of result) {
+        expect(control.fits, `${control.label} right edge at ${width}px`).toBe(true)
+        expect(control.hit, `${control.label} center hit at ${width}px`).toBe(true)
+      }
+      expect(Math.min(...result.map((control) => control.height))).toBeGreaterThanOrEqual(40)
+    }
+
+    await page.setViewportSize({ width: 390, height: 844 })
+    const toggles = page.getByRole('checkbox', { name: /^Check off / })
+    await expect(toggles).toHaveCount(10)
+    for (let index = 0; index < 10; index += 1) {
+      const toggle = toggles.nth(index)
+      await toggle.evaluate((element) => element.scrollIntoView({ block: 'center' }))
+      const scrollBefore = await page.evaluate(() => window.scrollY)
+      await toggle.click()
+      await expect(toggle).toHaveAttribute('aria-checked', 'true')
+      expect(await page.evaluate(() => window.scrollY), `scroll moved after check-off ${index + 1}`).toBe(scrollBefore)
+    }
+  })
 })
 
 test.describe('Staples', () => {
