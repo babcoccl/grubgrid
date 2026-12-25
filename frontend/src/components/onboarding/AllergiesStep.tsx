@@ -23,6 +23,11 @@ export function AllergiesStep({ onBack, onDone }: { onBack: () => void; onDone: 
   const [kitchenAllergies, setKitchenAllergies] = useState(initialDraft?.kitchenAllergies ?? (session?.household.allergies ?? []).join(', '))
   const [notes, setNotes] = useState(initialDraft?.notes ?? session?.household.dietary_notes ?? '')
   const hydrated = useRef(false)
+  const latestForm = useRef({ members, likesText, dislikesText, customAllergies, kitchenAllergies, notes })
+
+  useEffect(() => {
+    latestForm.current = { members, likesText, dislikesText, customAllergies, kitchenAllergies, notes }
+  }, [members, likesText, dislikesText, customAllergies, kitchenAllergies, notes])
 
   useEffect(() => {
     if (!initialDraft && !hydrated.current) return
@@ -93,6 +98,8 @@ export function AllergiesStep({ onBack, onDone }: { onBack: () => void; onDone: 
 
   const save = useMutation({
     mutationFn: async (none: boolean) => {
+      const submittedCustomAllergyInputs = Object.fromEntries(members.map((person, index) => [personKey(person, index), customAllergies[personKey(person, index)] ?? '']))
+      const submittedKitchenAllergies = kitchenAllergies
       await savePeople(none)
       const { error } = await api.PATCH('/api/v1/households/current', {
         body: {
@@ -102,29 +109,35 @@ export function AllergiesStep({ onBack, onDone }: { onBack: () => void; onDone: 
         },
       })
       if (error) throw new Error(errorMessage(error))
+      return { submittedCustomAllergyInputs, submittedKitchenAllergies }
     },
-    onSuccess: async (_data, none) => {
-      const savedMembers = members.map((person, index) => {
+    onSuccess: async (submitted, none) => {
+      const current = latestForm.current
+      const savedMembers = current.members.map((person, index) => {
         const key = personKey(person, index)
-        const pendingCustomAllergies = commaList(customAllergies[key] ?? '')
+        const pendingCustomAllergies = commaList(submitted.submittedCustomAllergyInputs[key] ?? '')
         return {
           ...person,
           allergies: none ? [] : unique([...person.allergies, ...pendingCustomAllergies]),
           block_household_plan: none ? false : person.block_household_plan,
         }
       })
-      const nextKitchenAllergies = none ? '' : kitchenAllergies
+      const nextCustomAllergies = { ...current.customAllergies }
+      for (const [key, submittedValue] of Object.entries(submitted.submittedCustomAllergyInputs)) {
+        if ((nextCustomAllergies[key] ?? '') === submittedValue) nextCustomAllergies[key] = ''
+      }
+      const nextKitchenAllergies = none && current.kitchenAllergies === submitted.submittedKitchenAllergies ? '' : current.kitchenAllergies
       setMembers(savedMembers)
-      setCustomAllergies({})
-      if (none) setKitchenAllergies('')
+      setCustomAllergies(nextCustomAllergies)
+      if (none) setKitchenAllergies(nextKitchenAllergies)
       updateWizardDraft(householdId, {
         allergies: {
           members: savedMembers,
-          likesText,
-          dislikesText,
-          customAllergies: {},
+          likesText: current.likesText,
+          dislikesText: current.dislikesText,
+          customAllergies: nextCustomAllergies,
           kitchenAllergies: nextKitchenAllergies,
-          notes,
+          notes: current.notes,
         },
       })
       await Promise.all([refreshSession(), queryClient.invalidateQueries({ queryKey: ['household-people'] })])
