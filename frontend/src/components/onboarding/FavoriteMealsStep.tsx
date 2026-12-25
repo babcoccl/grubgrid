@@ -117,8 +117,8 @@ export function FavoriteMealsStep({ onBack, onDone }: { onBack: () => void; onDo
         </form>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <div>
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <div className="min-w-0">
           <label htmlFor="recipe-url-input" className="block text-sm font-medium">Recipe URLs</label>
           <form className="mt-1 flex gap-2" onSubmit={(event) => { event.preventDefault(); addRecipeUrls(recipeUrlInput) }}>
             <input
@@ -153,9 +153,9 @@ export function FavoriteMealsStep({ onBack, onDone }: { onBack: () => void; onDo
           {recipeUrlList.length > 0 ? (
             <ul aria-label="Added recipe URLs" className="mt-2 space-y-1.5">
               {recipeUrlList.map((url) => (
-                <li key={url} className="flex items-center justify-between gap-2 rounded-lg border border-stone-200 bg-stone-50 px-2.5 py-1.5 text-xs dark:border-stone-800 dark:bg-stone-950/40">
+                <li key={url} className="flex min-w-0 max-w-full items-center justify-between gap-2 overflow-hidden rounded-lg border border-stone-200 bg-stone-50 px-2.5 py-1.5 text-xs dark:border-stone-800 dark:bg-stone-950/40">
                   <span className="min-w-0 flex-1 truncate"><strong>{(() => { try { return new URL(url).hostname } catch { return url } })()}</strong> {url}</span>
-                  <button type="button" className="shrink-0 rounded-full p-0.5 text-stone-500 hover:bg-stone-200 hover:text-stone-800 dark:hover:bg-stone-800 dark:hover:text-stone-200" aria-label={`Remove ${url}`} onClick={() => setRecipeUrlList((current) => current.filter((item) => item !== url))}><X className="size-3.5" aria-hidden="true" /></button>
+                  <button type="button" className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full p-0.5 text-stone-500 hover:bg-stone-200 hover:text-stone-800 dark:hover:bg-stone-800 dark:hover:text-stone-200" aria-label={`Remove ${url}`} onClick={() => setRecipeUrlList((current) => current.filter((item) => item !== url))}><X className="size-3.5" aria-hidden="true" /></button>
                 </li>
               ))}
             </ul>
@@ -163,7 +163,7 @@ export function FavoriteMealsStep({ onBack, onDone }: { onBack: () => void; onDo
             <p className="muted mt-1 text-xs">Paste a link and click Add — repeat for as many recipes as you'd like.</p>
           )}
         </div>
-        <div>
+        <div className="min-w-0">
           <label className="block text-sm font-medium">Manual favorite meals<textarea className="input mt-1 min-h-32" placeholder={'Beef tacos — plain beef for kids, frozen Spanish rice\nSheet-pan chicken & broccoli'} value={favoriteMeals} onChange={(event) => setFavoriteMeals(event.target.value)} /></label>
           <div className="mt-2 flex flex-wrap gap-2">
             {INSPIRATION.map((idea) => (

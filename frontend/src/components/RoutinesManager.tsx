@@ -239,7 +239,7 @@ function RoutineForm({
               </label>
               {form.period === 'school_lunch' && (
                 <select
-                  className="input w-auto py-1 text-xs"
+                  className="input w-auto py-1 text-base sm:text-xs"
                   aria-label={`Item ${index + 1} lunch role`}
                   value={item.item_role}
                   onChange={(e) => setItem(index, { item_role: e.target.value as 'main' | 'snack' })}

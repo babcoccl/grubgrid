@@ -396,25 +396,29 @@ export function MealEditor({
         </div>
         <div className="space-y-2">
           {form.ingredients.map((ingredient, index) => (
-            <div key={index} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-lg border border-stone-200 p-2 dark:border-stone-800 sm:grid-cols-[minmax(0,2fr)_5rem_5rem_repeat(2,auto)_auto]">
-              <input className="input" aria-label={`Ingredient ${index + 1} name`} placeholder="Ingredient name" value={ingredient.display_name} onChange={(e) => updateIngredient(index, { display_name: e.target.value })} />
+            <div key={index} className="grid grid-cols-2 items-center gap-2 rounded-lg border border-stone-200 p-2 dark:border-stone-800 sm:grid-cols-[minmax(0,2fr)_5rem_5rem_repeat(2,auto)_auto]">
+              <input className="input col-span-2 sm:col-span-1" aria-label={`Ingredient ${index + 1} name`} placeholder="Ingredient name" value={ingredient.display_name} onChange={(e) => updateIngredient(index, { display_name: e.target.value })} />
               <input className="input" aria-label={`Ingredient ${index + 1} quantity`} placeholder="Qty" inputMode="decimal" value={ingredient.quantity} onChange={(e) => updateIngredient(index, { quantity: e.target.value })} />
               <input className="input" aria-label={`Ingredient ${index + 1} unit`} placeholder="Unit" value={ingredient.unit} onChange={(e) => updateIngredient(index, { unit: e.target.value })} />
-              <label className="flex items-center gap-1.5 whitespace-nowrap text-sm">
-                <input type="checkbox" aria-label={`Ingredient ${index + 1} optional`} checked={ingredient.is_optional} onChange={(e) => updateIngredient(index, { is_optional: e.target.checked })} />
-                Optional
-              </label>
-              {kidForksEnabled ? (
-                <label className="flex items-center gap-1.5 whitespace-nowrap text-sm">
-                  <input type="checkbox" aria-label={`Ingredient ${index + 1} kid fork`} checked={ingredient.for_kid_variation} onChange={(e) => updateIngredient(index, { for_kid_variation: e.target.checked })} />
-                  Kid fork
-                </label>
-              ) : (
-                <span className="hidden sm:block" aria-hidden="true" />
-              )}
-              <button type="button" className="btn px-2" aria-label={`Remove ingredient ${index + 1}`} onClick={() => setForm({ ...form, ingredients: form.ingredients.filter((_, i) => i !== index) })}>
-                <X className="size-4" aria-hidden="true" />
-              </button>
+              <div className="col-span-2 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 sm:contents">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 sm:contents">
+                  <label className="flex items-center gap-1.5 whitespace-nowrap text-sm">
+                    <input type="checkbox" aria-label={`Ingredient ${index + 1} optional`} checked={ingredient.is_optional} onChange={(e) => updateIngredient(index, { is_optional: e.target.checked })} />
+                    Optional
+                  </label>
+                  {kidForksEnabled ? (
+                    <label className="flex items-center gap-1.5 whitespace-nowrap text-sm">
+                      <input type="checkbox" aria-label={`Ingredient ${index + 1} kid fork`} checked={ingredient.for_kid_variation} onChange={(e) => updateIngredient(index, { for_kid_variation: e.target.checked })} />
+                      Kid fork
+                    </label>
+                  ) : (
+                    <span className="hidden sm:block" aria-hidden="true" />
+                  )}
+                </div>
+                <button type="button" className="btn min-h-10 min-w-10 justify-self-end px-2" aria-label={`Remove ingredient ${index + 1}`} onClick={() => setForm({ ...form, ingredients: form.ingredients.filter((_, i) => i !== index) })}>
+                  <X className="size-4" aria-hidden="true" />
+                </button>
+              </div>
             </div>
           ))}
         </div>

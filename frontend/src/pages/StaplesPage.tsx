@@ -450,7 +450,7 @@ function StapleRow({
         <div className="flex min-w-36 items-center gap-1.5">
           {assignedStore && <StoreEmblem slug={assignedStore.chain_slug} name={assignedStore.name} logoUrl={assignedStore.logo_url} size="xs" />}
           <select
-            className="input w-auto px-2 py-1 text-xs"
+            className="input w-auto px-2 py-1 text-base sm:text-xs"
             aria-label={`Store for ${staple.display_name}`}
             value={staple.default_store_id ?? ''}
             onChange={(event) => assignStore.mutate({ staple, storeId: event.target.value })}
