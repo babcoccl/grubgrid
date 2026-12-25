@@ -16,7 +16,7 @@ function parseQuantityValue(trimmed: string, allowFractions: boolean): number | 
       return denominator === 0 ? null : Number(fraction[1]) / denominator
     }
   }
-  if (!/^\d+(?:\.\d+)?$/.test(trimmed)) return null
+  if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(trimmed)) return null
   const numeric = Number(trimmed)
   return Number.isFinite(numeric) ? numeric : null
 }

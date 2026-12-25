@@ -188,6 +188,7 @@ describe('UX6-A numeric validation utilities', () => {
 
     expect(parseOptionalQuantity('', { allowFractions: true })).toEqual({ ok: true, value: null })
     expect(parseOptionalQuantity('2.5', { allowFractions: true })).toEqual({ ok: true, value: 2.5 })
+    expect(parseOptionalQuantity('.5', { allowFractions: true })).toEqual({ ok: true, value: 0.5 })
     expect(parseOptionalQuantity('3/4', { allowFractions: true })).toEqual({ ok: true, value: 0.75 })
     expect(parseOptionalQuantity('1 1/2', { allowFractions: true })).toEqual({ ok: true, value: 1.5 })
     expect(parseOptionalQuantity('abc', { allowFractions: true }).ok).toBe(false)
@@ -311,8 +312,7 @@ describe('UX6-A weekly planner dinner count', () => {
       screen.getByText('You have 2 nights set to Eat Out or Leftovers — change a day below to plan more dinners.'),
     ).toBeInTheDocument()
     expect(screen.getByLabelText('Tuesday plan type')).toHaveValue('eat_out')
-    expect(screen.getByLabelText('Wednesday plan type')).toHaveValue('leftovers')
-  })
+    expect(screen.getByLabelText('Wednesday plan type')).toHaveValue('leftovers')  })
 })
 
 describe('UX6-A strict numeric editor validation', () => {
