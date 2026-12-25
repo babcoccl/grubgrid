@@ -2,7 +2,7 @@ import { BarChart3, CalendarDays, CookingPot, LogOut, Settings, ShoppingCart, Sp
 import { NavLink, Outlet } from 'react-router'
 
 import { useAuth } from '../auth/AuthContext'
-import { ThemeCycleButton, ThemeToggle } from '../theme/ThemeToggle'
+import { ThemeToggle } from '../theme/ThemeToggle'
 
 const WORKFLOW_NAV_ITEMS = [
   { to: '/', label: 'This Week', Icon: CalendarDays },
@@ -78,36 +78,27 @@ export function AppShell() {
           <img src="/favicon.svg" alt="" className="size-6 shrink-0" />
           SupperGrid
         </span>
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-2">
           <NavLink
             to="/insights"
             aria-label="Insights"
             className={({ isActive }) =>
-              `btn gap-1 rounded-full border border-stone-300 px-2.5 py-1 text-xs font-semibold dark:border-stone-700 ${isActive ? active : inactive}`
+              `btn min-h-10 gap-1.5 rounded-full border border-stone-300 px-3 py-1.5 text-sm font-semibold dark:border-stone-700 ${isActive ? active : inactive}`
             }
           >
-            <BarChart3 className="size-3.5" aria-hidden="true" />
+            <BarChart3 className="size-4" aria-hidden="true" />
             Insights
           </NavLink>
           <NavLink
             to="/deals"
             aria-label="Deals"
             className={({ isActive }) =>
-              `btn gap-1 rounded-full border border-stone-300 px-2.5 py-1 text-xs font-semibold dark:border-stone-700 ${isActive ? active : inactive}`
+              `btn min-h-10 gap-1.5 rounded-full border border-stone-300 px-3 py-1.5 text-sm font-semibold dark:border-stone-700 ${isActive ? active : inactive}`
             }
           >
-            <Tag className="size-3.5" aria-hidden="true" />
+            <Tag className="size-4" aria-hidden="true" />
             Deals
           </NavLink>
-          <ThemeCycleButton />
-          <button
-            type="button"
-            onClick={logout}
-            aria-label="Sign out"
-            className={`btn min-h-8 min-w-8 px-2 ${inactive}`}
-          >
-            <LogOut className="size-4" aria-hidden="true" />
-          </button>
         </div>
       </header>
 
@@ -125,7 +116,7 @@ export function AppShell() {
             to={to}
             end={to === '/'}
             className={({ isActive }) =>
-              `flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] font-medium ${
+              `flex min-h-11 flex-1 flex-col items-center gap-0.5 py-2 text-[11px] font-medium ${
                 isActive ? active : inactive
               }`
             }

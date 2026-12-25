@@ -9,6 +9,7 @@ import { IntegerStepper } from '../components/IntegerStepper'
 import { NewMealRatioSlider } from '../components/NewMealRatioSlider'
 import { StoreCapabilityBadge } from '../components/StoreCapabilityBadge'
 import { StoreEmblem } from '../components/StoreEmblem'
+import { ThemeToggle } from '../theme/ThemeToggle'
 
 type Store = Schemas['StoreOut']
 type StorePreset = Schemas['StorePresetOut']
@@ -60,6 +61,60 @@ function chipClass(selected: boolean) {
       ? 'border-emerald-600 bg-emerald-50 text-emerald-800 dark:border-emerald-500 dark:bg-emerald-950/50 dark:text-emerald-300'
       : 'border-zinc-300 text-zinc-700 hover:border-zinc-400 dark:border-zinc-700 dark:text-zinc-300 dark:hover:border-zinc-500'
   }`
+}
+
+function AccountAppearanceCard() {
+  const { session, logout } = useAuth()
+  const [confirmingSignOut, setConfirmingSignOut] = useState(false)
+
+  return (
+    <section id="section-account" className="card" aria-labelledby="account-appearance-heading">
+      <h2 id="account-appearance-heading" className="font-semibold">Account &amp; Appearance</h2>
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        <div>
+          <h3 className="text-sm font-semibold">Appearance</h3>
+          <div className="mt-2">
+            <ThemeToggle showLabels />
+          </div>
+        </div>
+        <div>
+          <h3 className="text-sm font-semibold">Signed-in account</h3>
+          {session?.user && (
+            <p className="muted mt-1 text-sm">
+              {session.user.display_name} · {session.user.email}
+            </p>
+          )}
+          {confirmingSignOut ? (
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <span className="text-sm font-medium">Sign out of SupperGrid?</span>
+              <button
+                type="button"
+                className="btn btn-primary min-h-10 px-3"
+                onClick={() => void logout()}
+              >
+                Confirm sign out
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary min-h-10 px-3"
+                onClick={() => setConfirmingSignOut(false)}
+              >
+                Cancel
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              className="btn btn-secondary mt-3 min-h-10 px-3"
+              onClick={() => setConfirmingSignOut(true)}
+            >
+              Sign out
+            </button>
+          )}
+        </div>
+      </div>
+    </section>
+  )
 }
 
 function HouseholdCard() {
@@ -583,6 +638,7 @@ function PeopleCard() {
   const [dislikes, setDislikes] = useState('')
   const [notes, setNotes] = useState('')
   const [block, setBlock] = useState(false)
+  const [confirmingDeleteId, setConfirmingDeleteId] = useState<string | null>(null)
   const people = useQuery({
     queryKey: ['household-people'],
     queryFn: async () => (await api.GET('/api/v1/households/people')).data ?? [],
@@ -619,13 +675,17 @@ function PeopleCard() {
       })
       if (error) throw new Error(errorMessage(error))
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['household-people'] }),
+    onSuccess: () => {
+      setConfirmingDeleteId(null)
+      void queryClient.invalidateQueries({ queryKey: ['household-people'] })
+    },
   })
   const reset = () => {
     setEditing(null); setName(''); setRole('kid'); setAllergies([]); setCustomAllergy(''); setLikes('');
-    setDislikes(''); setNotes(''); setBlock(false)
+    setDislikes(''); setNotes(''); setBlock(false); setConfirmingDeleteId(null)
   }
   const edit = (person: Schemas['HouseholdPersonOut']) => {
+    setConfirmingDeleteId(null)
     setEditing(person.id); setName(person.name); setRole(person.role as 'adult' | 'kid')
     setAllergies(person.allergies); setCustomAllergy(''); setLikes(person.likes.join(', ')); setDislikes(person.dislikes.join(', '))
     setNotes(person.notes ?? ''); setBlock(person.block_household_plan)
@@ -647,7 +707,25 @@ function PeopleCard() {
               {person.dislikes.map((item) => <span key={`dislike-${item}`} className="rounded-full bg-amber-100 px-2 py-0.5 text-amber-900">Avoids {item}</span>)}
             </div>
             <p className="mt-2 text-xs font-semibold">{person.block_household_plan ? 'Blocks meals' : 'Flags meals'}</p>
-            <div className="mt-2 flex gap-2"><button type="button" className="btn btn-secondary px-2 py-1 text-xs" onClick={() => edit(person)}>Edit</button><button type="button" className="btn btn-secondary px-2 py-1 text-xs" onClick={() => remove.mutate(person.id)}>Delete</button></div>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <button type="button" className="btn btn-secondary min-h-10 px-3" onClick={() => edit(person)}>Edit</button>
+              {confirmingDeleteId === person.id ? (
+                <>
+                  <span className="text-sm font-medium">Remove {person.name}?</span>
+                  <button
+                    type="button"
+                    className="btn min-h-10 bg-red-700 px-3 text-white hover:bg-red-800"
+                    disabled={remove.isPending}
+                    onClick={() => remove.mutate(person.id)}
+                  >
+                    Confirm
+                  </button>
+                  <button type="button" className="btn btn-secondary min-h-10 px-3" onClick={() => setConfirmingDeleteId(null)}>Cancel</button>
+                </>
+              ) : (
+                <button type="button" className="btn btn-secondary min-h-10 px-3" onClick={() => setConfirmingDeleteId(person.id)}>Delete</button>
+              )}
+            </div>
           </div>
         ))}
       </div>
@@ -1403,7 +1481,7 @@ function StoreRow({
           }}
         >
           <input
-            className="input font-mono text-xs"
+            className="input font-mono text-base sm:text-xs"
             placeholder="https://example.com/search?q={query}"
             aria-label={`${store.name} search URL template`}
             value={url}
@@ -1541,7 +1619,7 @@ function BrowserCompanionCard() {
             <input
               id="companion-token-copy"
               readOnly
-              className="input font-mono text-xs"
+              className="input font-mono text-base sm:text-xs"
               value={created.token}
               onFocus={(event) => event.target.select()}
             />
@@ -1713,7 +1791,7 @@ function InviteCard() {
           <input
             id="invite-link"
             readOnly
-            className="input font-mono text-xs"
+            className="input font-mono text-base sm:text-xs"
             value={create.data}
             onFocus={(event) => event.target.select()}
           />
@@ -1940,6 +2018,7 @@ export function SettingsPage() {
         </Link>
       </div>
       <div className="space-y-6">
+        <AccountAppearanceCard />
         <HouseholdCard />
         <KitchenAppliancesCard />
         <WeeklyScheduleCard />

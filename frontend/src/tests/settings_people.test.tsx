@@ -151,8 +151,16 @@ describe('settings household people', () => {
     expect(patchBody.block_household_plan).toBe(true)
     expect(await screen.findByText('Blocks meals')).toBeInTheDocument()
 
-    // Delete
+    // Delete requires an inline named confirmation; cancel preserves the member.
     await user.click(screen.getByRole('button', { name: 'Delete' }))
+    expect(screen.getByText('Remove Emma?')).toBeInTheDocument()
+    expect(calls.some((call) => call.route === 'DELETE /api/v1/households/people/p1')).toBe(false)
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByText('Remove Emma?')).not.toBeInTheDocument()
+    expect(screen.getByText('Emma')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Delete' }))
+    await user.click(screen.getByRole('button', { name: 'Confirm' }))
     await waitFor(() =>
       expect(calls.some((call) => call.route === 'DELETE /api/v1/households/people/p1')).toBe(true),
     )

@@ -672,7 +672,7 @@ function DayBreakfastLunchFooter({
           />
           <div className="flex flex-wrap gap-1">
             <input
-              className="input min-w-0 flex-1 basis-40 py-1 text-xs"
+              className="input min-w-0 flex-1 basis-40 py-1 text-base sm:text-xs"
               aria-label="Breakfast options"
               placeholder="Add custom option (remembered)…"
               value={customInput}
@@ -704,7 +704,7 @@ function DayBreakfastLunchFooter({
               Skip
             </button>
             <select
-              className="input w-auto min-w-0 flex-1 py-1 text-xs"
+              className="input w-auto min-w-0 flex-1 py-1 text-base sm:text-xs"
               aria-label="Prepared breakfast meal"
               value={mode === 'prepared_meal' ? mealId : ''}
               onChange={(event) => {
@@ -873,7 +873,7 @@ function DayBreakfastLunchFooter({
             />
             <div className="flex flex-wrap gap-1">
               <input
-                className="input min-w-0 flex-1 basis-40 py-1 text-xs"
+                className="input min-w-0 flex-1 basis-40 py-1 text-base sm:text-xs"
                 aria-label="Lunch option"
                 placeholder="Add custom lunch (remembered)…"
                 value={lunchNotes}
@@ -1219,7 +1219,7 @@ function DinnerSlotCard({
           ) : (
             <div className="space-y-2">
               <select
-                className="input py-1.5 text-sm"
+                className="input py-1.5 text-base sm:text-sm"
                 aria-label={`Dinner type for ${dayName}`}
                 value={slot.slot_type}
                 onChange={(event) => onPatch(slot, { slot_type: event.target.value as SlotType })}
@@ -1279,6 +1279,7 @@ export function WeeklyPlanSection() {
   const [dinnerDraftValid, setDinnerDraftValid] = useState(true)
   const handleDinnerDraftValidChange = useCallback((valid: boolean) => setDinnerDraftValid(valid), [])
   const [trackingGeneration, setTrackingGeneration] = useState(false)
+  const [regenerateConfirmOpen, setRegenerateConfirmOpen] = useState(false)
 
   const planQuery = useQuery({
     queryKey: ['meal-plan', 'current', weekStart ?? 'household-current'],
@@ -1302,6 +1303,7 @@ export function WeeklyPlanSection() {
 
   const navigateWeeks = (weeks: number) => {
     setTrackingGeneration(false)
+    setRegenerateConfirmOpen(false)
     const defaultCount = session?.household.default_dinners_per_week ?? 5
     setDinnerCount(defaultCount)
     setNewMealRatio(session?.household.default_new_meal_ratio ?? 0.35)
@@ -1382,6 +1384,7 @@ export function WeeklyPlanSection() {
   })
 
   const triggerGenerate = () => {
+    setRegenerateConfirmOpen(false)
     setTrackingGeneration(true)
     generate.mutate()
   }
@@ -1427,6 +1430,7 @@ export function WeeklyPlanSection() {
       ? `You have ${exceptionCount} night${exceptionCount === 1 ? '' : 's'} set to Eat Out or Leftovers — change a day below to plan more dinners.`
       : null
 
+  const existingPlannedDinnerCount = (plan?.slots ?? []).filter((slot) => slot.slot_type === 'planned_meal').length
   const sortedSlots = [...(plan?.slots ?? [])].sort((a, b) => a.slot_date.localeCompare(b.slot_date))
   const skipSlots = sortedSlots.filter((slot) => slot.slot_type === 'skip')
   const allSkipped = sortedSlots.length > 0 && skipSlots.length === sortedSlots.length
@@ -1473,7 +1477,7 @@ export function WeeklyPlanSection() {
             <button
               type="button"
               className="btn btn-secondary"
-              onClick={triggerGenerate}
+              onClick={() => setRegenerateConfirmOpen(true)}
               disabled={busy || plannedDays.length === 0 || !dinnerDraftValid}
             >
               Regenerate Week
@@ -1489,7 +1493,27 @@ export function WeeklyPlanSection() {
             Plan My Week
           </button>
         )}
+        <Link
+          to="/insights"
+          className="btn min-h-10 px-2 py-1.5 text-sm font-semibold text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/40"
+        >
+          View Taste Insights →
+        </Link>
       </div>
+
+      {plan && regenerateConfirmOpen && (
+        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950 dark:border-amber-900 dark:bg-amber-950/35 dark:text-amber-100" aria-live="polite">
+          <span className="font-medium">
+            Replace this week's {existingPlannedDinnerCount} planned {existingPlannedDinnerCount === 1 ? 'dinner' : 'dinners'} with a fresh lineup?
+          </span>
+          <button type="button" className="btn btn-primary min-h-11 px-3" onClick={triggerGenerate}>
+            Yes, regenerate
+          </button>
+          <button type="button" className="btn btn-secondary min-h-11 px-3" onClick={() => setRegenerateConfirmOpen(false)}>
+            Cancel
+          </button>
+        </div>
+      )}
 
       {canCustomize && (
         <div className="mt-4 rounded-lg border border-stone-200 dark:border-stone-800">

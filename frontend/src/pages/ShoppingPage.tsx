@@ -226,7 +226,7 @@ function ItemRow({
             </button>
           )}
           <select
-            className="input w-auto max-w-28 px-1.5 py-1 text-xs"
+            className="input w-auto max-w-28 px-1.5 py-1 text-base sm:text-xs"
             aria-label={`Store for ${item.display_name}`}
             value={item.store_id ?? ''}
             onChange={(event) => patch.mutate({ store_id: event.target.value || null })}
@@ -263,14 +263,14 @@ function ItemRow({
           }}
         >
           <input
-            className="input min-w-52 flex-1 px-2 py-1 text-xs"
+            className="input min-w-52 flex-1 px-2 py-1 text-base sm:text-xs"
             placeholder="Product URL (https://...)"
             aria-label={`Product URL for ${item.display_name}`}
             value={linkUrl}
             onChange={(event) => setLinkUrl(event.target.value)}
           />
           <input
-            className="input min-w-40 flex-1 px-2 py-1 text-xs"
+            className="input min-w-40 flex-1 px-2 py-1 text-base sm:text-xs"
             placeholder="Product name / size (optional)"
             aria-label={`Product label for ${item.display_name}`}
             value={linkLabel}
@@ -632,7 +632,13 @@ export function ShoppingPage() {
     <>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">Weekly Shopping List</h1>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            to="/deals"
+            className="btn min-h-10 px-2 py-1.5 text-sm font-semibold text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/40"
+          >
+            Browse weekly Deals →
+          </Link>
           <button
             type="button"
             className="btn btn-secondary px-2.5 py-1.5"

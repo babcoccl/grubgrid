@@ -553,6 +553,8 @@ describe('weekly meal planner', () => {
 
     expect(await screen.findByRole('article', { name: 'Monday dinner' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Regenerate Week' }))
+    expect(screen.getByText(/Replace this week's \d+ planned dinners with a fresh lineup\?/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Yes, regenerate' }))
     const status = await screen.findByRole('status', { name: 'Planning this week' })
 
     expect(status).toHaveTextContent('Picking this week')

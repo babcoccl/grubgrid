@@ -66,7 +66,7 @@ export function IntegerStepper({
     if (next !== value) onChange(next)
   }
 
-  const inputSize = compact ? 'h-11 w-16 px-2 text-sm' : 'min-h-11 w-20 px-3'
+  const inputSize = compact ? 'h-11 w-16 px-2 text-base sm:text-sm' : 'min-h-11 w-20 px-3'
 
   return (
     <div>

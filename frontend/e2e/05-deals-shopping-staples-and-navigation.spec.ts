@@ -330,10 +330,15 @@ test.describe('Navigation, Insights & themes', () => {
     await expect(dealsList(page).getByText('Ground beef 80/20').first()).toBeVisible()
     await expectContentFits(page)
 
-    // Compact single-button theme cycler: system → light → dark.
-    const themeCycle = header.getByRole('button', { name: /^Theme: / })
-    await themeCycle.click()
-    await themeCycle.click()
+    // Theme and sign-out live in Settings → Account & Appearance, not the mobile header.
+    await expect(header.getByRole('link', { name: 'Insights' })).toBeVisible()
+    await expect(header.getByRole('link', { name: 'Deals' })).toBeVisible()
+    await expect(header.getByRole('button', { name: 'Sign out' })).toHaveCount(0)
+    await expect(header.getByRole('button', { name: /^Theme: / })).toHaveCount(0)
+    await tabs.getByRole('link', { name: 'Settings' }).click()
+    const account = page.getByRole('region', { name: 'Account & Appearance' })
+    await expect(account).toBeVisible()
+    await account.getByRole('button', { name: 'Dark theme' }).click()
     await expect(page.locator('html')).toHaveClass(/\bdark\b/)
     await expectContentFits(page)
     await tabs.getByRole('link', { name: 'This Week' }).click()

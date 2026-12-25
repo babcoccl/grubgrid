@@ -193,7 +193,7 @@ export function FeedbackBar({
       )}
       {noteOpen && (
         <input
-          className="input w-full text-sm"
+          className="input w-full text-base sm:text-sm"
           placeholder="e.g., kids ate plain beef"
           aria-label="Feedback note"
           value={notes}

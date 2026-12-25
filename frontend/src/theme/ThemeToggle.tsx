@@ -8,7 +8,7 @@ const OPTIONS: { value: Theme; label: string; Icon: typeof Sun }[] = [
   { value: 'system', label: 'System', Icon: Monitor },
 ]
 
-export function ThemeToggle() {
+export function ThemeToggle({ showLabels = false }: { showLabels?: boolean }) {
   const { theme, setTheme } = useTheme()
   return (
     <div
@@ -24,35 +24,18 @@ export function ThemeToggle() {
           aria-pressed={theme === value}
           title={`${label} theme`}
           onClick={() => setTheme(value)}
-          className={`cursor-pointer rounded-md p-1.5 focus-visible:ring-2 focus-visible:ring-emerald-600/40 focus-visible:outline-none ${
+          className={`inline-flex cursor-pointer items-center justify-center rounded-md focus-visible:ring-2 focus-visible:ring-emerald-600/40 focus-visible:outline-none ${
+            showLabels ? 'min-h-10 min-w-10 gap-1.5 px-2' : 'p-1.5'
+          } ${
             theme === value
-              ? 'bg-emerald-600 text-white dark:bg-emerald-500 dark:text-zinc-950'
+              ? `${showLabels ? 'bg-emerald-700' : 'bg-emerald-600'} text-white dark:bg-emerald-500 dark:text-zinc-950`
               : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
           }`}
         >
           <Icon className="size-4" aria-hidden="true" />
+          {showLabels && <span className="text-xs font-semibold">{label}</span>}
         </button>
       ))}
     </div>
-  )
-}
-
-const CYCLE: Record<Theme, Theme> = { light: 'dark', dark: 'system', system: 'light' }
-
-/** Compact single-button theme cycler for the space-constrained mobile header. */
-export function ThemeCycleButton() {
-  const { theme, setTheme } = useTheme()
-  const current = OPTIONS.find((option) => option.value === theme) ?? OPTIONS[2]!
-  const CurrentIcon = current.Icon
-  return (
-    <button
-      type="button"
-      aria-label={`Theme: ${current.label} (switch theme)`}
-      title={`Theme: ${current.label} (switch theme)`}
-      onClick={() => setTheme(CYCLE[theme])}
-      className="inline-flex min-h-8 min-w-8 cursor-pointer items-center justify-center rounded-lg border border-zinc-200 bg-white p-1.5 text-zinc-500 hover:text-zinc-900 focus-visible:ring-2 focus-visible:ring-emerald-600/40 focus-visible:outline-none dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
-    >
-      <CurrentIcon className="size-4" aria-hidden="true" />
-    </button>
   )
 }

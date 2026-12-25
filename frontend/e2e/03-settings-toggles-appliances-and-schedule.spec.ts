@@ -10,6 +10,9 @@ const nav = (page: Page, name: string) => page.getByRole('navigation', { name: '
 
 async function planWeek(page: Page, button = 'Plan My Week') {
   await page.getByRole('button', { name: button }).click()
+  if (button === 'Regenerate Week') {
+    await page.getByRole('button', { name: 'Yes, regenerate' }).click()
+  }
   await expect(page.getByRole('status', { name: 'Planning this week' })).toHaveCount(0, { timeout: 30_000 })
   await expect(page.getByRole('button', { name: 'Regenerate Week' })).toBeVisible({ timeout: 30_000 })
 }
