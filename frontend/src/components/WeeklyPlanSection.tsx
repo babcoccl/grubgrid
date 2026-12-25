@@ -1384,6 +1384,7 @@ export function WeeklyPlanSection() {
   })
 
   const triggerGenerate = () => {
+    if (plannedDays.length === 0 || !dinnerDraftValid) return
     setRegenerateConfirmOpen(false)
     setTrackingGeneration(true)
     generate.mutate()
@@ -1506,7 +1507,12 @@ export function WeeklyPlanSection() {
           <span className="font-medium">
             Replace this week's {existingPlannedDinnerCount} planned {existingPlannedDinnerCount === 1 ? 'dinner' : 'dinners'} with a fresh lineup?
           </span>
-          <button type="button" className="btn btn-primary min-h-11 px-3" onClick={triggerGenerate}>
+          <button
+            type="button"
+            className="btn btn-primary min-h-11 px-3"
+            disabled={busy || plannedDays.length === 0 || !dinnerDraftValid}
+            onClick={triggerGenerate}
+          >
             Yes, regenerate
           </button>
           <button type="button" className="btn btn-secondary min-h-11 px-3" onClick={() => setRegenerateConfirmOpen(false)}>

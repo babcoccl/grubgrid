@@ -588,6 +588,35 @@ describe('weekly meal planner', () => {
     expect(await screen.findByText('Sheet Pan Chicken')).toBeInTheDocument()
   })
 
+  it('blocks confirmed regeneration when dinner settings become invalid', async () => {
+    const user = userEvent.setup()
+    const calls = mockApi({
+      ...baseRoutes(makePlan()),
+      'POST /api/v1/meal-plans/generate': () => ({ status: 201, body: makePlan() }),
+    })
+    renderApp()
+
+    expect(await screen.findByRole('article', { name: 'Monday dinner' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Customize this week' }))
+    await user.click(screen.getByRole('button', { name: 'Regenerate Week' }))
+    const yesButton = () => screen.getByRole('button', { name: 'Yes, regenerate' })
+    expect(yesButton()).toBeEnabled()
+
+    fireEvent.change(screen.getByLabelText('Dinners this week'), { target: { value: 'abc' } })
+    expect(yesButton()).toBeDisabled()
+    await user.click(yesButton())
+    expect(calls.some((call) => call.route === 'POST /api/v1/meal-plans/generate')).toBe(false)
+
+    fireEvent.change(screen.getByLabelText('Dinners this week'), { target: { value: '5' } })
+    expect(yesButton()).toBeEnabled()
+    for (const day of ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']) {
+      await user.selectOptions(screen.getByLabelText(`${day} plan type`), 'skip')
+    }
+    expect(yesButton()).toBeDisabled()
+    await user.click(yesButton())
+    expect(calls.some((call) => call.route === 'POST /api/v1/meal-plans/generate')).toBe(false)
+  })
+
   it('shows skipped nights in a compact editable strip below planned dinners', async () => {
     mockApi(baseRoutes(makePlan()))
     renderApp()
