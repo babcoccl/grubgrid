@@ -372,12 +372,12 @@ async function completeAllergyStep(user: ReturnType<typeof userEvent.setup>) {
 }
 
 async function completeFavoritesStep(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(await screen.findByRole('button', { name: 'Skip' }))
+  await user.click(await screen.findByRole('button', { name: 'Skip for now' }))
   await screen.findByRole('heading', { name: /Pantry & weekly staples/ })
 }
 
 async function completeStaplesStep(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(await screen.findByRole('button', { name: 'Skip' }))
+  await user.click(await screen.findByRole('button', { name: 'Skip for now' }))
   await screen.findByRole('heading', { name: /Where do you shop?/ })
 }
 
@@ -547,6 +547,52 @@ describe('onboarding flow', () => {
     expect(householdPatches.at(-1)?.body).toMatchObject({ allergies: [], confirm_allergies: true })
   })
 
+  it('Step 2 keeps cleared allergies cleared when navigating back', async () => {
+    const user = userEvent.setup()
+    const { routes } = onboardingApi(baseSession(null))
+    mockApi(routes)
+    renderApp('/onboarding')
+    await completeHouseholdStep(user)
+
+    await user.click(await screen.findByRole('button', { name: 'Alex allergy peanuts' }))
+    await user.type(screen.getByLabelText(/Kitchen-wide allergies/), 'milk')
+    await user.click(screen.getByRole('button', { name: /No known allergies/ }))
+    await screen.findByRole('heading', { name: /Favorite meals & recipe inspiration/ })
+
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    await screen.findByRole('heading', { name: /Allergies and Likes/ })
+    expect(screen.getByRole('button', { name: 'Alex allergy peanuts' })).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByLabelText(/Kitchen-wide allergies/)).toHaveValue('')
+  })
+
+  it('does not restore an allergy draft when a save finishes after sign out', async () => {
+    const user = userEvent.setup()
+    const { routes } = onboardingApi(baseSession(null))
+    routes['POST /api/v1/auth/logout'] = () => ({ status: 204 })
+    const originalHouseholdPatch = routes['PATCH /api/v1/households/current']!
+    mockApi(routes)
+    renderApp('/onboarding')
+    await completeHouseholdStep(user)
+
+    let patchPending = false
+    let finishPatch: () => void = () => {}
+    routes['PATCH /api/v1/households/current'] = (body, url) => new Promise<HandlerResult>((resolve) => {
+      patchPending = true
+      finishPatch = () => resolve(originalHouseholdPatch(body, url))
+    })
+    await user.click(await screen.findByRole('button', { name: 'Alex allergy peanuts' }))
+    await user.click(screen.getByRole('button', { name: /Save & Confirm Allergies/ }))
+
+    await waitFor(() => expect(patchPending).toBe(true))
+    expect(screen.getByRole('button', { name: 'Alex allergy peanuts' })).toBeDisabled()
+    await user.click(screen.getAllByRole('button', { name: 'Sign out' })[0]!)
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Sign in' })).toBeInTheDocument())
+
+    finishPatch()
+    await act(async () => {})
+    expect(window.sessionStorage.getItem('suppergrid:onboarding-draft:h1')).toBeNull()
+  })
+
   it('Step 2 saves per-member allergens, kitchen blocking, likes, and dislikes', async () => {
     const user = userEvent.setup()
     const { routes } = onboardingApi(baseSession(null))
@@ -566,7 +612,7 @@ describe('onboarding flow', () => {
     await user.type(screen.getByLabelText('Dislikes'), 'mushrooms')
     await user.type(screen.getByLabelText('Custom allergen for Alex'), 'mustard')
     await user.type(screen.getByLabelText(/Kitchen-wide dietary note/), 'vegetarian Mondays')
-    await user.click(screen.getByRole('button', { name: /Confirm & Continue/ }))
+    await user.click(screen.getByRole('button', { name: /Save & Confirm Allergies/ }))
 
     await screen.findByRole('heading', { name: /Favorite meals & recipe inspiration/ })
     const personPatch = calls.find((call) => call.route === 'PATCH /api/v1/households/people/p1')
@@ -578,6 +624,11 @@ describe('onboarding flow', () => {
     })
     const householdPatches = calls.filter((call) => call.route === 'PATCH /api/v1/households/current')
     expect(householdPatches.at(-1)?.body).toMatchObject({ dietary_notes: 'vegetarian Mondays', confirm_allergies: true })
+
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    await screen.findByRole('heading', { name: /Allergies and Likes/ })
+    expect(screen.getByRole('button', { name: 'mustard' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByLabelText('Custom allergen for Alex')).toHaveValue('')
   })
 
   it('Step 3 saves cuisines, normalized blog domains, recipe URLs, and favorite meals', async () => {
@@ -679,7 +730,7 @@ describe('onboarding flow', () => {
     expect(aldi.querySelector('img[data-store-emblem="aldi"]')).toHaveAttribute('src', 'https://example.com/aldi-logo.png')
     expect(within(aldi).getByText(/Digital Cart/)).toBeInTheDocument()
     await user.click(aldi)
-    await user.click(screen.getByRole('button', { name: 'Finish & Build My First Week' }))
+    await user.click(screen.getByRole('button', { name: 'Build My First Week' }))
 
     await waitFor(() => expect(calls.some((call) => call.route === 'POST /api/v1/households/stores/bulk')).toBe(true))
     const bulk = calls.find((call) => call.route === 'POST /api/v1/households/stores/bulk')
@@ -718,7 +769,7 @@ describe('onboarding flow', () => {
     await completeStaplesStep(user)
     const aldi = await screen.findByRole('button', { name: /Aldi/ })
     await waitFor(() => expect(aldi).toHaveAttribute('aria-pressed', 'true'))
-    await user.click(screen.getByRole('button', { name: 'Finish & Build My First Week' }))
+    await user.click(screen.getByRole('button', { name: 'Build My First Week' }))
     await waitFor(() => expect(calls.some((call) => call.route === 'PATCH /api/v1/households/stores/store-existing')).toBe(true))
     expect(calls.find((call) => call.route === 'PATCH /api/v1/households/stores/store-existing')?.body).toMatchObject({ is_primary_curbside: true })
   })
@@ -732,7 +783,7 @@ describe('onboarding flow', () => {
     await user.type(screen.getByLabelText('ZIP code'), '04101')
     await user.click(screen.getByRole('button', { name: 'Find local stores' }))
     await user.click(await screen.findByRole('button', { name: /Aldi/ }))
-    await user.click(screen.getByRole('button', { name: 'Finish & Build My First Week' }))
+    await user.click(screen.getByRole('button', { name: 'Build My First Week' }))
 
     expect(await screen.findByRole('heading', { name: 'This Week' })).toBeInTheDocument()
     const order = [
@@ -756,7 +807,7 @@ describe('onboarding flow', () => {
     await user.type(screen.getByLabelText('ZIP code'), '04101')
     await user.click(screen.getByRole('button', { name: 'Find local stores' }))
     await user.click(await screen.findByRole('button', { name: /Aldi/ }))
-    await user.click(screen.getByRole('button', { name: 'Finish & Build My First Week' }))
+    await user.click(screen.getByRole('button', { name: 'Build My First Week' }))
 
     expect(await screen.findByRole('heading', { name: 'This Week' })).toBeInTheDocument()
     expect(calls.some((call) => call.route === 'POST /api/v1/meal-plans/generate')).toBe(false)
@@ -777,7 +828,7 @@ describe('onboarding flow', () => {
     await user.type(screen.getByLabelText('ZIP code'), '04101')
     await user.click(screen.getByRole('button', { name: 'Find local stores' }))
     await user.click(await screen.findByRole('button', { name: /Aldi/ }))
-    await user.click(screen.getByRole('button', { name: 'Finish & Build My First Week' }))
+    await user.click(screen.getByRole('button', { name: 'Build My First Week' }))
 
     expect(await screen.findByText('Allergy-blocked dinner needs review: Launch Tacos.')).toBeInTheDocument()
     expect(screen.getByText('Skipped until allergy-blocked dinners are replaced on This Week.')).toBeInTheDocument()
@@ -806,7 +857,7 @@ describe('onboarding flow', () => {
 
     vi.useFakeTimers()
     try {
-      fireEvent.click(screen.getByRole('button', { name: 'Finish & Build My First Week' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Build My First Week' }))
       await act(async () => {})
       expect(screen.getByRole('heading', { name: 'Building your first week' })).toBeInTheDocument()
       // even well past the old 25s mark, normal active generation never reveals the early-exit button
@@ -828,7 +879,7 @@ describe('onboarding flow', () => {
     await user.type(screen.getByLabelText('ZIP code'), '04101')
     await user.click(screen.getByRole('button', { name: 'Find local stores' }))
     await user.click(await screen.findByRole('button', { name: /Aldi/ }))
-    await user.click(screen.getByRole('button', { name: 'Finish & Build My First Week' }))
+    await user.click(screen.getByRole('button', { name: 'Build My First Week' }))
 
     const continueButton = await screen.findByRole('button', { name: 'Continue to This Week now' })
     expect(screen.getByText(/could not be prepared yet/)).toBeInTheDocument()
@@ -847,7 +898,7 @@ describe('onboarding flow', () => {
     await user.type(screen.getByLabelText('ZIP code'), '04101')
     await user.click(screen.getByRole('button', { name: 'Find local stores' }))
     await user.click(await screen.findByRole('button', { name: /Aldi/ }))
-    await user.click(screen.getByRole('button', { name: 'Finish & Build My First Week' }))
+    await user.click(screen.getByRole('button', { name: 'Build My First Week' }))
 
     const continueButton = await screen.findByRole('button', { name: 'Continue to This Week now' })
     expect(screen.getByText(/planner exploded|Could not generate/)).toBeInTheDocument()
@@ -1258,5 +1309,195 @@ describe('settings page', () => {
 
     await user.click(screen.getByRole('button', { name: 'Remove budgetbytes.com' }))
     expect(screen.queryByText('budgetbytes.com')).not.toBeInTheDocument()
+  })
+})
+
+describe('UX6-E onboarding draft recovery', () => {
+  it('generates distinct family member keys across simulated reloads', async () => {
+    vi.resetModules()
+    const first = (await import('../components/onboarding/wizardUtils')).newWizardPersonKey()
+    vi.resetModules()
+    const second = (await import('../components/onboarding/wizardUtils')).newWizardPersonKey()
+    expect(second).not.toBe(first)
+  })
+
+  it('does not overwrite confirmed allergy data when Household is saved again', async () => {
+    const user = userEvent.setup()
+    const { routes, state } = onboardingApi(baseSession(null))
+    const calls = mockApi(routes)
+    renderApp('/onboarding')
+
+    await completeHouseholdStep(user)
+    await user.click(await screen.findByRole('button', { name: 'Alex allergy peanuts' }))
+    await user.click(screen.getByRole('button', { name: /Save & Confirm Allergies/ }))
+    await screen.findByRole('heading', { name: /Favorite meals & recipe inspiration/ })
+    expect(state.people[0]?.allergies).toEqual(['peanuts'])
+
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    await screen.findByRole('heading', { name: /Allergies and Likes/ })
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    await screen.findByRole('heading', { name: /Who's cooking dinner?/ })
+    await user.click(screen.getByRole('button', { name: 'Next: Allergies' }))
+    await screen.findByRole('heading', { name: /Allergies and Likes/ })
+
+    const lastRosterPatch = calls.filter((call) => call.route === 'PATCH /api/v1/households/people/p1').at(-1)
+    expect(lastRosterPatch?.body).not.toHaveProperty('allergies')
+    expect(state.people[0]?.allergies).toEqual(['peanuts'])
+  })
+
+  it('reconciles the allergy roster after family members are added or removed', async () => {
+    const user = userEvent.setup()
+    const { routes } = onboardingApi(baseSession(null))
+    mockApi(routes)
+    renderApp('/onboarding')
+
+    await screen.findByDisplayValue('Alex')
+    await user.click(screen.getByRole('button', { name: /Add family member/ }))
+    await user.type(await screen.findByPlaceholderText('Family member 2'), 'Emma')
+    await user.click(screen.getByRole('button', { name: 'Next: Allergies' }))
+    await screen.findByRole('heading', { name: /Allergies and Likes/ })
+    await user.click(screen.getByRole('button', { name: 'No known allergies' }))
+    await screen.findByRole('heading', { name: /Favorite meals & recipe inspiration/ })
+
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    await screen.findByRole('heading', { name: /Allergies and Likes/ })
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    await screen.findByRole('heading', { name: /Who's cooking dinner?/ })
+    await user.click(screen.getByRole('button', { name: /Add family member/ }))
+    await user.type(await screen.findByPlaceholderText('Family member 3'), 'Noah')
+    await user.click(screen.getByRole('button', { name: 'Remove Emma' }))
+    await user.click(screen.getByRole('button', { name: 'Next: Allergies' }))
+
+    await screen.findByRole('heading', { name: /Allergies and Likes/ })
+    expect(await screen.findByText('Noah')).toBeInTheDocument()
+    expect(screen.getByText('Alex')).toBeInTheDocument()
+    expect(screen.queryByText('Emma')).not.toBeInTheDocument()
+  })
+
+  it('preserves allergy edits made while the resumed roster is loading', async () => {
+    const user = userEvent.setup()
+    const { routes } = onboardingApi(baseSession(null))
+    let resolvePeople: (result: HandlerResult) => void = () => {}
+    routes['GET /api/v1/households/people'] = () => new Promise((resolve) => {
+      resolvePeople = resolve
+    })
+    mockApi(routes)
+    window.sessionStorage.setItem('suppergrid:onboarding-draft:h1', JSON.stringify({
+      step: 2,
+      allergies: {
+        members: [{ id: 'p1', wizard_key: 'p1', linked_user_id: null, name: 'Alex', role: 'adult', allergies: [], block_household_plan: false, likes: [], dislikes: [] }],
+        likesText: {},
+        dislikesText: {},
+        customAllergies: {},
+        kitchenAllergies: '',
+        notes: '',
+      },
+    }))
+    renderApp('/onboarding')
+
+    await user.click(await screen.findByRole('button', { name: 'Alex allergy peanuts' }))
+    expect(screen.getByRole('button', { name: 'Alex allergy peanuts' })).toHaveAttribute('aria-pressed', 'true')
+    resolvePeople({ status: 200, body: [personOut('p1', 'Alex')] })
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Alex allergy peanuts' })).toHaveAttribute('aria-pressed', 'true'))
+  })
+
+  it('does not persist an empty pre-hydration household draft when leaving the wizard', async () => {
+    const { routes } = onboardingApi(baseSession(null))
+    let peopleCalls = 0
+    routes['GET /api/v1/households/people'] = () => {
+      peopleCalls += 1
+      if (peopleCalls === 1) return new Promise<HandlerResult>(() => {})
+      return { status: 200, body: [] }
+    }
+    mockApi(routes)
+    const first = renderApp('/onboarding')
+    await screen.findByRole('heading', { name: /Who's cooking dinner?/ })
+    first.unmount()
+
+    renderApp('/onboarding')
+    expect(await screen.findByDisplayValue('Alex')).toBeInTheDocument()
+  })
+
+  it('restores Step 3 with recipe URLs and manual meals after a reload', async () => {
+    const user = userEvent.setup()
+    const { routes } = onboardingApi(baseSession(null))
+    mockApi(routes)
+    const first = renderApp('/onboarding')
+
+    await completeHouseholdStep(user)
+    await completeAllergyStep(user)
+    await user.type(await screen.findByLabelText('Recipe URL'), 'https://example.com/tacos{enter}')
+    await user.type(screen.getByLabelText('Manual favorite meals'), 'Beef tacos')
+    expect(screen.getByRole('list', { name: 'Added recipe URLs' }).textContent).toContain('https://example.com/tacos')
+    first.unmount()
+
+    renderApp('/onboarding')
+    expect(await screen.findByRole('heading', { name: /Favorite meals & recipe inspiration/ })).toBeInTheDocument()
+    expect(screen.getByText('Picked up where you left off.')).toBeInTheDocument()
+    expect(screen.getByRole('list', { name: 'Added recipe URLs' }).textContent).toContain('https://example.com/tacos')
+    expect(screen.getByLabelText('Manual favorite meals')).toHaveValue('Beef tacos')
+  })
+
+  it('clamps an unconfirmed saved Step 5 draft back to the Step 2 allergy gate', async () => {
+    window.sessionStorage.setItem('suppergrid:onboarding-draft:h1', JSON.stringify({ step: 5 }))
+    const { routes } = onboardingApi(baseSession(null))
+    mockApi(routes)
+    renderApp('/onboarding')
+
+    expect(await screen.findByRole('heading', { name: /Allergies and Likes/ })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: /Where do you shop?/ })).not.toBeInTheDocument()
+  })
+
+  it('does not import the same favorites again when saving Step 3 after Back', async () => {
+    const user = userEvent.setup()
+    const { routes } = onboardingApi(baseSession(null))
+    const calls = mockApi(routes)
+    renderApp('/onboarding')
+
+    await completeHouseholdStep(user)
+    await completeAllergyStep(user)
+    await user.type(await screen.findByLabelText('Recipe URL'), 'https://example.com/tacos{enter}')
+    await user.type(screen.getByLabelText('Manual favorite meals'), 'Beef tacos')
+    await user.click(screen.getByRole('button', { name: /Save & Continue/ }))
+    await screen.findByRole('heading', { name: /Pantry & weekly staples/ })
+
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    await screen.findByRole('heading', { name: /Favorite meals & recipe inspiration/ })
+    expect(screen.getByRole('list', { name: 'Added recipe URLs' }).textContent).toContain('https://example.com/tacos')
+    expect(screen.getByLabelText('Manual favorite meals')).toHaveValue('Beef tacos')
+    await user.click(screen.getByRole('button', { name: /Save & Continue/ }))
+    await screen.findByRole('heading', { name: /Pantry & weekly staples/ })
+
+    expect(calls.filter((call) => call.route === 'POST /api/v1/meals/bulk')).toHaveLength(1)
+  })
+
+  it('preserves the Step 5 ZIP after Back and Continue', async () => {
+    const user = userEvent.setup()
+    const { routes } = onboardingApi(baseSession(null))
+    mockApi(routes)
+    renderApp('/onboarding')
+
+    await reachStoresStep(user)
+    await user.type(await screen.findByLabelText('ZIP code'), '04101')
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    await screen.findByRole('heading', { name: /Pantry & weekly staples/ })
+    await user.click(screen.getByRole('button', { name: 'Save Staples & Continue' }))
+
+    await screen.findByRole('heading', { name: /Where do you shop?/ })
+    expect(screen.getByLabelText('ZIP code')).toHaveValue('04101')
+  })
+
+  it('clears the tab-session draft when onboarding completes', async () => {
+    const user = userEvent.setup()
+    const { routes } = onboardingApi(baseSession(null))
+    mockApi(routes)
+    renderApp('/onboarding')
+
+    await reachStoresStep(user)
+    expect(window.sessionStorage.getItem('suppergrid:onboarding-draft:h1')).not.toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Finish without sample week' }))
+
+    await waitFor(() => expect(window.sessionStorage.getItem('suppergrid:onboarding-draft:h1')).toBeNull())
   })
 })

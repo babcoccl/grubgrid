@@ -1,9 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ArrowRight, Plus, X } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import { api, errorMessage } from '../../api/client'
 import { useAuth } from '../../auth/AuthContext'
+import { OnboardingStepFooter } from './OnboardingStepFooter'
+import { readWizardDraft, updateWizardDraft } from './wizardDraft'
 import { chipClass, normalizeRootDomain, unique } from './wizardUtils'
 
 const BLOG_SUGGESTIONS = ['budgetbytes.com', 'skinnytaste.com', 'seriouseats.com', 'halfbakedharvest.com', 'recipetineats.com', 'sallysbakingaddiction.com']
@@ -12,13 +14,30 @@ const INSPIRATION = ['Beef tacos', 'Spaghetti & meatballs', 'Sheet-pan chicken &
 export function FavoriteMealsStep({ onBack, onDone }: { onBack: () => void; onDone: () => void }) {
   const { session, refreshSession } = useAuth()
   const queryClient = useQueryClient()
-  const [cuisines, setCuisines] = useState<string[]>(session?.household.preferred_cuisines ?? [])
-  const [sites, setSites] = useState<string[]>(session?.household.preferred_recipe_sites ?? [])
-  const [siteInput, setSiteInput] = useState('')
-  const [recipeUrlList, setRecipeUrlList] = useState<string[]>([])
-  const [recipeUrlInput, setRecipeUrlInput] = useState('')
+  const householdId = session?.household.id
+  const [initialDraft] = useState(() => readWizardDraft(householdId)?.favoriteMeals)
+  const [cuisines, setCuisines] = useState<string[]>(initialDraft?.selectedCuisines ?? session?.household.preferred_cuisines ?? [])
+  const [sites, setSites] = useState<string[]>(initialDraft?.selectedBlogs ?? session?.household.preferred_recipe_sites ?? [])
+  const [siteInput, setSiteInput] = useState(initialDraft?.customBlog ?? '')
+  const [recipeUrlList, setRecipeUrlList] = useState<string[]>(initialDraft?.recipeUrlList ?? [])
+  const [recipeUrlInput, setRecipeUrlInput] = useState(initialDraft?.recipeUrlInput ?? '')
   const [recipeUrlError, setRecipeUrlError] = useState<string | null>(null)
-  const [favoriteMeals, setFavoriteMeals] = useState('')
+  const [favoriteMeals, setFavoriteMeals] = useState(initialDraft?.manualMeals ?? '')
+  const [importedEntries, setImportedEntries] = useState<string[]>(initialDraft?.importedEntries ?? [])
+
+  useEffect(() => {
+    updateWizardDraft(householdId, {
+      favoriteMeals: {
+        recipeUrlList,
+        recipeUrlInput,
+        manualMeals: favoriteMeals,
+        selectedBlogs: sites,
+        customBlog: siteInput,
+        selectedCuisines: cuisines,
+        importedEntries,
+      },
+    })
+  }, [householdId, recipeUrlList, recipeUrlInput, favoriteMeals, sites, siteInput, cuisines, importedEntries])
 
   const cuisinesQuery = useQuery({
     queryKey: ['cuisine-catalog'],
@@ -71,20 +90,36 @@ export function FavoriteMealsStep({ onBack, onDone }: { onBack: () => void; onDo
         body: { preferred_cuisines: cuisines.slice(0, 20), preferred_recipe_sites: sites.slice(0, 20) },
       })
       if (patchError) throw new Error(errorMessage(patchError))
-      const entries = mealEntries()
+      const entries = mealEntries().filter((entry) => !importedEntries.includes(entry))
       if (entries.length) {
         const { error } = await api.POST('/api/v1/meals/bulk', { body: { entries, auto_enrich: true } })
         if (error) throw new Error(errorMessage(error))
       }
+      return entries
     },
-    onSuccess: async () => {
+    onSuccess: async (submittedEntries) => {
+      if (submittedEntries.length) {
+        const nextImportedEntries = unique([...importedEntries, ...submittedEntries])
+        setImportedEntries(nextImportedEntries)
+        updateWizardDraft(householdId, {
+          favoriteMeals: {
+            recipeUrlList,
+            recipeUrlInput,
+            manualMeals: favoriteMeals,
+            selectedBlogs: sites,
+            customBlog: siteInput,
+            selectedCuisines: cuisines,
+            importedEntries: nextImportedEntries,
+          },
+        })
+      }
       await Promise.all([refreshSession(), queryClient.invalidateQueries({ queryKey: ['meals'] })])
       onDone()
     },
   })
 
   return (
-    <section className="card space-y-5" aria-labelledby="favorites-step-heading">
+    <section className="card space-y-5 pb-2" aria-labelledby="favorites-step-heading">
       <div>
         <div className="mb-2 inline-flex rounded-full bg-stone-100 px-2 py-0.5 text-xs font-semibold text-stone-700 dark:bg-stone-800 dark:text-stone-300">Optional</div>
         <h2 id="favorites-step-heading" className="font-semibold">Favorite meals & recipe inspiration</h2>
@@ -174,13 +209,13 @@ export function FavoriteMealsStep({ onBack, onDone }: { onBack: () => void; onDo
       </div>
 
       {save.error && <p role="alert" className="error-banner">{save.error.message}</p>}
-      <div className="flex flex-wrap justify-between gap-2">
-        <button type="button" className="btn btn-secondary" onClick={onBack}><ArrowLeft className="size-4" aria-hidden="true" />Back</button>
+      <OnboardingStepFooter>
+        <button type="button" className="btn btn-secondary min-h-11" onClick={onBack}><ArrowLeft className="size-4" aria-hidden="true" />Back</button>
         <div className="flex flex-wrap gap-2">
-          <button type="button" className="btn btn-secondary" onClick={onDone}>Skip</button>
-          <button type="button" className="btn btn-primary" disabled={save.isPending} onClick={() => save.mutate()}>Save & Continue<ArrowRight className="size-4" aria-hidden="true" /></button>
+          <button type="button" className="btn btn-secondary min-h-11" onClick={onDone}>Skip for now</button>
+          <button type="button" className="btn btn-primary min-h-11" disabled={save.isPending} onClick={() => save.mutate()}>Save & Continue<ArrowRight className="size-4" aria-hidden="true" /></button>
         </div>
-      </div>
+      </OnboardingStepFooter>
     </section>
   )
 }

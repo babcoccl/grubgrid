@@ -1,8 +1,10 @@
 import { BarChart3, CalendarDays, CookingPot, LogOut, Settings, ShoppingCart, Sprout, Tag } from 'lucide-react'
-import { NavLink, Outlet } from 'react-router'
+import { useEffect, useState, type MouseEvent } from 'react'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 
 import { useAuth } from '../auth/AuthContext'
 import { ThemeToggle } from '../theme/ThemeToggle'
+import { useUnsavedChanges } from './UnsavedChangesContext'
 
 const WORKFLOW_NAV_ITEMS = [
   { to: '/', label: 'This Week', Icon: CalendarDays },
@@ -34,8 +36,43 @@ const inactive = 'text-stone-600 hover:text-stone-900 dark:text-stone-400 dark:h
 
 export function AppShell() {
   const { logout, session } = useAuth()
+  const { dirtySections, setDirtySections } = useUnsavedChanges()
+  const navigate = useNavigate()
+  const location = useLocation()
+  const [pendingNavigation, setPendingNavigation] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!pendingNavigation) return
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setPendingNavigation(null)
+    }
+    window.addEventListener('keydown', closeOnEscape)
+    return () => window.removeEventListener('keydown', closeOnEscape)
+  }, [pendingNavigation])
+
+  const interceptNavigationClick = (event: MouseEvent<HTMLElement>) => {
+    if (!dirtySections.length) return
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    const anchor = (event.target as HTMLElement).closest<HTMLAnchorElement>('a[href]')
+    const href = anchor?.getAttribute('href')
+    if (!anchor || !href?.startsWith('/')) return
+    if (anchor.target && anchor.target !== '_self') return
+    if (href === `${location.pathname}${location.search}${location.hash}`) return
+    event.preventDefault()
+    event.stopPropagation()
+    setPendingNavigation(href)
+  }
+
+  const discardAndLeave = () => {
+    if (!pendingNavigation) return
+    const destination = pendingNavigation
+    setDirtySections([])
+    setPendingNavigation(null)
+    navigate(destination)
+  }
+
   return (
-    <div className="min-h-dvh max-w-full overflow-x-clip md:flex">
+    <div className="min-h-dvh max-w-full overflow-x-clip md:flex" onClickCapture={interceptNavigationClick}>
       <aside className="sticky top-0 hidden h-dvh w-56 shrink-0 flex-col overflow-y-auto border-r border-stone-200 bg-white p-4 md:flex dark:border-stone-800 dark:bg-stone-900">
         <div className="mb-6 px-2">
           <span className="flex items-center gap-2 text-lg font-semibold">
@@ -126,6 +163,30 @@ export function AppShell() {
           </NavLink>
         ))}
       </nav>
+
+      {pendingNavigation && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/50 p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="unsaved-navigation-title"
+            className="card w-full max-w-md space-y-4"
+          >
+            <div>
+              <h2 id="unsaved-navigation-title" className="text-lg font-semibold">Leave without saving?</h2>
+              <p className="muted mt-1 text-sm">You have unsaved changes in {dirtySections.join(', ')}.</p>
+            </div>
+            <div className="flex flex-wrap justify-end gap-2">
+              <button type="button" className="btn btn-primary min-h-11" autoFocus onClick={() => setPendingNavigation(null)}>
+                Stay on Settings
+              </button>
+              <button type="button" className="btn btn-secondary min-h-11 text-red-700 dark:text-red-300" onClick={discardAndLeave}>
+                Discard & leave
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

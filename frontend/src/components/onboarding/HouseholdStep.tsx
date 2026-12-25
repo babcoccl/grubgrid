@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from 'react'
 
 import { api, errorMessage, type Schemas } from '../../api/client'
 import { useAuth } from '../../auth/AuthContext'
+import { OnboardingStepFooter } from './OnboardingStepFooter'
+import { readWizardDraft, updateWizardDraft } from './wizardDraft'
 import { chipClass, newWizardPersonKey, personFromApi, type WizardPerson } from './wizardUtils'
 
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -13,11 +15,23 @@ const DEFAULT_DINNER_DAYS = [1, 2, 3, 4, 5]
 export function HouseholdStep({ onDone }: { onDone: () => void }) {
   const { session, refreshSession } = useAuth()
   const queryClient = useQueryClient()
-  const [members, setMembers] = useState<WizardPerson[]>([])
+  const householdId = session?.household.id
+  const [initialDraft] = useState(() => {
+    const draft = readWizardDraft(householdId)?.household
+    return draft?.members.length ? draft : undefined
+  })
+  const [members, setMembers] = useState<WizardPerson[]>(initialDraft?.members ?? [])
   const [originalIds, setOriginalIds] = useState<string[]>([])
-  const [appliances, setAppliances] = useState<string[]>(session?.household.appliances.length ? session.household.appliances : DEFAULT_APPLIANCES)
-  const [dinnerDays, setDinnerDays] = useState<number[]>(DEFAULT_DINNER_DAYS)
+  const [appliances, setAppliances] = useState<string[]>(initialDraft?.appliances ?? (session?.household.appliances.length ? session.household.appliances : DEFAULT_APPLIANCES))
+  const [dinnerDays, setDinnerDays] = useState<number[]>(initialDraft?.dinnerDays ?? DEFAULT_DINNER_DAYS)
   const hydrated = useRef(false)
+
+  useEffect(() => {
+    if (!initialDraft && !hydrated.current) return
+    updateWizardDraft(householdId, {
+      household: { members, appliances, dinnerDays },
+    })
+  }, [householdId, initialDraft, members, appliances, dinnerDays])
 
   const peopleQuery = useQuery({
     queryKey: ['household-people'],
@@ -48,16 +62,18 @@ export function HouseholdStep({ onDone }: { onDone: () => void }) {
     if (hydrated.current || !peopleQuery.data || !scheduleQuery.data) return
     const existing = peopleQuery.data.filter((person) => person.is_active).sort((a, b) => a.sort_order - b.sort_order)
     setOriginalIds(existing.map((person) => person.id))
-    setMembers(
-      existing.length
-        ? existing.map(personFromApi)
-        : [{ name: session?.user.display_name ?? '', wizard_key: newWizardPersonKey(), role: 'adult', linked_user_id: session?.user.id, allergies: [], block_household_plan: false, likes: [], dislikes: [] }],
-    )
-    const planned = scheduleQuery.data.filter((day) => day.default_slot_type === 'planned_meal').map((day) => day.day_of_week)
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- server data hydration is intentionally one-shot
-    if (planned.length) setDinnerDays(planned.sort((a, b) => a - b))
+    if (!initialDraft) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- server data hydration is intentionally one-shot
+      setMembers(
+        existing.length
+          ? existing.map(personFromApi)
+          : [{ name: session?.user.display_name ?? '', wizard_key: newWizardPersonKey(), role: 'adult', linked_user_id: session?.user.id, allergies: [], block_household_plan: false, likes: [], dislikes: [] }],
+      )
+      const planned = scheduleQuery.data.filter((day) => day.default_slot_type === 'planned_meal').map((day) => day.day_of_week)
+      if (planned.length) setDinnerDays(planned.sort((a, b) => a - b))
+    }
     hydrated.current = true
-  }, [peopleQuery.data, scheduleQuery.data, session])
+  }, [peopleQuery.data, scheduleQuery.data, session, initialDraft])
 
   const updateMember = (index: number, patch: Partial<WizardPerson>) =>
     setMembers((current) => current.map((member, memberIndex) => (memberIndex === index ? { ...member, ...patch } : member)))
@@ -69,6 +85,7 @@ export function HouseholdStep({ onDone }: { onDone: () => void }) {
       if (!cleanMembers.length) throw new Error('Add at least one family member.')
       if (cleanMembers.some((member) => member.name.trim().length > 80)) throw new Error('Family member names must be 80 characters or fewer.')
       if (!dinnerDays.length) throw new Error('Pick at least one default dinner night.')
+      const savedMembers = cleanMembers.map((member) => ({ ...member }))
       const existingDays = new Map((scheduleQuery.data ?? []).map((day) => [day.day_of_week, day]))
       const days: Schemas['DayScheduleUpsert'][] = Array.from({ length: 7 }, (_, day) => {
         const existing = existingDays.get(day)
@@ -97,30 +114,44 @@ export function HouseholdStep({ onDone }: { onDone: () => void }) {
         const { error } = await api.DELETE('/api/v1/households/people/{person_id}', { params: { path: { person_id: id } } })
         if (error) throw new Error(errorMessage(error))
       }
-      for (const [index, member] of cleanMembers.entries()) {
-        const body = {
+      for (const [index, member] of savedMembers.entries()) {
+        const householdBody = {
           name: member.name.trim(),
           role: member.role,
-          allergies: member.allergies,
-          block_household_plan: member.block_household_plan,
-          likes: member.likes,
-          dislikes: member.dislikes,
           sort_order: index,
           clear_linked_user: false,
         }
         const result = member.id
-          ? await api.PATCH('/api/v1/households/people/{person_id}', { params: { path: { person_id: member.id } }, body })
-          : await api.POST('/api/v1/households/people', { body: { ...body, linked_user_id: member.linked_user_id ?? null, notes: null } })
+          ? await api.PATCH('/api/v1/households/people/{person_id}', { params: { path: { person_id: member.id } }, body: householdBody })
+          : await api.POST('/api/v1/households/people', {
+              body: {
+                ...householdBody,
+                allergies: member.allergies,
+                block_household_plan: member.block_household_plan,
+                likes: member.likes,
+                dislikes: member.dislikes,
+                linked_user_id: member.linked_user_id ?? null,
+                notes: null,
+              },
+            })
         if (result.error) throw new Error(errorMessage(result.error))
         if (!member.id && result.data) {
-          const createdId = result.data.id
-          const wizardKey = member.wizard_key
-          setMembers((current) => current.map((item) => (item.wizard_key === wizardKey ? { ...item, id: createdId } : item)))
-          setOriginalIds((current) => (current.includes(createdId) ? current : [...current, createdId]))
+          member.id = result.data.id
+          setMembers([...savedMembers])
+          setOriginalIds((current) => (current.includes(result.data.id) ? current : [...current, result.data.id]))
+          updateWizardDraft(householdId, {
+            household: { members: savedMembers, appliances, dinnerDays },
+          })
         }
       }
+      return savedMembers
     },
-    onSuccess: async () => {
+    onSuccess: async (savedMembers) => {
+      setMembers(savedMembers)
+      setOriginalIds(savedMembers.flatMap((member) => (member.id ? [member.id] : [])))
+      updateWizardDraft(householdId, {
+        household: { members: savedMembers, appliances, dinnerDays },
+      })
       await Promise.all([refreshSession(), queryClient.invalidateQueries({ queryKey: ['household-people'] }), queryClient.invalidateQueries({ queryKey: ['weekly-schedule'] })])
       onDone()
     },
@@ -130,10 +161,15 @@ export function HouseholdStep({ onDone }: { onDone: () => void }) {
   const loadError = peopleQuery.error ?? scheduleQuery.error ?? catalogQuery.error
 
   return (
-    <section className="card space-y-5" aria-labelledby="household-step-heading">
+    <section className="card space-y-5 pb-2" aria-labelledby="household-step-heading">
       <div>
         <h2 id="household-step-heading" className="font-semibold">Who's cooking dinner?</h2>
         <p className="muted mt-1 text-sm">Add your family, kitchen equipment, and regular dinner nights.</p>
+        {(initialDraft != null || originalIds.length > 0) && members.some((member) => member.name.trim()) && (
+          <p className="muted mt-1 text-xs">
+            {members.filter((member) => member.role === 'adult' && member.name.trim()).length} adults, {members.filter((member) => member.role === 'kid' && member.name.trim()).length} kids saved
+          </p>
+        )}
       </div>
       {loadError && <p role="alert" className="error-banner">Could not load household setup: {loadError.message}</p>}
       {loading ? <p className="muted text-sm">Loading household…</p> : (
@@ -184,11 +220,12 @@ export function HouseholdStep({ onDone }: { onDone: () => void }) {
           </div>
 
           {save.error && <p role="alert" className="error-banner">{save.error.message}</p>}
-          <div className="flex justify-end">
-            <button type="button" className="btn btn-primary" disabled={save.isPending || members.every((member) => !member.name.trim())} onClick={() => save.mutate()}>
+          <OnboardingStepFooter>
+            <span />
+            <button type="button" className="btn btn-primary min-h-11" disabled={save.isPending || members.every((member) => !member.name.trim())} onClick={() => save.mutate()}>
               Next: Allergies<ArrowRight className="size-4" aria-hidden="true" />
             </button>
-          </div>
+          </OnboardingStepFooter>
         </>
       )}
     </section>

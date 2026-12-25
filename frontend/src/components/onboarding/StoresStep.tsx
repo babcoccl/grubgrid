@@ -7,6 +7,8 @@ import { api, errorMessage } from '../../api/client'
 import { useAuth } from '../../auth/AuthContext'
 import { StoreCapabilityBadge } from '../StoreCapabilityBadge'
 import { StoreEmblem } from '../StoreEmblem'
+import { OnboardingStepFooter } from './OnboardingStepFooter'
+import { clearWizardDraft, readWizardDraft, updateWizardDraft } from './wizardDraft'
 import { chipClass } from './wizardUtils'
 
 type CustomStore = { name: string; slug: string }
@@ -16,15 +18,28 @@ function slugify(name: string) {
 }
 
 export function StoresStep({ zip: initialZip, onBack, onLaunch }: { zip: string; onBack: () => void; onLaunch: (zip: string) => void }) {
-  const { refreshSession } = useAuth()
+  const { session, refreshSession } = useAuth()
+  const householdId = session?.household.id
+  const [initialDraft] = useState(() => readWizardDraft(householdId)?.stores)
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const [zip, setZip] = useState(initialZip)
-  const [debouncedZip, setDebouncedZip] = useState(/^\d{5}$/.test(initialZip) ? initialZip : '')
-  const [selected, setSelected] = useState<Set<string>>(new Set())
-  const [customStores, setCustomStores] = useState<CustomStore[]>([])
-  const [customStore, setCustomStore] = useState('')
+  const [zip, setZip] = useState(initialDraft?.zip ?? initialZip)
+  const [debouncedZip, setDebouncedZip] = useState(/^\d{5}$/.test(initialDraft?.zip ?? initialZip) ? (initialDraft?.zip ?? initialZip) : '')
+  const [selected, setSelected] = useState<Set<string>>(() => new Set(initialDraft?.selectedStoreIds ?? []))
+  const [customStores, setCustomStores] = useState<CustomStore[]>(initialDraft?.customStores ?? [])
+  const [customStore, setCustomStore] = useState(initialDraft?.customStore ?? '')
   const hydrated = useRef(false)
+
+  useEffect(() => {
+    updateWizardDraft(householdId, {
+      stores: {
+        zip,
+        selectedStoreIds: [...selected],
+        customStores,
+        customStore,
+      },
+    })
+  }, [householdId, zip, selected, customStores, customStore])
 
   useEffect(() => {
     const trimmed = zip.trim()
@@ -129,12 +144,15 @@ export function StoresStep({ zip: initialZip, onBack, onLaunch }: { zip: string;
         queryClient.invalidateQueries({ queryKey: ['household-profile'] }),
       ])
       if (withSampleWeek) onLaunch(trimmedZip)
-      else navigate('/')
+      else {
+        clearWizardDraft(householdId)
+        navigate('/')
+      }
     },
   })
 
   return (
-    <section className="card space-y-5" aria-labelledby="stores-step-heading">
+    <section className="card space-y-5 pb-2" aria-labelledby="stores-step-heading">
       <div>
         <h2 id="stores-step-heading" className="font-semibold">Where do you shop?</h2>
         <p className="muted mt-1 text-sm">Enter your ZIP to discover local grocery stores, flyers, logos, and cart capabilities.</p>
@@ -173,13 +191,13 @@ export function StoresStep({ zip: initialZip, onBack, onLaunch }: { zip: string;
       </div>
 
       {finish.error && <p role="alert" className="error-banner">{finish.error.message}</p>}
-      <div className="flex flex-wrap justify-between gap-2">
-        <button type="button" className="btn btn-secondary" onClick={onBack}><ArrowLeft className="size-4" aria-hidden="true" />Back</button>
+      <OnboardingStepFooter>
+        <button type="button" className="btn btn-secondary min-h-11" onClick={onBack}><ArrowLeft className="size-4" aria-hidden="true" />Back</button>
         <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
-          <button type="button" className="btn btn-secondary" disabled={finish.isPending} onClick={() => finish.mutate(false)}>Finish without sample week</button>
-          <button type="button" className="btn btn-primary" disabled={finish.isPending || selected.size === 0} onClick={() => finish.mutate(true)}>Finish & Build My First Week</button>
+          <button type="button" className="btn btn-secondary min-h-11" disabled={finish.isPending} onClick={() => finish.mutate(false)}>Finish without sample week</button>
+          <button type="button" className="btn btn-primary min-h-11" disabled={finish.isPending || selected.size === 0} onClick={() => finish.mutate(true)}>Build My First Week</button>
         </div>
-      </div>
+      </OnboardingStepFooter>
     </section>
   )
 }

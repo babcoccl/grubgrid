@@ -10,7 +10,12 @@ async function expectContentFits(page: Page) {
   const offenders = await page.evaluate(() => {
     const width = document.documentElement.clientWidth
     return [...document.querySelectorAll('main, main *')]
-      .filter((element) => element.getBoundingClientRect().right > width + 1)
+      .filter((element) => {
+        const scroller = element.closest('[data-horizontal-scroll]')
+        const scrollerRect = scroller?.getBoundingClientRect()
+        if (scrollerRect && scrollerRect.left >= -1 && scrollerRect.right <= width + 1) return false
+        return element.getBoundingClientRect().right > width + 1
+      })
       .map((element) => `${element.tagName.toLowerCase()} "${(element.textContent ?? '').trim().slice(0, 40)}" right=${Math.round(element.getBoundingClientRect().right)}px`)
   })
   expect(offenders, `content wider than the viewport on ${page.url()}`).toEqual([])
@@ -451,18 +456,18 @@ test.describe('Navigation, Insights & themes', () => {
 
     await expect(page.getByRole('heading', { name: /Favorite meals/ })).toBeVisible()
     await expectNoHorizontalOverflow(page)
-    await page.getByRole('button', { name: 'Skip' }).click()
+    await page.getByRole('button', { name: 'Skip for now' }).click()
 
     await expect(page.getByRole('heading', { name: /Pantry & weekly staples/ })).toBeVisible()
     await expectNoHorizontalOverflow(page)
-    await page.getByRole('button', { name: 'Skip' }).click()
+    await page.getByRole('button', { name: 'Skip for now' }).click()
 
     await expect(page.getByRole('heading', { name: /Where do you shop?/ })).toBeVisible()
     await page.getByLabel('ZIP code').fill('04101')
     await page.getByRole('button', { name: 'Find local stores' }).click()
     await page.getByRole('button', { name: /^Hannaford/ }).click()
     await expectNoHorizontalOverflow(page)
-    await page.getByRole('button', { name: 'Finish & Build My First Week' }).click()
+    await page.getByRole('button', { name: 'Build My First Week' }).click()
 
     await expect(page.getByRole('heading', { name: /Building your first week|All set!/ })).toBeVisible({ timeout: 30_000 })
     await expectNoHorizontalOverflow(page)

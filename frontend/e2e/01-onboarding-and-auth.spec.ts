@@ -79,7 +79,7 @@ test.describe('Onboarding & auth', () => {
     await expect(aldi.locator('img[data-store-emblem="aldi"]')).toBeVisible()
     await expect(aldi).toContainText('Digital Cart')
     await aldi.click()
-    await page.getByRole('button', { name: 'Finish & Build My First Week' }).click()
+    await page.getByRole('button', { name: 'Build My First Week' }).click()
 
     // The launch pipeline lands on This Week with a populated sample week.
     await expect(page).toHaveURL(/127\.0\.0\.1:4173\/$/, { timeout: 60_000 })

@@ -1,12 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Copy, Plus, Star, Trash2, TriangleAlert, X } from 'lucide-react'
-import { useCallback, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 
 import { api, errorMessage, type Schemas } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import { IntegerStepper } from '../components/IntegerStepper'
 import { NewMealRatioSlider } from '../components/NewMealRatioSlider'
+import { useUnsavedChanges } from '../components/UnsavedChangesContext'
 import { StoreCapabilityBadge } from '../components/StoreCapabilityBadge'
 import { StoreEmblem } from '../components/StoreEmblem'
 import { ThemeToggle } from '../theme/ThemeToggle'
@@ -63,13 +64,53 @@ function chipClass(selected: boolean) {
   }`
 }
 
+type SettingsDirtyKey = 'defaults' | 'schedule' | 'allergies' | 'blogs' | 'products'
+type DirtyChangeHandler = (key: SettingsDirtyKey, dirty: boolean) => void
+
+const DIRTY_SECTION_ORDER: { key: SettingsDirtyKey; label: string; targetId: string; saveTargetId: string }[] = [
+  { key: 'defaults', label: 'Defaults', targetId: 'household-settings', saveTargetId: 'household-settings' },
+  { key: 'schedule', label: 'Schedule', targetId: 'kitchen-appliances-heading', saveTargetId: 'weekly-schedule-heading' },
+  { key: 'allergies', label: 'Family & Allergies', targetId: 'people-settings', saveTargetId: 'allergy-settings' },
+  { key: 'blogs', label: 'Taste & Profile', targetId: 'preferred-cuisines-heading', saveTargetId: 'favorite-blogs-settings' },
+  { key: 'products', label: 'Stores & Products', targetId: 'store-settings', saveTargetId: 'saved-store-products-heading' },
+]
+
+const SETTINGS_SECTIONS = [
+  { id: 'defaults', label: 'Defaults', targetId: 'household-settings', dirtyKey: 'defaults' as SettingsDirtyKey },
+  { id: 'schedule', label: 'Schedule', targetId: 'kitchen-appliances-heading', dirtyKey: 'schedule' as SettingsDirtyKey },
+  { id: 'family', label: 'Family & Allergies', targetId: 'people-settings', dirtyKey: 'allergies' as SettingsDirtyKey },
+  { id: 'taste', label: 'Taste & Profile', targetId: 'preferred-cuisines-heading', dirtyKey: 'blogs' as SettingsDirtyKey },
+  { id: 'stores', label: 'Stores & Products', targetId: 'store-settings', dirtyKey: 'products' as SettingsDirtyKey },
+  { id: 'account', label: 'Account', targetId: 'account-appearance-heading', dirtyKey: null },
+]
+
+function sameStringArray(left: string[], right: string[]) {
+  if (left.length !== right.length) return false
+  const sortedLeft = [...left].sort()
+  const sortedRight = [...right].sort()
+  return sortedLeft.every((value, index) => value === sortedRight[index])
+}
+
+function UnsavedBadge() {
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+      <span className="size-1.5 rounded-full bg-amber-500" aria-hidden="true" />
+      Unsaved
+    </span>
+  )
+}
+
+function SavedStatus({ saved }: { saved: boolean }) {
+  return <span role="status" aria-live="polite" className="muted text-sm">{saved ? 'Saved' : ''}</span>
+}
+
 function AccountAppearanceCard() {
   const { session, logout } = useAuth()
   const [confirmingSignOut, setConfirmingSignOut] = useState(false)
 
   return (
-    <section id="section-account" className="card" aria-labelledby="account-appearance-heading">
-      <h2 id="account-appearance-heading" className="font-semibold">Account &amp; Appearance</h2>
+    <section className="card scroll-mt-28" aria-labelledby="account-appearance-heading">
+      <h2 id="account-appearance-heading" className="font-semibold scroll-mt-28">Account &amp; Appearance</h2>
       <div className="mt-4 grid gap-4 sm:grid-cols-2">
         <div>
           <h3 className="text-sm font-semibold">Appearance</h3>
@@ -117,7 +158,7 @@ function AccountAppearanceCard() {
   )
 }
 
-function HouseholdCard() {
+function HouseholdCard({ onDirtyChange }: { onDirtyChange?: DirtyChangeHandler }) {
   const { session, refreshSession } = useAuth()
   const household = session?.household
   const [form, setForm] = useState({
@@ -132,10 +173,16 @@ function HouseholdCard() {
     complete_meals_with_sides: household?.complete_meals_with_sides ?? true,
     show_breakfast_lunch_on_week: household?.show_breakfast_lunch_on_week ?? true,
   })
+  const [baseline, setBaseline] = useState(form)
   const [saved, setSaved] = useState(false)
   const [zipError, setZipError] = useState<string | null>(null)
   const [dinnerDraftValid, setDinnerDraftValid] = useState(true)
   const handleDinnerDraftValidChange = useCallback((valid: boolean) => setDinnerDraftValid(valid), [])
+  const dirty = JSON.stringify(form) !== JSON.stringify(baseline)
+
+  useEffect(() => {
+    onDirtyChange?.('defaults', dirty)
+  }, [dirty, onDirtyChange])
 
   const save = useMutation({
     mutationFn: async () => {
@@ -156,14 +203,15 @@ function HouseholdCard() {
       if (error) throw new Error(errorMessage(error))
     },
     onSuccess: async () => {
+      setBaseline(form)
       setSaved(true)
       await refreshSession()
     },
   })
 
   return (
-    <section className="card" aria-labelledby="household-settings">
-      <h2 id="household-settings" className="font-semibold">
+    <section className="card scroll-mt-28" aria-labelledby="household-settings">
+      <h2 id="household-settings" className="font-semibold scroll-mt-28">
         Household & Planning Defaults
       </h2>
       <form
@@ -333,10 +381,11 @@ function HouseholdCard() {
           </p>
         )}
         <div className="flex items-center gap-3 sm:col-span-2">
-          <button type="submit" className="btn btn-primary" disabled={save.isPending || !dinnerDraftValid}>
+          <button type="submit" data-settings-save className="btn btn-primary min-h-11" disabled={save.isPending || !dinnerDraftValid}>
             Save defaults
           </button>
-          {saved && !save.isPending && <span className="muted text-sm">Saved.</span>}
+          {dirty && <UnsavedBadge />}
+          <SavedStatus saved={saved && !save.isPending && !dirty} />
         </div>
       </form>
     </section>
@@ -428,10 +477,10 @@ function KitchenAppliancesCard() {
   }
 
   return (
-    <section className="card" aria-labelledby="kitchen-appliances-heading">
+    <section className="card scroll-mt-28" aria-labelledby="kitchen-appliances-heading">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 id="kitchen-appliances-heading" className="font-semibold">
+          <h2 id="kitchen-appliances-heading" className="font-semibold scroll-mt-28">
             Kitchen Appliances
           </h2>
           <p className="muted mt-1 text-sm">
@@ -439,7 +488,7 @@ function KitchenAppliancesCard() {
           </p>
         </div>
         {save.isPending && <span className="muted text-xs">Saving…</span>}
-        {save.isSuccess && !save.isPending && <span className="muted text-xs">Saved.</span>}
+        {save.isSuccess && !save.isPending && <span role="status" aria-live="polite" className="muted text-xs">Saved</span>}
       </div>
       <div className="mt-4 flex flex-wrap gap-2">
         {(catalogQuery.data ?? []).map((appliance) => (
@@ -469,7 +518,7 @@ function KitchenAppliancesCard() {
   )
 }
 
-function WeeklyScheduleCard() {
+function WeeklyScheduleCard({ onDirtyChange }: { onDirtyChange?: DirtyChangeHandler }) {
   const { session } = useAuth()
   const queryClient = useQueryClient()
   const [edits, setEdits] = useState<Record<number, Partial<DayScheduleUpsert>>>({})
@@ -487,6 +536,20 @@ function WeeklyScheduleCard() {
 
   const owned = session?.household.appliances ?? DEFAULT_APPLIANCES
   const storedByDay = new Map((scheduleQuery.data ?? []).map((row) => [row.day_of_week, row]))
+  const dirty = Array.from({ length: 7 }, (_, day) => day).some((day) => {
+    const stored = storedByDay.get(day)
+    const baseline = {
+      ...defaultScheduleDay(day),
+      ...(stored ? scheduleUpsertFromOut(stored) : {}),
+      day_of_week: day,
+    }
+    const draft = { ...baseline, ...edits[day], day_of_week: day }
+    return JSON.stringify(draft) !== JSON.stringify(baseline)
+  })
+
+  useEffect(() => {
+    onDirtyChange?.('schedule', dirty)
+  }, [dirty, onDirtyChange])
   const draftForDay = (day: number): DayScheduleUpsert => {
     const stored = storedByDay.get(day)
     return {
@@ -506,6 +569,7 @@ function WeeklyScheduleCard() {
       if (error) throw new Error(errorMessage(error))
     },
     onSuccess: async () => {
+      setEdits({})
       setSaved(true)
       await queryClient.invalidateQueries({ queryKey: ['weekly-schedule'] })
     },
@@ -523,7 +587,7 @@ function WeeklyScheduleCard() {
   const ownedChoices = owned
 
   return (
-    <section className="card" aria-labelledby="weekly-schedule-heading">
+    <section className="card scroll-mt-28" aria-labelledby="weekly-schedule-heading">
       <h2 id="weekly-schedule-heading" className="font-semibold">
         Weekly Cooking Schedule
       </h2>
@@ -615,13 +679,15 @@ function WeeklyScheduleCard() {
       <div className="mt-4 flex items-center gap-3">
         <button
           type="button"
-          className="btn btn-primary"
+          data-settings-save
+          className="btn btn-primary min-h-11"
           disabled={save.isPending || scheduleQuery.data === undefined || scheduleQuery.isError}
           onClick={() => save.mutate()}
         >
           Save Schedule
         </button>
-        {saved && !save.isPending && <span className="muted text-sm">Saved.</span>}
+        {dirty && <UnsavedBadge />}
+        <SavedStatus saved={saved && !save.isPending && !dirty} />
       </div>
     </section>
   )
@@ -691,8 +757,8 @@ function PeopleCard() {
     setNotes(person.notes ?? ''); setBlock(person.block_household_plan)
   }
   return (
-    <section className="card" aria-labelledby="people-settings">
-      <h2 id="people-settings" className="font-semibold">Family & Household Profiles</h2>
+    <section className="card scroll-mt-28" aria-labelledby="people-settings">
+      <h2 id="people-settings" className="font-semibold scroll-mt-28">Family & Household Profiles</h2>
       <p className="muted mt-1 text-xs">Add adults and kids without requiring login accounts.</p>
       <div className="mt-4 space-y-2">
         {(people.data ?? []).map((person) => (
@@ -741,14 +807,14 @@ function PeopleCard() {
         <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={block} onChange={(event) => setBlock(event.target.checked)} /><span><strong>Hard-block meals from weekly plans</strong><span className="muted block text-xs">Off (default): meals still appear with a bold alert naming this person so you can fork or substitute.</span></span></label>
         <div className="grid gap-3 sm:grid-cols-2"><label className="text-sm">Likes<input className="input mt-1" placeholder="comma-separated" value={likes} onChange={(event) => setLikes(event.target.value)} /></label><label className="text-sm">Dislikes<input className="input mt-1" placeholder="comma-separated" value={dislikes} onChange={(event) => setDislikes(event.target.value)} /></label></div>
         <label className="text-sm">Notes<textarea className="input mt-1" rows={2} value={notes} onChange={(event) => setNotes(event.target.value)} /></label>
-        <div className="flex gap-2"><button type="submit" className="btn btn-primary" disabled={save.isPending}>{editing ? 'Save Person' : 'Add Person'}</button>{editing && <button type="button" className="btn btn-secondary" onClick={reset}>Cancel</button>}</div>
+        <div className="flex gap-2"><button type="submit" className="btn btn-primary min-h-11" disabled={save.isPending}>{editing ? 'Save Person' : 'Add Person'}</button>{editing && <button type="button" className="btn btn-secondary" onClick={reset}>Cancel</button>}</div>
         {(save.error || remove.error) && <p role="alert" className="error-banner">{(save.error ?? remove.error)?.message}</p>}
       </form>
     </section>
   )
 }
 
-function AllergiesCard() {
+function AllergiesCard({ onDirtyChange }: { onDirtyChange?: DirtyChangeHandler }) {
   const { session, refreshSession } = useAuth()
   const household = session?.household
   const [allergies, setAllergies] = useState<string[]>(household?.allergies ?? [])
@@ -756,7 +822,22 @@ function AllergiesCard() {
   const [notes, setNotes] = useState(household?.dietary_notes ?? '')
   const [customAllergen, setCustomAllergen] = useState('')
   const [dislikeInput, setDislikeInput] = useState('')
+  const [baseline, setBaseline] = useState({
+    allergies: household?.allergies ?? [],
+    dislikes: household?.dislikes ?? [],
+    notes: household?.dietary_notes ?? '',
+  })
   const [saved, setSaved] = useState(false)
+  const dirty =
+    !sameStringArray(allergies, baseline.allergies) ||
+    !sameStringArray(dislikes, baseline.dislikes) ||
+    notes !== baseline.notes ||
+    customAllergen.trim() !== '' ||
+    dislikeInput.trim() !== ''
+
+  useEffect(() => {
+    onDirtyChange?.('allergies', dirty)
+  }, [dirty, onDirtyChange])
 
   const confirmed = household?.allergies_confirmed_at != null
 
@@ -773,7 +854,8 @@ function AllergiesCard() {
       if (error) throw new Error(errorMessage(error))
       if (none) setAllergies([])
     },
-    onSuccess: async () => {
+    onSuccess: async (_data, none) => {
+      setBaseline({ allergies: none ? [] : allergies, dislikes, notes })
       setSaved(true)
       await refreshSession()
     },
@@ -799,7 +881,7 @@ function AllergiesCard() {
   }
 
   return (
-    <section className="card" aria-labelledby="allergy-settings">
+    <section className="card scroll-mt-28" aria-labelledby="allergy-settings">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="allergy-settings" className="font-semibold">
           Allergies & Food Preferences
@@ -925,7 +1007,8 @@ function AllergiesCard() {
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <button
           type="button"
-          className="btn btn-primary"
+          data-settings-save
+          className="btn btn-primary min-h-11"
           disabled={save.isPending}
           onClick={() => {
             setSaved(false)
@@ -936,7 +1019,7 @@ function AllergiesCard() {
         </button>
         <button
           type="button"
-          className="btn btn-secondary"
+          className="btn btn-secondary min-h-11"
           disabled={save.isPending}
           onClick={() => {
             setSaved(false)
@@ -945,7 +1028,8 @@ function AllergiesCard() {
         >
           No known allergies
         </button>
-        {saved && !save.isPending && <span className="muted text-sm">Saved.</span>}
+        {dirty && <UnsavedBadge />}
+        <SavedStatus saved={saved && !save.isPending && !dirty} />
       </div>
     </section>
   )
@@ -987,10 +1071,10 @@ function PreferredCuisinesCard() {
   }
 
   return (
-    <section className="card" aria-labelledby="preferred-cuisines-heading">
+    <section className="card scroll-mt-28" aria-labelledby="preferred-cuisines-heading">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 id="preferred-cuisines-heading" className="font-semibold">
+          <h2 id="preferred-cuisines-heading" className="font-semibold scroll-mt-28">
             Preferred Cuisines
           </h2>
           <p className="muted mt-1 text-sm">
@@ -998,7 +1082,7 @@ function PreferredCuisinesCard() {
           </p>
         </div>
         {save.isPending && <span className="muted text-xs">Saving…</span>}
-        {save.isSuccess && !save.isPending && <span className="muted text-xs">Saved.</span>}
+        {save.isSuccess && !save.isPending && <span role="status" aria-live="polite" className="muted text-xs">Saved</span>}
       </div>
       <div className="mt-4 flex flex-wrap gap-2">
         {(catalogQuery.data ?? []).map((cuisine) => (
@@ -1054,7 +1138,7 @@ function HouseholdProfileCard() {
   const brief = profile?.llm_brief
 
   return (
-    <section className="card min-w-0" aria-labelledby="household-profile-heading">
+    <section className="card min-w-0 scroll-mt-28" aria-labelledby="household-profile-heading">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 id="household-profile-heading" className="font-semibold">
@@ -1141,11 +1225,17 @@ function HouseholdProfileCard() {
   )
 }
 
-function FavoriteBlogsCard() {
+function FavoriteBlogsCard({ onDirtyChange }: { onDirtyChange?: DirtyChangeHandler }) {
   const { session, refreshSession } = useAuth()
   const [sites, setSites] = useState<string[]>(session?.household.preferred_recipe_sites ?? [])
   const [input, setInput] = useState('')
+  const [baseline, setBaseline] = useState(session?.household.preferred_recipe_sites ?? [])
   const [saved, setSaved] = useState(false)
+  const dirty = input.trim() !== '' || !sameStringArray(sites, baseline)
+
+  useEffect(() => {
+    onDirtyChange?.('blogs', dirty)
+  }, [dirty, onDirtyChange])
 
   const save = useMutation({
     mutationFn: async () => {
@@ -1157,6 +1247,7 @@ function FavoriteBlogsCard() {
     },
     onSuccess: async (data) => {
       setSites(data.preferred_recipe_sites ?? [])
+      setBaseline(data.preferred_recipe_sites ?? [])
       setSaved(true)
       await refreshSession()
     },
@@ -1170,7 +1261,7 @@ function FavoriteBlogsCard() {
   }
 
   return (
-    <section className="card" aria-labelledby="favorite-blogs-settings">
+    <section className="card scroll-mt-28" aria-labelledby="favorite-blogs-settings">
       <h2 id="favorite-blogs-settings" className="font-semibold">
         Favorite Food Blogs
       </h2>
@@ -1216,7 +1307,8 @@ function FavoriteBlogsCard() {
       <div className="mt-4 flex items-center gap-3">
         <button
           type="button"
-          className="btn btn-primary"
+          data-settings-save
+          className="btn btn-primary min-h-11"
           disabled={save.isPending}
           onClick={() => {
             setSaved(false)
@@ -1225,7 +1317,8 @@ function FavoriteBlogsCard() {
         >
           Save Favorite Blogs
         </button>
-        {saved && !save.isPending && <span className="muted text-sm">Saved.</span>}
+        {dirty && <UnsavedBadge />}
+        <SavedStatus saved={saved && !save.isPending && !dirty} />
       </div>
     </section>
   )
@@ -1320,8 +1413,8 @@ function StoresCard() {
   )
 
   return (
-    <section className="card" aria-labelledby="store-settings">
-      <h2 id="store-settings" className="font-semibold">
+    <section className="card scroll-mt-28" aria-labelledby="store-settings">
+      <h2 id="store-settings" className="font-semibold scroll-mt-28">
         Grocery Stores
       </h2>
       <ul className="mt-3 divide-y divide-zinc-200 dark:divide-zinc-800">
@@ -1572,7 +1665,7 @@ function BrowserCompanionCard() {
   }
 
   return (
-    <section className="card" aria-labelledby="browser-companion-heading">
+    <section className="card scroll-mt-28" aria-labelledby="browser-companion-heading">
       <h2 id="browser-companion-heading" className="font-semibold">
         Browser Companion (Chrome &amp; Edge)
       </h2>
@@ -1688,7 +1781,7 @@ function MembersCard() {
   const { session } = useAuth()
   const members = session?.members ?? []
   return (
-    <section className="card" aria-labelledby="members-heading">
+    <section className="card scroll-mt-28" aria-labelledby="members-heading">
       <h2 id="members-heading" className="font-semibold">
         Household Members
       </h2>
@@ -1754,7 +1847,7 @@ function InviteCard() {
   }
 
   return (
-    <section className="card" aria-labelledby="invite-heading">
+    <section className="card scroll-mt-28" aria-labelledby="invite-heading">
       <h2 id="invite-heading" className="font-semibold">
         Invite Household Member
       </h2>
@@ -1837,12 +1930,18 @@ function InviteCard() {
 }
 
 
-function SavedStoreProductsCard() {
+function SavedStoreProductsCard({ onDirtyChange }: { onDirtyChange?: DirtyChangeHandler }) {
   const queryClient = useQueryClient()
   const [itemName, setItemName] = useState('')
   const [storeId, setStoreId] = useState('')
   const [productUrl, setProductUrl] = useState('')
   const [productLabel, setProductLabel] = useState('')
+  const [saved, setSaved] = useState(false)
+  const dirty = Boolean(itemName.trim() || storeId || productUrl.trim() || productLabel.trim())
+
+  useEffect(() => {
+    onDirtyChange?.('products', dirty)
+  }, [dirty, onDirtyChange])
 
   const linksQuery = useQuery({
     queryKey: ['product-links'],
@@ -1876,6 +1975,7 @@ function SavedStoreProductsCard() {
       setStoreId('')
       setProductUrl('')
       setProductLabel('')
+      setSaved(true)
       await refresh()
     },
   })
@@ -1895,7 +1995,7 @@ function SavedStoreProductsCard() {
   }
 
   return (
-    <section className="card" aria-labelledby="saved-store-products-heading">
+    <section className="card scroll-mt-28" aria-labelledby="saved-store-products-heading">
       <h2 id="saved-store-products-heading" className="text-lg font-semibold">
         Saved Store Products
       </h2>
@@ -1941,11 +2041,14 @@ function SavedStoreProductsCard() {
         />
         <button
           type="submit"
-          className="btn btn-primary"
+          data-settings-save
+          className="btn btn-primary min-h-11"
           disabled={save.isPending || !itemName.trim() || !productUrl.trim()}
         >
           Save Product
         </button>
+        {dirty && <UnsavedBadge />}
+        <SavedStatus saved={saved && !save.isPending && !dirty} />
       </form>
       {save.error && (
         <p role="alert" className="mt-2 text-sm text-red-600 dark:text-red-400">
@@ -1993,7 +2096,7 @@ function SavedStoreProductsCard() {
 
 function SystemStatusCard() {
   return (
-    <section className="card" aria-labelledby="system-status-heading">
+    <section className="card scroll-mt-28" aria-labelledby="system-status-heading">
       <div className="flex items-center justify-between gap-3">
         <h2 id="system-status-heading" className="font-semibold">
           System Status
@@ -2006,9 +2109,58 @@ function SystemStatusCard() {
 
 export function SettingsPage() {
   const { session } = useAuth()
+  const { setDirtySections } = useUnsavedChanges()
+  const [activeSection, setActiveSection] = useState('defaults')
+  const [dirtyForms, setDirtyForms] = useState<Record<SettingsDirtyKey, boolean>>({
+    defaults: false,
+    schedule: false,
+    allergies: false,
+    blogs: false,
+    products: false,
+  })
+
+  const handleDirtyChange = useCallback((key: SettingsDirtyKey, dirty: boolean) => {
+    setDirtyForms((current) => current[key] === dirty ? current : { ...current, [key]: dirty })
+  }, [])
+
+  const dirtyEntries = useMemo(
+    () => DIRTY_SECTION_ORDER.filter((entry) => dirtyForms[entry.key]),
+    [dirtyForms],
+  )
+  const dirtyLabels = useMemo(() => dirtyEntries.map((entry) => entry.label), [dirtyEntries])
+
+  useEffect(() => {
+    setDirtySections(dirtyLabels)
+    return () => setDirtySections([])
+  }, [dirtyLabels, setDirtySections])
+
+  useEffect(() => {
+    if (!('IntersectionObserver' in window)) return
+    const sectionByTarget = new Map(SETTINGS_SECTIONS.map((section) => [section.targetId, section.id]))
+    const observer = new IntersectionObserver((entries) => {
+      const visible = entries.find((entry) => entry.isIntersecting)
+      const section = visible ? sectionByTarget.get((visible.target as HTMLElement).id) : undefined
+      if (section) setActiveSection(section)
+    }, { rootMargin: '-25% 0px -65% 0px', threshold: 0 })
+    for (const section of SETTINGS_SECTIONS) {
+      const target = document.getElementById(section.targetId)
+      if (target) observer.observe(target)
+    }
+    return () => observer.disconnect()
+  }, [])
+
+  const scrollToSection = (targetId: string, saveControl = false) => {
+    const anchor = document.getElementById(targetId)
+    const section = anchor?.closest('section') ?? anchor
+    const target = saveControl
+      ? section?.querySelector<HTMLElement>('[data-settings-save]') ?? anchor
+      : anchor
+    target?.scrollIntoView?.({ behavior: 'smooth', block: saveControl ? 'center' : 'start' })
+  }
+
   return (
     <div>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-semibold">Settings</h1>
         <Link
           to="/insights"
@@ -2017,23 +2169,79 @@ export function SettingsPage() {
           View Kitchen Insights
         </Link>
       </div>
+      <nav
+        aria-label="Settings sections"
+        data-horizontal-scroll
+        className="sticky top-[49px] z-20 -mx-4 mb-4 flex gap-2 overflow-x-auto border-b border-stone-200 bg-stone-50/95 px-4 py-2 backdrop-blur md:top-0 dark:border-stone-800 dark:bg-stone-950/95"
+      >
+        {SETTINGS_SECTIONS.map((section) => {
+          const active = activeSection === section.id
+          const dirty = section.dirtyKey ? dirtyForms[section.dirtyKey] : false
+          return (
+            <span key={section.id} className="relative shrink-0">
+              <a
+                href={`#${section.targetId}`}
+                aria-current={active ? 'location' : undefined}
+                className={`inline-flex min-h-10 items-center rounded-full border px-3 py-1.5 text-sm font-medium ${
+                  active
+                    ? 'border-emerald-600 bg-emerald-50 text-emerald-800 dark:border-emerald-500 dark:bg-emerald-950/50 dark:text-emerald-300'
+                    : 'border-stone-300 text-stone-700 hover:border-stone-400 dark:border-stone-700 dark:text-stone-300 dark:hover:border-stone-500'
+                }`}
+                onClick={(event) => {
+                  event.preventDefault()
+                  setActiveSection(section.id)
+                  scrollToSection(section.targetId)
+                }}
+              >
+                {section.label}
+              </a>
+              {dirty && (
+                <span
+                  role="img"
+                  aria-label="Unsaved changes"
+                  className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-amber-500"
+                />
+              )}
+            </span>
+          )
+        })}
+      </nav>
       <div className="space-y-6">
-        <AccountAppearanceCard />
-        <HouseholdCard />
+        <HouseholdCard onDirtyChange={handleDirtyChange} />
         <KitchenAppliancesCard />
-        <WeeklyScheduleCard />
+        <WeeklyScheduleCard onDirtyChange={handleDirtyChange} />
         <PeopleCard />
-        <AllergiesCard />
+        <AllergiesCard onDirtyChange={handleDirtyChange} />
         <PreferredCuisinesCard />
-        <FavoriteBlogsCard />
+        <FavoriteBlogsCard onDirtyChange={handleDirtyChange} />
         <HouseholdProfileCard />
         <StoresCard />
-        <SavedStoreProductsCard />
+        <SavedStoreProductsCard onDirtyChange={handleDirtyChange} />
+        <AccountAppearanceCard />
         <BrowserCompanionCard />
         <MembersCard />
         {session?.role === 'owner' && <InviteCard />}
         <SystemStatusCard />
       </div>
+      {dirtyEntries.length > 0 && (
+        <div className="fixed inset-x-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 rounded-2xl border border-amber-300 bg-amber-50/95 p-3 shadow-lg backdrop-blur md:left-auto md:right-6 md:bottom-6 md:max-w-md dark:border-amber-800 dark:bg-amber-950/90">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="min-w-0 text-sm font-medium text-amber-950 dark:text-amber-100">
+              Unsaved changes in {dirtyLabels.join(', ')}
+            </p>
+            <button
+              type="button"
+              className="btn btn-primary min-h-10 px-3 py-1.5 text-sm"
+              onClick={() => {
+                const firstDirty = dirtyEntries[0]
+                if (firstDirty) scrollToSection(firstDirty.saveTargetId, true)
+              }}
+            >
+              Jump to first unsaved
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

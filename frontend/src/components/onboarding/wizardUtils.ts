@@ -28,11 +28,11 @@ export function toggleValue(values: string[], value: string) {
   return values.includes(value) ? values.filter((item) => item !== value) : [...values, value]
 }
 
-let nextWizardPersonKey = 0
-
 export function newWizardPersonKey() {
-  nextWizardPersonKey += 1
-  return `wizard-person-${nextWizardPersonKey}`
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `wizard-person-${crypto.randomUUID()}`
+  }
+  return `wizard-person-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
 }
 
 export function personFromApi(person: Person): WizardPerson {
