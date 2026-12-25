@@ -23,11 +23,6 @@ export function AllergiesStep({ onBack, onDone }: { onBack: () => void; onDone: 
   const [kitchenAllergies, setKitchenAllergies] = useState(initialDraft?.kitchenAllergies ?? (session?.household.allergies ?? []).join(', '))
   const [notes, setNotes] = useState(initialDraft?.notes ?? session?.household.dietary_notes ?? '')
   const hydrated = useRef(false)
-  const latestForm = useRef({ members, likesText, dislikesText, customAllergies, kitchenAllergies, notes })
-
-  useEffect(() => {
-    latestForm.current = { members, likesText, dislikesText, customAllergies, kitchenAllergies, notes }
-  }, [members, likesText, dislikesText, customAllergies, kitchenAllergies, notes])
 
   useEffect(() => {
     if (!initialDraft && !hydrated.current) return
@@ -98,8 +93,6 @@ export function AllergiesStep({ onBack, onDone }: { onBack: () => void; onDone: 
 
   const save = useMutation({
     mutationFn: async (none: boolean) => {
-      const submittedCustomAllergyInputs = Object.fromEntries(members.map((person, index) => [personKey(person, index), customAllergies[personKey(person, index)] ?? '']))
-      const submittedKitchenAllergies = kitchenAllergies
       await savePeople(none)
       const { error } = await api.PATCH('/api/v1/households/current', {
         body: {
@@ -109,35 +102,29 @@ export function AllergiesStep({ onBack, onDone }: { onBack: () => void; onDone: 
         },
       })
       if (error) throw new Error(errorMessage(error))
-      return { submittedCustomAllergyInputs, submittedKitchenAllergies }
     },
-    onSuccess: async (submitted, none) => {
-      const current = latestForm.current
-      const savedMembers = current.members.map((person, index) => {
+    onSuccess: async (_data, none) => {
+      const savedMembers = members.map((person, index) => {
         const key = personKey(person, index)
-        const pendingCustomAllergies = commaList(submitted.submittedCustomAllergyInputs[key] ?? '')
+        const pendingCustomAllergies = commaList(customAllergies[key] ?? '')
         return {
           ...person,
           allergies: none ? [] : unique([...person.allergies, ...pendingCustomAllergies]),
           block_household_plan: none ? false : person.block_household_plan,
         }
       })
-      const nextCustomAllergies = { ...current.customAllergies }
-      for (const [key, submittedValue] of Object.entries(submitted.submittedCustomAllergyInputs)) {
-        if ((nextCustomAllergies[key] ?? '') === submittedValue) nextCustomAllergies[key] = ''
-      }
-      const nextKitchenAllergies = none && current.kitchenAllergies === submitted.submittedKitchenAllergies ? '' : current.kitchenAllergies
+      const nextKitchenAllergies = none ? '' : kitchenAllergies
       setMembers(savedMembers)
-      setCustomAllergies(nextCustomAllergies)
-      if (none) setKitchenAllergies(nextKitchenAllergies)
+      setCustomAllergies({})
+      if (none) setKitchenAllergies('')
       updateWizardDraft(householdId, {
         allergies: {
           members: savedMembers,
-          likesText: current.likesText,
-          dislikesText: current.dislikesText,
-          customAllergies: nextCustomAllergies,
+          likesText,
+          dislikesText,
+          customAllergies: {},
           kitchenAllergies: nextKitchenAllergies,
-          notes: current.notes,
+          notes,
         },
       })
       await Promise.all([refreshSession(), queryClient.invalidateQueries({ queryKey: ['household-people'] })])
@@ -177,19 +164,19 @@ export function AllergiesStep({ onBack, onDone }: { onBack: () => void; onDone: 
                 <h4 className="text-xs font-semibold uppercase tracking-wide text-amber-900 dark:text-amber-300">Allergies</h4>
                 <div className="mt-2 flex flex-wrap gap-2">
                   {FDA_TOP_9.map((allergen) => (
-                    <button key={allergen} type="button" aria-label={`${person.name} allergy ${allergen}`} aria-pressed={person.allergies.includes(allergen)} className={chipClass(person.allergies.includes(allergen))} onClick={() => updateMember(key, { allergies: toggleValue(person.allergies, allergen) })}>{allergen}</button>
+                    <button key={allergen} type="button" aria-label={`${person.name} allergy ${allergen}`} aria-pressed={person.allergies.includes(allergen)} disabled={save.isPending} className={chipClass(person.allergies.includes(allergen))} onClick={() => updateMember(key, { allergies: toggleValue(person.allergies, allergen) })}>{allergen}</button>
                   ))}
                   {person.allergies.filter((allergen) => !FDA_TOP_9.includes(allergen)).map((allergen) => (
-                    <button key={allergen} type="button" aria-pressed={true} className={chipClass(true)} onClick={() => updateMember(key, { allergies: person.allergies.filter((item) => item !== allergen) })}>{allergen}</button>
+                    <button key={allergen} type="button" aria-pressed={true} disabled={save.isPending} className={chipClass(true)} onClick={() => updateMember(key, { allergies: person.allergies.filter((item) => item !== allergen) })}>{allergen}</button>
                   ))}
                 </div>
                 <div className="mt-2 flex gap-2">
-                  <input className="input" placeholder="Custom allergen…" aria-label={`Custom allergen for ${person.name}`} value={customAllergies[key] ?? ''} onChange={(event) => setCustomAllergies((current) => ({ ...current, [key]: event.target.value }))} />
-                  <button type="button" className="btn btn-secondary shrink-0" onClick={() => { const value = (customAllergies[key] ?? '').trim().toLowerCase(); if (value && !person.allergies.includes(value)) updateMember(key, { allergies: [...person.allergies, value] }); setCustomAllergies((current) => ({ ...current, [key]: '' })) }}>Add</button>
+                  <input className="input" placeholder="Custom allergen…" aria-label={`Custom allergen for ${person.name}`} value={customAllergies[key] ?? ''} disabled={save.isPending} onChange={(event) => setCustomAllergies((current) => ({ ...current, [key]: event.target.value }))} />
+                  <button type="button" className="btn btn-secondary shrink-0" disabled={save.isPending} onClick={() => { const value = (customAllergies[key] ?? '').trim().toLowerCase(); if (value && !person.allergies.includes(value)) updateMember(key, { allergies: [...person.allergies, value] }); setCustomAllergies((current) => ({ ...current, [key]: '' })) }}>Add</button>
                 </div>
                 {person.allergies.length > 0 && (
                   <label className="mt-3 flex items-start gap-2 text-sm">
-                    <input type="checkbox" checked={person.block_household_plan} onChange={(event) => updateMember(key, { block_household_plan: event.target.checked })} />
+                    <input type="checkbox" checked={person.block_household_plan} disabled={save.isPending} onChange={(event) => updateMember(key, { block_household_plan: event.target.checked })} />
                     <span><strong>Keep out of all family meals</strong><span className="muted block text-xs">Off: unsafe meals show a bold named alert and swap note. On: hard-blocks those meals for everyone.</span></span>
                   </label>
                 )}
@@ -197,8 +184,8 @@ export function AllergiesStep({ onBack, onDone }: { onBack: () => void; onDone: 
               <div className="mt-3 rounded-lg border border-stone-200 bg-stone-50/60 p-3 dark:border-stone-800 dark:bg-stone-950/30">
                 <h4 className="text-xs font-semibold uppercase tracking-wide text-stone-600 dark:text-stone-400">Likes &amp; Dislikes <span className="font-normal normal-case">(optional)</span></h4>
                 <div className="mt-2 grid gap-3 sm:grid-cols-2">
-                  <label className="text-sm font-medium">Likes<input className="input mt-1" placeholder="tacos, salmon" value={likesText[key] ?? ''} onChange={(event) => setLikesText((current) => ({ ...current, [key]: event.target.value }))} /></label>
-                  <label className="text-sm font-medium">Dislikes<input className="input mt-1" placeholder="mushrooms, onions" value={dislikesText[key] ?? ''} onChange={(event) => setDislikesText((current) => ({ ...current, [key]: event.target.value }))} /></label>
+                  <label className="text-sm font-medium">Likes<input className="input mt-1" placeholder="tacos, salmon" value={likesText[key] ?? ''} disabled={save.isPending} onChange={(event) => setLikesText((current) => ({ ...current, [key]: event.target.value }))} /></label>
+                  <label className="text-sm font-medium">Dislikes<input className="input mt-1" placeholder="mushrooms, onions" value={dislikesText[key] ?? ''} disabled={save.isPending} onChange={(event) => setDislikesText((current) => ({ ...current, [key]: event.target.value }))} /></label>
                 </div>
               </div>
             </article>
@@ -207,13 +194,13 @@ export function AllergiesStep({ onBack, onDone }: { onBack: () => void; onDone: 
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">
-        <label className="text-sm font-medium">Kitchen-wide allergies <span className="muted font-normal">(optional)</span><input className="input mt-1" placeholder="comma-separated" value={kitchenAllergies} onChange={(event) => setKitchenAllergies(event.target.value)} /></label>
-        <label className="text-sm font-medium">Kitchen-wide dietary note <span className="muted font-normal">(optional)</span><input className="input mt-1" placeholder="e.g. vegetarian Mondays" value={notes} onChange={(event) => setNotes(event.target.value)} /></label>
+        <label className="text-sm font-medium">Kitchen-wide allergies <span className="muted font-normal">(optional)</span><input className="input mt-1" placeholder="comma-separated" value={kitchenAllergies} disabled={save.isPending} onChange={(event) => setKitchenAllergies(event.target.value)} /></label>
+        <label className="text-sm font-medium">Kitchen-wide dietary note <span className="muted font-normal">(optional)</span><input className="input mt-1" placeholder="e.g. vegetarian Mondays" value={notes} disabled={save.isPending} onChange={(event) => setNotes(event.target.value)} /></label>
       </div>
 
       {save.error && <p role="alert" className="error-banner">{save.error.message}</p>}
       <OnboardingStepFooter>
-        <button type="button" className="btn btn-secondary min-h-11" onClick={onBack}><ArrowLeft className="size-4" aria-hidden="true" />Back</button>
+        <button type="button" className="btn btn-secondary min-h-11" disabled={save.isPending} onClick={onBack}><ArrowLeft className="size-4" aria-hidden="true" />Back</button>
         <button type="button" className="btn btn-primary min-h-11" disabled={save.isPending || peopleQuery.isPending} onClick={() => save.mutate(false)}>Save & Confirm Allergies<ArrowRight className="size-4" aria-hidden="true" /></button>
       </OnboardingStepFooter>
     </section>
