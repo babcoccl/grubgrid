@@ -196,6 +196,26 @@ describe('meals library', () => {
     expect(search).toHaveValue('')
   })
 
+  it('keeps the returning-library layout when a search matches no meals', async () => {
+    const user = userEvent.setup()
+    mockApi(routes([], {
+      'GET /api/v1/meals': (_body, url) => ({
+        status: 200,
+        body: url.searchParams.get('q') ? [] : [mealSummary()],
+      }),
+    }))
+    renderApp('/meals')
+
+    expect(await screen.findByRole('link', { name: 'Tacos' })).toBeInTheDocument()
+    const search = screen.getByLabelText('Search meals')
+    await user.type(search, 'zz')
+
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'Tacos' })).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Show examples')).toBeInTheDocument())
+    expect(screen.queryByText('Build your family rotation')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Clear search' })).toBeInTheDocument()
+  })
+
   it('opens quick seed multiple and submits one meal per line', async () => {
     const user = userEvent.setup()
     const calls = mockApi(routes([], {

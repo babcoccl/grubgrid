@@ -362,6 +362,18 @@ export function MealsPage() {
       (query.state.data ?? []).some((meal) => meal.enrichment_status === 'pending') ? 2000 : false,
   })
 
+  const libraryPresenceQuery = useQuery({
+    queryKey: ['meals', 'library-presence'],
+    queryFn: async () => {
+      const { data, error } = await api.GET('/api/v1/meals', {
+        params: { query: { q: null, status: 'all', source_type: null, has_kid_fork: null } },
+      })
+      if (error) throw new Error(errorMessage(error))
+      return (data ?? []).length > 0
+    },
+    enabled: mealsQuery.isSuccess && (mealsQuery.data ?? []).length === 0,
+  })
+
   const quickAdd = useMutation({
     mutationFn: async () => {
       const value = quickInput.trim()
@@ -435,7 +447,11 @@ export function MealsPage() {
   const failedCount = meals.filter((meal) => meal.enrichment_status === 'failed').length
   const legacyStockCount = meals.filter((meal) => meal.image_source === 'pixabay').length
   const missingPhotoCount = meals.filter((meal) => !meal.image_url).length
-  const hasLibraryMeals = mealsQuery.isSuccess ? meals.length > 0 : undefined
+  const hasLibraryMeals = mealsQuery.isSuccess && meals.length > 0
+    ? true
+    : mealsQuery.isSuccess
+      ? libraryPresenceQuery.data ?? (libraryPresenceQuery.isError ? false : undefined)
+      : undefined
 
   const examplesGrid = (
     <div className="grid min-w-0 gap-2 sm:grid-cols-3">
