@@ -1,8 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ArrowRight, Plus } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 import { api, errorMessage, type Schemas } from '../../api/client'
+import { useAuth } from '../../auth/AuthContext'
+import { OnboardingStepFooter } from './OnboardingStepFooter'
+import { readWizardDraft, updateWizardDraft } from './wizardDraft'
 import { chipClass } from './wizardUtils'
 
 type StaplePreset = Schemas['StaplePresetOut']
@@ -28,10 +31,24 @@ function itemKey(item: Pick<StaplePreset, 'display_name' | 'stock_mode'>) {
 
 export function StaplesStep({ onBack, onDone }: { onBack: () => void; onDone: () => void }) {
   const queryClient = useQueryClient()
-  const [tab, setTab] = useState<StockMode>('always_on_hand')
-  const [selected, setSelected] = useState<Set<string>>(new Set())
-  const [customItems, setCustomItems] = useState<StaplePreset[]>([])
-  const [customName, setCustomName] = useState('')
+  const { session } = useAuth()
+  const householdId = session?.household.id
+  const [initialDraft] = useState(() => readWizardDraft(householdId)?.staples)
+  const [tab, setTab] = useState<StockMode>(initialDraft?.tab ?? 'always_on_hand')
+  const [selected, setSelected] = useState<Set<string>>(() => new Set(initialDraft?.selected ?? []))
+  const [customItems, setCustomItems] = useState<StaplePreset[]>(initialDraft?.customItems ?? [])
+  const [customName, setCustomName] = useState(initialDraft?.customName ?? '')
+
+  useEffect(() => {
+    updateWizardDraft(householdId, {
+      staples: {
+        customName,
+        tab,
+        selected: [...selected],
+        customItems,
+      },
+    })
+  }, [householdId, customName, tab, selected, customItems])
 
   const starterPack = useQuery({
     queryKey: ['starter-pack'],
@@ -98,7 +115,7 @@ export function StaplesStep({ onBack, onDone }: { onBack: () => void; onDone: ()
   })
 
   return (
-    <section className="card space-y-5" aria-labelledby="staples-step-heading">
+    <section className="card space-y-5 pb-2" aria-labelledby="staples-step-heading">
       <div>
         <div className="mb-2 inline-flex rounded-full bg-stone-100 px-2 py-0.5 text-xs font-semibold text-stone-700 dark:bg-stone-800 dark:text-stone-300">Optional</div>
         <h2 id="staples-step-heading" className="font-semibold">Pantry & weekly staples</h2>
@@ -167,13 +184,13 @@ export function StaplesStep({ onBack, onDone }: { onBack: () => void; onDone: ()
       </div>
 
       {save.error && <p role="alert" className="error-banner">{save.error.message}</p>}
-      <div className="flex flex-wrap justify-between gap-2">
-        <button type="button" className="btn btn-secondary" onClick={onBack}><ArrowLeft className="size-4" aria-hidden="true" />Back</button>
+      <OnboardingStepFooter>
+        <button type="button" className="btn btn-secondary min-h-11" onClick={onBack}><ArrowLeft className="size-4" aria-hidden="true" />Back</button>
         <div className="flex flex-wrap gap-2">
-          <button type="button" className="btn btn-secondary" onClick={onDone}>Skip</button>
-          <button type="button" className="btn btn-primary" disabled={save.isPending || starterPack.isPending} onClick={() => save.mutate()}>Save Staples & Continue<ArrowRight className="size-4" aria-hidden="true" /></button>
+          <button type="button" className="btn btn-secondary min-h-11" onClick={onDone}>Skip for now</button>
+          <button type="button" className="btn btn-primary min-h-11" disabled={save.isPending || starterPack.isPending} onClick={() => save.mutate()}>Save Staples & Continue<ArrowRight className="size-4" aria-hidden="true" /></button>
         </div>
-      </div>
+      </OnboardingStepFooter>
     </section>
   )
 }

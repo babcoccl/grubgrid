@@ -4,18 +4,32 @@ import { useEffect, useRef, useState } from 'react'
 
 import { api, errorMessage } from '../../api/client'
 import { useAuth } from '../../auth/AuthContext'
+import { OnboardingStepFooter } from './OnboardingStepFooter'
+import { readWizardDraft, updateWizardDraft } from './wizardDraft'
 import { FDA_TOP_9, chipClass, commaList, personFromApi, toggleValue, unique, type WizardPerson } from './wizardUtils'
 
 export function AllergiesStep({ onBack, onDone }: { onBack: () => void; onDone: () => void }) {
   const { session, refreshSession } = useAuth()
   const queryClient = useQueryClient()
-  const [members, setMembers] = useState<WizardPerson[]>([])
-  const [likesText, setLikesText] = useState<Record<string, string>>({})
-  const [dislikesText, setDislikesText] = useState<Record<string, string>>({})
-  const [customAllergies, setCustomAllergies] = useState<Record<string, string>>({})
-  const [kitchenAllergies, setKitchenAllergies] = useState((session?.household.allergies ?? []).join(', '))
-  const [notes, setNotes] = useState(session?.household.dietary_notes ?? '')
+  const householdId = session?.household.id
+  const [initialDraft] = useState(() => {
+    const draft = readWizardDraft(householdId)?.allergies
+    return draft?.members.length ? draft : undefined
+  })
+  const [members, setMembers] = useState<WizardPerson[]>(initialDraft?.members ?? [])
+  const [likesText, setLikesText] = useState<Record<string, string>>(initialDraft?.likesText ?? {})
+  const [dislikesText, setDislikesText] = useState<Record<string, string>>(initialDraft?.dislikesText ?? {})
+  const [customAllergies, setCustomAllergies] = useState<Record<string, string>>(initialDraft?.customAllergies ?? {})
+  const [kitchenAllergies, setKitchenAllergies] = useState(initialDraft?.kitchenAllergies ?? (session?.household.allergies ?? []).join(', '))
+  const [notes, setNotes] = useState(initialDraft?.notes ?? session?.household.dietary_notes ?? '')
   const hydrated = useRef(false)
+
+  useEffect(() => {
+    if (!initialDraft && !hydrated.current) return
+    updateWizardDraft(householdId, {
+      allergies: { members, likesText, dislikesText, customAllergies, kitchenAllergies, notes },
+    })
+  }, [householdId, initialDraft, members, likesText, dislikesText, customAllergies, kitchenAllergies, notes])
 
   const peopleQuery = useQuery({
     queryKey: ['household-people'],
@@ -29,11 +43,14 @@ export function AllergiesStep({ onBack, onDone }: { onBack: () => void; onDone: 
   useEffect(() => {
     if (hydrated.current || !peopleQuery.data) return
     const active = peopleQuery.data.filter((person) => person.is_active).map(personFromApi)
-    setMembers(active)
-    setLikesText(Object.fromEntries(active.map((person, index) => [personKey(person, index), person.likes.join(', ')])))
-    setDislikesText(Object.fromEntries(active.map((person, index) => [personKey(person, index), person.dislikes.join(', ')])))
+    if (!initialDraft) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- server data hydration is intentionally one-shot
+      setMembers(active)
+      setLikesText(Object.fromEntries(active.map((person, index) => [personKey(person, index), person.likes.join(', ')])))
+      setDislikesText(Object.fromEntries(active.map((person, index) => [personKey(person, index), person.dislikes.join(', ')])))
+    }
     hydrated.current = true
-  }, [peopleQuery.data])
+  }, [peopleQuery.data, initialDraft])
 
   function personKey(person: WizardPerson, index = 0) {
     return person.id ?? `new-${index}-${person.name}`
@@ -80,17 +97,22 @@ export function AllergiesStep({ onBack, onDone }: { onBack: () => void; onDone: 
   })
 
   return (
-    <section className="card space-y-5" aria-labelledby="allergies-step-heading">
+    <section className="card space-y-5 pb-2" aria-labelledby="allergies-step-heading">
       <div>
         <div className="mb-2 inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">Required</div>
         <h2 id="allergies-step-heading" className="font-semibold">Allergies and Likes</h2>
         <p className="muted mt-1 text-sm">Allergies are checked on every meal. Likes and dislikes help tailor your week.</p>
+        {initialDraft != null && members.length > 0 && (
+          <p className="muted mt-1 text-xs">
+            {members.filter((member) => member.role === 'adult' && member.name.trim()).length} adults, {members.filter((member) => member.role === 'kid' && member.name.trim()).length} kids saved
+          </p>
+        )}
       </div>
       {peopleQuery.error && <p role="alert" className="error-banner">Could not load family members: {peopleQuery.error.message}</p>}
-      <button type="button" className="btn btn-primary w-full sm:w-auto" disabled={save.isPending || peopleQuery.isPending} onClick={() => save.mutate(true)}>
+      <button type="button" className="btn btn-primary min-h-11 w-full sm:w-auto" disabled={save.isPending || peopleQuery.isPending} onClick={() => save.mutate(true)}>
         <Check className="size-4" aria-hidden="true" />No known allergies
       </button>
-      <p className="muted text-xs">No allergies? Tap to skip ahead, or add Likes &amp; Dislikes below and click Confirm &amp; Continue.</p>
+      <p className="muted text-xs">No allergies? Tap to skip ahead, or add Likes &amp; Dislikes below and click Save &amp; Confirm Allergies.</p>
       <div className="relative flex items-center gap-3" aria-hidden="true"><span className="h-px flex-1 bg-stone-200 dark:bg-stone-700" /><span className="muted text-xs">or personalize each person</span><span className="h-px flex-1 bg-stone-200 dark:bg-stone-700" /></div>
 
       <div className="space-y-3">
@@ -141,10 +163,10 @@ export function AllergiesStep({ onBack, onDone }: { onBack: () => void; onDone: 
       </div>
 
       {save.error && <p role="alert" className="error-banner">{save.error.message}</p>}
-      <div className="flex flex-wrap justify-between gap-2">
-        <button type="button" className="btn btn-secondary" onClick={onBack}><ArrowLeft className="size-4" aria-hidden="true" />Back</button>
-        <button type="button" className="btn btn-primary" disabled={save.isPending || peopleQuery.isPending} onClick={() => save.mutate(false)}>Confirm & Continue<ArrowRight className="size-4" aria-hidden="true" /></button>
-      </div>
+      <OnboardingStepFooter>
+        <button type="button" className="btn btn-secondary min-h-11" onClick={onBack}><ArrowLeft className="size-4" aria-hidden="true" />Back</button>
+        <button type="button" className="btn btn-primary min-h-11" disabled={save.isPending || peopleQuery.isPending} onClick={() => save.mutate(false)}>Save & Confirm Allergies<ArrowRight className="size-4" aria-hidden="true" /></button>
+      </OnboardingStepFooter>
     </section>
   )
 }

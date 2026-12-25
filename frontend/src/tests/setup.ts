@@ -29,6 +29,7 @@ vi.stubGlobal('matchMedia', (query: string) => ({
 afterEach(() => {
   cleanup()
   localStorage.clear()
+  sessionStorage.clear()
   document.documentElement.classList.remove('dark')
   systemTheme.dark = false
   systemTheme.listeners.clear()

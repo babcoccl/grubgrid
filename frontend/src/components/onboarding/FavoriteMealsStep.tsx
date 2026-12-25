@@ -1,9 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ArrowRight, Plus, X } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import { api, errorMessage } from '../../api/client'
 import { useAuth } from '../../auth/AuthContext'
+import { OnboardingStepFooter } from './OnboardingStepFooter'
+import { readWizardDraft, updateWizardDraft } from './wizardDraft'
 import { chipClass, normalizeRootDomain, unique } from './wizardUtils'
 
 const BLOG_SUGGESTIONS = ['budgetbytes.com', 'skinnytaste.com', 'seriouseats.com', 'halfbakedharvest.com', 'recipetineats.com', 'sallysbakingaddiction.com']
@@ -12,13 +14,28 @@ const INSPIRATION = ['Beef tacos', 'Spaghetti & meatballs', 'Sheet-pan chicken &
 export function FavoriteMealsStep({ onBack, onDone }: { onBack: () => void; onDone: () => void }) {
   const { session, refreshSession } = useAuth()
   const queryClient = useQueryClient()
-  const [cuisines, setCuisines] = useState<string[]>(session?.household.preferred_cuisines ?? [])
-  const [sites, setSites] = useState<string[]>(session?.household.preferred_recipe_sites ?? [])
-  const [siteInput, setSiteInput] = useState('')
-  const [recipeUrlList, setRecipeUrlList] = useState<string[]>([])
-  const [recipeUrlInput, setRecipeUrlInput] = useState('')
+  const householdId = session?.household.id
+  const [initialDraft] = useState(() => readWizardDraft(householdId)?.favoriteMeals)
+  const [cuisines, setCuisines] = useState<string[]>(initialDraft?.selectedCuisines ?? session?.household.preferred_cuisines ?? [])
+  const [sites, setSites] = useState<string[]>(initialDraft?.selectedBlogs ?? session?.household.preferred_recipe_sites ?? [])
+  const [siteInput, setSiteInput] = useState(initialDraft?.customBlog ?? '')
+  const [recipeUrlList, setRecipeUrlList] = useState<string[]>(initialDraft?.recipeUrlList ?? [])
+  const [recipeUrlInput, setRecipeUrlInput] = useState(initialDraft?.recipeUrlInput ?? '')
   const [recipeUrlError, setRecipeUrlError] = useState<string | null>(null)
-  const [favoriteMeals, setFavoriteMeals] = useState('')
+  const [favoriteMeals, setFavoriteMeals] = useState(initialDraft?.manualMeals ?? '')
+
+  useEffect(() => {
+    updateWizardDraft(householdId, {
+      favoriteMeals: {
+        recipeUrlList,
+        recipeUrlInput,
+        manualMeals: favoriteMeals,
+        selectedBlogs: sites,
+        customBlog: siteInput,
+        selectedCuisines: cuisines,
+      },
+    })
+  }, [householdId, recipeUrlList, recipeUrlInput, favoriteMeals, sites, siteInput, cuisines])
 
   const cuisinesQuery = useQuery({
     queryKey: ['cuisine-catalog'],
@@ -84,7 +101,7 @@ export function FavoriteMealsStep({ onBack, onDone }: { onBack: () => void; onDo
   })
 
   return (
-    <section className="card space-y-5" aria-labelledby="favorites-step-heading">
+    <section className="card space-y-5 pb-2" aria-labelledby="favorites-step-heading">
       <div>
         <div className="mb-2 inline-flex rounded-full bg-stone-100 px-2 py-0.5 text-xs font-semibold text-stone-700 dark:bg-stone-800 dark:text-stone-300">Optional</div>
         <h2 id="favorites-step-heading" className="font-semibold">Favorite meals & recipe inspiration</h2>
@@ -174,13 +191,13 @@ export function FavoriteMealsStep({ onBack, onDone }: { onBack: () => void; onDo
       </div>
 
       {save.error && <p role="alert" className="error-banner">{save.error.message}</p>}
-      <div className="flex flex-wrap justify-between gap-2">
-        <button type="button" className="btn btn-secondary" onClick={onBack}><ArrowLeft className="size-4" aria-hidden="true" />Back</button>
+      <OnboardingStepFooter>
+        <button type="button" className="btn btn-secondary min-h-11" onClick={onBack}><ArrowLeft className="size-4" aria-hidden="true" />Back</button>
         <div className="flex flex-wrap gap-2">
-          <button type="button" className="btn btn-secondary" onClick={onDone}>Skip</button>
-          <button type="button" className="btn btn-primary" disabled={save.isPending} onClick={() => save.mutate()}>Save & Continue<ArrowRight className="size-4" aria-hidden="true" /></button>
+          <button type="button" className="btn btn-secondary min-h-11" onClick={onDone}>Skip for now</button>
+          <button type="button" className="btn btn-primary min-h-11" disabled={save.isPending} onClick={() => save.mutate()}>Save & Continue<ArrowRight className="size-4" aria-hidden="true" /></button>
         </div>
-      </div>
+      </OnboardingStepFooter>
     </section>
   )
 }
