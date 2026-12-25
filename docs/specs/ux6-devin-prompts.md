@@ -12,6 +12,7 @@
 | **3** | `UX6-C` | `docs/specs/ux6-c-mobile-shopping-deals-wrapping-and-photos.md` | `feat/ux6-c-mobile-shopping-wrapping-and-photos` | **Lite** | No *(offline frontend + E2E)* |
 | **4** | `UX6-D` | `docs/specs/ux6-d-this-week-tonight-cooking-and-library-ux.md` | `feat/ux6-d-this-week-cooking-and-library-ux` | **Lite** | No *(offline frontend + E2E)* |
 | **5** | `UX6-E` | `docs/specs/ux6-e-settings-navigation-and-onboarding-recovery.md` | `feat/ux6-e-settings-nav-and-onboarding-recovery` | **Lite** | No *(offline frontend + E2E)* |
+| **6** | `UX6-F` | `docs/specs/ux6-f-welcome-easter-egg-overlay.md` | `feat/ux6-f-welcome-easter-egg-overlay` | **Devin SWE 2.1+** | No *(offline backend + frontend + E2E)* |
 
 ---
 
@@ -225,4 +226,50 @@ Inspect `git diff main...HEAD` line by line and verify:
 1. Push branch `feat/ux6-e-settings-nav-and-onboarding-recovery` and open a Pull Request targeting `main`.
 2. **DO NOT merge the Pull Request into `main`.** Leave it open for human review and approval.
 3. Include in the PR description: summary of Settings navigation/dirty-state guard and Onboarding sticky footer/draft recovery, new tests, and quality gate + E2E results.
+```
+
+---
+
+## Prompt 6 — Launch `UX6-F` (Env-Driven Evergreen Warm-Kitchen Welcome Easter Egg Overlay — Devin SWE 2.1+)
+
+```markdown
+Repository: babcoccl/grubgrid
+Spec ID: UX6-F
+Model: Devin SWE 2.1+
+Skills to use when appropriate: caveman, caveman-compress, rtk, ponytail
+
+## Task
+Implement Spec ID `UX6-F` defined in:
+- Spec: `docs/specs/ux6-f-welcome-easter-egg-overlay.md`
+
+Before writing any code, read:
+1. `AGENTS.md` (repository guardrails, OpenAPI typegen rule, and required quality gates)
+2. `docs/specs/ux6-f-welcome-easter-egg-overlay.md` (authoritative backend config/schema + evergreen warm-kitchen overlay requirements)
+3. `docs/adr/0010-warm-kitchen-editorial-design-system.md`
+
+## Branch & Delivery Rules
+1. Start from the latest `main` branch and create a new branch named:
+   `feat/ux6-f-welcome-easter-egg-overlay`
+2. NEVER commit directly to `main`.
+3. Stay strictly within `UX6-F` (zero DB migrations, zero new npm/Python dependencies, zero personal data in Git).
+4. **STRICT PRIVACY:** Never include any real email address, real person's name, or personal message in code, tests, `.env.example`, or PR text—use synthetic test addresses like `vip@example.com` and `other@example.com`.
+5. Because `AuthSessionResponse` gains the optional `welcome_easter_egg` field, regenerate OpenAPI / frontend TypeScript types (`npm run gen:api-types`) so frontend types stay 100% in sync with backend Pydantic schemas.
+6. Run all quality gates in `AGENTS.md`:
+   - `backend/`: `ruff check .`, `ruff format --check .`, `mypy app`, `pytest -q`
+   - `frontend/`: `npm run gen:api-types`, `npm run lint`, `npm run typecheck`, `npm run test`, `npm run build`
+   - Offline Playwright E2E: `scripts/run_e2e.sh`
+
+## Mandatory Self-Review Before Opening PR
+Inspect `git diff main...HEAD` line by line and verify:
+- [ ] Zero Alembic migrations added; zero new npm/Python packages installed.
+- [ ] Backend matches `WELCOME_EASTER_EGG_EMAIL` case-insensitively with `hmac.compare_digest`, supports `\n` line breaks in `WELCOME_EASTER_EGG_MESSAGE`, and returns `welcome_easter_egg: null` whenever unset or for non-matching users (zero leakage across accounts).
+- [ ] `infra/docker-compose.synology.yml` and `.env.example` expose the 4 optional `WELCOME_EASTER_EGG_*` env vars with blank/disabled defaults.
+- [ ] Frontend `WelcomeEasterEggOverlay` uses the evergreen warm-kitchen celebration palette (pure CSS animations honoring `prefers-reduced-motion`, Light & Dark mode, mobile `375px`/`390px` safe), remembers dismissal per `session.user.id` in `localStorage`, and flows cleanly into `/onboarding` or `/`.
+- [ ] OpenAPI types regenerated and all backend, frontend, and offline Playwright E2E checks pass cleanly.
+- [ ] Zero real emails, real names, secrets, or LAN IPs anywhere in the diff or PR text.
+
+## Pull Request Output
+1. Push branch `feat/ux6-f-welcome-easter-egg-overlay` and open a Pull Request targeting `main`.
+2. **DO NOT merge the Pull Request into `main`.** Leave it open for human review and approval.
+3. Include in the PR description: concise summary of the env-driven welcome overlay, Synology `.env` variables supported, tests added, and quality gate + E2E results.
 ```
