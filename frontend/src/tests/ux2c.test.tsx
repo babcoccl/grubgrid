@@ -29,6 +29,14 @@ const hannaford: Schemas['StoreOut'] = {
   updated_at: '2030-01-01T00:00:00Z',
 }
 
+const aldi: Schemas['StoreOut'] = {
+  ...hannaford,
+  id: 'store-aldi',
+  name: 'Aldi',
+  chain_slug: 'aldi',
+  is_primary_curbside: false,
+}
+
 function session(): Schemas['AuthSessionResponse'] {
   return {
     user: { id: 'u1', email: 'alex@example.com', display_name: 'Alex' },
@@ -208,6 +216,81 @@ describe('UX2-C shopping list page', () => {
     await user.type(screen.getByLabelText('Filter items, aisle, or recipe'), 'sheet pan')
     await waitFor(() => expect(screen.queryByText('Ground beef')).not.toBeInTheDocument())
     expect(screen.getByText('Baby potatoes')).toBeInTheDocument()
+  })
+
+  it('UX6-C: uses a full-row check target and restores dismissed items from the Undo snackbar', async () => {
+    const user = userEvent.setup()
+    const longName = 'OrganicUnbrokenSuperLongChickenBreastFamilyPack'
+    let items = [
+      item({
+        id: 'item-chicken',
+        canonical_name: 'chicken breast',
+        display_name: longName,
+        category: 'meat',
+        store_id: aldi.id,
+        store_name: 'Aldi',
+        store_slug: 'aldi',
+        is_primary_curbside: false,
+        quantity_display: '2 lb',
+        preferred_product_url: 'https://shop.example.com/chicken',
+        preferred_product_label: 'Family pack',
+        source_meal_titles: ['SuperLongUnbrokenFamilyDinnerTitle'],
+      } as Partial<Schemas['ShoppingListItemOut']>),
+    ]
+    const currentList = () => makeList(items)
+    const calls = mockApi({
+      'GET /api/v1/auth/me': () => ({ status: 200, body: session() }),
+      'GET /api/v1/households/stores': () => ({ status: 200, body: [hannaford, aldi] }),
+      'GET /api/v1/shopping-lists/current': () => ({
+        status: 200,
+        body: { week_start_date: weekStart, shopping_list: currentList() },
+      }),
+      'GET /api/v1/meal-plans/current': () => ({
+        status: 200,
+        body: { week_start_date: weekStart, plan: { id: 'plan-1' } },
+      }),
+      'PATCH /api/v1/shopping-lists/list-1/items/item-chicken': (body) => {
+        const patch = body as Schemas['ShoppingItemUpdateRequest']
+        items = items.map((entry) => ({
+          ...entry,
+          status: patch.status ?? entry.status,
+          store_id: patch.store_id === undefined ? entry.store_id : patch.store_id,
+        }))
+        return { status: 200, body: items[0] }
+      },
+    })
+    renderApp('/shopping')
+
+    const rowToggle = await screen.findByRole('checkbox', { name: `Check off ${longName}` })
+    expect(rowToggle).toHaveClass('min-h-12', 'w-full')
+    const descriptionId = rowToggle.getAttribute('aria-describedby')
+    expect(descriptionId).toBeTruthy()
+    const description = descriptionId ? document.getElementById(descriptionId) : null
+    expect(description).toHaveTextContent('2 lb')
+    expect(description).toHaveTextContent('SuperLongUnbrokenFamilyDinnerTitle')
+    expect(screen.getByRole('link', { name: `Open saved product for ${longName}` })).toHaveClass('min-h-10')
+    expect(screen.getByRole('button', { name: `Link saved product for ${longName}` })).toHaveTextContent('Edit link')
+    expect(screen.getByRole('combobox', { name: `Store for ${longName}` })).toHaveClass('min-h-10')
+    expect(screen.getByRole('button', { name: `Move ${longName} to Hannaford` })).toBeInTheDocument()
+
+    await user.click(screen.getByText(longName))
+    await waitFor(() =>
+      expect(screen.getByRole('checkbox', { name: `Check off ${longName}` })).toHaveAttribute('aria-checked', 'true'),
+    )
+    expect(calls.some((call) => (call.body as { status?: string })?.status === 'purchased')).toBe(true)
+
+    await user.click(screen.getByRole('button', { name: `Dismiss ${longName} (already at home)` }))
+    expect(await screen.findByText(`Moved "${longName}" to Already at home.`)).toBeInTheDocument()
+    await waitFor(() =>
+      expect(screen.queryByRole('checkbox', { name: `Check off ${longName}` })).not.toBeInTheDocument(),
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Undo' }))
+    await waitFor(() =>
+      expect(screen.getByRole('checkbox', { name: `Check off ${longName}` })).toBeInTheDocument(),
+    )
+    expect(screen.queryByText(`Moved "${longName}" to Already at home.`)).not.toBeInTheDocument()
+    expect(calls.some((call) => (call.body as { status?: string })?.status === 'needed')).toBe(true)
   })
 })
 

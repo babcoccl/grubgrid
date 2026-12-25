@@ -11,7 +11,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 
 import { api, errorMessage, type Schemas } from '../api/client'
@@ -65,12 +65,14 @@ function ItemRow({
   stores,
   primaryStore,
   invalidate,
+  onDismissed,
 }: {
   item: Item
   listId: string
   stores: Schemas['StoreOut'][]
   primaryStore: Schemas['StoreOut'] | null
-  invalidate: () => void
+  invalidate: () => Promise<void>
+  onDismissed: (item: Item) => void
 }) {
   const patch = useMutation({
     mutationFn: async (body: Schemas['ShoppingItemUpdateRequest']) => {
@@ -140,71 +142,98 @@ function ItemRow({
     },
   })
   const checked = item.status === 'in_cart' || item.status === 'purchased'
+  const detailsId = `shopping-item-details-${item.id}`
+  const audibleDetails = [
+    item.quantity_display,
+    item.deal_badge,
+    item.in_pantry ? 'In pantry' : null,
+    provenance(item),
+  ]
+    .filter(Boolean)
+    .join(', ')
   const dismissLabel =
     item.source_type === 'manual'
       ? `Remove ${item.display_name} from list`
       : `Dismiss ${item.display_name} (already at home)`
   const dismiss = () => {
-    if (item.source_type === 'manual') remove.mutate()
-    else patch.mutate({ status: 'have_at_home' })
+    if (item.source_type === 'manual') {
+      remove.mutate()
+    } else {
+      patch.mutate({ status: 'have_at_home' }, { onSuccess: () => onDismissed(item) })
+    }
   }
 
   return (
-    <li className="py-2.5" data-testid={`item-${item.canonical_name}`}>
-      <div className="flex items-start gap-2.5">
+    <li className="py-2" data-testid={`item-${item.canonical_name}`}>
+      <div>
         <button
           type="button"
           role="checkbox"
           aria-checked={checked}
           aria-label={`Check off ${item.display_name}`}
-          className={`mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-md border ${
-            checked
-              ? 'border-emerald-600 bg-emerald-600 text-white'
-              : 'border-stone-300 bg-white dark:border-stone-700 dark:bg-stone-950'
-          }`}
+          aria-describedby={detailsId}
+          className="flex min-h-12 w-full items-start gap-2.5 rounded-xl px-1 py-2 text-left focus-visible:ring-2 focus-visible:ring-emerald-600/40 focus-visible:outline-none"
           onClick={() => patch.mutate({ status: checked ? 'needed' : 'purchased' })}
         >
-          {checked && <Check className="size-4" aria-hidden="true" />}
-        </button>
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className={`font-medium ${checked ? 'text-stone-400 line-through dark:text-stone-500' : ''}`}>
-              {item.display_name}
+          <span
+            className={`mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-md border ${
+              checked
+                ? 'border-emerald-600 bg-emerald-600 text-white'
+                : 'border-stone-300 bg-white dark:border-stone-700 dark:bg-stone-950'
+            }`}
+            aria-hidden="true"
+          >
+            {checked && <Check className="size-4" aria-hidden="true" />}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="flex flex-wrap items-center gap-2">
+              <span
+                className={`min-w-0 font-medium [overflow-wrap:anywhere] ${
+                  checked ? 'text-stone-400 line-through dark:text-stone-500' : ''
+                }`}
+              >
+                {item.display_name}
+              </span>
+              {item.quantity_display && (
+                <span className="rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-700 dark:bg-stone-800 dark:text-stone-300">
+                  {item.quantity_display}
+                </span>
+              )}
+              {item.deal_badge && <span className="badge-deal">{item.deal_badge}</span>}
+              {item.in_pantry && (
+                <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300">
+                  In pantry
+                </span>
+              )}
             </span>
-            {item.quantity_display && (
-              <span className="rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-700 dark:bg-stone-800 dark:text-stone-300">
-                {item.quantity_display}
-              </span>
-            )}
-            {item.deal_badge && <span className="badge-deal">{item.deal_badge}</span>}
-            {item.in_pantry && (
-              <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300">
-                In pantry
-              </span>
-            )}
-          </div>
-          <p className="muted mt-0.5 truncate text-xs">{provenance(item)}</p>
-        </div>
-        <div className="ml-auto flex shrink-0 items-center gap-1.5">
+            <span className="muted mt-0.5 block min-w-0 text-xs [overflow-wrap:anywhere]">
+              {provenance(item)}
+            </span>
+          </span>
+          <span id={detailsId} className="sr-only">
+            {audibleDetails}
+          </span>
+        </button>
+        <div className="mt-2 flex flex-wrap items-center gap-2 pl-8 sm:pl-9">
           {item.preferred_product_url && (
             <a
               href={item.preferred_product_url}
               target="_blank"
               rel="noopener noreferrer"
               aria-label={`Open saved product for ${item.display_name}`}
-              className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100 dark:border-amber-900/70 dark:bg-amber-950/45 dark:text-amber-300 dark:hover:bg-amber-950/75"
+              className="inline-flex min-h-10 max-w-full items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 dark:border-amber-900/70 dark:bg-amber-950/45 dark:text-amber-300 dark:hover:bg-amber-950/75"
             >
-              <ExternalLink className="size-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">★ {item.preferred_product_label ?? 'Saved product'}</span>
-              <span className="sm:hidden">★ Saved</span>
+              <ExternalLink className="size-3.5 shrink-0" aria-hidden="true" />
+              <span className="min-w-0 [overflow-wrap:anywhere]">
+                ★ {item.preferred_product_label ?? 'Saved'}
+              </span>
             </a>
           )}
           <button
             type="button"
             aria-expanded={linkFormOpen}
             aria-label={`Link saved product for ${item.display_name}`}
-            title={item.preferred_product_url ? 'Edit saved product link' : 'Link a saved product'}
-            className="btn px-1.5 text-stone-400 hover:text-emerald-700 dark:hover:text-emerald-300"
+            className="btn min-h-10 px-2.5 py-1.5 text-xs text-stone-600 hover:text-emerald-700 dark:text-stone-300 dark:hover:text-emerald-300"
             onClick={() => {
               setLinkUrl(item.preferred_product_url ?? '')
               setLinkLabel(item.preferred_product_label ?? '')
@@ -212,21 +241,21 @@ function ItemRow({
             }}
           >
             <LinkIcon className="size-4" aria-hidden="true" />
+            {item.preferred_product_url ? 'Edit link' : 'Save link'}
           </button>
           {primaryStore && item.store_id && item.store_id !== primaryStore.id && (
             <button
               type="button"
               aria-label={`Move ${item.display_name} to ${primaryStore.name}`}
-              title={`Move to ${primaryStore.name}`}
-              className="btn px-1.5 text-xs text-stone-400 hover:text-emerald-700 dark:hover:text-emerald-300"
+              className="btn min-h-10 max-w-full px-2.5 py-1.5 text-left text-xs whitespace-normal text-stone-600 [overflow-wrap:anywhere] hover:text-emerald-700 dark:text-stone-300 dark:hover:text-emerald-300"
               onClick={() => patch.mutate({ store_id: primaryStore.id })}
             >
-              <ArrowRight className="size-3.5" aria-hidden="true" />
-              {primaryStore.name}
+              <ArrowRight className="size-3.5 shrink-0" aria-hidden="true" />
+              Move to {primaryStore.name}
             </button>
           )}
           <select
-            className="input w-auto max-w-28 px-1.5 py-1 text-base sm:text-xs"
+            className="input min-h-10 w-full max-w-full px-2 py-1 text-base sm:w-auto sm:text-xs"
             aria-label={`Store for ${item.display_name}`}
             value={item.store_id ?? ''}
             onChange={(event) => patch.mutate({ store_id: event.target.value || null })}
@@ -241,15 +270,20 @@ function ItemRow({
           <button
             type="button"
             aria-label={dismissLabel}
-            title={dismissLabel}
-            disabled={remove.isPending}
-            className="btn px-1.5 text-stone-400 hover:text-red-600 dark:hover:text-red-400"
+            disabled={remove.isPending || patch.isPending}
+            className="btn min-h-10 px-2.5 py-1.5 text-xs text-stone-600 hover:text-red-600 dark:text-stone-300 dark:hover:text-red-400"
             onClick={dismiss}
           >
             {item.source_type === 'manual' ? (
-              <Trash2 className="size-4" aria-hidden="true" />
+              <>
+                <Trash2 className="size-4" aria-hidden="true" />
+                Remove
+              </>
             ) : (
-              <X className="size-4" aria-hidden="true" />
+              <>
+                <X className="size-4" aria-hidden="true" />
+                Already have it
+              </>
             )}
           </button>
         </div>
@@ -311,7 +345,7 @@ function DismissedDrawer({
 }: {
   items: Item[]
   listId: string
-  invalidate: () => void
+  invalidate: () => Promise<void>
 }) {
   const [open, setOpen] = useState(false)
   const restore = useMutation({
@@ -331,7 +365,7 @@ function DismissedDrawer({
       <button
         type="button"
         aria-expanded={open}
-        className="flex w-full items-center gap-2 text-left"
+        className="flex min-h-11 w-full items-center gap-2 py-2 text-left"
         onClick={() => setOpen((value) => !value)}
       >
         <h2 className="text-sm font-semibold">Already at home ({items.length})</h2>
@@ -343,8 +377,8 @@ function DismissedDrawer({
       {open && (
         <ul className="mt-2 divide-y divide-stone-100 dark:divide-stone-800">
           {items.map((item) => (
-            <li key={item.id} className="flex items-center gap-2 py-2" data-testid={`dismissed-${item.canonical_name}`}>
-              <span className="muted flex-1 text-sm line-through">{item.display_name}</span>
+            <li key={item.id} className="flex flex-wrap items-center gap-2 py-2" data-testid={`dismissed-${item.canonical_name}`}>
+              <span className="muted min-w-0 flex-1 text-sm line-through [overflow-wrap:anywhere]">{item.display_name}</span>
               {item.in_pantry && (
                 <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300">
                   In pantry
@@ -352,7 +386,7 @@ function DismissedDrawer({
               )}
               <button
                 type="button"
-                className="btn btn-secondary px-2 py-1 text-xs"
+                className="btn btn-secondary min-h-10 px-3 py-1.5 text-xs"
                 aria-label={`Restore ${item.display_name}`}
                 disabled={restore.isPending}
                 onClick={() => restore.mutate(item)}
@@ -364,6 +398,66 @@ function DismissedDrawer({
         </ul>
       )}
     </section>
+  )
+}
+
+function UndoSnackbar({
+  item,
+  listId,
+  invalidate,
+  onClose,
+}: {
+  item: Item
+  listId: string
+  invalidate: () => Promise<void>
+  onClose: () => void
+}) {
+  const restore = useMutation({
+    mutationFn: async () => {
+      const { data, error } = await api.PATCH('/api/v1/shopping-lists/{list_id}/items/{item_id}', {
+        params: { path: { list_id: listId, item_id: item.id } },
+        body: { status: 'needed' },
+      })
+      if (!data) throw new Error(errorMessage(error))
+      return data
+    },
+    onSuccess: async () => {
+      await invalidate()
+      onClose()
+    },
+  })
+
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="fixed inset-x-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-40 flex flex-wrap items-center gap-2 rounded-2xl border border-stone-700 bg-stone-900 p-3 text-sm text-white shadow-xl md:left-auto md:right-6 md:bottom-6 md:w-96 dark:border-stone-500"
+    >
+      <p className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+        Moved &quot;{item.display_name}&quot; to Already at home.
+      </p>
+      <button
+        type="button"
+        className="btn min-h-10 bg-emerald-500 px-3 py-1.5 text-sm font-semibold text-stone-950 hover:bg-emerald-400"
+        disabled={restore.isPending}
+        onClick={() => restore.mutate()}
+      >
+        Undo
+      </button>
+      <button
+        type="button"
+        aria-label="Dismiss undo message"
+        className="btn min-h-10 px-2.5 py-1.5 text-stone-300 hover:bg-stone-800 hover:text-white"
+        onClick={onClose}
+      >
+        ×
+      </button>
+      {restore.error && (
+        <p role="alert" className="w-full text-xs text-red-300">
+          {restore.error.message}
+        </p>
+      )}
+    </div>
   )
 }
 
@@ -446,6 +540,7 @@ export function ShoppingPage() {
   const [filterText, setFilterText] = useState('')
   const [hideDone, setHideDone] = useState(false)
   const [copied, setCopied] = useState(false)
+  const [undoItem, setUndoItem] = useState<Item | null>(null)
   const [newName, setNewName] = useState('')
   const [newQuantity, setNewQuantity] = useState('')
   const [newUnit, setNewUnit] = useState('')
@@ -490,6 +585,12 @@ export function ShoppingPage() {
   const invalidate = async () => {
     await queryClient.invalidateQueries({ queryKey: ['shopping-list'] })
   }
+
+  useEffect(() => {
+    if (!undoItem) return
+    const timeout = window.setTimeout(() => setUndoItem(null), 8000)
+    return () => window.clearTimeout(timeout)
+  }, [undoItem])
 
   const generate = useMutation({
     mutationFn: async (staplesOnly: boolean) => {
@@ -875,9 +976,9 @@ export function ShoppingPage() {
                     {group.key !== 'unassigned' && (
                       <StoreEmblem slug={group.slug} name={group.name} logoUrl={storeDetails?.logo_url} size="md" />
                     )}
-                    <div>
+                    <div className="min-w-0">
                       <h2 className="flex flex-wrap items-center gap-2 text-lg font-semibold">
-                        {group.name}
+                        <span className="min-w-0 [overflow-wrap:anywhere]">{group.name}</span>
                         {group.isPrimary && (
                           <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">
                             Primary curbside
@@ -946,7 +1047,8 @@ export function ShoppingPage() {
                           listId={shoppingList.id}
                           stores={stores}
                           primaryStore={primaryStore}
-                          invalidate={() => void invalidate()}
+                          invalidate={invalidate}
+                          onDismissed={setUndoItem}
                         />
                       ))}
                     </ul>
@@ -955,7 +1057,15 @@ export function ShoppingPage() {
               </section>
             )
           })}
-          <DismissedDrawer items={dismissedItems} listId={shoppingList.id} invalidate={() => void invalidate()} />
+          <DismissedDrawer items={dismissedItems} listId={shoppingList.id} invalidate={invalidate} />
+          {undoItem && (
+            <UndoSnackbar
+              item={undoItem}
+              listId={shoppingList.id}
+              invalidate={invalidate}
+              onClose={() => setUndoItem(null)}
+            />
+          )}
         </>
       )}
     </>

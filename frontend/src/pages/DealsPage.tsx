@@ -228,9 +228,9 @@ function DealCard({ deal, onList }: { deal: Deal; onList: boolean }) {
       </div>
       <div className="flex flex-1 flex-col p-4">
         <span className="badge-deal self-start px-3 py-1 text-sm">{deal.sale_price_text}</span>
-        <h3 className="mt-2 line-clamp-2 font-semibold text-stone-900 dark:text-stone-100">{deal.item_name}</h3>
-        {normalizedHint && <span className="muted mt-0.5 text-xs">{normalizedHint}</span>}
-        <div className="mt-auto flex items-center justify-between gap-2 pt-3">
+        <h3 className="mt-2 line-clamp-2 min-w-0 font-semibold text-stone-900 [overflow-wrap:anywhere] dark:text-stone-100">{deal.item_name}</h3>
+        {normalizedHint && <span className="muted mt-0.5 block min-w-0 text-xs [overflow-wrap:anywhere]">{normalizedHint}</span>}
+        <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-3">
           <div className="flex min-w-0 flex-wrap items-center gap-1.5">
             <CategoryBadge category={deal.category} size="sm" />
             {deal.valid_through && (
@@ -242,7 +242,7 @@ function DealCard({ deal, onList }: { deal: Deal; onList: boolean }) {
               <span className="rounded-full border border-stone-200 px-1.5 py-0.5 text-[10px] font-medium text-stone-500 dark:border-stone-700 dark:text-stone-400">{SOURCE_LABELS[deal.source_adapter] ?? deal.source_adapter}</span>
             )}
           </div>
-          <span className="flex shrink-0 items-center gap-1">
+          <span className="flex min-w-0 flex-wrap items-center gap-1">
             {onList ? (
               <span
                 className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300"
@@ -256,7 +256,7 @@ function DealCard({ deal, onList }: { deal: Deal; onList: boolean }) {
                 aria-label={`Add ${deal.item_name} to shopping list`}
                 disabled={addToList.isPending}
                 onClick={() => addToList.mutate()}
-                className="btn btn-primary px-2 py-1 text-xs"
+                className="btn btn-primary min-h-10 px-3.5 py-1.5 text-xs"
               >
                 <Plus className="size-3.5" aria-hidden="true" />+ Add to List
               </button>
@@ -266,7 +266,7 @@ function DealCard({ deal, onList }: { deal: Deal; onList: boolean }) {
                 type="button"
                 aria-label={`Delete ${deal.item_name}`}
                 onClick={() => remove.mutate()}
-                className="btn px-1.5 text-stone-400 hover:text-red-600 dark:hover:text-red-400"
+                className="btn min-h-10 px-2 text-stone-400 hover:text-red-600 dark:hover:text-red-400"
               >
                 <Trash2 className="size-4" aria-hidden="true" />
               </button>
@@ -364,6 +364,19 @@ export function DealsPage() {
   if (!session) return null
   const noZip = !session.household.zip_code
   const noFlyerStores = stores.data !== undefined && !stores.data.some((store) => store.supports_flyers)
+  const activeStoreName = (stores.data ?? []).find((store) => store.id === storeFilter)?.name
+  const activeFilters = [
+    activeStoreName ? `Store: ${activeStoreName}` : null,
+    categoryFilter ? `Category: ${categoryLabel(categoryFilter as Category)}` : null,
+    search.trim() ? `Search: ${search.trim()}` : null,
+    starredOnly ? 'Starred only' : null,
+  ].filter(Boolean) as string[]
+  const clearFilters = () => {
+    setStoreFilter('')
+    setCategoryFilter('')
+    setSearch('')
+    setStarredOnly(false)
+  }
 
   return (
     <div className="space-y-5">
@@ -437,7 +450,7 @@ export function DealsPage() {
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
-          className={`rounded-full border px-3 py-1 text-sm font-medium ${
+          className={`min-h-10 rounded-full border px-3.5 py-1.5 text-sm font-medium ${
             !storeFilter
               ? 'border-emerald-600 bg-emerald-50 text-emerald-800 dark:border-emerald-500 dark:bg-emerald-950/50 dark:text-emerald-300'
               : 'border-stone-300 text-stone-700 dark:border-stone-700 dark:text-stone-300'
@@ -450,7 +463,7 @@ export function DealsPage() {
           <button
             key={store.id}
             type="button"
-            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-sm font-medium ${
+            className={`inline-flex min-h-10 max-w-full items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-sm font-medium ${
               storeFilter === store.id
                 ? 'border-emerald-600 bg-emerald-50 text-emerald-800 dark:border-emerald-500 dark:bg-emerald-950/50 dark:text-emerald-300'
                 : 'border-stone-300 text-stone-700 dark:border-stone-700 dark:text-stone-300'
@@ -458,12 +471,12 @@ export function DealsPage() {
             onClick={() => setStoreFilter(storeFilter === store.id ? '' : store.id)}
           >
             <StoreEmblem slug={store.chain_slug} name={store.name} logoUrl={store.logo_url} size="xs" />
-            {store.name}
+            <span className="min-w-0 [overflow-wrap:anywhere]">{store.name}</span>
           </button>
         ))}
         <select
           aria-label="Filter by category"
-          className="input w-auto"
+          className="input min-h-10 w-auto"
           value={categoryFilter}
           onChange={(event) => setCategoryFilter(event.target.value)}
         >
@@ -477,7 +490,7 @@ export function DealsPage() {
         <input
           type="search"
           aria-label="Search deals"
-          className="input w-56"
+          className="input min-h-10 w-full sm:w-56"
           placeholder="Search item, category, or store…"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
@@ -485,13 +498,24 @@ export function DealsPage() {
         <button
           type="button"
           aria-pressed={starredOnly}
-          className={`btn ${starredOnly ? 'btn-primary' : 'btn-secondary'}`}
+          className={`btn min-h-10 px-3.5 ${starredOnly ? 'btn-primary' : 'btn-secondary'}`}
           onClick={() => setStarredOnly((value) => !value)}
         >
           <Star className="size-4" aria-hidden="true" fill={starredOnly ? 'currentColor' : 'none'} />
           Starred Only
         </button>
       </div>
+
+      {activeFilters.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900 dark:border-emerald-900/60 dark:bg-emerald-950/35 dark:text-emerald-200">
+          <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+            Showing filtered deals: {activeFilters.join(' · ')}
+          </span>
+          <button type="button" className="btn btn-secondary min-h-10 px-3.5 py-1.5 text-xs" onClick={clearFilters}>
+            Clear filters
+          </button>
+        </div>
+      )}
 
       <section aria-label="Deals list">
         {deals.isPending ? (

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 
@@ -238,6 +238,32 @@ describe('phase 4b meal photography', () => {
     await waitFor(() =>
       expect(calls.some((call) => call.route === 'POST /api/v1/meals/meal-tacos/refresh-image')).toBe(true),
     )
+  })
+
+  it('UX6-C: renders an in-flow photo fallback after the cached image fails', async () => {
+    const detail = mealDetail({
+      image_url: '/api/v1/meals/meal-tacos/image?v=broken',
+      image_source: 'recipe_reference',
+      image_attribution_url: 'https://www.skinnytaste.com/tacos',
+      image_attribution_label: 'skinnytaste.com',
+    } as Partial<Schemas['MealDetailOut']>)
+    mockApi({
+      ...baseRoutes(null),
+      'GET /api/v1/meals/meal-tacos': () => ({ status: 200, body: detail }),
+      'GET /api/v1/meals/meal-tacos/feedback': () => ({ status: 200, body: [] }),
+    })
+    renderApp('/meals/meal-tacos')
+
+    const hero = await screen.findByRole('img', { name: 'Taco Night' })
+    fireEvent.error(hero)
+
+    const caption = await screen.findByText('Photo unavailable')
+    expect(screen.queryByRole('img', { name: 'Taco Night' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Try another photo/ })).toHaveClass('min-h-10')
+    expect(screen.getByLabelText('Upload photo')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Remove photo' })).toHaveClass('min-h-10')
+    const title = screen.getByRole('heading', { name: 'Taco Night', level: 1 })
+    expect(caption.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('renders Photo · domain attribution for recipe_source photos on This Week cards', async () => {

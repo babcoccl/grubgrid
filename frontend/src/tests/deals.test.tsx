@@ -230,6 +230,18 @@ describe('weekly deals page', () => {
     expect(filter).not.toHaveTextContent('meat')
   })
 
+  it('UX6-C: summarizes active filters and clears them in one tap', async () => {
+    const user = userEvent.setup()
+    mockApi(dealsRoutes(() => [dealOut({})]))
+    renderApp('/deals')
+
+    await user.click(await screen.findByRole('button', { name: 'Aldi' }))
+    expect(screen.getByText(/Showing filtered deals: Store: Aldi/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }))
+    expect(screen.queryByText(/Showing filtered deals:/)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add Chicken thighs to shopping list' })).toHaveClass('min-h-10')
+  })
+
   it('UX2-C: declutters header and tiles, and adds deals to the list in one click', async () => {
     const user = userEvent.setup()
     let onList = false
