@@ -292,6 +292,7 @@ describe('kitchen insights page', () => {
     expect(await screen.findByRole('button', { name: 'Mon' })).toBeDisabled()
     const tuesday = await screen.findByRole('button', { name: 'Tue' })
     expect(tuesday).toHaveClass('min-h-10')
+    expect(tuesday.parentElement).toHaveClass('w-56', 'grid-cols-4')
     await user.click(tuesday)
 
     await waitFor(() => {

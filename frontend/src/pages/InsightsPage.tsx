@@ -178,7 +178,7 @@ function AddToWeekPicker({
         Add to This Week
       </button>
       {open && (
-        <span className="absolute right-0 z-10 mt-1 flex gap-2 rounded-lg border border-stone-200 bg-white p-2 shadow-lg dark:border-stone-700 dark:bg-stone-900">
+        <span className="absolute right-0 z-10 mt-1 grid w-56 grid-cols-4 gap-2 rounded-lg border border-stone-200 bg-white p-2 shadow-lg dark:border-stone-700 dark:bg-stone-900">
           {DAY_PICKER.map(({ label, dayOfWeek }) => {
             const slot = dinnerSlots.find((item) => item.day_of_week === dayOfWeek)
             // Only open days: never silently replace a planned dinner, leftovers, or eating out.
