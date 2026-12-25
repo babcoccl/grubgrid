@@ -176,6 +176,7 @@ describe('UX6-E settings navigation and unsaved changes', () => {
     renderSettings()
 
     await dirtyZip(user)
+    window.addEventListener('click', (event) => event.preventDefault(), { once: true })
     fireEvent.click(screen.getByRole('link', { name: 'View Kitchen Insights' }), { button: 0, ctrlKey: true })
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
