@@ -1,59 +1,5 @@
 import type { RecipeExtraction } from '../types'
 
-type JsonObject = Record<string, unknown>
-
-function isObject(value: unknown): value is JsonObject {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function typeNames(value: unknown): string[] {
-  const raw = isObject(value) ? value['@type'] : undefined
-  const values = Array.isArray(raw) ? raw : [raw]
-  return values
-    .filter((item): item is string => typeof item === 'string')
-    .map((item) => item.toLowerCase().split('/').pop() ?? item.toLowerCase())
-}
-
-export function findRecipeInJsonLd(value: unknown, depth = 0): JsonObject | null {
-  if (depth > 10) return null
-  if (Array.isArray(value)) {
-    for (const item of value) {
-      const found = findRecipeInJsonLd(item, depth + 1)
-      if (found) return found
-    }
-    return null
-  }
-  if (!isObject(value)) return null
-  if (typeNames(value).includes('recipe')) return value
-  for (const child of Object.values(value)) {
-    if (isObject(child) || Array.isArray(child)) {
-      const found = findRecipeInJsonLd(child, depth + 1)
-      if (found) return found
-    }
-  }
-  return null
-}
-
-export function extractJsonLdRecipe(doc: Document): JsonObject | null {
-  const scripts = Array.from(doc.querySelectorAll('script[type="application/ld+json"]'))
-  for (const script of scripts) {
-    try {
-      const parsed = JSON.parse(script.textContent ?? '') as unknown
-      const recipe = findRecipeInJsonLd(parsed)
-      if (recipe) return recipe
-    } catch {
-      // Food blogs often emit one malformed JSON-LD block beside a valid one.
-    }
-  }
-  return null
-}
-
-function visibleText(doc: Document): string | null {
-  const raw = doc.body?.innerText || doc.body?.textContent || ''
-  const cleaned = raw.replace(/\s+/g, ' ').trim()
-  return cleaned ? cleaned.slice(0, 12000) : null
-}
-
 /**
  * Keep this function self-contained: Chrome serializes it into the active tab,
  * so it cannot close over helpers from the extension bundle.
@@ -112,5 +58,3 @@ export function extractRecipeFromDocument(doc?: Document): RecipeExtraction {
     extracted_text: cleanedText ? cleanedText.slice(0, 12000) : null,
   }
 }
-
-export { visibleText }

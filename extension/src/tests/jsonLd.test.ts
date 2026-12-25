@@ -1,4 +1,4 @@
-import { extractJsonLdRecipe, extractRecipeFromDocument } from '../extractors/jsonLd'
+import { extractRecipeFromDocument } from '../extractors/jsonLd'
 
 function documentWithJsonLd(jsonLd: unknown[] | string[], bodyText = 'Page text'): Document {
   const scripts = jsonLd
@@ -16,7 +16,7 @@ function documentWithJsonLd(jsonLd: unknown[] | string[], bodyText = 'Page text'
 describe('JSON-LD recipe extractor', () => {
   it('extracts a top-level Recipe', () => {
     const doc = documentWithJsonLd([{ '@type': 'Recipe', name: 'Chicken Soup' }])
-    expect(extractJsonLdRecipe(doc)).toMatchObject({ name: 'Chicken Soup' })
+    expect(extractRecipeFromDocument(doc).json_ld_recipe).toMatchObject({ name: 'Chicken Soup' })
   })
 
   it('extracts a Recipe nested in an @graph array', () => {
@@ -28,12 +28,12 @@ describe('JSON-LD recipe extractor', () => {
         ],
       },
     ])
-    expect(extractJsonLdRecipe(doc)).toMatchObject({ name: 'Rice Bowls' })
+    expect(extractRecipeFromDocument(doc).json_ld_recipe).toMatchObject({ name: 'Rice Bowls' })
   })
 
   it('extracts multi-type ["Recipe", "Article"] objects', () => {
     const doc = documentWithJsonLd([{ '@type': ['Article', 'Recipe'], name: 'Multi Type Meal' }])
-    expect(extractJsonLdRecipe(doc)).toMatchObject({ name: 'Multi Type Meal' })
+    expect(extractRecipeFromDocument(doc).json_ld_recipe).toMatchObject({ name: 'Multi Type Meal' })
   })
 
   it('preserves nested HowToSection instructions for the backend parser', () => {
@@ -50,7 +50,7 @@ describe('JSON-LD recipe extractor', () => {
         ],
       },
     ])
-    const recipe = extractJsonLdRecipe(doc)
+    const recipe = extractRecipeFromDocument(doc).json_ld_recipe
     expect(recipe?.recipeInstructions).toEqual([
       expect.objectContaining({ '@type': 'HowToSection' }),
     ])
@@ -58,12 +58,12 @@ describe('JSON-LD recipe extractor', () => {
 
   it('handles malformed JSON-LD gracefully and scans sibling scripts', () => {
     const doc = documentWithJsonLd(['{not-json', { '@type': 'Recipe', name: 'Valid Recipe' }])
-    expect(extractJsonLdRecipe(doc)).toMatchObject({ name: 'Valid Recipe' })
+    expect(extractRecipeFromDocument(doc).json_ld_recipe).toMatchObject({ name: 'Valid Recipe' })
   })
 
   it('returns null on non-recipe pages', () => {
     const doc = documentWithJsonLd([{ '@type': 'Article', name: 'News' }])
-    expect(extractJsonLdRecipe(doc)).toBeNull()
+    expect(extractRecipeFromDocument(doc).json_ld_recipe).toBeNull()
   })
 
   it('uses clean visible text as fallback when no recipe exists', () => {
