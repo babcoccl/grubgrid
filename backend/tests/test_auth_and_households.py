@@ -314,3 +314,43 @@ async def test_empty_invite_token_is_rejected_not_treated_as_open_signup(
         },
     )
     assert response.status_code == 400
+
+
+async def test_welcome_easter_egg_is_null_when_unset(client_factory: ClientFactory) -> None:
+    async with client_factory() as client:
+        registered = await register(client, "vip@example.com")
+        assert registered["welcome_easter_egg"] is None
+        assert (await client.get("/api/v1/auth/me")).json()["welcome_easter_egg"] is None
+
+        client.cookies.clear()
+        login = await client.post(
+            "/api/v1/auth/login", json={"email": "vip@example.com", "password": PASSWORD}
+        )
+        assert login.status_code == 200
+        assert login.json()["welcome_easter_egg"] is None
+
+
+async def test_welcome_easter_egg_matches_case_insensitively_without_leaking(
+    client_factory: ClientFactory, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "welcome_easter_egg_email", "VIP@Example.com")
+    monkeypatch.setattr(settings, "welcome_easter_egg_title", "Welcome Chef!")
+    monkeypatch.setattr(settings, "welcome_easter_egg_message", "Line 1\\nLine 2")
+    monkeypatch.setattr(settings, "welcome_easter_egg_from", "Love, Family")
+    expected = {"title": "Welcome Chef!", "message": "Line 1\nLine 2", "from_name": "Love, Family"}
+
+    async with client_factory() as vip, client_factory() as other:
+        registered = await register(vip, "vip@example.com")
+        assert registered["welcome_easter_egg"] == expected
+        assert (await vip.get("/api/v1/auth/me")).json()["welcome_easter_egg"] == expected
+
+        vip.cookies.clear()
+        login = await vip.post(
+            "/api/v1/auth/login", json={"email": "VIP@example.com", "password": PASSWORD}
+        )
+        assert login.status_code == 200
+        assert login.json()["welcome_easter_egg"] == expected
+
+        other_session = await register(other, "other@example.com")
+        assert other_session["welcome_easter_egg"] is None
+        assert (await other.get("/api/v1/auth/me")).json()["welcome_easter_egg"] is None

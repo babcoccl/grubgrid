@@ -52,3 +52,35 @@
     @apply animate-pulse rounded-xl bg-stone-200/80 dark:bg-stone-800/80;
   }
 }
+
+@keyframes sg-welcome-float {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+  }
+  50% {
+    opacity: 0.95;
+    transform: translate3d(0.35rem, -1.2rem, 0) rotate(9deg) scale(1.12);
+  }
+}
+
+@keyframes sg-welcome-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.72);
+  }
+  70% {
+    transform: scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sg-welcome-celebration {
+    display: none;
+  }
+}

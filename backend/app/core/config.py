@@ -24,6 +24,11 @@ class Settings(BaseSettings):
     cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:5173"]
     allow_public_registration: bool = True
 
+    welcome_easter_egg_email: str | None = None
+    welcome_easter_egg_title: str | None = None
+    welcome_easter_egg_message: str | None = None
+    welcome_easter_egg_from: str | None = None
+
     llm_provider: Literal["stub", "openai"] = "stub"
     llm_base_url: str = "http://localhost:11434/v1"
     llm_api_key: str = "not-set"
@@ -76,6 +81,10 @@ class Settings(BaseSettings):
         "llm_min_p",
         "instacart_api_key",
         "instacart_partner_linkback_url",
+        "welcome_easter_egg_email",
+        "welcome_easter_egg_title",
+        "welcome_easter_egg_message",
+        "welcome_easter_egg_from",
         mode="before",
     )
     @classmethod
