@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 
@@ -175,6 +175,47 @@ describe('meals library', () => {
     })
   })
 
+  it('leads returning libraries with search, collapses examples, and clears the query', async () => {
+    const user = userEvent.setup()
+    mockApi(routes([mealSummary()]))
+    renderApp('/meals')
+
+    await screen.findByRole('link', { name: 'Tacos' })
+    expect(screen.queryByText('Simple (2–3 words)')).not.toBeInTheDocument()
+    const search = screen.getByLabelText('Search meals')
+    expect(search).toHaveClass('min-h-10')
+    expect(screen.getByRole('tab', { name: 'Active' })).toHaveClass('min-h-10')
+    const examplesToggle = screen.getByText('Show examples')
+    expect(search.compareDocumentPosition(examplesToggle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+    await user.click(examplesToggle)
+    expect(screen.getByText('Simple (2–3 words)')).toBeInTheDocument()
+
+    await user.type(search, 'pasta')
+    await user.click(screen.getByRole('button', { name: 'Clear search' }))
+    expect(search).toHaveValue('')
+  })
+
+  it('keeps the returning-library layout when a search matches no meals', async () => {
+    const user = userEvent.setup()
+    mockApi(routes([], {
+      'GET /api/v1/meals': (_body, url) => ({
+        status: 200,
+        body: url.searchParams.get('q') ? [] : [mealSummary()],
+      }),
+    }))
+    renderApp('/meals')
+
+    expect(await screen.findByRole('link', { name: 'Tacos' })).toBeInTheDocument()
+    const search = screen.getByLabelText('Search meals')
+    await user.type(search, 'zz')
+
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'Tacos' })).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Show examples')).toBeInTheDocument())
+    expect(screen.queryByText('Build your family rotation')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Clear search' })).toBeInTheDocument()
+  })
+
   it('opens quick seed multiple and submits one meal per line', async () => {
     const user = userEvent.setup()
     const calls = mockApi(routes([], {
@@ -182,7 +223,8 @@ describe('meals library', () => {
     }))
     renderApp('/meals')
 
-    await user.click(await screen.findByRole('button', { name: /Quick Seed Multiple/ }))
+    const quickAdd = await screen.findByRole('region', { name: 'Quick add meal' })
+    await user.click(within(quickAdd).getByRole('button', { name: /Quick Seed Multiple/ }))
     await user.type(
       screen.getByLabelText('Meal entries'),
       'Pizza night\nhttps://example.com/chicken-rice\nTacos',
@@ -281,9 +323,11 @@ describe('meals library', () => {
     await user.click(screen.getByRole('switch', { name: 'Kid Fork Only' }))
     await waitFor(() => {
       const listCalls = calls.filter((call) => call.route === 'GET /api/v1/meals')
-      expect(listCalls.some((call) => call.url.searchParams.get('q') === 'pasta')).toBe(true)
-      expect(listCalls.some((call) => call.url.searchParams.get('status') === 'all')).toBe(true)
-      expect(listCalls.some((call) => call.url.searchParams.get('has_kid_fork') === 'true')).toBe(true)
+      expect(listCalls.some((call) =>
+        call.url.searchParams.get('q') === 'pasta' &&
+        call.url.searchParams.get('status') === 'all' &&
+        call.url.searchParams.get('has_kid_fork') === 'true',
+      )).toBe(true)
     })
   })
 })
@@ -333,6 +377,105 @@ describe('meal detail recipe card', () => {
     expect(screen.getByRole('heading', { name: 'Family Feedback' })).toBeInTheDocument()
     expect(screen.queryByLabelText('Kid Variation Notes')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Save Changes' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Back to Meals' })).toHaveClass('min-h-10', 'gap-1.5')
+    expect(screen.getByRole('button', { name: 'Jump to Ingredients & Steps' })).toHaveClass('min-h-10')
+  })
+
+  it('checks ingredients and steps, persists across remount, and resets the checklist', async () => {
+    const user = userEvent.setup()
+    mockApi(routes([mealSummary()], {
+      'GET /api/v1/meals/m1': () => ({ status: 200, body: mealDetail() }),
+    }))
+    const firstRender = renderApp('/meals/m1')
+
+    const ingredients = await screen.findByLabelText('Ingredients')
+    const ingredient = within(ingredients).getByRole('checkbox', { name: /Ground beef/ })
+    const steps = screen.getByLabelText('Assembly and steps')
+    const step = within(steps).getByRole('checkbox', { name: /Taco beef/ })
+    expect(ingredient).toHaveAttribute('aria-checked', 'false')
+    expect(step).toHaveAttribute('aria-checked', 'false')
+
+    await user.click(ingredient)
+    await user.click(step)
+    expect(ingredient).toHaveAttribute('aria-checked', 'true')
+    expect(step).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByText('1/1 ingredients · 1/1 steps')).toBeInTheDocument()
+    expect(localStorage.getItem('suppergrid:cook-progress:m1')).toBe(JSON.stringify({
+      revision: '2030-01-01T00:00:00Z',
+      ingredients: ['i1'],
+      steps: ['c1'],
+    }))
+
+    firstRender.unmount()
+    renderApp('/meals/m1')
+    const remountedIngredients = await screen.findByLabelText('Ingredients')
+    expect(within(remountedIngredients).getByRole('checkbox', { name: /Ground beef/ })).toHaveAttribute('aria-checked', 'true')
+    expect(within(screen.getByLabelText('Assembly and steps')).getByRole('checkbox', { name: /Taco beef/ })).toHaveAttribute('aria-checked', 'true')
+
+    await user.click(screen.getByRole('button', { name: 'Reset checklist' }))
+    expect(within(remountedIngredients).getByRole('checkbox', { name: /Ground beef/ })).toHaveAttribute('aria-checked', 'false')
+    expect(localStorage.getItem('suppergrid:cook-progress:m1')).toBe(JSON.stringify({
+      revision: '2030-01-01T00:00:00Z',
+      ingredients: [],
+      steps: [],
+    }))
+  })
+
+  it('merges a new check with checklist progress saved by another tab', async () => {
+    const user = userEvent.setup()
+    mockApi(routes([mealSummary()], {
+      'GET /api/v1/meals/m1': () => ({ status: 200, body: mealDetail() }),
+    }))
+    renderApp('/meals/m1')
+
+    const steps = await screen.findByLabelText('Assembly and steps')
+    localStorage.setItem('suppergrid:cook-progress:m1', JSON.stringify({
+      revision: '2030-01-01T00:00:00Z',
+      ingredients: ['i1'],
+      steps: [],
+    }))
+    await user.click(within(steps).getByRole('checkbox', { name: /Taco beef/ }))
+
+    expect(localStorage.getItem('suppergrid:cook-progress:m1')).toBe(JSON.stringify({
+      revision: '2030-01-01T00:00:00Z',
+      ingredients: ['i1'],
+      steps: ['c1'],
+    }))
+  })
+
+  it('invalidates a stored checklist when the meal revision changes', async () => {
+    localStorage.setItem('suppergrid:cook-progress:m1', JSON.stringify({
+      revision: '2029-01-01T00:00:00Z',
+      ingredients: ['i1'],
+      steps: ['c1'],
+    }))
+    mockApi(routes([mealSummary()], {
+      'GET /api/v1/meals/m1': () => ({ status: 200, body: mealDetail() }),
+    }))
+    renderApp('/meals/m1')
+
+    const ingredients = await screen.findByLabelText('Ingredients')
+    expect(within(ingredients).getByRole('checkbox', { name: /Ground beef/ })).toHaveAttribute('aria-checked', 'false')
+    expect(within(screen.getByLabelText('Assembly and steps')).getByRole('checkbox', { name: /Taco beef/ })).toHaveAttribute('aria-checked', 'false')
+    expect(screen.queryByRole('button', { name: 'Reset checklist' })).not.toBeInTheDocument()
+    expect(localStorage.getItem('suppergrid:cook-progress:m1')).toBeNull()
+  })
+
+  it('preserves newer checklist progress while an older cached meal revision is visible', async () => {
+    const newerProgress = JSON.stringify({
+      revision: '2030-01-02T00:00:00Z',
+      ingredients: ['i1'],
+      steps: ['c1'],
+    })
+    localStorage.setItem('suppergrid:cook-progress:m1', newerProgress)
+    mockApi(routes([mealSummary()], {
+      'GET /api/v1/meals/m1': () => ({ status: 200, body: mealDetail() }),
+    }))
+    renderApp('/meals/m1')
+
+    const ingredients = await screen.findByLabelText('Ingredients')
+    expect(within(ingredients).getByRole('checkbox', { name: /Ground beef/ })).toHaveAttribute('aria-checked', 'false')
+    expect(localStorage.getItem('suppergrid:cook-progress:m1')).toBe(newerProgress)
   })
 
   it('hides internal planner briefs and writes the full recipe in one click', async () => {

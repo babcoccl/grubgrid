@@ -109,8 +109,8 @@ test.describe('Settings matrix — toggles, appliances & schedule', () => {
     // Footer sits above the feedback bar, and the feedback bar is the bottommost block of the card.
     expect(footerBox.y + footerBox.height).toBeLessThanOrEqual(feedbackBox.y + 1)
     expect(cardBox.y + cardBox.height - (feedbackBox.y + feedbackBox.height)).toBeLessThan(24)
-    // "Quiet": two short lines, not a full editor.
-    expect(footerBox.height).toBeLessThan(80)
+    // "Quiet": two short lines with 40px edit controls, not a full editor.
+    expect(footerBox.height).toBeLessThan(96)
 
     await nav(page, 'Settings').click()
     const toggle = defaults(page).getByRole('checkbox', { name: /Show Breakfast & School Lunch on This Week/ })

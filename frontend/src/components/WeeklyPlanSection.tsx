@@ -10,7 +10,7 @@ import {
   RefreshCw,
   Tag,
 } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { Link } from 'react-router'
 
 import { api, errorMessage, type Schemas } from '../api/client'
@@ -49,6 +49,23 @@ function pad(value: number) {
 
 function toDateInput(date: Date) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}
+
+function dateInputInTimeZone(date: Date, timeZone: string) {
+  try {
+    const parts = Object.fromEntries(
+      new Intl.DateTimeFormat('en-US', {
+        timeZone,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).formatToParts(date).map((part) => [part.type, part.value]),
+    )
+    if (parts.year && parts.month && parts.day) return `${parts.year}-${parts.month}-${parts.day}`
+  } catch {
+    // Invalid or unsupported stored time zones fall back to the device date.
+  }
+  return toDateInput(date)
 }
 
 function currentSunday() {
@@ -224,10 +241,10 @@ function RerollSplitButton({
   }
 
   return (
-    <div ref={rootRef} className="relative inline-flex">
+    <div ref={rootRef} className="relative inline-flex gap-2">
       <button
         type="button"
-        className="btn btn-secondary rounded-r-none border-r-0 px-2.5 py-1.5"
+        className="btn btn-secondary min-h-10 px-2.5 py-1.5"
         onClick={() => choose('any')}
         disabled={disabled}
       >
@@ -236,7 +253,7 @@ function RerollSplitButton({
       </button>
       <button
         type="button"
-        className="btn btn-secondary rounded-l-none px-1.5 py-1.5"
+        className="btn btn-secondary min-h-10 min-w-10 px-1.5 py-1.5"
         aria-label={`More reroll options for ${dayName}`}
         aria-haspopup="menu"
         aria-expanded={menuOpen}
@@ -256,7 +273,7 @@ function RerollSplitButton({
               key={option.mode}
               type="button"
               role="menuitem"
-              className="block w-full rounded-lg px-3 py-2 text-left text-sm text-stone-700 hover:bg-stone-100 focus-visible:bg-stone-100 focus-visible:outline-none dark:text-stone-200 dark:hover:bg-stone-800 dark:focus-visible:bg-stone-800"
+              className="flex min-h-11 w-full items-center rounded-lg px-3 py-2 text-left text-sm text-stone-700 hover:bg-stone-100 focus-visible:bg-stone-100 focus-visible:outline-none dark:text-stone-200 dark:hover:bg-stone-800 dark:focus-visible:bg-stone-800"
               onClick={() => choose(option.mode)}
             >
               {option.label}
@@ -266,7 +283,7 @@ function RerollSplitButton({
           <button
             type="button"
             role="menuitem"
-            className="block w-full rounded-lg px-3 py-2 text-left text-sm text-stone-700 hover:bg-stone-100 focus-visible:bg-stone-100 focus-visible:outline-none dark:text-stone-200 dark:hover:bg-stone-800 dark:focus-visible:bg-stone-800"
+            className="flex min-h-11 w-full items-center rounded-lg px-3 py-2 text-left text-sm text-stone-700 hover:bg-stone-100 focus-visible:bg-stone-100 focus-visible:outline-none dark:text-stone-200 dark:hover:bg-stone-800 dark:focus-visible:bg-stone-800"
             onClick={() => chooseAction('pick_saved')}
           >
             Pick a saved meal…
@@ -276,7 +293,7 @@ function RerollSplitButton({
               key={option.action}
               type="button"
               role="menuitem"
-              className="block w-full rounded-lg px-3 py-2 text-left text-sm text-stone-700 hover:bg-stone-100 focus-visible:bg-stone-100 focus-visible:outline-none dark:text-stone-200 dark:hover:bg-stone-800 dark:focus-visible:bg-stone-800"
+              className="flex min-h-11 w-full items-center rounded-lg px-3 py-2 text-left text-sm text-stone-700 hover:bg-stone-100 focus-visible:bg-stone-100 focus-visible:outline-none dark:text-stone-200 dark:hover:bg-stone-800 dark:focus-visible:bg-stone-800"
               onClick={() => chooseAction(option.action)}
             >
               {option.label}
@@ -344,8 +361,8 @@ const LUNCH_PRESETS = [
 
 function chipClass(active: boolean) {
   return active
-    ? 'rounded-full bg-emerald-600 px-2 py-0.5 text-xs font-semibold text-white'
-    : 'rounded-full bg-stone-200 px-2 py-0.5 text-xs font-semibold text-stone-600 dark:bg-stone-800 dark:text-stone-300'
+    ? 'inline-flex min-h-10 items-center rounded-full bg-emerald-600 px-3 py-1 text-xs font-semibold text-white'
+    : 'inline-flex min-h-10 items-center rounded-full bg-stone-200 px-3 py-1 text-xs font-semibold text-stone-600 dark:bg-stone-800 dark:text-stone-300'
 }
 
 function QuickOptionChips({
@@ -367,7 +384,7 @@ function QuickOptionChips({
   const presetKeys = new Set(presets.map((option) => option.toLowerCase()))
   const remembered = customOptions.filter((option) => !presetKeys.has(option.toLowerCase()))
   return (
-    <div className="flex flex-wrap gap-1">
+    <div className="flex flex-wrap gap-2">
       {presets.map((option) => (
         <button
           key={option}
@@ -410,7 +427,7 @@ function QuickOptionChips({
           <button
             type="button"
             aria-pressed={selectedKeys.has(option.toLowerCase())}
-            className="px-2 py-0.5"
+            className="inline-flex min-h-10 items-center px-3 py-1"
             disabled={disabled}
             onClick={() => onToggle(option)}
           >
@@ -451,6 +468,17 @@ function DayBreakfastLunchFooter({
   const [customInput, setCustomInput] = useState('')
   const [lunchNotes, setLunchNotes] = useState('')
   const [mealId, setMealId] = useState(slot.breakfast?.meal_id ?? '')
+  const breakfastEditorRef = useRef<HTMLDivElement>(null)
+  const lunchEditorRef = useRef<HTMLDivElement>(null)
+
+  const scrollEditorIntoView = (ref: RefObject<HTMLDivElement | null>) => {
+    window.requestAnimationFrame(() => {
+      const element = ref.current
+      if (element && typeof element.scrollIntoView === 'function') {
+        element.scrollIntoView({ block: 'nearest' })
+      }
+    })
+  }
 
   const showFooter = session?.household.show_breakfast_lunch_on_week ?? true
   const breakfast = slot.breakfast ?? null
@@ -547,6 +575,7 @@ function DayBreakfastLunchFooter({
   if (!showFooter) return null
 
   const openBreakfastEditor = () => {
+    const opening = !breakfastOpen
     setMode(breakfast?.mode ?? 'options')
     // Saves join picks with ', ' and custom options never contain commas (the
     // backend comma-splits them), so commas always separate top-level picks.
@@ -586,6 +615,7 @@ function DayBreakfastLunchFooter({
     setCustomInput('')
     setLunchEditor(null)
     setBreakfastOpen((open) => !open)
+    if (opening) scrollEditorIntoView(breakfastEditorRef)
   }
 
   const toggleOption = (option: string) => {
@@ -651,7 +681,7 @@ function DayBreakfastLunchFooter({
         )}
         <button
           type="button"
-          className="ml-auto -my-1 inline-flex min-h-8 min-w-8 shrink-0 items-center justify-center rounded p-0.5 text-stone-400 hover:text-emerald-700 dark:hover:text-emerald-400"
+          className="ml-auto -my-1 inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded p-0.5 text-stone-400 hover:text-emerald-700 dark:hover:text-emerald-400"
           aria-label={`Edit breakfast for ${DAY_NAMES[slot.day_of_week]}`}
           aria-expanded={breakfastOpen}
           disabled={disabled}
@@ -661,7 +691,7 @@ function DayBreakfastLunchFooter({
         </button>
       </div>
       {breakfastOpen && (
-        <div className="mt-2 space-y-2 rounded-lg border border-stone-200 bg-stone-50 p-2 dark:border-stone-700 dark:bg-stone-900/60">
+        <div ref={breakfastEditorRef} className="mt-2 space-y-2 rounded-lg border border-stone-200 bg-stone-50 p-2 dark:border-stone-700 dark:bg-stone-900/60">
           <QuickOptionChips
             presets={BREAKFAST_PRESETS}
             customOptions={customBreakfastOptions}
@@ -779,7 +809,7 @@ function DayBreakfastLunchFooter({
               <button
                 key={lunch.person_id ?? 'household'}
                 type="button"
-                className={`max-w-full min-w-0 rounded-full px-2 py-0.5 text-left text-xs font-semibold whitespace-normal [overflow-wrap:anywhere] ${
+                className={`max-w-full min-w-0 min-h-10 rounded-full px-3 py-1 text-left text-xs font-semibold whitespace-normal [overflow-wrap:anywhere] ${
                   lunchMode === 'off'
                     ? 'bg-stone-200 text-stone-500 dark:bg-stone-800 dark:text-stone-500'
                     : lunchMode === 'school_plus_snacks'
@@ -797,16 +827,18 @@ function DayBreakfastLunchFooter({
           })}
           <button
             type="button"
-            className="ml-auto -my-1 inline-flex min-h-8 min-w-8 items-center justify-center rounded p-0.5 text-stone-400 hover:text-emerald-700"
+            className="ml-auto -my-1 inline-flex min-h-10 min-w-10 items-center justify-center rounded p-0.5 text-stone-400 hover:text-emerald-700"
             aria-label={`Edit lunches for ${DAY_NAMES[slot.day_of_week]}`}
             aria-expanded={lunchEditor !== null}
             disabled={disabled}
             onClick={() => {
+              const opening = lunchEditor === null
               setBreakfastOpen(false)
               setLunchNotes(lunches[0]?.notes ?? '')
               setLunchEditor((current) =>
                 current === null ? (lunches[0]?.person_id ?? 'household') : null,
               )
+              if (opening) scrollEditorIntoView(lunchEditorRef)
             }}
           >
             ✎
@@ -822,19 +854,19 @@ function DayBreakfastLunchFooter({
           setLunchNotes((current) => (current.toLowerCase() === option.toLowerCase() ? '' : option))
         }
         return (
-          <div className="relative z-10 mt-2 space-y-2 rounded-lg border border-stone-200 bg-stone-50 p-2 dark:border-stone-700 dark:bg-stone-900/60">
+          <div ref={lunchEditorRef} className="relative z-10 mt-2 space-y-2 rounded-lg border border-stone-200 bg-stone-50 p-2 dark:border-stone-700 dark:bg-stone-900/60">
             {lunches.length > 1 && (
-              <div className="flex flex-wrap gap-1" role="tablist" aria-label="Choose child">
+              <div className="flex flex-wrap gap-2" role="tablist" aria-label="Choose child">
                 {lunches.map((lunch) => (
                   <button
                     key={lunch.person_id ?? 'household'}
                     type="button"
                     role="tab"
                     aria-selected={lunchEditor === (lunch.person_id ?? 'household')}
-                    className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
+                    className={`inline-flex min-h-10 items-center rounded-full px-3 py-1 text-sm font-semibold ${
                       lunchEditor === (lunch.person_id ?? 'household')
-                        ? 'bg-emerald-600 text-white'
-                        : 'bg-stone-200 dark:bg-stone-800'
+                        ? 'bg-emerald-600 text-white ring-2 ring-emerald-700/25'
+                        : 'bg-stone-200 text-stone-700 dark:bg-stone-800 dark:text-stone-300'
                     }`}
                     onClick={() => {
                       setLunchEditor(lunch.person_id ?? 'household')
@@ -851,7 +883,7 @@ function DayBreakfastLunchFooter({
                 <button
                   key={value}
                   type="button"
-                  className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
+                  className={`inline-flex min-h-10 items-center rounded-full px-3 py-1 text-xs font-semibold ${
                     activeLunch?.mode === value
                       ? 'bg-sky-600 text-white'
                       : 'bg-stone-200 dark:bg-stone-800'
@@ -883,7 +915,7 @@ function DayBreakfastLunchFooter({
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                className="btn btn-primary px-2 py-0.5 text-xs"
+                className="btn btn-primary min-h-10 px-3 py-1 text-xs"
                 disabled={saveLunch.isPending}
                 onClick={() =>
                   saveLunch.mutate({
@@ -893,7 +925,7 @@ function DayBreakfastLunchFooter({
                   })
                 }
               >
-                Save
+                Save {personName}&apos;s lunch
               </button>
             </div>
             {saveLunch.error && (
@@ -905,7 +937,7 @@ function DayBreakfastLunchFooter({
               className="inline-block text-xs font-semibold text-emerald-700 hover:underline dark:text-emerald-400"
               to="/staples?tab=routines"
             >
-              Manage weekly groceries →
+              Manage recurring lunch routines →
             </Link>
           </div>
         )
@@ -921,6 +953,7 @@ function DinnerSlotCard({
   disabled,
   rerolling,
   compact = false,
+  isTonight = false,
   onPatch,
   onReroll,
   onFeedbackSaved,
@@ -931,6 +964,7 @@ function DinnerSlotCard({
   disabled: boolean
   rerolling: boolean
   compact?: boolean
+  isTonight?: boolean
   onPatch: (slot: Slot, body: Schemas['SlotUpdateRequest']) => void
   onReroll: (slot: Slot, mode: RerollMode) => void
   onFeedbackSaved: () => void
@@ -1008,17 +1042,24 @@ function DinnerSlotCard({
     </select>
   )
 
-  const cardClass = planned
+  const cardClass = `${planned
     ? 'card flex h-full min-w-0 flex-col p-4'
     : compact
       ? 'flex h-full min-w-0 flex-col rounded-xl border border-dashed border-stone-300 bg-stone-50/80 p-3 dark:border-stone-700 dark:bg-stone-900/50'
-      : 'flex h-full min-w-0 flex-col rounded-2xl border border-dashed border-stone-300 bg-stone-50/80 p-4 dark:border-stone-700 dark:bg-stone-900/50'
+      : 'flex h-full min-w-0 flex-col rounded-2xl border border-dashed border-stone-300 bg-stone-50/80 p-4 dark:border-stone-700 dark:bg-stone-900/50'}${
+    isTonight ? ' scroll-mt-20 ring-2 ring-emerald-600/35' : ''
+  }`
 
   return (
-    <article className={cardClass} aria-label={`${dayName} dinner`}>
+    <article id={isTonight ? 'tonight-slot-card' : undefined} className={cardClass} aria-label={`${dayName} dinner`}>
       <div className="flex items-start justify-between gap-3">
         <DayBadge slot={slot} />
         <div className="flex items-center gap-1.5">
+          {isTonight && (
+            <span className="inline-flex items-center rounded-full bg-emerald-100 px-2 py-1 text-xs font-bold text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300">
+              Tonight
+            </span>
+          )}
           {total != null && (
           <span className="inline-flex items-center gap-1 rounded-full bg-stone-100 px-2 py-1 text-xs font-medium text-stone-700 dark:bg-stone-800 dark:text-stone-300">
             <Clock className="size-3" aria-hidden="true" />
@@ -1026,7 +1067,7 @@ function DinnerSlotCard({
           </span>
           )}
           {planned && meal?.status === 'candidate' && (
-            <button type="button" className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-xs text-emerald-800 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300" disabled={disabled || saveFavorite.isPending} onClick={() => saveFavorite.mutate()}>
+            <button type="button" className="inline-flex min-h-9 items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 text-xs text-emerald-800 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300" disabled={disabled || saveFavorite.isPending} onClick={() => saveFavorite.mutate()}>
               <Heart className="size-3" aria-hidden="true" /> + Favorite
             </button>
           )}
@@ -1280,6 +1321,8 @@ export function WeeklyPlanSection() {
   const handleDinnerDraftValidChange = useCallback((valid: boolean) => setDinnerDraftValid(valid), [])
   const [trackingGeneration, setTrackingGeneration] = useState(false)
   const [regenerateConfirmOpen, setRegenerateConfirmOpen] = useState(false)
+  const generationProgressRef = useRef<HTMLHeadingElement>(null)
+  const generationProgressWasVisible = useRef(false)
 
   const planQuery = useQuery({
     queryKey: ['meal-plan', 'current', weekStart ?? 'household-current'],
@@ -1406,6 +1449,17 @@ export function WeeklyPlanSection() {
     !generate.isError &&
     (generate.isPending || (generationPending > 0 && generationFailed === 0))
 
+  useEffect(() => {
+    if (showGenerationProgress && !generationProgressWasVisible.current) {
+      const target = generationProgressRef.current
+      if (target && typeof target.scrollIntoView === 'function') {
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      }
+      target?.focus()
+    }
+    generationProgressWasVisible.current = showGenerationProgress
+  }, [showGenerationProgress])
+
   const allergiesConfirmed = Boolean(session?.household.allergies_confirmed_at)
   const busy = generate.isPending || patchSlot.isPending || reroll.isPending
   const plannedDays = DAY_PRIORITY.filter((day) => dayTypes[day] === 'planned_meal')
@@ -1433,34 +1487,42 @@ export function WeeklyPlanSection() {
 
   const existingPlannedDinnerCount = (plan?.slots ?? []).filter((slot) => slot.slot_type === 'planned_meal').length
   const sortedSlots = [...(plan?.slots ?? [])].sort((a, b) => a.slot_date.localeCompare(b.slot_date))
+  const todayIso = dateInputInTimeZone(new Date(), session?.household.timezone ?? 'America/New_York')
+  const tonightSlot = sortedSlots.find((slot) => slot.slot_date === todayIso) ?? null
+  const scrollToTonight = () => {
+    const element = document.getElementById('tonight-slot-card')
+    if (element && typeof element.scrollIntoView === 'function') {
+      element.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }
+  }
   const skipSlots = sortedSlots.filter((slot) => slot.slot_type === 'skip')
   const allSkipped = sortedSlots.length > 0 && skipSlots.length === sortedSlots.length
   const mainSlots = allSkipped ? sortedSlots : sortedSlots.filter((slot) => slot.slot_type !== 'skip')
 
   return (
-    <section className="card" aria-labelledby="weekly-plan-heading">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <section className="card p-3.5 sm:p-5" aria-labelledby="weekly-plan-heading">
+      <div className="flex flex-wrap items-start justify-between gap-2 sm:gap-3">
         <div>
           <h2 id="weekly-plan-heading" className="flex items-center gap-2 text-lg font-semibold">
             <CalendarDays className="size-5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
             This Week&apos;s Dinners
           </h2>
-          <p className="muted mt-1 text-sm">Plan proven favorites and a few sale-inspired new ideas.</p>
+          <p className="muted mt-1 hidden text-sm sm:block">Plan proven favorites and a few sale-inspired new ideas.</p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button type="button" className="btn btn-secondary px-2.5 py-1.5" onClick={() => navigateWeeks(-1)} disabled={planQuery.isPending}>
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          <button type="button" aria-label="Prev Week" className="btn btn-secondary min-h-10 px-2 py-1 text-sm" onClick={() => navigateWeeks(-1)} disabled={planQuery.isPending}>
             <ChevronLeft className="size-4" aria-hidden="true" />
-            Prev Week
+            <span aria-hidden="true">Prev<span className="hidden sm:inline"> Week</span></span>
           </button>
           <span className="min-w-28 text-center text-sm font-medium">{formatWeekLabel(displayedWeekStart)}</span>
-          <button type="button" className="btn btn-secondary px-2.5 py-1.5" onClick={() => navigateWeeks(1)} disabled={planQuery.isPending}>
-            Next Week
+          <button type="button" aria-label="Next Week" className="btn btn-secondary min-h-10 px-2 py-1 text-sm" onClick={() => navigateWeeks(1)} disabled={planQuery.isPending}>
+            <span aria-hidden="true">Next<span className="hidden sm:inline"> Week</span></span>
             <ChevronRight className="size-4" aria-hidden="true" />
           </button>
         </div>
       </div>
 
-      <div className="mt-4 flex flex-wrap items-center gap-2">
+      <div className="mt-3 flex flex-wrap items-center gap-1.5 sm:mt-4 sm:gap-2">
         {!allergiesConfirmed ? (
           <div className="flex flex-wrap items-center gap-2">
             <button type="button" className="btn btn-primary" disabled>
@@ -1472,16 +1534,18 @@ export function WeeklyPlanSection() {
           </div>
         ) : plan ? (
           <>
-            <Link to={`/shopping?week_start=${displayedWeekStart}`} className="btn btn-primary">
-              View Shopping List
+            <Link to={`/shopping?week_start=${displayedWeekStart}`} aria-label="View Shopping List" className="btn btn-primary min-h-10 px-2.5 py-1.5 text-sm">
+              <span className="sm:hidden" aria-hidden="true">Shopping →</span>
+              <span className="hidden sm:inline" aria-hidden="true">View Shopping List</span>
             </Link>
             <button
               type="button"
-              className="btn btn-secondary"
+              aria-label="Regenerate Week"
+              className="btn btn-secondary min-h-10 px-2.5 py-1.5 text-sm"
               onClick={() => setRegenerateConfirmOpen(true)}
               disabled={busy || plannedDays.length === 0 || !dinnerDraftValid}
             >
-              Regenerate Week
+              <span aria-hidden="true">Regenerate<span className="hidden sm:inline"> Week</span></span>
             </button>
           </>
         ) : (
@@ -1494,11 +1558,21 @@ export function WeeklyPlanSection() {
             Plan My Week
           </button>
         )}
+        {tonightSlot && (
+          <button
+            type="button"
+            className="inline-flex min-h-10 max-w-full items-center truncate rounded-full bg-emerald-100 px-3 py-1.5 text-sm font-semibold text-emerald-800 hover:bg-emerald-200 dark:bg-emerald-950/70 dark:text-emerald-300 dark:hover:bg-emerald-900"
+            onClick={scrollToTonight}
+          >
+            {tonightSlot.meal ? `Tonight: ${tonightSlot.meal.title}` : 'Jump to Tonight'}
+          </button>
+        )}
         <Link
           to="/insights"
           className="btn min-h-10 px-2 py-1.5 text-sm font-semibold text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/40"
         >
-          View Taste Insights →
+          <span className="sm:hidden">Insights →</span>
+          <span className="hidden sm:inline">View Taste Insights →</span>
         </Link>
       </div>
 
@@ -1522,10 +1596,10 @@ export function WeeklyPlanSection() {
       )}
 
       {canCustomize && (
-        <div className="mt-4 rounded-lg border border-stone-200 dark:border-stone-800">
+        <div className="mt-3 rounded-lg border border-stone-200 dark:border-stone-800 sm:mt-4">
           <button
             type="button"
-            className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
+            className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left sm:gap-3 sm:px-4 sm:py-3"
             aria-label="Customize this week"
             aria-expanded={customizeOpen}
             onClick={() => {
@@ -1535,7 +1609,10 @@ export function WeeklyPlanSection() {
           >
             <span>
               <span className="text-sm font-semibold">Customize this week</span>
-              <span className="muted ml-2 text-xs">
+              <span className="muted ml-2 text-xs sm:hidden" aria-hidden="true">
+                {plannedDays.length} dinners
+              </span>
+              <span className="muted ml-2 hidden text-xs sm:inline">
                 {plannedDays.length} dinners · {Math.round(newMealRatio * 100)}% new{showHealthFocusSummary ? ` · ${healthFocusLabels[healthFocus]}` : ''} · Deals {useDeals ? 'on' : 'off'}
               </span>
             </span>
@@ -1661,13 +1738,13 @@ export function WeeklyPlanSection() {
       {planQuery.error && <p role="alert" className="error-banner mt-4">{planQuery.error.message}</p>}
 
       {showGenerationProgress ? (
-        <WeekGenerationProgress planning={generate.isPending} meals={generate.isPending ? [] : generationMeals} />
+        <WeekGenerationProgress ref={generationProgressRef} planning={generate.isPending} meals={generate.isPending ? [] : generationMeals} />
       ) : planQuery.isPending ? (
         <p className="muted mt-5">Loading this week…</p>
       ) : plan ? (
         <>
           <PrePrepStrip reminders={plan.pre_prep_reminders ?? []} />
-          <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <div className="mt-4 grid gap-3 sm:mt-5 sm:gap-4 md:grid-cols-2 xl:grid-cols-3">
             {mainSlots.map((slot) => (
               <DinnerSlotCard
                 key={slot.id}
@@ -1676,6 +1753,7 @@ export function WeeklyPlanSection() {
                 meals={mealsQuery.data ?? []}
                 disabled={busy}
                 rerolling={reroll.isPending && reroll.variables?.slot.id === slot.id}
+                isTonight={tonightSlot?.id === slot.id}
                 onPatch={(target, body) => { setTrackingGeneration(false); patchSlot.mutate({ slot: target, body }) }}
                 onReroll={(target, mode) => { setTrackingGeneration(false); reroll.mutate({ slot: target, mode }) }}
                 onFeedbackSaved={() => void invalidatePlan()}
@@ -1695,6 +1773,7 @@ export function WeeklyPlanSection() {
                     meals={mealsQuery.data ?? []}
                     disabled={busy}
                     rerolling={reroll.isPending && reroll.variables?.slot.id === slot.id}
+                    isTonight={tonightSlot?.id === slot.id}
                     onPatch={(target, body) => { setTrackingGeneration(false); patchSlot.mutate({ slot: target, body }) }}
                     onReroll={(target, mode) => { setTrackingGeneration(false); reroll.mutate({ slot: target, mode }) }}
                     onFeedbackSaved={() => void invalidatePlan()}

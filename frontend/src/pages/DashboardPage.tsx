@@ -74,11 +74,11 @@ export function DashboardPage() {
   const dealCount = deals.data?.deals.length ?? 0
 
   return (
-    <div className="space-y-6">
-      <header className="flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-4 sm:space-y-6">
+      <header className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">This Week</h1>
-          <p className="muted mt-1 text-sm">
+          <h1 className="text-xl font-semibold sm:text-2xl">This Week</h1>
+          <p className="muted mt-1 hidden text-sm sm:block">
             Welcome, {user.display_name} · {household.name}
           </p>
         </div>

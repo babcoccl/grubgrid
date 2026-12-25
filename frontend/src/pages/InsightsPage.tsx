@@ -178,7 +178,7 @@ function AddToWeekPicker({
         Add to This Week
       </button>
       {open && (
-        <span className="absolute right-0 z-10 mt-1 flex gap-1 rounded-lg border border-stone-200 bg-white p-2 shadow-lg dark:border-stone-700 dark:bg-stone-900">
+        <span className="absolute right-0 z-10 mt-1 grid w-56 grid-cols-4 gap-2 rounded-lg border border-stone-200 bg-white p-2 shadow-lg dark:border-stone-700 dark:bg-stone-900">
           {DAY_PICKER.map(({ label, dayOfWeek }) => {
             const slot = dinnerSlots.find((item) => item.day_of_week === dayOfWeek)
             // Only open days: never silently replace a planned dinner, leftovers, or eating out.
@@ -192,7 +192,7 @@ function AddToWeekPicker({
                 type="button"
                 disabled={!slot || !isOpen || mutation.isPending}
                 onClick={() => slot && mutation.mutate({ slotId: slot.id, day: dayOfWeek })}
-                className="btn rounded-md border border-stone-200 px-2 py-1 text-xs font-medium hover:border-emerald-400 hover:bg-emerald-50 disabled:opacity-40 dark:border-stone-700 dark:hover:bg-emerald-950/40"
+                className="btn min-h-10 rounded-md border border-stone-200 px-2 py-1 text-xs font-medium hover:border-emerald-400 hover:bg-emerald-50 disabled:opacity-40 dark:border-stone-700 dark:hover:bg-emerald-950/40"
               >
                 {label}
               </button>
@@ -246,7 +246,7 @@ export function InsightsPage() {
         <div
           role="group"
           aria-label="Lookback window"
-          className="flex rounded-full border border-stone-200 p-0.5 dark:border-stone-700"
+          className="flex gap-2 rounded-full border border-stone-200 p-1 dark:border-stone-700"
         >
           {WEEK_OPTIONS.map((option) => (
             <button
@@ -254,7 +254,7 @@ export function InsightsPage() {
               type="button"
               onClick={() => setWeeks(option)}
               aria-pressed={weeks === option}
-              className={`rounded-full px-3 py-1 text-xs font-semibold ${
+              className={`inline-flex min-h-10 items-center rounded-full px-3 py-1 text-xs font-semibold ${
                 weeks === option
                   ? 'bg-emerald-600 text-white'
                   : 'text-stone-600 hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-100'

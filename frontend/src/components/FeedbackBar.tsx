@@ -90,7 +90,7 @@ export function FeedbackBar({
             aria-label="Thumbs up"
             title="Loved it"
             aria-pressed={saved === 'loved'}
-            className={`inline-flex min-h-9 min-w-9 items-center justify-center rounded-full transition-colors ${
+            className={`inline-flex min-h-10 min-w-10 items-center justify-center rounded-full transition-colors ${
               saved === 'loved'
                 ? 'bg-emerald-600 text-white'
                 : 'bg-stone-100 text-stone-700 hover:bg-stone-200 dark:bg-stone-800 dark:text-stone-300 dark:hover:bg-stone-700'
@@ -105,7 +105,7 @@ export function FeedbackBar({
             aria-label="Thumbs down"
             title="Skip next time"
             aria-pressed={saved === 'skip_for_now' || saved === 'never_again'}
-            className={`inline-flex min-h-9 min-w-9 items-center justify-center rounded-full transition-colors ${
+            className={`inline-flex min-h-10 min-w-10 items-center justify-center rounded-full transition-colors ${
               saved === 'skip_for_now' || saved === 'never_again'
                 ? saved === 'never_again'
                   ? 'bg-red-600 text-white'

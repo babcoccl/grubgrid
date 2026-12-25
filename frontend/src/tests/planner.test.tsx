@@ -17,6 +17,13 @@ type MealSummary = Schemas['MealSummaryOut']
 const weekStart = '2030-01-06'
 const safeSafety: Schemas['AllergenAssessment'] = { status: 'safe', hits: [], detected_top9: [] }
 
+function localTodayIso() {
+  const today = new Date()
+  const month = String(today.getMonth() + 1).padStart(2, '0')
+  const day = String(today.getDate()).padStart(2, '0')
+  return `${today.getFullYear()}-${month}-${day}`
+}
+
 function session(allergiesConfirmed = true): Schemas['AuthSessionResponse'] {
   return {
     user: { id: 'u1', email: 'alex@example.com', display_name: 'Alex' },
@@ -225,6 +232,13 @@ describe('weekly meal planner', () => {
     expect(healthy).toHaveAttribute('aria-pressed', 'false')
     await user.click(healthy)
     expect(healthy).toHaveAttribute('aria-pressed', 'true')
+    const balancedPreset = screen.getByRole('button', { name: 'Balanced (50%)' })
+    expect(balancedPreset).toHaveAttribute('aria-pressed', 'false')
+    await user.click(balancedPreset)
+    expect(screen.getByText('50% — Balanced mix')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Favorites only (0%)' })).toHaveClass('min-h-9', 'px-2.5', 'text-xs')
+    expect(screen.getByRole('button', { name: 'All new (100%)' })).toBeInTheDocument()
+    expect(screen.getByLabelText('New meal ratio')).toHaveClass('h-11')
     fireEvent.change(screen.getByLabelText('New meal ratio'), { target: { value: '80' } })
     expect(screen.getByText('80% — Mostly new ideas')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Plan My Week' }))
@@ -286,13 +300,55 @@ describe('weekly meal planner', () => {
     expect(within(monday).getByText(/taco seasoning/)).toBeInTheDocument()
   })
 
+  it('highlights tonight and smoothly jumps to the tonight card', async () => {
+    const originalScrollIntoView = window.HTMLElement.prototype.scrollIntoView
+    const scrollIntoView = vi.fn()
+    window.HTMLElement.prototype.scrollIntoView = scrollIntoView
+    try {
+      const plan = makePlan()
+      plan.slots[1]!.slot_date = localTodayIso()
+      mockApi(baseRoutes(plan))
+      renderApp()
+
+      const monday = await screen.findByRole('article', { name: 'Monday dinner' })
+      expect(monday).toHaveAttribute('id', 'tonight-slot-card')
+      expect(monday).toHaveClass('ring-2', 'ring-emerald-600/35', 'scroll-mt-20')
+      expect(within(monday).getByText('Tonight')).toHaveClass('bg-emerald-100', 'text-emerald-800')
+      const jump = screen.getByRole('button', { name: 'Tonight: Taco Night' })
+      expect(jump).toHaveClass('min-h-10')
+      fireEvent.click(jump)
+      expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' })
+    } finally {
+      window.HTMLElement.prototype.scrollIntoView = originalScrollIntoView
+    }
+  })
+
+  it('selects Tonight using the household timezone instead of the device date', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2030-01-08T02:00:00Z'))
+    try {
+      mockApi(baseRoutes(makePlan()))
+      renderApp()
+
+      expect(await screen.findByRole('article', { name: 'Monday dinner' })).toHaveAttribute('id', 'tonight-slot-card')
+      expect(screen.getByRole('article', { name: 'Tuesday dinner' })).not.toHaveAttribute('id', 'tonight-slot-card')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('keeps draft dinner cards clean with Edit Night removed', async () => {
     const user = userEvent.setup()
     mockApi(baseRoutes(makePlan()))
     renderApp()
 
     const monday = await screen.findByRole('article', { name: 'Monday dinner' })
-    expect(within(monday).getByRole('button', { name: 'Reroll' })).toBeInTheDocument()
+    const reroll = within(monday).getByRole('button', { name: 'Reroll' })
+    const moreReroll = within(monday).getByRole('button', { name: 'More reroll options for Monday' })
+    expect(reroll).toHaveClass('min-h-10')
+    expect(moreReroll).toHaveClass('min-h-10', 'min-w-10')
+    expect(reroll.parentElement).toHaveClass('gap-2')
+    expect(reroll.parentElement).toContainElement(moreReroll)
     expect(within(monday).queryByRole('button', { name: 'Edit Night' })).not.toBeInTheDocument()
     expect(within(monday).queryByLabelText('Pick a saved meal for Monday')).not.toBeInTheDocument()
     expect(within(monday).queryByLabelText('Kid Fork note')).not.toBeInTheDocument()
@@ -533,6 +589,27 @@ describe('weekly meal planner', () => {
     finishGenerate()
     // generated plan still has a pending recipe, so the progress view stays until enrichment finishes
     expect(await screen.findByText('Sheet Pan Chicken')).toBeInTheDocument()
+  })
+
+  it('scrolls and focuses generation progress when planning starts', async () => {
+    const originalScrollIntoView = window.HTMLElement.prototype.scrollIntoView
+    const scrollIntoView = vi.fn()
+    window.HTMLElement.prototype.scrollIntoView = scrollIntoView
+    try {
+      const user = userEvent.setup()
+      mockApi({
+        ...baseRoutes(null),
+        'POST /api/v1/meal-plans/generate': () => new Promise<HandlerResult>(() => undefined),
+      })
+      renderApp()
+
+      await user.click(await screen.findByRole('button', { name: 'Plan My Week' }))
+      expect(await screen.findByRole('status', { name: 'Planning this week' })).toBeInTheDocument()
+      expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' })
+      expect(screen.getByRole('heading', { name: 'Planning this week' })).toHaveFocus()
+    } finally {
+      window.HTMLElement.prototype.scrollIntoView = originalScrollIntoView
+    }
   })
 
   it('keeps first generation disabled until a saved-week lookup finishes', async () => {

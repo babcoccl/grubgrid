@@ -68,6 +68,26 @@ test.describe('This Week', () => {
     await expect(page.getByRole('button', { name: 'Regenerate Week' })).toBeVisible()
   })
 
+  test('@mobile UX6-D first dinner starts near the fold and Tonight is one tap away', async ({ page }) => {
+    await seedHousehold(page)
+    await seedFavorites(page)
+    await planWeek(page)
+    await page.reload()
+
+    const dinnerCards = dinners(page).getByRole('article').filter({ has: page.getByRole('button', { name: 'Reroll', exact: true }) })
+    await expect(dinnerCards).toHaveCount(5)
+    const firstTop = await dinnerCards.first().evaluate((element) => element.getBoundingClientRect().top + window.scrollY)
+    expect(firstTop).toBeLessThan(700)
+
+    const tonight = page.locator('#tonight-slot-card')
+    await expect(tonight).toHaveCount(1)
+    await expect(tonight.getByText('Tonight', { exact: true })).toBeVisible()
+    const jump = dinners(page).getByRole('button', { name: /^(Tonight:|Jump to Tonight)/ })
+    await expect(jump).toBeVisible()
+    await jump.click()
+    await expect(tonight).toBeInViewport()
+  })
+
   test('+ Favorite pill sits in the header of a New Idea card and upgrades it to Favorite', async ({ page }) => {
     await seedHousehold(page, { settings: { default_new_meal_ratio: 0.2 } })
     await seedFavorites(page)
@@ -81,9 +101,10 @@ test.describe('This Week', () => {
     const title = idea.getByRole('link').first()
     const pillBox = (await pill.boundingBox())!
     const titleBox = (await title.boundingBox())!
-    // Compact and above the title, i.e. in the card's top header row.
+    // Touch-sized but still in the card's top header row.
     expect(pillBox.y + pillBox.height).toBeLessThanOrEqual(titleBox.y + 1)
-    expect(pillBox.height).toBeLessThan(32)
+    expect(pillBox.height).toBeGreaterThanOrEqual(36)
+    expect(pillBox.height).toBeLessThan(44)
     const name = (await title.textContent())!
 
     await pill.click()
@@ -225,12 +246,12 @@ test.describe('This Week', () => {
     await expect(monday.getByLabel('Lunch item role')).toHaveCount(0)
     // Curated chip select + save (single child: no tab row needed).
     await monday.getByRole('button', { name: 'Sandwiches', exact: true }).click()
-    await monday.getByRole('button', { name: 'Save', exact: true }).click()
+    await monday.getByRole('button', { name: "Save Emma's lunch", exact: true }).click()
     await expect(monday.getByRole('button', { name: /Emma: Pack · Sandwiches/ })).toBeVisible()
 
     // Custom lunch option is remembered and appears as a chip on another day.
     await monday.getByLabel('Lunch option').fill('Thermos pasta')
-    await monday.getByRole('button', { name: 'Save', exact: true }).click()
+    await monday.getByRole('button', { name: "Save Emma's lunch", exact: true }).click()
     await expect(monday.getByRole('button', { name: /Emma: Pack · Thermos pasta/ })).toBeVisible()
     const tuesday = night(page, 'Tuesday')
     await tuesday.getByRole('button', { name: 'Edit lunches for Tuesday' }).click()
@@ -347,7 +368,7 @@ test.describe('Meals library & Meal Detail', () => {
     const ingredients = page.getByRole('region', { name: 'Ingredients' })
     await expect(ingredients.getByRole('listitem')).toHaveCount(2)
     await expect(ingredients.getByRole('listitem').first()).toContainText('ground beef')
-    await expect(ingredients.getByRole('checkbox')).toHaveCount(0)
+    await expect(ingredients.getByRole('checkbox')).toHaveCount(2)
     await expect(ingredients.getByText(/Meat & Seafood|Pantry/)).toHaveCount(0)
 
     // Photo or clean icon fallback — never a broken image.
@@ -378,7 +399,7 @@ test.describe('Meals library & Meal Detail', () => {
     await expect(page.getByRole('link', { name: 'Back to Meals' })).toBeVisible()
   })
 
-  test('@mobile UX6-C failed cached photo stays in flow without overlapping a long title', async ({ page }) => {
+  test('@mobile UX6-D failed cached photo stays in flow below the jump pill without overlapping a long title', async ({ page }) => {
     await seedHousehold(page)
     const title = 'UnbrokenFamilyDinnerTitleWithNoSpacesAtAll'
     const meal = await addMeal(page, title, ['superlongunbrokeningredientname'])
@@ -417,13 +438,13 @@ test.describe('Meals library & Meal Detail', () => {
           controls: [...fallback.querySelectorAll('button, label')].map(rect),
           title: rect(title),
           viewportWidth: window.innerWidth,
-          fallbackBeforeTitle: Boolean(fallback.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING),
+          titleBeforeFallback: Boolean(title.compareDocumentPosition(fallback) & Node.DOCUMENT_POSITION_FOLLOWING),
           titleOverflows: title.scrollWidth > title.clientWidth + 1,
         }
       })
       expect(geometry, `missing photo fallback geometry at ${width}px`).not.toBeNull()
       if (!geometry) continue
-      expect(geometry.fallbackBeforeTitle).toBe(true)
+      expect(geometry.titleBeforeFallback).toBe(true)
       expect(geometry.frame.right).toBeLessThanOrEqual(geometry.viewportWidth)
       expect(geometry.titleOverflows).toBe(false)
       expect(geometry.caption.top).toBeGreaterThanOrEqual(geometry.frame.top)
@@ -431,7 +452,7 @@ test.describe('Meals library & Meal Detail', () => {
       for (const control of geometry.controls) {
         expect(control.height).toBeGreaterThanOrEqual(40)
         expect(control.bottom).toBeLessThanOrEqual(geometry.frame.bottom + 0.5)
-        expect(control.bottom, `photo control overlaps title at ${width}px`).toBeLessThanOrEqual(geometry.title.top + 0.5)
+        expect(control.top, `photo control overlaps title at ${width}px`).toBeGreaterThanOrEqual(geometry.title.bottom - 0.5)
       }
     }
   })

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 
@@ -186,7 +186,7 @@ describe('UX2-B standardized meal cards', () => {
     await user.click(screen.getByRole('button', { name: /^Edit$/ }))
     expect(await screen.findByTestId('in-place-meal-editor')).toBeInTheDocument()
     expect(await screen.findByLabelText('Kid Variation Notes')).toBeInTheDocument()
-    expect(screen.getByText('Build your family rotation')).toBeInTheDocument()
+    expect(screen.getByText('Add a meal')).toBeInTheDocument()
 
     // Cancel collapses back to the card
     await user.click(screen.getAllByRole('button', { name: 'Cancel' })[0]!)
@@ -229,14 +229,14 @@ describe('UX2-B meal detail page', () => {
     }, authSession)
   }
 
-  it('renders ingredients as a compact plain-text list with zero checkboxes and zero category pills', async () => {
+  it('renders ingredients as a compact checkable plain-text list with zero category pills', async () => {
     mockApi(detailRoutes())
     renderApp('/meals/m1')
 
     expect(await screen.findByText('1.5 lb Ground beef')).toBeInTheDocument()
     expect(screen.getByText('1 head Broccoli (optional, kid fork)')).toBeInTheDocument()
     const ingredientsSection = document.querySelector('section[aria-label="Ingredients"]')!
-    expect(ingredientsSection.querySelectorAll('input[type="checkbox"]')).toHaveLength(0)
+    expect(within(ingredientsSection as HTMLElement).getAllByRole('checkbox')).toHaveLength(2)
     expect(ingredientsSection.textContent).not.toMatch(/\bMeat\b/)
     expect(ingredientsSection.textContent).not.toMatch(/\bProduce\b/)
     // No origin pill in the header, but status pill may remain

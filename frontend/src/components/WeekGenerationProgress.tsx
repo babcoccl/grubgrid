@@ -1,4 +1,5 @@
 import { Check, CircleAlert, LoaderCircle } from 'lucide-react'
+import type { Ref } from 'react'
 
 export type GenerationMeal = {
   id: string
@@ -11,9 +12,10 @@ type StageStatus = 'waiting' | 'active' | 'done' | 'failed'
 type Props = {
   planning: boolean
   meals: GenerationMeal[]
+  ref?: Ref<HTMLHeadingElement>
 }
 
-export function WeekGenerationProgress({ planning, meals }: Props) {
+export function WeekGenerationProgress({ planning, meals, ref }: Props) {
   const pending = meals.filter((meal) => meal.status === 'pending').length
   const failed = meals.filter((meal) => meal.status === 'failed').length
   const ready = meals.length - pending - failed
@@ -56,7 +58,7 @@ export function WeekGenerationProgress({ planning, meals }: Props) {
           <div className="mx-auto mb-3 flex size-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
             <LoaderCircle className="size-7 motion-safe:animate-spin" aria-hidden="true" />
           </div>
-          <h3 className="text-xl font-semibold">Planning this week</h3>
+          <h3 ref={ref} tabIndex={-1} className="scroll-mt-20 text-xl font-semibold outline-none">Planning this week</h3>
           <p className="muted mt-1 text-sm">Getting your dinners and recipes ready.</p>
         </div>
 

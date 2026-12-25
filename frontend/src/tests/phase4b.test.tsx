@@ -240,7 +240,7 @@ describe('phase 4b meal photography', () => {
     )
   })
 
-  it('UX6-C: renders an in-flow photo fallback after the cached image fails', async () => {
+  it('UX6-D: renders an in-flow photo fallback after the cached image fails', async () => {
     const detail = mealDetail({
       image_url: '/api/v1/meals/meal-tacos/image?v=broken',
       image_source: 'recipe_reference',
@@ -263,7 +263,9 @@ describe('phase 4b meal photography', () => {
     expect(screen.getByLabelText('Upload photo')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Remove photo' })).toHaveClass('min-h-10')
     const title = screen.getByRole('heading', { name: 'Taco Night', level: 1 })
-    expect(caption.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(title.compareDocumentPosition(caption) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const jump = screen.getByRole('button', { name: 'Jump to Ingredients & Steps' })
+    expect(jump.compareDocumentPosition(caption) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('renders Photo · domain attribution for recipe_source photos on This Week cards', async () => {
