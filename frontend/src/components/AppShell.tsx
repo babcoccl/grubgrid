@@ -52,9 +52,11 @@ export function AppShell() {
 
   const interceptNavigationClick = (event: MouseEvent<HTMLElement>) => {
     if (!dirtySections.length) return
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     const anchor = (event.target as HTMLElement).closest<HTMLAnchorElement>('a[href]')
     const href = anchor?.getAttribute('href')
     if (!anchor || !href?.startsWith('/')) return
+    if (anchor.target && anchor.target !== '_self') return
     if (href === `${location.pathname}${location.search}${location.hash}`) return
     event.preventDefault()
     event.stopPropagation()

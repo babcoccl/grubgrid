@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 
@@ -167,6 +167,19 @@ describe('UX6-E settings navigation and unsaved changes', () => {
     await user.click(screen.getByRole('link', { name: 'View Kitchen Insights' }))
 
     expect(await screen.findByRole('dialog', { name: 'Leave without saving?' })).toBeInTheDocument()
+    expect(screen.getByLabelText('ZIP code')).toHaveValue('04101')
+  })
+
+  it('allows modified clicks to open internal links outside the current tab', async () => {
+    const user = userEvent.setup()
+    mockSettingsApi()
+    renderSettings()
+
+    await dirtyZip(user)
+    fireEvent.click(screen.getByRole('link', { name: 'View Kitchen Insights' }), { button: 0, ctrlKey: true })
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Settings' })).toBeInTheDocument()
     expect(screen.getByLabelText('ZIP code')).toHaveValue('04101')
   })
 
