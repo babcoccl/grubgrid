@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react'
 
 import { api, errorMessage, type Schemas } from '../api/client'
 import { titleCase } from '../lib/mealVisuals'
+import { parseOptionalWholeMinutes } from '../utils/numberValidation'
 
 type Meal = Schemas['MealDetailOut']
 type ComponentRole = NonNullable<Schemas['MealComponentIn']['role']>
@@ -59,6 +60,12 @@ const csv = (value: unknown) =>
     : ''
 const tagsFromCsv = (value: string) =>
   value.split(',').map((item) => item.trim().toLowerCase()).filter(Boolean)
+
+function optionalWholeMinutes(value: string): number | null {
+  const parsed = parseOptionalWholeMinutes(value)
+  if (!parsed.ok) throw new Error(parsed.error)
+  return parsed.value
+}
 
 function parseQuantity(value: string): number | null {
   const trimmed = value.trim()
@@ -140,8 +147,8 @@ function updatePayloadFromForm(form: MealForm) {
     source_type: form.source_type,
     source_url: form.source_url || null,
     raw_input: form.raw_input || null,
-    prep_minutes: form.prep_minutes ? Number(form.prep_minutes) : null,
-    cook_minutes: form.cook_minutes ? Number(form.cook_minutes) : null,
+    prep_minutes: optionalWholeMinutes(form.prep_minutes),
+    cook_minutes: optionalWholeMinutes(form.cook_minutes),
     pre_prep_notes: form.pre_prep_notes || null,
     kid_variation_notes: form.kid_variation_notes || null,
     status: form.status,
@@ -257,8 +264,12 @@ export function MealEditor({
     setForm({ ...form, ingredients: form.ingredients.map((item, i) => (i === index ? { ...item, ...patch } : item)) })
   }
 
+  const prepMinutesValidation = parseOptionalWholeMinutes(form.prep_minutes)
+  const cookMinutesValidation = parseOptionalWholeMinutes(form.cook_minutes)
+
   const onSubmit = (event: FormEvent) => {
     event.preventDefault()
+    if (!prepMinutesValidation.ok || !cookMinutesValidation.ok) return
     try {
       updatePayloadFromForm(form)
     } catch (error) {
@@ -297,10 +308,34 @@ export function MealEditor({
             <textarea className="input mt-1" rows={3} value={form.raw_input} onChange={(e) => setForm({ ...form, raw_input: e.target.value })} />
           </label>
           <label className="label">Prep Minutes
-            <input className="input mt-1" inputMode="numeric" value={form.prep_minutes} onChange={(e) => setForm({ ...form, prep_minutes: e.target.value })} />
+            <input
+              className="input mt-1"
+              inputMode="numeric"
+              aria-invalid={!prepMinutesValidation.ok}
+              aria-describedby={!prepMinutesValidation.ok ? 'prep-minutes-error' : undefined}
+              value={form.prep_minutes}
+              onChange={(e) => setForm({ ...form, prep_minutes: e.target.value })}
+            />
+            {!prepMinutesValidation.ok && (
+              <span id="prep-minutes-error" role="alert" className="mt-1 block text-sm text-red-700 dark:text-red-300">
+                {prepMinutesValidation.error}
+              </span>
+            )}
           </label>
           <label className="label">Cook Minutes
-            <input className="input mt-1" inputMode="numeric" value={form.cook_minutes} onChange={(e) => setForm({ ...form, cook_minutes: e.target.value })} />
+            <input
+              className="input mt-1"
+              inputMode="numeric"
+              aria-invalid={!cookMinutesValidation.ok}
+              aria-describedby={!cookMinutesValidation.ok ? 'cook-minutes-error' : undefined}
+              value={form.cook_minutes}
+              onChange={(e) => setForm({ ...form, cook_minutes: e.target.value })}
+            />
+            {!cookMinutesValidation.ok && (
+              <span id="cook-minutes-error" role="alert" className="mt-1 block text-sm text-red-700 dark:text-red-300">
+                {cookMinutesValidation.error}
+              </span>
+            )}
           </label>
           <label className="label sm:col-span-2">Pre-Prep Notes
             <textarea className="input mt-1" rows={2} value={form.pre_prep_notes} onChange={(e) => setForm({ ...form, pre_prep_notes: e.target.value })} />

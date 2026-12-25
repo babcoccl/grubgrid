@@ -130,7 +130,7 @@ test.describe('Settings matrix — toggles, appliances & schedule', () => {
   })
 
   test('appliances + weekly schedule drive leftovers, schedule chip and planner warnings', async ({ page }) => {
-    await seedHousehold(page, { settings: { appliances: ['oven', 'stovetop', 'instant_pot'] } })
+    await seedHousehold(page, { settings: { appliances: ['oven', 'stovetop', 'instant_pot'], default_new_meal_ratio: 0 } })
     for (const title of ['Instant Pot Chili', 'Instant Pot Carnitas', 'Instant Pot Risotto', 'Instant Pot Stew', 'Instant Pot Curry', 'Instant Pot Ribs']) {
       await addMeal(page, title, ['onion', 'stock'], { prep_minutes: 20, cook_minutes: 40, tags: { cooking_methods: ['instant pot'] } })
     }
@@ -187,7 +187,7 @@ test.describe('Settings matrix — toggles, appliances & schedule', () => {
     await expect(page.getByRole('button', { name: 'Customize this week' })).toContainText('5 dinners')
 
     await page.goto('/settings')
-    const count = defaults(page).getByLabel('Dinners per week (1–7)')
+    const count = defaults(page).getByRole('textbox', { name: 'Dinners per week (1–7)' })
     await expect(count).toHaveValue('5')
     await count.fill('3')
     const ratio = defaults(page).getByLabel('New meal ratio')

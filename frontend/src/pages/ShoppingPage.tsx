@@ -19,6 +19,7 @@ import { CategoryIcon } from '../components/CategoryBadge'
 import { StoreCapabilityBadge } from '../components/StoreCapabilityBadge'
 import { StoreEmblem } from '../components/StoreEmblem'
 import { CATEGORY_ORDER, categoryLabel } from '../lib/categories'
+import { parseOptionalQuantity } from '../utils/numberValidation'
 
 type Item = Schemas['ShoppingListItemOut']
 
@@ -507,13 +508,18 @@ export function ShoppingPage() {
     onSuccess: invalidate,
   })
 
+  const newQuantityValidation = parseOptionalQuantity(newQuantity, {
+    allowFractions: true,
+    allowZero: false,
+  })
+
   const addItem = useMutation({
     mutationFn: async () => {
       if (!shoppingList) throw new Error('Build the list first.')
-      const quantity = newQuantity.trim() ? Number(newQuantity) : null
+      if (!newQuantityValidation.ok) throw new Error(newQuantityValidation.error)
       const body: Schemas['ShoppingItemCreateRequest'] = {
         display_name: newName.trim(),
-        quantity: quantity !== null && Number.isFinite(quantity) ? quantity : null,
+        quantity: newQuantityValidation.value,
         unit: newUnit.trim() || null,
         category: newCategory,
         store_id: newStoreId || null,
@@ -779,7 +785,7 @@ export function ShoppingPage() {
               className="flex flex-wrap items-center gap-2"
               onSubmit={(event) => {
                 event.preventDefault()
-                if (newName.trim()) addItem.mutate()
+                if (newName.trim() && newQuantityValidation.ok) addItem.mutate()
               }}
             >
               <input
@@ -793,6 +799,9 @@ export function ShoppingPage() {
                 className="input w-20"
                 placeholder="Qty"
                 aria-label="Quantity"
+                inputMode="decimal"
+                aria-invalid={!newQuantityValidation.ok}
+                aria-describedby={!newQuantityValidation.ok ? 'shopping-quantity-error' : undefined}
                 value={newQuantity}
                 onChange={(event) => setNewQuantity(event.target.value)}
               />
@@ -828,10 +837,15 @@ export function ShoppingPage() {
                   </option>
                 ))}
               </select>
-              <button type="submit" className="btn btn-primary" disabled={addItem.isPending || !newName.trim()}>
+              <button type="submit" className="btn btn-primary" disabled={addItem.isPending || !newName.trim() || !newQuantityValidation.ok}>
                 Add Item
               </button>
             </form>
+            {!newQuantityValidation.ok && (
+              <p id="shopping-quantity-error" role="alert" className="mt-2 text-sm text-red-700 dark:text-red-300">
+                {newQuantityValidation.error}
+              </p>
+            )}
           </section>
 
           {storeGroups.map((group) => {
