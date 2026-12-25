@@ -1323,6 +1323,34 @@ describe('UX6-E onboarding draft recovery', () => {
     expect(screen.queryByText('Emma')).not.toBeInTheDocument()
   })
 
+  it('preserves allergy edits made while the resumed roster is loading', async () => {
+    const user = userEvent.setup()
+    const { routes } = onboardingApi(baseSession(null))
+    let resolvePeople: (result: HandlerResult) => void = () => {}
+    routes['GET /api/v1/households/people'] = () => new Promise((resolve) => {
+      resolvePeople = resolve
+    })
+    mockApi(routes)
+    window.sessionStorage.setItem('suppergrid:onboarding-draft:h1', JSON.stringify({
+      step: 2,
+      allergies: {
+        members: [{ id: 'p1', wizard_key: 'p1', linked_user_id: null, name: 'Alex', role: 'adult', allergies: [], block_household_plan: false, likes: [], dislikes: [] }],
+        likesText: {},
+        dislikesText: {},
+        customAllergies: {},
+        kitchenAllergies: '',
+        notes: '',
+      },
+    }))
+    renderApp('/onboarding')
+
+    await user.click(await screen.findByRole('button', { name: 'Alex allergy peanuts' }))
+    expect(screen.getByRole('button', { name: 'Alex allergy peanuts' })).toHaveAttribute('aria-pressed', 'true')
+    resolvePeople({ status: 200, body: [personOut('p1', 'Alex')] })
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Alex allergy peanuts' })).toHaveAttribute('aria-pressed', 'true'))
+  })
+
   it('does not persist an empty pre-hydration household draft when leaving the wizard', async () => {
     const { routes } = onboardingApi(baseSession(null))
     let peopleCalls = 0

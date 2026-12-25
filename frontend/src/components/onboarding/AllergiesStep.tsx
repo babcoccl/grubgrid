@@ -43,21 +43,23 @@ export function AllergiesStep({ onBack, onDone }: { onBack: () => void; onDone: 
   useEffect(() => {
     if (hydrated.current || !peopleQuery.data) return
     const active = peopleQuery.data.filter((person) => person.is_active).map(personFromApi)
-    const draftById = new Map((initialDraft?.members ?? []).flatMap((person) => (person.id ? [[person.id, person] as const] : [])))
     const serverLikes = Object.fromEntries(active.map((person, index) => [personKey(person, index), person.likes.join(', ')]))
     const serverDislikes = Object.fromEntries(active.map((person, index) => [personKey(person, index), person.dislikes.join(', ')]))
-    setMembers(active.map((person) => {
-      const draft = person.id ? draftById.get(person.id) : undefined
-      return draft
-        ? {
-            ...person,
-            allergies: draft.allergies,
-            block_household_plan: draft.block_household_plan,
-            likes: draft.likes,
-            dislikes: draft.dislikes,
-          }
-        : person
-    }))
+    setMembers((current) => {
+      const currentById = new Map(current.flatMap((person) => (person.id ? [[person.id, person] as const] : [])))
+      return active.map((person) => {
+        const local = person.id ? currentById.get(person.id) : undefined
+        return local
+          ? {
+              ...person,
+              allergies: local.allergies,
+              block_household_plan: local.block_household_plan,
+              likes: local.likes,
+              dislikes: local.dislikes,
+            }
+          : person
+      })
+    })
     setLikesText((current) => ({ ...serverLikes, ...current }))
     setDislikesText((current) => ({ ...serverDislikes, ...current }))
     hydrated.current = true
