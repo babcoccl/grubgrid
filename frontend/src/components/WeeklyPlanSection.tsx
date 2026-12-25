@@ -1498,7 +1498,10 @@ export function WeeklyPlanSection() {
             className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
             aria-label="Customize this week"
             aria-expanded={customizeOpen}
-            onClick={() => setCustomizeOpen((value) => !value)}
+            onClick={() => {
+              setCustomizeOpen((value) => !value)
+              setDinnerDraftValid(true)
+            }}
           >
             <span>
               <span className="text-sm font-semibold">Customize this week</span>
