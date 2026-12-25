@@ -202,14 +202,17 @@ describe('ux4a card hierarchy and resilience', () => {
     expect(within(monday).queryByLabelText('Lunch item role')).not.toBeInTheDocument()
 
     await user.click(within(monday).getByRole('button', { name: 'Edit lunches for Monday' }))
-    await user.click(within(monday).getByRole('tab', { name: 'Emma' }))
+    const emmaTab = within(monday).getByRole('tab', { name: 'Emma' })
+    expect(emmaTab).toHaveClass('min-h-10', 'px-3', 'text-sm')
+    await user.click(emmaTab)
     // Curated chip + remembered custom chip are both offered
     await user.click(within(monday).getByRole('button', { name: 'Sandwiches' }))
     expect(within(monday).getByRole('button', { name: 'Thermos pasta' })).toBeInTheDocument()
     // Custom typed option wins over the chip when saved
     await user.clear(within(monday).getByLabelText('Lunch option'))
     await user.type(within(monday).getByLabelText('Lunch option'), 'Thermos pasta')
-    await user.click(within(monday).getByRole('button', { name: 'Save' }))
+    expect(within(monday).getByRole('link', { name: 'Manage recurring lunch routines →' })).toHaveAttribute('href', '/staples?tab=routines')
+    await user.click(within(monday).getByRole('button', { name: "Save Emma's lunch" }))
 
     await waitFor(() =>
       expect(
@@ -221,7 +224,6 @@ describe('ux4a card hierarchy and resilience', () => {
         ),
       ).toBe(true),
     )
-    expect(within(monday).getByRole('link', { name: 'Manage weekly groceries →' })).toBeInTheDocument()
   })
 
   it('forgets a remembered custom lunch option via its × button', async () => {

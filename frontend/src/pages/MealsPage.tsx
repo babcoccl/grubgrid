@@ -340,6 +340,7 @@ export function MealsPage() {
   const [kidForkOnly, setKidForkOnly] = useState(false)
   const [editingMealId, setEditingMealId] = useState<string | null>(null)
   const [photoStatus, setPhotoStatus] = useState<string | null>(null)
+  const [showExamples, setShowExamples] = useState(false)
 
   const mealsQuery = useQuery({
     queryKey: ['meals', search, statusFilter, sourceFilter, kidForkOnly],
@@ -434,81 +435,108 @@ export function MealsPage() {
   const failedCount = meals.filter((meal) => meal.enrichment_status === 'failed').length
   const legacyStockCount = meals.filter((meal) => meal.image_source === 'pixabay').length
   const missingPhotoCount = meals.filter((meal) => !meal.image_url).length
+  const hasLibraryMeals = mealsQuery.isSuccess ? meals.length > 0 : undefined
+
+  const examplesGrid = (
+    <div className="grid min-w-0 gap-2 sm:grid-cols-3">
+      {INTAKE_EXAMPLES.map((item) => (
+        <button
+          key={item.label}
+          type="button"
+          className="w-full min-w-0 overflow-hidden rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-left transition-colors hover:border-emerald-300 hover:bg-emerald-50/60 dark:border-stone-700 dark:bg-stone-950/40 dark:hover:border-emerald-800 dark:hover:bg-emerald-950/25"
+          onClick={() => {
+            if (!quickInput.trim()) setQuickInput(item.example)
+          }}
+        >
+          <span className="block text-xs font-semibold text-stone-700 dark:text-stone-300">{item.label}</span>
+          <span className="mt-1 block truncate text-sm text-stone-900 dark:text-stone-100">{item.example}</span>
+          <span className="muted mt-1 block text-xs">{item.help}</span>
+        </button>
+      ))}
+    </div>
+  )
+
+  const quickAddSection = (examplesExpanded: boolean) => (
+    <section className={`card ${examplesExpanded ? '' : 'mt-4 p-4'}`} aria-label="Quick add meal">
+      <h2 className="font-semibold">{examplesExpanded ? 'Build your family rotation' : 'Add a meal'}</h2>
+      {examplesExpanded && (
+        <p className="muted mt-1 text-sm">
+          Adding ~10 go-to dinners teaches SupperGrid what your family loves, and AI automatically fills in ingredients, timing, and kid tweaks.
+        </p>
+      )}
+      <form onSubmit={submitQuickAdd} className="mt-3 flex flex-col gap-2 sm:flex-row">
+        <input
+          className="input min-h-10 flex-1"
+          aria-label="Meal description or recipe URL"
+          placeholder="Beef tacos, Beef tacos — plain beef for kids…, or paste a recipe URL"
+          value={quickInput}
+          onChange={(event) => setQuickInput(event.target.value)}
+        />
+        <button type="submit" className="btn btn-primary min-h-10" disabled={quickAdd.isPending}>
+          <Plus className="size-4" aria-hidden="true" />
+          Add Meal
+        </button>
+        <button type="button" className="btn btn-secondary min-h-10" onClick={() => setShowBulk(true)}>
+          <Sparkles className="size-4" aria-hidden="true" />
+          Quick Seed Multiple
+        </button>
+      </form>
+      {examplesExpanded ? (
+        <div className="mt-4">{examplesGrid}</div>
+      ) : (
+        <div className="mt-3">
+          <button
+            type="button"
+            aria-expanded={showExamples}
+            className="inline-flex min-h-10 items-center rounded-full px-3 text-sm font-semibold text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/40"
+            onClick={() => setShowExamples((current) => !current)}
+          >
+            Show examples
+          </button>
+          {showExamples && <div className="mt-2">{examplesGrid}</div>}
+        </div>
+      )}
+      <p className="muted mt-3 text-xs">
+        Short names work great — add more detail whenever you want an exact match to how your family cooks.
+      </p>
+      {quickError && <p role="alert" className="error-banner mt-3">{quickError}</p>}
+    </section>
+  )
 
   return (
     <div>
       <h1 className="mb-4 text-2xl font-semibold">Meals</h1>
 
-      <section className="card" aria-label="Quick add meal">
-        <h2 className="font-semibold">Build your family rotation</h2>
-        <p className="muted mt-1 text-sm">
-          Adding ~10 go-to dinners teaches SupperGrid what your family loves, and AI automatically fills in ingredients, timing, and kid tweaks.
-        </p>
-        <form onSubmit={submitQuickAdd} className="mt-4 flex flex-col gap-2 sm:flex-row">
-          <input
-            className="input flex-1"
-            aria-label="Meal description or recipe URL"
-            placeholder="Beef tacos, Beef tacos — plain beef for kids…, or paste a recipe URL"
-            value={quickInput}
-            onChange={(event) => setQuickInput(event.target.value)}
-          />
-          <button type="submit" className="btn btn-primary" disabled={quickAdd.isPending}>
-            <Plus className="size-4" aria-hidden="true" />
-            Add Meal
-          </button>
-          <button type="button" className="btn btn-secondary" onClick={() => setShowBulk(true)}>
-            <Sparkles className="size-4" aria-hidden="true" />
-            Quick Seed Multiple
-          </button>
-        </form>
-        <div className="mt-4 grid min-w-0 gap-2 sm:grid-cols-3">
-          {INTAKE_EXAMPLES.map((item) => (
-            <button
-              key={item.label}
-              type="button"
-              className="w-full min-w-0 overflow-hidden rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-left transition-colors hover:border-emerald-300 hover:bg-emerald-50/60 dark:border-stone-700 dark:bg-stone-950/40 dark:hover:border-emerald-800 dark:hover:bg-emerald-950/25"
-              onClick={() => {
-                if (!quickInput.trim()) setQuickInput(item.example)
-              }}
-            >
-              <span className="block text-xs font-semibold text-stone-700 dark:text-stone-300">{item.label}</span>
-              <span className="mt-1 block truncate text-sm text-stone-900 dark:text-stone-100">{item.example}</span>
-              <span className="muted mt-1 block text-xs">{item.help}</span>
-            </button>
-          ))}
-        </div>
-        <p className="muted mt-3 text-xs">
-          Short names work great — add more detail whenever you want an exact match to how your family cooks.
-        </p>
-        {quickError && <p role="alert" className="error-banner mt-3">{quickError}</p>}
-      </section>
+      {hasLibraryMeals === false && quickAddSection(true)}
 
       <div className="mt-6 flex flex-wrap items-center gap-2">
-        {failedCount > 0 && (
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={retryAll.isPending}
-            onClick={() => retryAll.mutate()}
-          >
-            Retry All Failed
-          </button>
-        )}
-        <input
-          className="input w-full sm:w-52"
-          aria-label="Search meals"
-          placeholder="Search meals…"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-        />
-        <div className="flex flex-wrap gap-1" role="tablist" aria-label="Filter by status">
+        <div className="relative w-full sm:w-52">
+          <input
+            className="input min-h-10 w-full pr-10"
+            aria-label="Search meals"
+            placeholder="Search meals…"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+          {search && (
+            <button
+              type="button"
+              aria-label="Clear search"
+              className="absolute right-1 top-1/2 inline-flex min-h-9 min-w-9 -translate-y-1/2 items-center justify-center rounded-full text-lg text-stone-500 hover:bg-stone-100 hover:text-stone-800 dark:text-stone-400 dark:hover:bg-stone-800 dark:hover:text-stone-100"
+              onClick={() => setSearch('')}
+            >
+              ×
+            </button>
+          )}
+        </div>
+        <div className="flex flex-wrap gap-2" role="tablist" aria-label="Filter by status">
           {STATUS_TABS.map((tab) => (
             <button
               key={tab.value}
               type="button"
               role="tab"
               aria-selected={statusFilter === tab.value}
-              className={`rounded-full px-3 py-1.5 text-sm font-medium ${
+              className={`inline-flex min-h-10 items-center rounded-full px-3 py-1.5 text-sm font-medium ${
                 statusFilter === tab.value
                   ? 'bg-emerald-600 text-white dark:bg-emerald-500 dark:text-stone-950'
                   : 'text-stone-600 hover:bg-stone-100 dark:text-stone-400 dark:hover:bg-stone-800'
@@ -519,8 +547,18 @@ export function MealsPage() {
             </button>
           ))}
         </div>
+        {failedCount > 0 && (
+          <button
+            type="button"
+            className="btn btn-primary min-h-10"
+            disabled={retryAll.isPending}
+            onClick={() => retryAll.mutate()}
+          >
+            Retry All Failed
+          </button>
+        )}
         <select
-          className="input w-auto"
+          className="input min-h-10 w-auto"
           aria-label="Filter by source"
           value={sourceFilter}
           onChange={(event) => setSourceFilter(event.target.value as '' | SourceType)}
@@ -551,6 +589,8 @@ export function MealsPage() {
           </button>
         )}
       </div>
+
+      {hasLibraryMeals === true && quickAddSection(false)}
 
       {legacyStockCount > 0 && (
         <div className="mt-4 flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">

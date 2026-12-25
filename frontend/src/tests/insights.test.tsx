@@ -262,7 +262,10 @@ describe('kitchen insights page', () => {
     renderApp('/insights')
     await screen.findByText('Kitchen Insights')
 
-    await user.click(screen.getByRole('button', { name: '16 weeks' }))
+    const sixteenWeeks = screen.getByRole('button', { name: '16 weeks' })
+    expect(sixteenWeeks).toHaveClass('min-h-10', 'px-3')
+    expect(sixteenWeeks.parentElement).toHaveClass('gap-2')
+    await user.click(sixteenWeeks)
     await waitFor(() => {
       expect(calls.some((c) => c.route === 'GET /api/v1/insights/summary' && c.query.includes('weeks=16'))).toBe(true)
     })
@@ -287,7 +290,9 @@ describe('kitchen insights page', () => {
 
     await user.click(screen.getByRole('button', { name: /Add Baked Ziti to this week/i }))
     expect(await screen.findByRole('button', { name: 'Mon' })).toBeDisabled()
-    await user.click(await screen.findByRole('button', { name: 'Tue' }))
+    const tuesday = await screen.findByRole('button', { name: 'Tue' })
+    expect(tuesday).toHaveClass('min-h-10')
+    await user.click(tuesday)
 
     await waitFor(() => {
       const patch = calls.find((c) => c.route === 'PATCH /api/v1/meal-plans/plan-1/slots/slot-2')
