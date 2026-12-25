@@ -23,6 +23,7 @@ export function FavoriteMealsStep({ onBack, onDone }: { onBack: () => void; onDo
   const [recipeUrlInput, setRecipeUrlInput] = useState(initialDraft?.recipeUrlInput ?? '')
   const [recipeUrlError, setRecipeUrlError] = useState<string | null>(null)
   const [favoriteMeals, setFavoriteMeals] = useState(initialDraft?.manualMeals ?? '')
+  const [importedEntries, setImportedEntries] = useState<string[]>(initialDraft?.importedEntries ?? [])
 
   useEffect(() => {
     updateWizardDraft(householdId, {
@@ -33,9 +34,10 @@ export function FavoriteMealsStep({ onBack, onDone }: { onBack: () => void; onDo
         selectedBlogs: sites,
         customBlog: siteInput,
         selectedCuisines: cuisines,
+        importedEntries,
       },
     })
-  }, [householdId, recipeUrlList, recipeUrlInput, favoriteMeals, sites, siteInput, cuisines])
+  }, [householdId, recipeUrlList, recipeUrlInput, favoriteMeals, sites, siteInput, cuisines, importedEntries])
 
   const cuisinesQuery = useQuery({
     queryKey: ['cuisine-catalog'],
@@ -88,13 +90,29 @@ export function FavoriteMealsStep({ onBack, onDone }: { onBack: () => void; onDo
         body: { preferred_cuisines: cuisines.slice(0, 20), preferred_recipe_sites: sites.slice(0, 20) },
       })
       if (patchError) throw new Error(errorMessage(patchError))
-      const entries = mealEntries()
+      const entries = mealEntries().filter((entry) => !importedEntries.includes(entry))
       if (entries.length) {
         const { error } = await api.POST('/api/v1/meals/bulk', { body: { entries, auto_enrich: true } })
         if (error) throw new Error(errorMessage(error))
       }
+      return entries
     },
-    onSuccess: async () => {
+    onSuccess: async (submittedEntries) => {
+      if (submittedEntries.length) {
+        const nextImportedEntries = unique([...importedEntries, ...submittedEntries])
+        setImportedEntries(nextImportedEntries)
+        updateWizardDraft(householdId, {
+          favoriteMeals: {
+            recipeUrlList,
+            recipeUrlInput,
+            manualMeals: favoriteMeals,
+            selectedBlogs: sites,
+            customBlog: siteInput,
+            selectedCuisines: cuisines,
+            importedEntries: nextImportedEntries,
+          },
+        })
+      }
       await Promise.all([refreshSession(), queryClient.invalidateQueries({ queryKey: ['meals'] })])
       onDone()
     },

@@ -24,6 +24,7 @@ export type WizardDraft = {
     selectedBlogs: string[]
     customBlog: string
     selectedCuisines: string[]
+    importedEntries?: string[]
   }
   staples?: {
     customName: string

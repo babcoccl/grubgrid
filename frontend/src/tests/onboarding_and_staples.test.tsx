@@ -1362,6 +1362,29 @@ describe('UX6-E onboarding draft recovery', () => {
     expect(screen.queryByRole('heading', { name: /Where do you shop?/ })).not.toBeInTheDocument()
   })
 
+  it('does not import the same favorites again when saving Step 3 after Back', async () => {
+    const user = userEvent.setup()
+    const { routes } = onboardingApi(baseSession(null))
+    const calls = mockApi(routes)
+    renderApp('/onboarding')
+
+    await completeHouseholdStep(user)
+    await completeAllergyStep(user)
+    await user.type(await screen.findByLabelText('Recipe URL'), 'https://example.com/tacos{enter}')
+    await user.type(screen.getByLabelText('Manual favorite meals'), 'Beef tacos')
+    await user.click(screen.getByRole('button', { name: /Save & Continue/ }))
+    await screen.findByRole('heading', { name: /Pantry & weekly staples/ })
+
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    await screen.findByRole('heading', { name: /Favorite meals & recipe inspiration/ })
+    expect(screen.getByRole('list', { name: 'Added recipe URLs' }).textContent).toContain('https://example.com/tacos')
+    expect(screen.getByLabelText('Manual favorite meals')).toHaveValue('Beef tacos')
+    await user.click(screen.getByRole('button', { name: /Save & Continue/ }))
+    await screen.findByRole('heading', { name: /Pantry & weekly staples/ })
+
+    expect(calls.filter((call) => call.route === 'POST /api/v1/meals/bulk')).toHaveLength(1)
+  })
+
   it('preserves the Step 5 ZIP after Back and Continue', async () => {
     const user = userEvent.setup()
     const { routes } = onboardingApi(baseSession(null))
