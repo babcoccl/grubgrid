@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Copy, Plus, Star, Trash2, TriangleAlert, X } from 'lucide-react'
-import { useRef, useState, type FormEvent } from 'react'
+import { useCallback, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 
 import { api, errorMessage, type Schemas } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
+import { IntegerStepper } from '../components/IntegerStepper'
 import { NewMealRatioSlider } from '../components/NewMealRatioSlider'
 import { StoreCapabilityBadge } from '../components/StoreCapabilityBadge'
 import { StoreEmblem } from '../components/StoreEmblem'
@@ -77,6 +78,9 @@ function HouseholdCard() {
     show_breakfast_lunch_on_week: household?.show_breakfast_lunch_on_week ?? true,
   })
   const [saved, setSaved] = useState(false)
+  const [zipError, setZipError] = useState<string | null>(null)
+  const [dinnerDraftValid, setDinnerDraftValid] = useState(true)
+  const handleDinnerDraftValidChange = useCallback((valid: boolean) => setDinnerDraftValid(valid), [])
 
   const save = useMutation({
     mutationFn: async () => {
@@ -112,6 +116,13 @@ function HouseholdCard() {
         onSubmit={(e) => {
           e.preventDefault()
           setSaved(false)
+          const zip = form.zip_code.trim()
+          if (zip && !/^\d{5}$/.test(zip)) {
+            setZipError('Enter a 5-digit US ZIP code (or leave blank).')
+            return
+          }
+          if (!dinnerDraftValid) return
+          setZipError(null)
           save.mutate()
         }}
       >
@@ -127,9 +138,21 @@ function HouseholdCard() {
           ZIP code
           <input
             className="input mt-1"
+            inputMode="numeric"
+            autoComplete="postal-code"
+            aria-invalid={Boolean(zipError)}
+            aria-describedby={zipError ? 'settings-zip-error' : undefined}
             value={form.zip_code}
-            onChange={(e) => setForm({ ...form, zip_code: e.target.value })}
+            onChange={(e) => {
+              setForm({ ...form, zip_code: e.target.value })
+              setZipError(null)
+            }}
           />
+          {zipError && (
+            <p id="settings-zip-error" role="alert" className="mt-1 text-sm text-red-700 dark:text-red-300">
+              {zipError}
+            </p>
+          )}
         </label>
         <label className="text-sm font-medium">
           Timezone
@@ -139,19 +162,17 @@ function HouseholdCard() {
             onChange={(e) => setForm({ ...form, timezone: e.target.value })}
           />
         </label>
-        <label className="text-sm font-medium">
-          Dinners per week (1–7)
-          <input
-            type="number"
+        <div className="text-sm font-medium">
+          <IntegerStepper
+            id="settings-dinners-per-week"
+            label="Dinners per week (1–7)"
             min={1}
             max={7}
-            className="input mt-1"
             value={form.default_dinners_per_week}
-            onChange={(e) =>
-              setForm({ ...form, default_dinners_per_week: Number(e.target.value) })
-            }
+            onChange={(value) => setForm({ ...form, default_dinners_per_week: value })}
+            onDraftValidChange={handleDinnerDraftValidChange}
           />
-        </label>
+        </div>
         <div className="sm:col-span-2">
           <NewMealRatioSlider
             value={form.default_new_meal_ratio}
@@ -257,7 +278,7 @@ function HouseholdCard() {
           </p>
         )}
         <div className="flex items-center gap-3 sm:col-span-2">
-          <button type="submit" className="btn btn-primary" disabled={save.isPending}>
+          <button type="submit" className="btn btn-primary" disabled={save.isPending || !dinnerDraftValid}>
             Save defaults
           </button>
           {saved && !save.isPending && <span className="muted text-sm">Saved.</span>}

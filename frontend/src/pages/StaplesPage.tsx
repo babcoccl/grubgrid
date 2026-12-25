@@ -8,6 +8,7 @@ import { CategoryBadge, CategoryIcon } from '../components/CategoryBadge'
 import { RoutinesManager } from '../components/RoutinesManager'
 import { StoreEmblem } from '../components/StoreEmblem'
 import { CATEGORY_ORDER, categoryLabel } from '../lib/categories'
+import { parseOptionalQuantity } from '../utils/numberValidation'
 
 type Staple = Schemas['StapleOut']
 type Store = Schemas['StoreOut']
@@ -247,8 +248,15 @@ function InlineEditStapleForm({
     editDrafts.current.delete(staple.id)
     onClose()
   }
+  const quantityValidation = parseOptionalQuantity(form.default_quantity, {
+    allowFractions: true,
+    allowZero: true,
+  })
   const save = useMutation({
     mutationFn: async () => {
+      if (!quantityValidation.ok) throw new Error(quantityValidation.error)
+      const savedQuantity = staple.default_quantity?.toString() ?? ''
+      const quantityChanged = form.default_quantity.trim() !== savedQuantity
       const { error } = await api.PATCH('/api/v1/staples/{staple_id}', {
         params: { path: { staple_id: staple.id } },
         body: {
@@ -260,7 +268,7 @@ function InlineEditStapleForm({
           ...(form.product_url_dirty && form.preferred_product_url.trim()
             ? { preferred_product_url: form.preferred_product_url.trim() }
             : {}),
-          ...(form.default_quantity ? { default_quantity: Number(form.default_quantity) } : {}),
+          ...(quantityChanged ? { default_quantity: quantityValidation.ok ? quantityValidation.value : null } : {}),
           clear_default_store: form.store_dirty && !form.default_store_id,
           ...(form.store_dirty && form.default_store_id ? { default_store_id: form.default_store_id } : {}),
         },
@@ -283,7 +291,7 @@ function InlineEditStapleForm({
       onKeyDown={handleKeyDown}
       onSubmit={(event) => {
         event.preventDefault()
-        save.mutate()
+        if (quantityValidation.ok) save.mutate()
       }}
     >
       <label className="text-sm font-medium sm:col-span-2">
@@ -299,9 +307,16 @@ function InlineEditStapleForm({
         <input
           className="input mt-1"
           inputMode="decimal"
+          aria-invalid={!quantityValidation.ok}
+          aria-describedby={!quantityValidation.ok ? `staple-${staple.id}-quantity-error` : undefined}
           value={form.default_quantity}
           onChange={(e) => setForm({ ...form, default_quantity: e.target.value })}
         />
+        {!quantityValidation.ok && (
+          <span id={`staple-${staple.id}-quantity-error`} role="alert" className="mt-1 block text-sm text-red-700 dark:text-red-300">
+            {quantityValidation.error}
+          </span>
+        )}
       </label>
       <label className="text-sm font-medium">
         Unit
@@ -369,7 +384,7 @@ function InlineEditStapleForm({
         <button type="button" className="btn btn-secondary" onClick={closeAndDiscardDraft}>
           Cancel
         </button>
-        <button type="submit" className="btn btn-primary" disabled={save.isPending}>
+        <button type="submit" className="btn btn-primary" disabled={save.isPending || !quantityValidation.ok}>
           Save changes
         </button>
       </div>
@@ -489,6 +504,7 @@ export function StaplesPage() {
   const [stockMode, setStockMode] = useState<StockMode>('buy_regularly')
 
   const [quickName, setQuickName] = useState('')
+  const [quickQuantity, setQuickQuantity] = useState('')
   const [quickStore, setQuickStore] = useState('')
   const [quickError, setQuickError] = useState<string | null>(null)
 
@@ -501,8 +517,14 @@ export function StaplesPage() {
     queryFn: async () => (await api.GET('/api/v1/households/stores')).data ?? [],
   })
 
+  const quickQuantityValidation = parseOptionalQuantity(quickQuantity, {
+    allowFractions: true,
+    allowZero: true,
+  })
+
   const quickAdd = useMutation({
     mutationFn: async () => {
+      if (!quickQuantityValidation.ok) throw new Error(quickQuantityValidation.error)
       const { error } = await api.POST('/api/v1/staples', {
         body: {
           display_name: quickName.trim(),
@@ -512,12 +534,14 @@ export function StaplesPage() {
           default_store_id: quickStore || null,
           is_active: true,
           category: 'other',
+          ...(quickQuantity.trim() && quickQuantityValidation.ok ? { default_quantity: quickQuantityValidation.value } : {}),
         },
       })
       if (error) throw new Error(errorMessage(error))
     },
     onSuccess: async () => {
       setQuickName('')
+      setQuickQuantity('')
       setQuickError(null)
       await queryClient.invalidateQueries({ queryKey: ['staples'] })
     },
@@ -526,7 +550,7 @@ export function StaplesPage() {
 
   const submitQuickAdd = (event: FormEvent) => {
     event.preventDefault()
-    if (!quickName.trim()) return
+    if (!quickName.trim() || !quickQuantityValidation.ok) return
     quickAdd.mutate()
   }
 
@@ -667,6 +691,15 @@ export function StaplesPage() {
             value={quickName}
             onChange={(e) => setQuickName(e.target.value)}
           />
+          <input
+            className="input w-20"
+            placeholder="Qty"
+            aria-label="Quantity"
+            inputMode="decimal"
+            aria-invalid={!quickQuantityValidation.ok}
+            value={quickQuantity}
+            onChange={(e) => setQuickQuantity(e.target.value)}
+          />
           <select
             className="input w-auto"
             aria-label="Store"
@@ -680,11 +713,16 @@ export function StaplesPage() {
               </option>
             ))}
           </select>
-          <button type="submit" className="btn btn-primary" disabled={quickAdd.isPending}>
+          <button type="submit" className="btn btn-primary" disabled={quickAdd.isPending || !quickQuantityValidation.ok}>
             <Plus className="size-4" aria-hidden="true" />
             Add
           </button>
         </form>
+        {!quickQuantityValidation.ok && (
+          <p role="alert" className="mt-2 text-sm text-red-700 dark:text-red-300">
+            {quickQuantityValidation.error}
+          </p>
+        )}
         {quickError && (
           <p role="alert" className="error-banner mt-3">
             {quickError}

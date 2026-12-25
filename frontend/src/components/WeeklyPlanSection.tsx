@@ -10,12 +10,13 @@ import {
   RefreshCw,
   Tag,
 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 
 import { api, errorMessage, type Schemas } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import { mealVisual } from '../lib/mealVisuals'
+import { IntegerStepper } from './IntegerStepper'
 import { MealPhoto } from './MealPhoto'
 import { NewMealRatioSlider } from './NewMealRatioSlider'
 import { FeedbackBar } from './FeedbackBar'
@@ -29,7 +30,7 @@ type SlotType = 'planned_meal' | 'leftovers' | 'eat_out' | 'skip'
 type RerollMode = Schemas['SlotRerollRequest']['mode']
 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
-const DAY_PRIORITY = [1, 2, 3, 4, 5, 0, 6]
+const DAY_PRIORITY = [1, 2, 3, 4, 5, 6, 0]
 const SLOT_LABELS: Record<SlotType, string> = {
   planned_meal: 'Dinner',
   leftovers: 'Leftovers',
@@ -89,6 +90,28 @@ function defaultDayTypes(dinnerCount: number): Record<number, SlotType> {
     result[day] = 'planned_meal'
   })
   return result
+}
+
+function reconcileDayTypesForCount(
+  currentDayTypes: Record<number, SlotType>,
+  targetCount: number,
+  defaultScheduleTypes: Record<number, SlotType>,
+): Record<number, SlotType> {
+  const next = { ...defaultScheduleTypes, ...currentDayTypes }
+  const plannedCount = () => DAY_PRIORITY.filter((day) => next[day] === 'planned_meal').length
+
+  if (plannedCount() > targetCount) {
+    for (const day of [...DAY_PRIORITY].reverse()) {
+      if (plannedCount() <= targetCount) break
+      if (next[day] === 'planned_meal') next[day] = 'skip'
+    }
+  } else if (plannedCount() < targetCount) {
+    for (const day of DAY_PRIORITY) {
+      if (plannedCount() >= targetCount) break
+      if (next[day] === 'skip') next[day] = 'planned_meal'
+    }
+  }
+  return next
 }
 
 function mutationError(error: unknown) {
@@ -1253,6 +1276,8 @@ export function WeeklyPlanSection() {
     defaultDayTypes(session?.household.default_dinners_per_week ?? 5),
   )
   const [daysCustomized, setDaysCustomized] = useState(false)
+  const [dinnerDraftValid, setDinnerDraftValid] = useState(true)
+  const handleDinnerDraftValidChange = useCallback((valid: boolean) => setDinnerDraftValid(valid), [])
   const [trackingGeneration, setTrackingGeneration] = useState(false)
 
   const planQuery = useQuery({
@@ -1285,6 +1310,7 @@ export function WeeklyPlanSection() {
     setNotes('')
     setDayTypes(defaultDayTypes(defaultCount))
     setDaysCustomized(false)
+    setDinnerDraftValid(true)
     setWeekStart(addWeeks(displayedWeekStart, weeks))
   }
 
@@ -1388,9 +1414,18 @@ export function WeeklyPlanSection() {
   const updateDinnerCount = (count: number) => {
     const clamped = Math.max(1, Math.min(7, count))
     setDinnerCount(clamped)
-    setDayTypes(defaultDayTypes(clamped))
+    setDayTypes((current) => reconcileDayTypesForCount(current, clamped, defaultDayTypes(clamped)))
     setDaysCustomized(true)
   }
+
+  const exceptionCount = DAY_PRIORITY.filter(
+    (day) => dayTypes[day] === 'eat_out' || dayTypes[day] === 'leftovers',
+  ).length
+  const availableDinnerSlots = 7 - exceptionCount
+  const dinnerCountConflict =
+    exceptionCount > 0 && dinnerCount > availableDinnerSlots
+      ? `You have ${exceptionCount} night${exceptionCount === 1 ? '' : 's'} set to Eat Out or Leftovers — change a day below to plan more dinners.`
+      : null
 
   const sortedSlots = [...(plan?.slots ?? [])].sort((a, b) => a.slot_date.localeCompare(b.slot_date))
   const skipSlots = sortedSlots.filter((slot) => slot.slot_type === 'skip')
@@ -1439,7 +1474,7 @@ export function WeeklyPlanSection() {
               type="button"
               className="btn btn-secondary"
               onClick={triggerGenerate}
-              disabled={busy || plannedDays.length === 0}
+              disabled={busy || plannedDays.length === 0 || !dinnerDraftValid}
             >
               Regenerate Week
             </button>
@@ -1449,7 +1484,7 @@ export function WeeklyPlanSection() {
             type="button"
             className="btn btn-primary"
             onClick={triggerGenerate}
-            disabled={busy || plannedDays.length === 0}
+            disabled={busy || plannedDays.length === 0 || !dinnerDraftValid}
           >
             Plan My Week
           </button>
@@ -1476,20 +1511,17 @@ export function WeeklyPlanSection() {
           {customizeOpen && (
             <div className="border-t border-stone-200 p-4 dark:border-stone-800">
               <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-                <div>
-                  <label htmlFor="planner-dinner-count" className="label">
-                    Dinners this week
-                  </label>
-                  <input
-                    id="planner-dinner-count"
-                    className="input"
-                    type="number"
-                    min={1}
-                    max={7}
-                    value={dinnerCount}
-                    onChange={(event) => updateDinnerCount(Number(event.target.value))}
-                  />
-                </div>
+                <IntegerStepper
+                  id="planner-dinner-count"
+                  label="Dinners this week"
+                  min={1}
+                  max={7}
+                  compact
+                  value={dinnerCount}
+                  onChange={updateDinnerCount}
+                  onDraftValidChange={handleDinnerDraftValidChange}
+                  hint={dinnerCountConflict ?? undefined}
+                />
                 <NewMealRatioSlider compact value={newMealRatio} onChange={setNewMealRatio} />
                 <div role="group" aria-label="Meal style">
                   <span className="label">Meal style</span>

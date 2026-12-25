@@ -47,11 +47,11 @@ test.describe('This Week', () => {
     await expect(useDeals).toBeChecked()
     await useDeals.uncheck()
     await expect(customize).toContainText('Deals off')
-    await page.getByLabel('Dinners this week').fill('4')
+    await page.getByRole('textbox', { name: 'Dinners this week' }).fill('4')
     await expect(customize).toContainText('4 dinners')
     await page.getByLabel('Week notes').fill('quick 30-min meal Tuesday')
     await customize.click()
-    await expect(page.getByLabel('Dinners this week')).toHaveCount(0)
+    await expect(page.getByRole('textbox', { name: 'Dinners this week' })).toHaveCount(0)
 
     await page.getByRole('button', { name: 'Plan My Week' }).click()
     await expect(page.getByRole('button', { name: 'Regenerate Week' })).toBeVisible({ timeout: 30_000 })

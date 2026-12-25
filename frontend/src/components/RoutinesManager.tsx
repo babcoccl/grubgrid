@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react'
 
 import { api, errorMessage, type Schemas } from '../api/client'
 import { CATEGORY_ORDER, categoryLabel } from '../lib/categories'
+import { parseOptionalQuantity } from '../utils/numberValidation'
 
 type Routine = Schemas['RoutineTemplateOut']
 type RoutinePreset = Schemas['RoutinePresetOut']
@@ -57,6 +58,19 @@ const blankForm = (): FormState => ({
   items: [blankItem()],
 })
 
+const quantityValidation = (item: ItemDraft) =>
+  parseOptionalQuantity(item.quantity, { allowFractions: true, allowZero: false })
+
+const quantityValue = (item: ItemDraft) => {
+  const parsed = quantityValidation(item)
+  if (!parsed.ok) throw new Error(parsed.error)
+  return parsed.value
+}
+const quantityError = (item: ItemDraft) => {
+  const parsed = quantityValidation(item)
+  return parsed.ok ? null : parsed.error
+}
+
 function formFromRoutine(routine: Routine): FormState {
   return {
     title: routine.title,
@@ -98,7 +112,7 @@ function RoutineForm({
         .filter((item) => item.display_name.trim())
         .map((item) => ({
           display_name: item.display_name.trim(),
-          quantity: item.quantity.trim() ? Number(item.quantity) : null,
+          quantity: quantityValue(item),
           unit: item.unit.trim() || null,
           category: item.category,
           default_store_id: item.default_store_id || null,
@@ -142,8 +156,7 @@ function RoutineForm({
         : [...current.active_days, day].sort(),
     }))
   const hasInvalidQuantity = form.items.some(
-    (item) =>
-      item.display_name.trim() && item.quantity.trim() && !Number.isFinite(Number(item.quantity)),
+    (item) => item.display_name.trim() && !quantityValidation(item).ok,
   )
   const submit = (event: FormEvent) => {
     event.preventDefault()
@@ -236,6 +249,11 @@ function RoutineForm({
                 </select>
               )}
               <span className="muted text-xs">{item.per_occurrence ? 'multiplied by active days' : 'once per week'}</span>
+              {item.display_name.trim() && !quantityValidation(item).ok && (
+                <span role="alert" className="text-xs text-red-700 dark:text-red-300">
+                  {quantityError(item)}
+                </span>
+              )}
               {form.items.length > 1 && (
                 <button type="button" className="btn btn-secondary ml-auto px-2 py-1 text-xs" aria-label={`Remove item ${index + 1}`} onClick={() => setForm({ ...form, items: form.items.filter((_, i) => i !== index) })}>
                   Remove
@@ -245,7 +263,6 @@ function RoutineForm({
           </div>
         ))}
       </div>
-      {hasInvalidQuantity && <p role="alert" className="error-banner">Quantities must be decimal numbers, such as 0.5.</p>}
       {save.error && <p role="alert" className="error-banner">{save.error.message}</p>}
       <div className="flex justify-end gap-2">
         <button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button>

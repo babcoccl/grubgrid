@@ -60,6 +60,7 @@ test.describe('Onboarding & auth', () => {
     await expect(page.getByRole('heading', { name: /Pantry & weekly staples/ })).toBeVisible()
     await expect(page.getByRole('tablist', { name: 'Staple types' })).toBeVisible()
     await expect(page.getByRole('tabpanel')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Olive oil' })).toBeVisible()
     await page.getByRole('button', { name: 'Select all standard basics' }).click()
     await expect(page.getByRole('button', { name: 'Olive oil' })).toHaveAttribute('aria-pressed', 'true')
     // The offline enrichment fixture uses chicken; marking it on hand proves pantry auto-checking end to end.
