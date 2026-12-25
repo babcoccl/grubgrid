@@ -85,6 +85,7 @@ export function HouseholdStep({ onDone }: { onDone: () => void }) {
       if (!cleanMembers.length) throw new Error('Add at least one family member.')
       if (cleanMembers.some((member) => member.name.trim().length > 80)) throw new Error('Family member names must be 80 characters or fewer.')
       if (!dinnerDays.length) throw new Error('Pick at least one default dinner night.')
+      const savedMembers = cleanMembers.map((member) => ({ ...member }))
       const existingDays = new Map((scheduleQuery.data ?? []).map((day) => [day.day_of_week, day]))
       const days: Schemas['DayScheduleUpsert'][] = Array.from({ length: 7 }, (_, day) => {
         const existing = existingDays.get(day)
@@ -113,7 +114,7 @@ export function HouseholdStep({ onDone }: { onDone: () => void }) {
         const { error } = await api.DELETE('/api/v1/households/people/{person_id}', { params: { path: { person_id: id } } })
         if (error) throw new Error(errorMessage(error))
       }
-      for (const [index, member] of cleanMembers.entries()) {
+      for (const [index, member] of savedMembers.entries()) {
         const body = {
           name: member.name.trim(),
           role: member.role,
@@ -129,14 +130,22 @@ export function HouseholdStep({ onDone }: { onDone: () => void }) {
           : await api.POST('/api/v1/households/people', { body: { ...body, linked_user_id: member.linked_user_id ?? null, notes: null } })
         if (result.error) throw new Error(errorMessage(result.error))
         if (!member.id && result.data) {
-          const createdId = result.data.id
-          const wizardKey = member.wizard_key
-          setMembers((current) => current.map((item) => (item.wizard_key === wizardKey ? { ...item, id: createdId } : item)))
-          setOriginalIds((current) => (current.includes(createdId) ? current : [...current, createdId]))
+          member.id = result.data.id
+          setMembers([...savedMembers])
+          setOriginalIds((current) => (current.includes(result.data.id) ? current : [...current, result.data.id]))
+          updateWizardDraft(householdId, {
+            household: { members: savedMembers, appliances, dinnerDays },
+          })
         }
       }
+      return savedMembers
     },
-    onSuccess: async () => {
+    onSuccess: async (savedMembers) => {
+      setMembers(savedMembers)
+      setOriginalIds(savedMembers.flatMap((member) => (member.id ? [member.id] : [])))
+      updateWizardDraft(householdId, {
+        household: { members: savedMembers, appliances, dinnerDays },
+      })
       await Promise.all([refreshSession(), queryClient.invalidateQueries({ queryKey: ['household-people'] }), queryClient.invalidateQueries({ queryKey: ['weekly-schedule'] })])
       onDone()
     },
