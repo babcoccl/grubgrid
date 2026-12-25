@@ -91,7 +91,9 @@ function readCookProgress(mealId: string, revision: string): CookProgress {
     if (!raw) return emptyCookProgress(revision)
     const parsed = JSON.parse(raw) as Partial<CookProgress>
     if (parsed.revision !== revision) {
-      window.localStorage.removeItem(cookProgressKey(mealId))
+      if (typeof parsed.revision === 'string' && parsed.revision < revision) {
+        window.localStorage.removeItem(cookProgressKey(mealId))
+      }
       return emptyCookProgress(revision)
     }
     return {

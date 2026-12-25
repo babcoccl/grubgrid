@@ -441,6 +441,23 @@ describe('meal detail recipe card', () => {
     expect(localStorage.getItem('suppergrid:cook-progress:m1')).toBeNull()
   })
 
+  it('preserves newer checklist progress while an older cached meal revision is visible', async () => {
+    const newerProgress = JSON.stringify({
+      revision: '2030-01-02T00:00:00Z',
+      ingredients: ['i1'],
+      steps: ['c1'],
+    })
+    localStorage.setItem('suppergrid:cook-progress:m1', newerProgress)
+    mockApi(routes([mealSummary()], {
+      'GET /api/v1/meals/m1': () => ({ status: 200, body: mealDetail() }),
+    }))
+    renderApp('/meals/m1')
+
+    const ingredients = await screen.findByLabelText('Ingredients')
+    expect(within(ingredients).getByRole('checkbox', { name: /Ground beef/ })).toHaveAttribute('aria-checked', 'false')
+    expect(localStorage.getItem('suppergrid:cook-progress:m1')).toBe(newerProgress)
+  })
+
   it('hides internal planner briefs and writes the full recipe in one click', async () => {
     const user = userEvent.setup()
     const detail = mealDetail({
