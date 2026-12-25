@@ -158,6 +158,18 @@ describe('UX6-E settings navigation and unsaved changes', () => {
     expect(await screen.findByRole('heading', { name: 'This Week' })).toBeInTheDocument()
   })
 
+  it('guards internal content links as well as navigation chrome', async () => {
+    const user = userEvent.setup()
+    mockSettingsApi()
+    renderSettings()
+
+    await dirtyZip(user)
+    await user.click(screen.getByRole('link', { name: 'View Kitchen Insights' }))
+
+    expect(await screen.findByRole('dialog', { name: 'Leave without saving?' })).toBeInTheDocument()
+    expect(screen.getByLabelText('ZIP code')).toHaveValue('04101')
+  })
+
   it('discards the draft after confirmation and leaves Settings', async () => {
     const user = userEvent.setup()
     mockSettingsApi()
