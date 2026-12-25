@@ -312,7 +312,15 @@ describe('UX6-A weekly planner dinner count', () => {
       screen.getByText('You have 2 nights set to Eat Out or Leftovers — change a day below to plan more dinners.'),
     ).toBeInTheDocument()
     expect(screen.getByLabelText('Tuesday plan type')).toHaveValue('eat_out')
-    expect(screen.getByLabelText('Wednesday plan type')).toHaveValue('leftovers')  })
+    expect(screen.getByLabelText('Wednesday plan type')).toHaveValue('leftovers')
+
+    fireEvent.change(count, { target: { value: 'abc' } })
+    expect(screen.getByRole('button', { name: 'Plan My Week' })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Customize this week' }))
+    await user.click(screen.getByRole('button', { name: 'Customize this week' }))
+    expect(screen.queryByText('Enter a whole number from 1 to 7.')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Plan My Week' })).toBeEnabled()
+  })
 })
 
 describe('UX6-A strict numeric editor validation', () => {
