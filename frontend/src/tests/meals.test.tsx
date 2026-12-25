@@ -401,6 +401,28 @@ describe('meal detail recipe card', () => {
     }))
   })
 
+  it('merges a new check with checklist progress saved by another tab', async () => {
+    const user = userEvent.setup()
+    mockApi(routes([mealSummary()], {
+      'GET /api/v1/meals/m1': () => ({ status: 200, body: mealDetail() }),
+    }))
+    renderApp('/meals/m1')
+
+    const steps = await screen.findByLabelText('Assembly and steps')
+    localStorage.setItem('suppergrid:cook-progress:m1', JSON.stringify({
+      revision: '2030-01-01T00:00:00Z',
+      ingredients: ['i1'],
+      steps: [],
+    }))
+    await user.click(within(steps).getByRole('checkbox', { name: /Taco beef/ }))
+
+    expect(localStorage.getItem('suppergrid:cook-progress:m1')).toBe(JSON.stringify({
+      revision: '2030-01-01T00:00:00Z',
+      ingredients: ['i1'],
+      steps: ['c1'],
+    }))
+  })
+
   it('invalidates a stored checklist when the meal revision changes', async () => {
     localStorage.setItem('suppergrid:cook-progress:m1', JSON.stringify({
       revision: '2029-01-01T00:00:00Z',

@@ -117,7 +117,7 @@ function useCookProgress(meal: Meal | undefined) {
 
   const updateProgress = (updater: (current: CookProgress) => CookProgress) => {
     if (!mealId) return
-    const next = updater(progress)
+    const next = updater(readCookProgress(mealId, revision))
     try {
       window.localStorage.setItem(cookProgressKey(mealId), JSON.stringify(next))
     } catch {
