@@ -142,6 +142,15 @@ function ItemRow({
     },
   })
   const checked = item.status === 'in_cart' || item.status === 'purchased'
+  const detailsId = `shopping-item-details-${item.id}`
+  const audibleDetails = [
+    item.quantity_display,
+    item.deal_badge,
+    item.in_pantry ? 'In pantry' : null,
+    provenance(item),
+  ]
+    .filter(Boolean)
+    .join(', ')
   const dismissLabel =
     item.source_type === 'manual'
       ? `Remove ${item.display_name} from list`
@@ -162,6 +171,7 @@ function ItemRow({
           role="checkbox"
           aria-checked={checked}
           aria-label={`Check off ${item.display_name}`}
+          aria-describedby={detailsId}
           className="flex min-h-12 w-full items-start gap-2.5 rounded-xl px-1 py-2 text-left focus-visible:ring-2 focus-visible:ring-emerald-600/40 focus-visible:outline-none"
           onClick={() => patch.mutate({ status: checked ? 'needed' : 'purchased' })}
         >
@@ -199,6 +209,9 @@ function ItemRow({
             <span className="muted mt-0.5 block min-w-0 text-xs [overflow-wrap:anywhere]">
               {provenance(item)}
             </span>
+          </span>
+          <span id={detailsId} className="sr-only">
+            {audibleDetails}
           </span>
         </button>
         <div className="mt-2 flex flex-wrap items-center gap-2 pl-8 sm:pl-9">

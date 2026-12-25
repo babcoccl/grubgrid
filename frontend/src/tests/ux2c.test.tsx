@@ -263,6 +263,11 @@ describe('UX2-C shopping list page', () => {
 
     const rowToggle = await screen.findByRole('checkbox', { name: `Check off ${longName}` })
     expect(rowToggle).toHaveClass('min-h-12', 'w-full')
+    const descriptionId = rowToggle.getAttribute('aria-describedby')
+    expect(descriptionId).toBeTruthy()
+    const description = descriptionId ? document.getElementById(descriptionId) : null
+    expect(description).toHaveTextContent('2 lb')
+    expect(description).toHaveTextContent('SuperLongUnbrokenFamilyDinnerTitle')
     expect(screen.getByRole('link', { name: `Open saved product for ${longName}` })).toHaveClass('min-h-10')
     expect(screen.getByRole('button', { name: `Link saved product for ${longName}` })).toHaveTextContent('Edit link')
     expect(screen.getByRole('combobox', { name: `Store for ${longName}` })).toHaveClass('min-h-10')
