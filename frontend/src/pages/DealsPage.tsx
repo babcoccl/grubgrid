@@ -569,10 +569,14 @@ export function DealsPage() {
             title="No deals yet this week"
             description="Fetch this week's flyers and SupperGrid matches sales to your dinners."
             primaryAction={
-              <button type="button" className="btn btn-primary min-h-11" onClick={() => refresh.mutate()} disabled={refresh.isPending}>
-                <RefreshCw className={`size-4 ${refresh.isPending ? 'motion-safe:animate-spin' : ''}`} aria-hidden="true" />
-                {refresh.isPending ? 'Refreshing…' : 'Refresh Flyers'}
-              </button>
+              noZip || noFlyerStores ? (
+                <Link to="/settings" className="btn btn-primary min-h-11">Finish flyer setup</Link>
+              ) : (
+                <button type="button" className="btn btn-primary min-h-11" onClick={() => refresh.mutate()} disabled={refresh.isPending}>
+                  <RefreshCw className={`size-4 ${refresh.isPending ? 'motion-safe:animate-spin' : ''}`} aria-hidden="true" />
+                  {refresh.isPending ? 'Refreshing…' : 'Refresh Flyers'}
+                </button>
+              )
             }
             secondaryAction={
               (stores.data?.length ?? 0) > 0 && (

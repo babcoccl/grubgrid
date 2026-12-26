@@ -453,5 +453,6 @@ describe('weekly deals page', () => {
     renderApp('/deals')
     expect(await screen.findByText(/Set your household ZIP code/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Open Settings' })).toHaveAttribute('href', '/settings')
+    expect(await screen.findByRole('link', { name: 'Finish flyer setup' })).toHaveAttribute('href', '/settings')
   })
 })
