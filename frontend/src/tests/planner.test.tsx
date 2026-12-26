@@ -259,7 +259,7 @@ describe('weekly meal planner', () => {
     expect(screen.queryByText(/Plain taco beef/)).not.toBeInTheDocument()
     const monday = screen.getByRole('article', { name: 'Monday dinner' })
     expect(monday).toHaveClass('sg-reveal-up')
-    expect(screen.getByRole('article', { name: 'Tuesday dinner' })).toHaveClass('sg-reveal-up', 'motion-safe:[animation-delay:40ms]')
+    expect(screen.getByRole('article', { name: 'Tuesday dinner' })).toHaveClass('sg-reveal-up', 'motion-safe:[animation-delay:60ms]')
     await user.click(within(monday).getByRole('button', { name: 'Kid Fork' }))
     expect(screen.getByText(/Plain taco beef/)).toBeInTheDocument()
     await user.click(within(monday).getByRole('button', { name: 'Pre-Prep' }))

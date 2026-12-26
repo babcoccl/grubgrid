@@ -8,6 +8,7 @@ vi.stubGlobal(
   'fetch',
   vi.fn(() => Promise.reject(new Error('Unmocked fetch call'))),
 )
+vi.stubGlobal('scrollTo', vi.fn())
 
 /** jsdom has no matchMedia; this one lets tests flip the OS dark-mode preference. */
 export const systemTheme = {
@@ -37,4 +38,5 @@ afterEach(() => {
   systemTheme.dark = false
   systemTheme.listeners.clear()
   vi.mocked(fetch).mockReset()
+  vi.mocked(scrollTo).mockClear()
 })

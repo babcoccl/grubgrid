@@ -12,7 +12,7 @@
 }
 
 @theme {
-  --font-display: 'Source Serif 4', Georgia, 'Times New Roman', serif;
+  --font-display: 'DM Sans Variable', 'DM Sans', ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-sans: 'DM Sans Variable', 'DM Sans', ui-sans-serif, system-ui, -apple-system, sans-serif;
   --default-transition-duration: var(--sg-duration-fast);
   --default-transition-timing-function: var(--sg-ease-out);
@@ -20,10 +20,10 @@
 
 :root {
   --sg-duration-instant: 0ms;
-  --sg-duration-fast: 120ms;
-  --sg-duration-base: 180ms;
-  --sg-duration-expressive: 240ms;
-  --sg-ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --sg-duration-fast: 150ms;
+  --sg-duration-base: 260ms;
+  --sg-duration-expressive: 340ms;
+  --sg-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --sg-ease-in: cubic-bezier(0.4, 0, 1, 1);
   --sg-ease-pop: cubic-bezier(0.2, 1.35, 0.4, 1);
 }
@@ -54,8 +54,8 @@
 @layer components {
   .font-editorial {
     font-family: var(--font-display);
-    font-weight: 600;
-    letter-spacing: -0.02em;
+    font-weight: 700;
+    letter-spacing: -0.025em;
     text-wrap: balance;
   }
   h1.font-editorial {
@@ -170,11 +170,11 @@
     animation: sg-reveal-up var(--sg-duration-base) var(--sg-ease-out) backwards;
   }
   .sg-route-fade {
-    animation: sg-route-fade var(--sg-duration-fast) var(--sg-ease-out);
+    animation: sg-route-fade 220ms var(--sg-ease-out);
   }
   /* Slides the step's content only; its card and sticky footer stay put. */
   .sg-step-enter > section > :not([data-step-footer]) {
-    animation: sg-step-enter var(--sg-duration-base) var(--sg-ease-out);
+    animation: sg-step-enter var(--sg-duration-expressive) var(--sg-ease-out);
   }
   .sg-welcome-celebration {
     animation: sg-fade-in var(--sg-duration-expressive) var(--sg-ease-out);
@@ -197,7 +197,7 @@
     grid-template-rows: 0fr;
     opacity: 0;
     transition: grid-template-rows, opacity;
-    transition-duration: var(--sg-duration-fast);
+    transition-duration: 200ms;
     transition-timing-function: var(--sg-ease-in);
   }
   .sg-accordion > * {
@@ -207,7 +207,7 @@
   .sg-accordion[data-open='true'] {
     grid-template-rows: 1fr;
     opacity: 1;
-    transition-duration: var(--sg-duration-base);
+    transition-duration: 280ms;
     transition-timing-function: var(--sg-ease-out);
   }
 }
@@ -221,13 +221,13 @@
 @keyframes sg-reveal-up {
   from {
     opacity: 0;
-    transform: translateY(var(--sg-reveal-y, 6px));
+    transform: translateY(var(--sg-reveal-y, 12px));
   }
 }
 
 @keyframes sg-icon-pop {
   from {
-    transform: scale(0.85);
+    transform: scale(0.75);
   }
 }
 
@@ -246,7 +246,8 @@
 
 @keyframes sg-route-fade {
   from {
-    opacity: 0.88;
+    opacity: 0;
+    transform: translateY(6px);
   }
 }
 
@@ -270,7 +271,19 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .sg-route-fade,
+  .sg-accordion,
+  .sg-accordion[data-open='true'] {
+    animation-duration: var(--sg-duration-instant);
+    transition-duration: var(--sg-duration-instant);
+  }
   .sg-welcome-celebration {
     display: none;
+  }
+
+  @keyframes sg-route-fade {
+    from {
+      opacity: 0;
+    }
   }
 }

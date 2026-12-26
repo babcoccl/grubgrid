@@ -11,7 +11,7 @@ export function useExitTransition(open: boolean) {
   useEffect(() => {
     if (open || !mounted) return
     // A transition can be skipped (e.g. a rapid toggle before the first paint).
-    const timeout = window.setTimeout(() => setMounted(false), 200)
+    const timeout = window.setTimeout(() => setMounted(false), 260)
     return () => window.clearTimeout(timeout)
   }, [mounted, open])
 

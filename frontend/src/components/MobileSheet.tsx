@@ -110,9 +110,9 @@ export function MobileSheet({ open, onClose, title, subtitle, onBack, children, 
       />
       <div
         onTransitionEnd={onTransitionEnd}
-        className={`relative flex max-h-[85dvh] min-h-0 w-full flex-col rounded-t-3xl bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_-16px_40px_rgba(0,0,0,0.18)] transition-[translate,opacity] starting:opacity-0 motion-safe:starting:translate-y-6 dark:bg-stone-900 ${open
+        className={`relative flex max-h-[85dvh] min-h-0 w-full flex-col rounded-t-3xl bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_-16px_40px_rgba(0,0,0,0.18)] transition-[translate,opacity] starting:opacity-0 motion-safe:starting:translate-y-10 dark:bg-stone-900 ${open
           ? 'duration-[var(--sg-duration-expressive)] ease-[var(--sg-ease-out)]'
-          : 'opacity-0 duration-[var(--sg-duration-fast)] ease-[var(--sg-ease-in)] motion-safe:translate-y-6'}`}
+          : 'opacity-0 duration-[200ms] ease-[var(--sg-ease-in)] motion-safe:translate-y-10 motion-reduce:duration-[0ms]'}`}
       >
         <header className="flex items-center gap-2 border-b border-stone-200 px-4 py-3 dark:border-stone-700">
           {onBack && (
