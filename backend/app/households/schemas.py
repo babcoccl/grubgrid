@@ -319,12 +319,19 @@ class MemberOut(BaseModel):
     role: Role
 
 
+class WelcomeEasterEggOut(BaseModel):
+    title: str
+    message: str
+    from_name: str | None = None
+
+
 class AuthSessionResponse(BaseModel):
     user: UserOut
     role: Role
     household: HouseholdOut
     members: list[MemberOut]
     allow_third_party_store_logos: bool = True
+    welcome_easter_egg: WelcomeEasterEggOut | None = None
 
 
 class InviteCreateRequest(BaseModel):

@@ -124,6 +124,16 @@
           },
           "user": {
             "$ref": "#/components/schemas/UserOut"
+          },
+          "welcome_easter_egg": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WelcomeEasterEggOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -7747,6 +7757,35 @@
           "days"
         ],
         "title": "WeeklyScheduleUpdateRequest",
+        "type": "object"
+      },
+      "WelcomeEasterEggOut": {
+        "properties": {
+          "from_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Name"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "message"
+        ],
+        "title": "WelcomeEasterEggOut",
         "type": "object"
       }
     }

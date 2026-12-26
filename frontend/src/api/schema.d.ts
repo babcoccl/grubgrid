@@ -1290,6 +1290,7 @@ export interface components {
              */
             role: "owner" | "member";
             user: components["schemas"]["UserOut"];
+            welcome_easter_egg?: components["schemas"]["WelcomeEasterEggOut"] | null;
         };
         /** Body_upload_meal_image_api_v1_meals__meal_id__upload_image_post */
         Body_upload_meal_image_api_v1_meals__meal_id__upload_image_post: {
@@ -3773,6 +3774,15 @@ export interface components {
         WeeklyScheduleUpdateRequest: {
             /** Days */
             days: components["schemas"]["DayScheduleUpsert"][];
+        };
+        /** WelcomeEasterEggOut */
+        WelcomeEasterEggOut: {
+            /** From Name */
+            from_name?: string | null;
+            /** Message */
+            message: string;
+            /** Title */
+            title: string;
         };
     };
     responses: never;

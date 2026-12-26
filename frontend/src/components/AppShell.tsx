@@ -5,6 +5,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { useAuth } from '../auth/AuthContext'
 import { ThemeToggle } from '../theme/ThemeToggle'
 import { useUnsavedChanges } from './UnsavedChangesContext'
+import { WelcomeEasterEggOverlay } from './WelcomeEasterEggOverlay'
 
 const WORKFLOW_NAV_ITEMS = [
   { to: '/', label: 'This Week', Icon: CalendarDays },
@@ -163,6 +164,8 @@ export function AppShell() {
           </NavLink>
         ))}
       </nav>
+
+      {session?.welcome_easter_egg && <WelcomeEasterEggOverlay />}
 
       {pendingNavigation && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/50 p-4">

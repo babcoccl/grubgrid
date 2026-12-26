@@ -1,3 +1,4 @@
+import hmac
 import secrets
 import uuid
 from collections.abc import Sequence
@@ -48,6 +49,7 @@ from app.households.schemas import (
     StoreUpdateRequest,
     UserOut,
     WeeklyScheduleUpdateRequest,
+    WelcomeEasterEggOut,
 )
 from app.shopping.models import HouseholdProductLink
 
@@ -125,6 +127,30 @@ async def authenticate(db: AsyncSession, data: LoginRequest) -> HouseholdMember:
     return member
 
 
+def _welcome_easter_egg_for_email(email: str, settings: Settings) -> WelcomeEasterEggOut | None:
+    configured_email = settings.welcome_easter_egg_email
+    if not configured_email:
+        return None
+    matches = hmac.compare_digest(
+        email.strip().lower().encode(), configured_email.strip().lower().encode()
+    )
+    if not matches:
+        return None
+    return WelcomeEasterEggOut(
+        title=(settings.welcome_easter_egg_title or "Welcome to Your Kitchen!").strip(),
+        message=(
+            settings.welcome_easter_egg_message
+            or "Your personalized meal planner is ready—"
+            "here's to easier weeknights and great meals together."
+        )
+        .strip()
+        .replace("\\n", "\n"),
+        from_name=(
+            settings.welcome_easter_egg_from.strip() if settings.welcome_easter_egg_from else None
+        ),
+    )
+
+
 async def load_session(
     db: AsyncSession, *, user_id: uuid.UUID, household_id: uuid.UUID
 ) -> AuthSessionResponse:
@@ -140,11 +166,13 @@ async def load_session(
     current = next(((user, role) for user, role in rows if user.id == user_id), None)
     if household is None or current is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not authenticated")
+    settings = get_settings()
     return AuthSessionResponse(
         user=UserOut.model_validate(current[0]),
         role=current[1],
         household=HouseholdOut.model_validate(household),
-        allow_third_party_store_logos=get_settings().allow_third_party_store_logos,
+        allow_third_party_store_logos=settings.allow_third_party_store_logos,
+        welcome_easter_egg=_welcome_easter_egg_for_email(current[0].email, settings),
         members=[
             MemberOut(user_id=user.id, email=user.email, display_name=user.display_name, role=role)
             for user, role in rows
