@@ -1,6 +1,6 @@
 import { BarChart3, CalendarDays, CookingPot, LogOut, Settings, ShoppingCart, Sprout, Tag } from 'lucide-react'
 import { useEffect, useState, type MouseEvent } from 'react'
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
+import { NavLink, Outlet, useLocation, useNavigate, useNavigationType } from 'react-router'
 
 import { useAuth } from '../auth/AuthContext'
 import { ThemeToggle } from '../theme/ThemeToggle'
@@ -34,6 +34,18 @@ function navClass(isActive: boolean) {
 
 const active = 'text-emerald-700 dark:text-emerald-400'
 const inactive = 'text-stone-600 hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-100'
+
+/** Keyed by pathname, so query-only changes and blocked navigation never replay the fade. */
+function RouteFade() {
+  const navigationType = useNavigationType()
+  // Decided once per route: Back/Forward and the first load restore instantly.
+  const [fade] = useState(navigationType !== 'POP')
+  return (
+    <div className={fade ? 'sg-route-fade' : undefined}>
+      <Outlet />
+    </div>
+  )
+}
 
 export function AppShell() {
   const { logout, session } = useAuth()
@@ -71,6 +83,10 @@ export function AppShell() {
     setPendingNavigation(null)
     navigate(destination)
   }
+
+  const activeMobileIndex = MOBILE_NAV_ITEMS.findIndex(
+    ({ to }) => location.pathname === to || (to !== '/' && location.pathname.startsWith(`${to}/`)),
+  )
 
   return (
     <div className="min-h-dvh max-w-full overflow-x-clip md:flex" onClickCapture={interceptNavigationClick}>
@@ -141,28 +157,42 @@ export function AppShell() {
       </header>
 
       <main className="mx-auto w-full min-w-0 max-w-6xl flex-1 overflow-x-clip p-4 pb-24 md:p-8">
-        <Outlet />
+        <RouteFade key={location.pathname} />
       </main>
 
       <nav
         aria-label="Main mobile"
-        className="surface-floating fixed inset-x-0 bottom-0 z-30 flex border-t border-stone-200 pb-[env(safe-area-inset-bottom)] md:hidden dark:border-stone-800"
+        className="surface-floating fixed inset-x-0 bottom-0 z-30 border-t border-stone-200 pb-[env(safe-area-inset-bottom)] md:hidden dark:border-stone-800"
       >
-        {MOBILE_NAV_ITEMS.map(({ to, label, Icon }) => (
-          <NavLink
-            key={to}
-            to={to}
-            end={to === '/'}
-            className={({ isActive }) =>
-              `flex min-h-11 flex-1 flex-col items-center gap-0.5 py-2 text-[11px] font-medium ${
-                isActive ? active : inactive
-              }`
-            }
-          >
-            <Icon className="size-5" aria-hidden="true" />
-            {label}
-          </NavLink>
-        ))}
+        <div className="relative isolate grid grid-cols-5">
+          {activeMobileIndex >= 0 && (
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 left-0 -z-10 w-1/5 p-1 transition-transform duration-[var(--sg-duration-base)] ease-[var(--sg-ease-out)]"
+              style={{ transform: `translateX(${activeMobileIndex * 100}%)` }}
+            >
+              <span className="block h-full rounded-xl bg-emerald-50 dark:bg-emerald-950/60" />
+            </span>
+          )}
+          {MOBILE_NAV_ITEMS.map(({ to, label, Icon }) => (
+            <NavLink
+              key={to}
+              to={to}
+              end={to === '/'}
+              className={({ isActive }) =>
+                `group flex min-h-11 min-w-0 flex-col items-center gap-0.5 py-2 text-[11px] font-medium ${
+                  isActive ? active : inactive
+                }`
+              }
+            >
+              <Icon
+                className="size-5 transition-[translate] duration-[var(--sg-duration-base)] ease-[var(--sg-ease-out)] group-aria-[current=page]:-translate-y-0.5 motion-reduce:translate-y-0!"
+                aria-hidden="true"
+              />
+              {label}
+            </NavLink>
+          ))}
+        </div>
       </nav>
 
       {session?.welcome_easter_egg && <WelcomeEasterEggOverlay />}

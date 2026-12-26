@@ -125,7 +125,7 @@ for (const mode of ['', '@mobile ']) {
 test('@mobile POLISH-3 Deals collapse secondary filters and keep a stable Add button', async ({ page }) => {
   await seedHousehold(page)
   await page.goto('/deals')
-  await page.getByRole('button', { name: 'Refresh Flyers' }).click()
+  await page.getByRole('button', { name: 'Refresh Flyers' }).first().click()
   const add = page.getByRole('button', { name: /^Add .* to shopping list$/ }).first()
   await expect(add).toHaveText('Add to List')
   await expect(page.getByLabel('Search deals')).toBeHidden()

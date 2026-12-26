@@ -122,7 +122,7 @@ export function FavoriteMealsStep({ onBack, onDone }: { onBack: () => void; onDo
     <section className="card space-y-5 pb-2" aria-labelledby="favorites-step-heading">
       <div>
         <div className="mb-2 inline-flex rounded-full bg-stone-100 px-2 py-0.5 text-xs font-semibold text-stone-700 dark:bg-stone-800 dark:text-stone-300">Optional</div>
-        <h2 id="favorites-step-heading" className="font-semibold">Favorite meals & recipe inspiration</h2>
+        <h2 id="favorites-step-heading" tabIndex={-1} className="scroll-mt-20 font-semibold outline-none">Favorite meals & recipe inspiration</h2>
         <p className="muted mt-1 text-sm">Give SupperGrid a head start, or skip and let it invent your first week.</p>
       </div>
 

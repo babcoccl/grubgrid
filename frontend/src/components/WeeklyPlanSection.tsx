@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  CookingPot,
   Heart,
   RefreshCw,
   ShoppingCart,
@@ -17,6 +18,7 @@ import { Link } from 'react-router'
 import { api, errorMessage, type Schemas } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import { DAY_NAMES, DAY_PRIORITY, DayScheduleStrip, SLOT_LABELS, type SlotType } from './DayScheduleStrip'
+import { EmptyStateCard } from './EmptyStateCard'
 import { IntegerStepper } from './IntegerStepper'
 import { MealPhoto } from './MealPhoto'
 import { MobileSheet } from './MobileSheet'
@@ -1769,16 +1771,7 @@ export function WeeklyPlanSection({
             >
               <span aria-hidden="true">Regenerate<span className="hidden sm:inline"> Week</span></span>
             </button>
-        ) : (
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={triggerGenerate}
-            disabled={planQuery.isPending || busy || plannedDays.length === 0 || !dinnerDraftValid}
-          >
-            Plan My Week
-          </button>
-        )}
+        ) : null}
         <nav aria-label="Quick links" className="flex flex-wrap items-center gap-0.5 sm:ml-auto">
           <Link to="/deals" className={QUICK_LINK}>
             <Tag className="size-3.5" aria-hidden="true" />
@@ -2009,10 +2002,26 @@ export function WeeklyPlanSection({
           )}
         </>
       ) : (
-        <div className="mt-5 rounded-lg border border-dashed border-stone-300 px-4 py-8 text-center dark:border-stone-700">
-          <h2 className="font-semibold">No dinner plan for this week yet</h2>
-          <p className="muted mt-1 text-sm">Use Plan My Week to create a plan in seconds.</p>
-        </div>
+        allergiesConfirmed && (
+          <div className="mt-5">
+            <EmptyStateCard
+              icon={CookingPot}
+              title="No dinner plan for this week yet"
+              description="Get a week of dinners and a matching shopping list in seconds."
+              primaryAction={
+                <button
+                  type="button"
+                  className="btn btn-primary min-h-11"
+                  onClick={triggerGenerate}
+                  disabled={busy || plannedDays.length === 0 || !dinnerDraftValid}
+                >
+                  Plan My Week
+                </button>
+              }
+              secondaryAction={<Link to="/meals" className="btn btn-secondary min-h-11">Add Favorite Meals</Link>}
+            />
+          </div>
+        )
       )}
     </section>
   )

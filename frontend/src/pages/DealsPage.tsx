@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, Plus, RefreshCw, SlidersHorizontal, Star, Trash2 } from 'lucide-react'
+import { Check, Plus, RefreshCw, SearchX, SlidersHorizontal, Star, Tag, Trash2 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 
 import { api, errorMessage, type Schemas } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import { CategoryIcon } from '../components/CategoryBadge'
+import { EmptyStateCard } from '../components/EmptyStateCard'
 import { StoreEmblem } from '../components/StoreEmblem'
 import { CATEGORY_ORDER, categoryLabel, getCategoryMeta } from '../lib/categories'
 
@@ -555,14 +556,32 @@ export function DealsPage() {
               <DealCard key={deal.id} deal={deal} onList={onListKeys.has(dealCanonicalKey(deal))} />
             ))}
           </ul>
+        ) : activeFilters.length > 0 ? (
+          <EmptyStateCard
+            icon={SearchX}
+            title="No deals match your filters"
+            description="Clear the filters to see every deal from your stores this week."
+            primaryAction={<button type="button" className="btn btn-primary min-h-11" onClick={clearFilters}>Clear filters</button>}
+          />
         ) : (
-          <div className="card flex flex-col items-center py-10 text-center">
-            <p className="font-medium">No deals yet this week</p>
-            <p className="muted mt-1 max-w-md text-sm">
-              Click <span className="font-medium">Refresh Flyers</span> to fetch this week&apos;s circulars, or{' '}
-              <span className="font-medium">Add Deal</span> to quick-add one manually.
-            </p>
-          </div>
+          <EmptyStateCard
+            icon={Tag}
+            title="No deals yet this week"
+            description="Fetch this week's flyers and SupperGrid matches sales to your dinners."
+            primaryAction={
+              <button type="button" className="btn btn-primary min-h-11" onClick={() => refresh.mutate()} disabled={refresh.isPending}>
+                <RefreshCw className={`size-4 ${refresh.isPending ? 'motion-safe:animate-spin' : ''}`} aria-hidden="true" />
+                {refresh.isPending ? 'Refreshing…' : 'Refresh Flyers'}
+              </button>
+            }
+            secondaryAction={
+              (stores.data?.length ?? 0) > 0 && (
+                <button type="button" className="btn btn-secondary min-h-11" onClick={() => setQuickAddOpen(true)}>
+                  Add a deal by hand
+                </button>
+              )
+            }
+          />
         )}
       </section>
     </div>

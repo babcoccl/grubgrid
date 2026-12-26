@@ -166,6 +166,19 @@
     /* No forwards fill: a retained transform would trap card popovers under later cards. */
     animation: sg-reveal-up var(--sg-duration-base) var(--sg-ease-out) backwards;
   }
+  .sg-route-fade {
+    animation: sg-route-fade var(--sg-duration-fast) var(--sg-ease-out);
+  }
+  /* Slides the step's content only; its card and sticky footer stay put. */
+  .sg-step-enter > section > :not([data-step-footer]) {
+    animation: sg-step-enter var(--sg-duration-base) var(--sg-ease-out);
+  }
+  .sg-welcome-celebration {
+    animation: sg-fade-in var(--sg-duration-expressive) var(--sg-ease-out);
+  }
+  .sg-welcome-pop {
+    animation: sg-welcome-pop var(--sg-duration-expressive) var(--sg-ease-pop);
+  }
   .sg-icon-pop {
     animation: sg-icon-pop var(--sg-duration-base) var(--sg-ease-pop) both;
   }
@@ -228,29 +241,28 @@
   }
 }
 
-@keyframes sg-welcome-float {
-  0%,
-  100% {
-    opacity: 0.45;
-    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+@keyframes sg-route-fade {
+  from {
+    opacity: 0.88;
   }
-  50% {
-    opacity: 0.95;
-    transform: translate3d(0.35rem, -1.2rem, 0) rotate(9deg) scale(1.12);
+}
+
+@keyframes sg-step-enter {
+  from {
+    opacity: 0;
+    transform: translateX(var(--sg-step-x));
+  }
+}
+
+@keyframes sg-fade-in {
+  from {
+    opacity: 0;
   }
 }
 
 @keyframes sg-welcome-pop {
-  0% {
-    opacity: 0;
-    transform: scale(0.72);
-  }
-  70% {
-    transform: scale(1.06);
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1);
+  from {
+    transform: scale(0.94);
   }
 }
 

@@ -1,10 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronDown, Clock, Pencil, Plus, Sparkles, Trash2, X } from 'lucide-react'
-import { useMemo, useState, type FormEvent } from 'react'
+import { ChevronDown, Clock, CookingPot, Pencil, Plus, SearchX, Sparkles, Trash2, X } from 'lucide-react'
+import { useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 
 import { api, errorMessage, type Schemas } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
+import { EmptyStateCard } from '../components/EmptyStateCard'
+import { GlidingTabs, glidingTabClass } from '../components/GlidingTabs'
 import { MealEditor } from '../components/MealEditor'
 import { MealEnrichmentFallbacks } from '../components/MealEnrichmentFallbacks'
 import { SafetyBadge } from '../components/SafetyBadge'
@@ -324,6 +326,7 @@ export function MealsPage() {
   const kidForksEnabled = session?.household.enable_kid_forks ?? true
   const [quickInput, setQuickInput] = useState('')
   const [quickError, setQuickError] = useState<string | null>(null)
+  const quickInputRef = useRef<HTMLInputElement>(null)
   const [showBulk, setShowBulk] = useState(false)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<(typeof STATUS_TABS)[number]['value']>('active')
@@ -463,16 +466,28 @@ export function MealsPage() {
     </div>
   )
 
+  const quickSeedButton = (
+    <button type="button" className="btn btn-secondary min-h-10" onClick={() => setShowBulk(true)}>
+      <Sparkles className="size-4" aria-hidden="true" />
+      Quick Seed Multiple
+    </button>
+  )
+
+  const filtersActive = Boolean(search || sourceFilter || kidForkOnly || statusFilter !== 'active')
+  const resetFilters = () => {
+    setSearch('')
+    setSourceFilter('')
+    setKidForkOnly(false)
+    // With nothing filtered, every saved meal is blocked or archived, so widen instead.
+    setStatusFilter(filtersActive ? 'active' : 'all')
+  }
+
   const quickAddSection = (examplesExpanded: boolean) => (
     <section className={`card ${examplesExpanded ? '' : 'mt-4 p-4'}`} aria-label="Quick add meal">
-      <h2 className="font-semibold">{examplesExpanded ? 'Build your family rotation' : 'Add a meal'}</h2>
-      {examplesExpanded && (
-        <p className="muted mt-1 text-sm">
-          Adding ~10 go-to dinners teaches SupperGrid what your family loves, and AI automatically fills in ingredients, timing, and kid tweaks.
-        </p>
-      )}
+      <h2 className="font-semibold">Add a meal</h2>
       <form onSubmit={submitQuickAdd} className="mt-3 flex flex-col gap-2 sm:flex-row">
         <input
+          ref={quickInputRef}
           className="input min-h-10 flex-1"
           aria-label="Meal description or recipe URL"
           placeholder="Beef tacos, Beef tacos — plain beef for kids…, or paste a recipe URL"
@@ -483,10 +498,7 @@ export function MealsPage() {
           <Plus className="size-4" aria-hidden="true" />
           Add Meal
         </button>
-        <button type="button" className="btn btn-secondary min-h-10" onClick={() => setShowBulk(true)}>
-          <Sparkles className="size-4" aria-hidden="true" />
-          Quick Seed Multiple
-        </button>
+        {!examplesExpanded && quickSeedButton}
       </form>
       {examplesExpanded ? (
         <div className="mt-4">{examplesGrid}</div>
@@ -517,7 +529,29 @@ export function MealsPage() {
     <div>
       <h1 className="mb-4 font-editorial">Meals</h1>
 
-      {hasLibraryMeals === false && quickAddSection(true)}
+      {hasLibraryMeals === false && (
+        <>
+          <EmptyStateCard
+            icon={CookingPot}
+            title="Build your family rotation"
+            description="Adding ~10 go-to dinners teaches SupperGrid what your family loves, and AI fills in the details."
+            primaryAction={
+              <button
+                type="button"
+                className="btn btn-primary min-h-10"
+                onClick={() => {
+                  if (!quickInput.trim()) setQuickInput(INTAKE_EXAMPLES[0]!.example)
+                  quickInputRef.current?.focus()
+                }}
+              >
+                Start with an example
+              </button>
+            }
+            secondaryAction={quickSeedButton}
+          />
+          <div className="mt-4">{quickAddSection(true)}</div>
+        </>
+      )}
 
       <div className="mt-6 flex flex-wrap items-center gap-2">
         <div className="relative w-full sm:w-52">
@@ -539,24 +573,21 @@ export function MealsPage() {
             </button>
           )}
         </div>
-        <div className="flex flex-wrap gap-2" role="tablist" aria-label="Filter by status">
+        <GlidingTabs activeKey={statusFilter} className="flex flex-wrap gap-2" role="tablist" aria-label="Filter by status">
           {STATUS_TABS.map((tab) => (
             <button
               key={tab.value}
               type="button"
               role="tab"
               aria-selected={statusFilter === tab.value}
-              className={`inline-flex min-h-10 items-center rounded-full px-3 py-1.5 text-sm font-medium ${
-                statusFilter === tab.value
-                  ? 'bg-emerald-600 text-white dark:bg-emerald-500 dark:text-stone-950'
-                  : 'text-stone-600 hover:bg-stone-100 dark:text-stone-400 dark:hover:bg-stone-800'
-              }`}
+              data-active={statusFilter === tab.value}
+              className={`inline-flex min-h-10 items-center rounded-full px-3 py-1.5 text-sm font-medium ${glidingTabClass(statusFilter === tab.value)}`}
               onClick={() => setStatusFilter(tab.value)}
             >
               {tab.label}
             </button>
           ))}
-        </div>
+        </GlidingTabs>
         {failedCount > 0 && (
           <button
             type="button"
@@ -643,16 +674,23 @@ export function MealsPage() {
       {mealsQuery.isLoading && <p className="muted mt-6">Loading meals…</p>}
       {mealsQuery.error && <p role="alert" className="error-banner mt-6">{mealsQuery.error.message}</p>}
 
-      {!mealsQuery.isLoading && meals.length === 0 && (
-        <section className="card mt-6 text-center">
-          <h2 className="font-semibold">Add your first family meals</h2>
-          <p className="muted mt-2 text-sm">
-            Add your first 10 family dinners with Quick Add or paste them all at once with Quick Seed Multiple.
-          </p>
-          <button type="button" className="btn btn-primary mt-4" onClick={() => setShowBulk(true)}>
-            Quick Seed Multiple
-          </button>
-        </section>
+      {hasLibraryMeals && meals.length === 0 && (
+        <div className="mt-6">
+          <EmptyStateCard
+            icon={SearchX}
+            title={filtersActive ? 'No meals match your filters' : 'No active meals right now'}
+            description={
+              filtersActive
+                ? 'Clear the filters to get back to your active family dinners.'
+                : 'Your saved meals are blocked or archived. Show them all to review what you have.'
+            }
+            primaryAction={
+              <button type="button" className="btn btn-primary min-h-11" onClick={resetFilters}>
+                {filtersActive ? 'Clear filters' : 'Show all meals'}
+              </button>
+            }
+          />
+        </div>
       )}
 
       <div className="mt-4 grid gap-4 md:grid-cols-2">

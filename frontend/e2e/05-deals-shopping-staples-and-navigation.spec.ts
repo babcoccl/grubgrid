@@ -24,7 +24,7 @@ async function expectContentFits(page: Page) {
 async function refreshFlyers(page: Page) {
   await page.goto('/deals')
   const refreshed = page.waitForResponse((r) => r.url().includes('/deals/refresh'))
-  await page.getByRole('button', { name: 'Refresh Flyers' }).click()
+  await page.getByRole('button', { name: 'Refresh Flyers' }).first().click()
   expect((await refreshed).ok()).toBe(true)
   await expect(dealsList(page).getByText('Ground beef 80/20').first()).toBeVisible()
 }
@@ -254,7 +254,7 @@ test.describe('Staples', () => {
 
     await page.goto('/shopping')
     const built = page.waitForResponse((r) => r.url().includes('/shopping-lists/generate'))
-    await page.getByRole('button', { name: /^(Build List|Refresh from This Week)$/ }).first().click()
+    await page.getByRole('button', { name: /^(Build Staples-Only List|Refresh from This Week)$/ }).first().click()
     expect((await built).ok()).toBe(true)
     await expect(check(page, 'Cheese sticks')).toBeVisible()
     await expect(page.getByRole('combobox', { name: 'Store for Cheese sticks' })).not.toHaveValue('')
@@ -413,7 +413,7 @@ test.describe('Navigation, Insights & themes', () => {
     await expect(page).toHaveURL(/\/insights$/)
     await expectContentFits(page)
     await header.getByRole('link', { name: 'Deals' }).click()
-    await page.getByRole('button', { name: 'Refresh Flyers' }).click()
+    await page.getByRole('button', { name: 'Refresh Flyers' }).first().click()
     await expect(dealsList(page).getByText('Ground beef 80/20').first()).toBeVisible()
     await expectContentFits(page)
 

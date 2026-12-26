@@ -164,7 +164,7 @@ describe('weekly deals page', () => {
     expect(screen.queryByText(/Import Flyer Text/)).not.toBeInTheDocument()
     expect(screen.getAllByText(/Add Deal/).length).toBeGreaterThan(0)
 
-    await user.click(screen.getByRole('button', { name: /Refresh Flyers/ }))
+    await user.click(screen.getAllByRole('button', { name: /Refresh Flyers/ })[0]!)
     expect(await screen.findByText('Chicken thighs')).toBeInTheDocument()
     expect(screen.getByText('Broccoli crowns')).toBeInTheDocument()
     expect(screen.getAllByText('Hannaford').length).toBeGreaterThan(0)
@@ -405,8 +405,8 @@ describe('weekly deals page', () => {
 
     // store filter chip for Aldi shows nothing
     await user.click(screen.getByRole('button', { name: 'Aldi' }))
-    expect(await screen.findByText('No deals yet this week')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'All Stores' }))
+    const noMatches = (await screen.findByText('No deals match your filters')).closest('section')!
+    await user.click(within(noMatches).getByRole('button', { name: 'Clear filters' }))
     expect(await screen.findByText('Pork chops')).toBeInTheDocument()
 
     // delete
