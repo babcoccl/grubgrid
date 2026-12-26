@@ -81,8 +81,10 @@ export function applyQuickWeeknights(schedule: DaySchedule[], quick: boolean, be
     const minutes = day.max_active_minutes
     if (!isPlannedWeeknight(day)) return day
     if (quick) {
-      if (minutes != null && minutes <= 30) return day
-      nextBefore[day.day_of_week] = minutes
+      const tight = minutes != null && minutes <= 30
+      // Remember a night's own 30-minute limit too, so turning the cap off does not clear it.
+      if (!tight || (!wasQuick && !(day.day_of_week in before))) nextBefore[day.day_of_week] = minutes
+      if (tight) return day
       return { ...day, max_active_minutes: 30 }
     }
     if (minutes !== 30 || (!wasQuick && !(day.day_of_week in before))) return day

@@ -680,7 +680,7 @@ describe('onboarding flow', () => {
     let schedule = Array.from({ length: 7 }, (_, day) => ({
       day_of_week: day,
       default_slot_type: day === 3 ? 'leftovers' : 'planned_meal',
-      max_active_minutes: day === 1 ? 25 : day === 2 ? 45 : day === 6 ? 90 : null,
+      max_active_minutes: day === 1 ? 25 : day === 2 ? 45 : day === 4 ? 30 : day === 6 ? 90 : null,
       preferred_appliances: [],
       allow_pre_prep: true,
       schedule_label: day === 1 ? 'Late bedtime' : null,
