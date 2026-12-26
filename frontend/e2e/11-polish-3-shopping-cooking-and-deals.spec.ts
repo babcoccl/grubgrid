@@ -85,7 +85,7 @@ test('POLISH-3 Store complete pulses once on the last check-off, and reduced mot
 
   const stroke = toggles(page).first().locator('path')
   await expect(stroke).toHaveCSS('stroke-dashoffset', '0px')
-  await expect(stroke).toHaveCSS('transition-duration', '0.12s')
+  await expect(stroke).toHaveCSS('transition-duration', '0.15s')
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await expect(stroke).toHaveCSS('transition-duration', '0s')
   await toggles(page).first().click()

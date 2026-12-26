@@ -1408,7 +1408,7 @@ describe('UX6-E onboarding draft recovery', () => {
     expect(screen.getByRole('heading', { name: "Who's cooking dinner?" })).toHaveFocus()
     expect(screen.getByText('Step 1 of 5 · Household')).toBeInTheDocument()
     const slide = document.querySelector<HTMLElement>('.sg-step-enter')!
-    expect(slide.style.getPropertyValue('--sg-step-x')).toBe('-12px')
+    expect(slide.style.getPropertyValue('--sg-step-x')).toBe('-36px')
     // The sticky footer opts out of the slide.
     expect((await screen.findByRole('button', { name: 'Next: Allergies' })).closest('[data-step-footer]')).toBeInTheDocument()
   })
