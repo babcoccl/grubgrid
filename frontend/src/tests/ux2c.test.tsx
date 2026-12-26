@@ -363,6 +363,9 @@ describe('UX2-C shopping list page', () => {
     await user.click(screen.getByRole('checkbox', { name: 'Check off Apples' }))
     await waitFor(() => expect(emblem(hannaford.id)).toHaveClass('sg-emblem-pulse'))
     expect(screen.getAllByText('Store complete')).toHaveLength(2)
+    const copyIn = (region: string) => within(screen.getByRole('region', { name: region })).getByRole('button', { name: 'Copy Store List' })
+    expect(copyIn('Hannaford items')).toBeDisabled()
+    expect(copyIn('Other items')).toBeEnabled()
 
     // Filtering the header away and back does not replay it.
     await user.type(screen.getByLabelText('Filter items, aisle, or recipe'), 'dates')

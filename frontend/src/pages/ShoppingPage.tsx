@@ -739,6 +739,8 @@ export function ShoppingPage() {
         isPrimary: all[0]!.is_primary_curbside,
         total: all.length,
         handled: all.filter(isHandled).length,
+        // The export omits purchased items, so an empty one would wipe the clipboard.
+        exportable: all.some((item) => item.status !== 'purchased'),
         items: all.filter(isVisible),
       }))
       // Without a search, a store finished under Hide Done keeps its header and completion cue.
@@ -1094,6 +1096,7 @@ export function ShoppingPage() {
                       <button
                         type="button"
                         className="btn btn-secondary px-2.5 py-1.5 text-sm"
+                        disabled={!group.exportable}
                         onClick={() => copyList(group.key)}
                       >
                         <ClipboardCopy className="size-4" aria-hidden="true" />
