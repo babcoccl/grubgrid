@@ -298,7 +298,7 @@ test.describe('This Week', () => {
     // Off every day: nothing from the lunch routine is bought.
     await cycleEveryDay('School + snacks', 'Off')
     await refreshShoppingList(page)
-    await expect(page.getByRole('heading', { name: 'Weekly Shopping List' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Shopping List', level: 1 })).toBeVisible()
     await expect(row('Apples')).toHaveCount(0)
     await expect(row('Sandwich bread')).toHaveCount(0)
   })

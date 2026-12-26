@@ -1,5 +1,5 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 
@@ -289,8 +289,99 @@ describe('UX2-C shopping list page', () => {
     await waitFor(() =>
       expect(screen.getByRole('checkbox', { name: `Check off ${longName}` })).toBeInTheDocument(),
     )
-    expect(screen.queryByText(`Moved "${longName}" to Already at home.`)).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByText(`Moved "${longName}" to Already at home.`)).not.toBeInTheDocument())
     expect(calls.some((call) => (call.body as { status?: string })?.status === 'needed')).toBe(true)
+  })
+
+  function mockTrip(initial: Schemas['ShoppingListItemOut'][]) {
+    const trip = { items: initial }
+    const patchItem = (id: string) => (body: unknown) => {
+      const patch = body as Schemas['ShoppingItemUpdateRequest']
+      trip.items = trip.items.map((entry) => (entry.id === id ? { ...entry, status: patch.status ?? entry.status } : entry))
+      return { status: 200, body: trip.items.find((entry) => entry.id === id) }
+    }
+    mockApi({
+      'GET /api/v1/auth/me': () => ({ status: 200, body: session() }),
+      'GET /api/v1/households/stores': () => ({ status: 200, body: [hannaford, aldi] }),
+      'GET /api/v1/shopping-lists/current': () => ({
+        status: 200,
+        body: { week_start_date: weekStart, shopping_list: makeList(trip.items) },
+      }),
+      'GET /api/v1/meal-plans/current': () => ({
+        status: 200,
+        body: { week_start_date: weekStart, plan: { id: 'plan-1' } },
+      }),
+      ...Object.fromEntries(
+        initial.map((entry) => [`PATCH /api/v1/shopping-lists/list-1/items/${entry.id}`, patchItem(entry.id)]),
+      ),
+    })
+    return trip
+  }
+  const emblem = (storeId: string) => document.getElementById(`store-emblem-${storeId}`)
+
+  it('POLISH-3: whole-trip and store totals ignore Search and Hide Done', async () => {
+    const user = userEvent.setup()
+    mockTrip([
+      item({ id: 'a', display_name: 'Apples' }),
+      item({ id: 'b', display_name: 'Beans', status: 'purchased' }),
+      item({ id: 'c', display_name: 'Carrots', status: 'in_cart' }),
+      item({ id: 'd', display_name: 'Dill', status: 'have_at_home' }),
+    ])
+    renderApp('/shopping')
+    const expectTotals = () => {
+      expect(screen.getByText('2 of 3 handled · 1 at home')).toBeInTheDocument()
+      expect(screen.getByText('2 / 3')).toBeInTheDocument()
+      expect(screen.getByRole('progressbar', { name: 'Trip progress' })).toHaveAttribute('aria-valuenow', '67')
+      expect(screen.getByRole('progressbar', { name: 'Hannaford progress' })).toHaveAttribute('aria-valuenow', '67')
+    }
+    await screen.findByText('Apples')
+    expectTotals()
+    await user.click(screen.getByLabelText('Hide Done'))
+    expect(screen.queryByText('Beans')).not.toBeInTheDocument()
+    expectTotals()
+    await user.type(screen.getByLabelText('Filter items, aisle, or recipe'), 'apple')
+    expectTotals()
+  })
+
+  it('POLISH-3: Store complete pulses only for a check-off that empties the store', async () => {
+    const user = userEvent.setup()
+    const atAldi = { store_id: aldi.id, store_name: 'Aldi', store_slug: 'aldi', is_primary_curbside: false }
+    const trip = mockTrip([
+      item({ id: 'a', display_name: 'Apples' }),
+      item({ id: 'b', display_name: 'Beans', status: 'purchased' }),
+      item({ id: 'c', display_name: 'Carrots', status: 'purchased', ...atAldi }),
+      item({ id: 'd', display_name: 'Dates', ...atAldi, store_id: 'store-other', store_name: 'Other' }),
+    ])
+    renderApp('/shopping')
+
+    // Aldi was already finished on load: badge, no pulse.
+    expect(await screen.findByText('Store complete')).toBeInTheDocument()
+    expect(emblem(aldi.id)).not.toHaveClass('sg-emblem-pulse')
+
+    // Under Hide Done the finished store keeps its header and cue.
+    await user.click(screen.getByLabelText('Hide Done'))
+    await user.click(screen.getByRole('checkbox', { name: 'Check off Apples' }))
+    await waitFor(() => expect(emblem(hannaford.id)).toHaveClass('sg-emblem-pulse'))
+    expect(screen.getAllByText('Store complete')).toHaveLength(2)
+    const copyIn = (region: string) => within(screen.getByRole('region', { name: region })).getByRole('button', { name: 'Copy Store List' })
+    expect(copyIn('Hannaford items')).toBeDisabled()
+    expect(copyIn('Other items')).toBeEnabled()
+
+    // Filtering the header away and back does not replay it.
+    await user.type(screen.getByLabelText('Filter items, aisle, or recipe'), 'dates')
+    expect(emblem(hannaford.id)).toBeNull()
+    await user.clear(screen.getByLabelText('Filter items, aisle, or recipe'))
+    expect(emblem(hannaford.id)).not.toHaveClass('sg-emblem-pulse')
+
+    // Another shopper finishing a store arrives through a refetch: badge, no pulse.
+    trip.items = trip.items.map((entry) => ({ ...entry, status: entry.id === 'a' ? 'needed' : 'purchased' }) as typeof entry)
+    act(() => {
+      focusManager.setFocused(false)
+      focusManager.setFocused(true)
+    })
+    await waitFor(() => expect(screen.getByRole('progressbar', { name: 'Other progress' })).toHaveAttribute('aria-valuenow', '100'))
+    expect(emblem('store-other')).not.toHaveClass('sg-emblem-pulse')
+    focusManager.setFocused(undefined)
   })
 })
 

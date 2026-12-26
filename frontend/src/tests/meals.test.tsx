@@ -394,12 +394,19 @@ describe('meal detail recipe card', () => {
     const step = within(steps).getByRole('checkbox', { name: /Taco beef/ })
     expect(ingredient).toHaveAttribute('aria-checked', 'false')
     expect(step).toHaveAttribute('aria-checked', 'false')
+    const progress = (name: string) => screen.getByRole('progressbar', { name: `${name} progress` })
+    expect(screen.getByLabelText('Cooking progress')).not.toHaveClass('sticky')
 
     await user.click(ingredient)
+    expect(progress('Ingredients')).toHaveAttribute('aria-valuenow', '100')
+    expect(progress('Steps')).toHaveAttribute('aria-valuenow', '0')
+    expect(screen.getByLabelText('Cooking progress')).toHaveClass('sticky')
     await user.click(step)
     expect(ingredient).toHaveAttribute('aria-checked', 'true')
     expect(step).toHaveAttribute('aria-checked', 'true')
-    expect(screen.getByText('1/1 ingredients · 1/1 steps')).toBeInTheDocument()
+    expect(progress('Steps')).toHaveAttribute('aria-valuetext', '1 of 1')
+    expect(within(step).getByText('Taco beef')).toHaveClass('line-through')
+    expect(within(step).getByText('Brown beef.')).not.toHaveClass('line-through')
     expect(localStorage.getItem('suppergrid:cook-progress:m1')).toBe(JSON.stringify({
       revision: '2030-01-01T00:00:00Z',
       ingredients: ['i1'],
@@ -413,6 +420,9 @@ describe('meal detail recipe card', () => {
     expect(within(screen.getByLabelText('Assembly and steps')).getByRole('checkbox', { name: /Taco beef/ })).toHaveAttribute('aria-checked', 'true')
 
     await user.click(screen.getByRole('button', { name: 'Reset checklist' }))
+    expect(progress('Ingredients')).toHaveAttribute('aria-valuenow', '0')
+    expect(progress('Steps')).toHaveAttribute('aria-valuenow', '0')
+    expect(screen.getByLabelText('Cooking progress')).not.toHaveClass('sticky')
     expect(within(remountedIngredients).getByRole('checkbox', { name: /Ground beef/ })).toHaveAttribute('aria-checked', 'false')
     expect(localStorage.getItem('suppergrid:cook-progress:m1')).toBe(JSON.stringify({
       revision: '2030-01-01T00:00:00Z',

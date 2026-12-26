@@ -73,28 +73,3 @@ export function StoreEmblem({
     </span>
   )
 }
-
-export function StoreBadge({
-  slug,
-  name,
-  logoUrl,
-  size = 'md',
-  className = '',
-}: {
-  slug?: string | null
-  name: string
-  logoUrl?: string | null
-  size?: 'sm' | 'md'
-  className?: string
-}) {
-  return (
-    <span
-      className={`inline-flex items-center gap-1.5 rounded-full border border-stone-200 bg-stone-50 font-medium text-stone-700 dark:border-stone-700 dark:bg-stone-800/80 dark:text-stone-200 ${
-        size === 'sm' ? 'px-2 py-0.5 text-xs' : 'px-2.5 py-1 text-sm'
-      } ${className}`}
-    >
-      <StoreEmblem slug={slug} name={name} logoUrl={logoUrl} size="xs" />
-      {name}
-    </span>
-  )
-}

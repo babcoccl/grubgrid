@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, Plus, RefreshCw, Star, Trash2 } from 'lucide-react'
+import { Check, Plus, RefreshCw, SlidersHorizontal, Star, Trash2 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 
 import { api, errorMessage, type Schemas } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
-import { CategoryBadge, CategoryIcon } from '../components/CategoryBadge'
-import { StoreBadge, StoreEmblem } from '../components/StoreEmblem'
+import { CategoryIcon } from '../components/CategoryBadge'
+import { StoreEmblem } from '../components/StoreEmblem'
 import { CATEGORY_ORDER, categoryLabel, getCategoryMeta } from '../lib/categories'
 
 type Deal = Schemas['StoreDealOut']
@@ -140,11 +140,8 @@ function QuickAddBar({ stores }: { stores: Store[] }) {
 
 function DealMedia({ deal }: { deal: Deal }) {
   const [imgError, setImgError] = useState(false)
-  const stores = useStores()
-  const logoUrl = (stores.data ?? []).find((store) => store.id === deal.store_id)?.logo_url
-  const meta = getCategoryMeta(deal.category)
   return (
-    <div className="relative h-36 overflow-hidden rounded-t-2xl border-b border-stone-200/80 dark:border-stone-800">
+    <div className="h-36 overflow-hidden rounded-t-2xl border-b border-stone-200/80 dark:border-stone-800">
       {deal.image_url && !imgError ? (
         <img
           src={deal.image_url}
@@ -154,16 +151,13 @@ function DealMedia({ deal }: { deal: Deal }) {
           className="h-full w-full bg-white object-contain p-3"
         />
       ) : (
-        <div className={`flex h-full w-full flex-col items-center justify-center gap-2 ${meta.tileClass}`}>
-          <span className="flex size-14 items-center justify-center rounded-full bg-white/75 text-stone-700 shadow-xs dark:bg-stone-950/45 dark:text-stone-100">
-            <CategoryIcon category={deal.category} className="size-8" />
-          </span>
-          <span className="text-xs font-medium text-stone-600 dark:text-stone-300">{categoryLabel(deal.category)}</span>
+        <div
+          data-testid="deal-wash"
+          className={`meal-plate deal-wash relative h-full w-full ${getCategoryMeta(deal.category).tileClass}`}
+        >
+          <CategoryIcon category={deal.category} className="absolute right-4 -bottom-5 size-32 -rotate-12 opacity-20" />
         </div>
       )}
-      <div className="absolute top-2 left-2 shadow-xs">
-        <StoreBadge slug={deal.store_slug} name={deal.store_name} logoUrl={logoUrl} size="sm" />
-      </div>
     </div>
   )
 }
@@ -175,6 +169,8 @@ function dealCanonicalKey(deal: Deal) {
 
 function DealCard({ deal, onList }: { deal: Deal; onList: boolean }) {
   const queryClient = useQueryClient()
+  const stores = useStores()
+  const logoUrl = (stores.data ?? []).find((store) => store.id === deal.store_id)?.logo_url
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['deals'] })
 
   const addToList = useMutation({
@@ -227,40 +223,56 @@ function DealCard({ deal, onList }: { deal: Deal; onList: boolean }) {
         </button>
       </div>
       <div className="flex flex-1 flex-col p-4">
-        <span className="badge-deal tabular-meta self-start px-3 py-1 text-sm">{deal.sale_price_text}</span>
-        <h3 className="mt-2 line-clamp-2 min-w-0 font-semibold text-stone-900 [overflow-wrap:anywhere] dark:text-stone-100">{deal.item_name}</h3>
-        {normalizedHint && <span className="muted mt-0.5 block min-w-0 text-xs [overflow-wrap:anywhere]">{normalizedHint}</span>}
-        <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-3">
-          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-            <CategoryBadge category={deal.category} size="sm" />
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          <p className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+            <strong className="tabular-meta min-w-0 text-xl font-bold [overflow-wrap:anywhere] sm:text-2xl">{deal.sale_price_text}</strong>
             {deal.valid_through && (
-              <span className="muted text-xs">
+              <span className="muted tabular-meta text-xs">
                 thru {new Date(`${deal.valid_through}T00:00:00`).toLocaleDateString(undefined, { month: 'numeric', day: 'numeric' })}
               </span>
             )}
+          </p>
+          <span className="muted inline-flex min-w-0 items-center gap-1.5 text-xs font-medium">
+            <StoreEmblem slug={deal.store_slug} name={deal.store_name} logoUrl={logoUrl} size="xs" />
+            <span className="min-w-0 [overflow-wrap:anywhere]">{deal.store_name}</span>
+          </span>
+        </div>
+        <h3 className="mt-2 line-clamp-2 min-w-0 font-semibold text-stone-900 [overflow-wrap:anywhere] dark:text-stone-100">{deal.item_name}</h3>
+        {normalizedHint && <span className="muted mt-0.5 block min-w-0 text-xs [overflow-wrap:anywhere]">{normalizedHint}</span>}
+        <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-3">
+          <span className="muted text-xs">
+            {categoryLabel(deal.category)}
             {deal.source_adapter !== 'flipp' && (
-              <span className="rounded-full border border-stone-200 px-1.5 py-0.5 text-[10px] font-medium text-stone-500 dark:border-stone-700 dark:text-stone-400">{SOURCE_LABELS[deal.source_adapter] ?? deal.source_adapter}</span>
+              <>
+                {' · '}
+                <span>{SOURCE_LABELS[deal.source_adapter] ?? deal.source_adapter}</span>
+              </>
             )}
-          </div>
-          <span className="flex min-w-0 flex-wrap items-center gap-1">
-            {onList ? (
-              <span
-                className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300"
-                aria-label={`${deal.item_name} is on the shopping list`}
-              >
-                <Check className="size-3.5" aria-hidden="true" />✓ On List
+          </span>
+          <span className="ml-auto flex items-center gap-1">
+            <button
+              type="button"
+              aria-label={onList ? `${deal.item_name} is on the shopping list` : `Add ${deal.item_name} to shopping list`}
+              aria-disabled={onList || addToList.isPending}
+              onClick={() => {
+                if (!onList && !addToList.isPending) addToList.mutate()
+              }}
+              className={`btn min-h-10 min-w-[116px] px-3.5 py-1.5 text-xs duration-[var(--sg-duration-base)] ${
+                onList
+                  ? 'cursor-default bg-emerald-50 text-emerald-800 active:scale-100 dark:bg-emerald-950/50 dark:text-emerald-300'
+                  : 'btn-primary'
+              }`}
+            >
+              <span className="grid size-3.5 *:col-start-1 *:row-start-1" aria-hidden="true">
+                <Plus className={`size-3.5 transition-opacity duration-[var(--sg-duration-base)] ${onList ? 'opacity-0' : ''}`} />
+                <Check
+                  className={`size-3.5 transition-opacity duration-[var(--sg-duration-base)] ${onList ? '' : 'opacity-0'} ${
+                    onList && addToList.isSuccess ? 'sg-icon-pop' : ''
+                  }`}
+                />
               </span>
-            ) : (
-              <button
-                type="button"
-                aria-label={`Add ${deal.item_name} to shopping list`}
-                disabled={addToList.isPending}
-                onClick={() => addToList.mutate()}
-                className="btn btn-primary min-h-10 px-3.5 py-1.5 text-xs"
-              >
-                <Plus className="size-3.5" aria-hidden="true" />+ Add to List
-              </button>
-            )}
+              {onList ? 'On List' : 'Add to List'}
+            </button>
             {deal.source_adapter === 'manual' && (
               <button
                 type="button"
@@ -303,6 +315,7 @@ export function DealsPage() {
   const [search, setSearch] = useState('')
   const [starredOnly, setStarredOnly] = useState(false)
   const [quickAddOpen, setQuickAddOpen] = useState(false)
+  const [filtersOpen, setFiltersOpen] = useState(false)
   const [refreshError, setRefreshError] = useState<string | null>(null)
   const [warnings, setWarnings] = useState<string[]>([])
 
@@ -371,6 +384,7 @@ export function DealsPage() {
     search.trim() ? `Search: ${search.trim()}` : null,
     starredOnly ? 'Starred only' : null,
   ].filter(Boolean) as string[]
+  const secondaryFilterCount = [categoryFilter, search.trim(), starredOnly].filter(Boolean).length
   const clearFilters = () => {
     setStoreFilter('')
     setCategoryFilter('')
@@ -474,36 +488,47 @@ export function DealsPage() {
             <span className="min-w-0 [overflow-wrap:anywhere]">{store.name}</span>
           </button>
         ))}
-        <select
-          aria-label="Filter by category"
-          className="input min-h-10 w-auto"
-          value={categoryFilter}
-          onChange={(event) => setCategoryFilter(event.target.value)}
-        >
-          <option value="">All categories</option>
-          {CATEGORY_ORDER.map((cat) => (
-            <option key={cat} value={cat}>
-              {categoryLabel(cat)}
-            </option>
-          ))}
-        </select>
-        <input
-          type="search"
-          aria-label="Search deals"
-          className="input min-h-10 w-full sm:w-56"
-          placeholder="Search item, category, or store…"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-        />
         <button
           type="button"
-          aria-pressed={starredOnly}
-          className={`btn min-h-10 px-3.5 ${starredOnly ? 'btn-primary' : 'btn-secondary'}`}
-          onClick={() => setStarredOnly((value) => !value)}
+          aria-expanded={filtersOpen}
+          className="btn btn-secondary min-h-10 md:hidden"
+          onClick={() => setFiltersOpen((open) => !open)}
         >
-          <Star className="size-4" aria-hidden="true" fill={starredOnly ? 'currentColor' : 'none'} />
-          Starred Only
+          <SlidersHorizontal className="size-4" aria-hidden="true" />
+          {secondaryFilterCount > 0 ? `Filters (${secondaryFilterCount})` : 'Filters'}
         </button>
+        <div className={`${filtersOpen ? 'flex' : 'hidden'} w-full flex-wrap items-center gap-2 md:flex md:w-auto`}>
+          <select
+            aria-label="Filter by category"
+            className="input min-h-10 w-auto"
+            value={categoryFilter}
+            onChange={(event) => setCategoryFilter(event.target.value)}
+          >
+            <option value="">All categories</option>
+            {CATEGORY_ORDER.map((cat) => (
+              <option key={cat} value={cat}>
+                {categoryLabel(cat)}
+              </option>
+            ))}
+          </select>
+          <input
+            type="search"
+            aria-label="Search deals"
+            className="input min-h-10 w-full sm:w-56"
+            placeholder="Search item, category, or store…"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+          <button
+            type="button"
+            aria-pressed={starredOnly}
+            className={`btn min-h-10 px-3.5 ${starredOnly ? 'btn-primary' : 'btn-secondary'}`}
+            onClick={() => setStarredOnly((value) => !value)}
+          >
+            <Star className="size-4" aria-hidden="true" fill={starredOnly ? 'currentColor' : 'none'} />
+            Starred Only
+          </button>
+        </div>
       </div>
 
       {activeFilters.length > 0 && (

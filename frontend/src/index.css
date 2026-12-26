@@ -138,6 +138,10 @@
   .meal-plate-oat {
     --plate-accent: #b8965f;
   }
+  .deal-wash,
+  .dark .deal-wash {
+    --plate-tint: 10%;
+  }
   .skeleton-shimmer {
     @apply relative overflow-hidden rounded-xl bg-stone-200/70 dark:bg-stone-800/70;
     --sg-sheen: rgba(255, 245, 229, 0.45);
@@ -164,6 +168,12 @@
   }
   .sg-icon-pop {
     animation: sg-icon-pop var(--sg-duration-base) var(--sg-ease-pop) both;
+  }
+  .sg-emblem-pulse {
+    animation: sg-emblem-pulse var(--sg-duration-expressive) var(--sg-ease-out);
+  }
+  .sg-toast-exit {
+    animation: sg-toast-exit var(--sg-duration-fast) var(--sg-ease-in) forwards;
   }
   /* Disclosure with one child; set data-open="true" to expand. Closed content is hidden from focus. */
   .sg-accordion {
@@ -201,6 +211,19 @@
 @keyframes sg-icon-pop {
   from {
     transform: scale(0.85);
+  }
+}
+
+@keyframes sg-emblem-pulse {
+  50% {
+    transform: scale(1.05);
+  }
+}
+
+@keyframes sg-toast-exit {
+  to {
+    opacity: 0;
+    transform: translateY(8px);
   }
 }
 
