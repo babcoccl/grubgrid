@@ -12,6 +12,7 @@
 | **3** | `POLISH-3` | `docs/specs/polish-3-shopping-cooking-progress-and-deals.md` | `feat/polish-3-shopping-cooking-progress-and-deals` | **Claude Opus 5.6** | No *(offline frontend + E2E)* |
 | **4** | `POLISH-4` | `docs/specs/polish-4-mobile-sheets-day-strip-and-accordions.md` | `feat/polish-4-mobile-sheets-day-strip-and-accordions` | **Astra 6.3** | No *(offline frontend + E2E)* |
 | **5** | `POLISH-5` | `docs/specs/polish-5-gliding-tabs-onboarding-insights-and-empty-states.md` | `feat/polish-5-gliding-tabs-onboarding-insights-and-empties` | **Claude Opus 5.6** | No *(offline frontend + E2E)* |
+| **6** | `POLISH-6` | `docs/specs/polish-6-opus-visual-art-director-pass.md` | `feat/polish-6-visual-art-director-polish` | **Claude Opus 5.6** | No *(offline live visual inspection + surgical polish PR)* |
 
 ---
 
@@ -228,4 +229,49 @@ Inspect `git diff main...HEAD` line by line and verify:
 1. Push branch `feat/polish-5-gliding-tabs-onboarding-insights-and-empties` and open a Pull Request targeting `main`.
 2. **DO NOT merge the Pull Request into `main`.** Leave it open for human review and approval.
 3. Include in the PR description: summary of gliding indicators, Auth/Onboarding transitions, Insights SVG visuals, EmptyStateCard rollout, final `vite build` JS/CSS gzip sizes, and quality gate + E2E results.
+```
+
+---
+
+## Prompt 6 — Launch `POLISH-6` (Claude Opus 5.6 Live Visual Art-Director Inspection & Surgical Polish Pass)
+
+```markdown
+Repository: babcoccl/grubgrid
+Spec ID: POLISH-6
+Model: Claude Opus 5.6
+Skills to use when appropriate: caveman, caveman-compress, rtk, ponytail
+
+## Task
+Implement Spec ID `POLISH-6` defined in:
+- Spec: `docs/specs/polish-6-opus-visual-art-director-pass.md`
+
+Before making any edits, read:
+1. `AGENTS.md` (repository guardrails and required quality gates)
+2. `docs/specs/polish-6-opus-visual-art-director-pass.md` (authoritative inspection matrix, polish checklist, and strict guardrails)
+3. `docs/adr/0010-warm-kitchen-design-system-and-store-emblems.md` and `docs/qa/qa-5-visual-craft-and-motion-report.md` (§2, §3, §6)
+
+## Execution Rules (Live Visual Inspection → Surgical Polish → Visual Re-Verification)
+1. Start from the latest `main` branch (AFTER `POLISH-5` is merged!) and create a new branch named:
+   `feat/polish-6-visual-art-director-polish`
+2. NEVER commit directly to `main`.
+3. Spin up the **100% isolated offline local stack** matching `scripts/run_e2e.sh` (Postgres 16 `suppergrid_e2e` + FastAPI `APP_ENV=test` stub adapters + Vite preview build) and capture temporary screenshots into `frontend/test-results/polish-6-review/` (gitignored — NEVER commit!) across `375×667` Light, `390×844` Light & Dark, and `1440×900` Light & Dark for all routes and key overlays (`MobileSheet`, `DayScheduleStrip`, pinned Cooking Progress bar, `GlidingTabs`, `EmptyStateCard`, `WelcomeEasterEggOverlay`).
+4. Visually inspect the rendered screenshots as a **Principal Product Designer & Art Director**, then apply clean, surgical frontend visual/CSS/layout refinements fixing real seams across typography rhythm, Light/Dark surface harmony, sticky-bar stacking & clearance, badge/icon alignment, and micro-interaction smoothness.
+5. Re-capture temporary screenshots after your edits to visually verify every single fix across both themes and mobile/desktop viewports!
+6. **Strict Scope:** Frontend-only visual polish—zero `backend/app/` or `extension/` edits, zero migrations, zero new npm packages, zero workflow/API rewrites. Put any larger optional future design ideas in the PR description rather than scope-creeping.
+7. Run all quality gates in `AGENTS.md`:
+   - `frontend/`: `npm run lint`, `npm run typecheck`, `npm run test`, `npm run build`
+   - Full offline Playwright E2E: `scripts/run_e2e.sh`
+
+## Mandatory Self-Review Before Opening PR
+Inspect `git status` and `git diff main...HEAD` line by line and verify:
+- [ ] Zero files under `backend/app/` or `extension/` were modified; zero new packages in `package.json`; zero PNGs, traces, or temporary capture scripts committed.
+- [ ] Every visual fix was verified on rendered screenshots across `375px`, `390px` (Light & Dark), and `1440px` (Light & Dark).
+- [ ] Zero regressions to `UX6` / `POLISH` guardrails (`>= 16px` mobile inputs, `>= 44×44` primary targets, `>= 4.5:1` contrast, 10-check shopping scroll stability, zero horizontal overflow, full `prefers-reduced-motion` compliance).
+- [ ] All Vitest and offline Playwright E2E tests pass 100% green.
+- [ ] Zero personal emails, real names, local paths, LAN IPs, or production URLs anywhere in the diff or PR description.
+
+## Pull Request Output
+1. Push branch `feat/polish-6-visual-art-director-polish` and open a Pull Request targeting `main`.
+2. **DO NOT merge the Pull Request into `main`.** Leave it open for human review and approval.
+3. Include in the PR description: itemized list of visual seams found & polished (with `file:line` references), any optional future design ideas left out of scope, final `vite build` gzip sizes, and quality gate + E2E results.
 ```
