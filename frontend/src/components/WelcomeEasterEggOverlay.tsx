@@ -146,7 +146,7 @@ export function WelcomeEasterEggOverlay() {
           <p className="mx-auto mb-3 inline-flex rounded-full border border-amber-200/80 bg-amber-100/80 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-200">
             A little kitchen surprise
           </p>
-          <h2 id="welcome-easter-egg-title" className="text-2xl font-semibold tracking-tight text-stone-900 dark:text-stone-100">
+          <h2 id="welcome-easter-egg-title" className="font-editorial text-[1.75rem]/8 text-stone-900 dark:text-stone-100">
             {welcome.title}
           </h2>
           <p className="mt-4 whitespace-pre-line text-base leading-relaxed text-stone-700 dark:text-stone-300">

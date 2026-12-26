@@ -9,10 +9,10 @@ export function OnboardingStepper({ step }: { step: number }) {
         {STEPS.map((label, index) => {
           const number = index + 1
           return (
-            <li key={label} className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2">
+            <li key={label} className="flex min-w-0 flex-1 items-center gap-1.5 last:flex-none sm:gap-2">
               <span
                 className={`flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
-                  number <= step ? 'bg-emerald-600 text-white' : 'bg-stone-200 text-stone-500 dark:bg-stone-800'
+                  number <= step ? 'bg-emerald-600 text-white' : 'bg-stone-200 text-stone-600 dark:bg-stone-800 dark:text-stone-300'
                 }`}
                 aria-current={number === step ? 'step' : undefined}
               >

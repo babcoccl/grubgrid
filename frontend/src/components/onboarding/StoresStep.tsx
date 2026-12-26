@@ -158,8 +158,8 @@ export function StoresStep({ zip: initialZip, onBack, onLaunch }: { zip: string;
         <p className="muted mt-1 text-sm">Enter your ZIP to discover local grocery stores, flyers, logos, and cart capabilities.</p>
       </div>
       <div className="flex flex-wrap items-end gap-2">
-        <label htmlFor="zip" className="block text-sm font-medium">ZIP code<input id="zip" className="input mt-1 w-32" inputMode="numeric" maxLength={5} placeholder="04101" value={zip} onChange={(event) => setZip(event.target.value)} /></label>
-        <button type="button" className="btn btn-secondary" disabled={!/^\d{5}$/.test(zip.trim()) || discovery.isFetching} onClick={() => { setDebouncedZip(zip.trim()); void discovery.refetch() }}>Find local stores</button>
+        <label htmlFor="zip" className="block text-sm font-medium">ZIP code<input id="zip" className="input mt-1 block w-32" inputMode="numeric" maxLength={5} placeholder="04101" value={zip} onChange={(event) => setZip(event.target.value)} /></label>
+        <button type="button" className="btn btn-secondary min-h-11 sm:min-h-0" disabled={!/^\d{5}$/.test(zip.trim()) || discovery.isFetching} onClick={() => { setDebouncedZip(zip.trim()); void discovery.refetch() }}>Find local stores</button>
       </div>
       {discovery.error && <p role="alert" className="error-banner">Could not discover local stores: {discovery.error.message}</p>}
       {storesQuery.error && <p role="alert" className="error-banner">Could not load saved stores: {storesQuery.error.message}</p>}
@@ -193,7 +193,7 @@ export function StoresStep({ zip: initialZip, onBack, onLaunch }: { zip: string;
       {finish.error && <p role="alert" className="error-banner">{finish.error.message}</p>}
       <OnboardingStepFooter>
         <button type="button" className="btn btn-secondary min-h-11" onClick={onBack}><ArrowLeft className="size-4" aria-hidden="true" />Back</button>
-        <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
+        <div className="contents sm:flex sm:flex-wrap sm:justify-end sm:gap-2">
           <button type="button" className="btn btn-secondary min-h-11" disabled={finish.isPending} onClick={() => finish.mutate(false)}>Finish without sample week</button>
           <button type="button" className="btn btn-primary min-h-11" disabled={finish.isPending || selected.size === 0} onClick={() => finish.mutate(true)}>Build My First Week</button>
         </div>

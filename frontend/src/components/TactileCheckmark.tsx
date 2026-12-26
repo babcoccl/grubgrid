@@ -16,7 +16,7 @@ export function TactileCheckmark({ checked }: { checked: boolean }) {
       className={`inline-flex size-6 shrink-0 items-center justify-center rounded-md border transition-[background-color,border-color,scale] duration-[var(--sg-duration-fast)] ease-[var(--sg-ease-out)] group-active:scale-95 motion-reduce:group-active:scale-100 ${
         checked
           ? 'border-emerald-600 bg-emerald-600 text-white'
-          : 'border-stone-300 bg-white text-white dark:border-stone-700 dark:bg-stone-950'
+          : 'border-stone-500 bg-white text-white dark:bg-stone-950'
       } ${justChecked ? 'sg-icon-pop' : ''}`}
     >
       <svg viewBox="0 0 16 16" className="size-4" fill="none" aria-hidden="true">

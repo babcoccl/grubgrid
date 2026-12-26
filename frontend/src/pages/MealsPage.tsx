@@ -494,7 +494,7 @@ export function MealsPage() {
           value={quickInput}
           onChange={(event) => setQuickInput(event.target.value)}
         />
-        <button type="submit" className="btn btn-primary min-h-10" disabled={quickAdd.isPending}>
+        <button type="submit" className="btn btn-primary min-h-11" disabled={quickAdd.isPending}>
           <Plus className="size-4" aria-hidden="true" />
           Add Meal
         </button>
@@ -503,11 +503,11 @@ export function MealsPage() {
       {examplesExpanded ? (
         <div className="mt-4">{examplesGrid}</div>
       ) : (
-        <div className="mt-3">
+        <div className="mt-1">
           <button
             type="button"
             aria-expanded={showExamples}
-            className="inline-flex min-h-11 items-center gap-2 rounded-full px-3 text-sm font-semibold text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/40"
+            className="-ml-3 inline-flex min-h-11 items-center gap-2 rounded-full px-3 text-sm font-semibold text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/40"
             onClick={() => setShowExamples((current) => !current)}
           >
             Show examples
@@ -518,7 +518,7 @@ export function MealsPage() {
           </SmoothDisclosure>
         </div>
       )}
-      <p className="muted mt-3 text-xs">
+      <p className="muted mt-1 text-xs">
         Short names work great — add more detail whenever you want an exact match to how your family cooks.
       </p>
       {quickError && <p role="alert" className="error-banner mt-3">{quickError}</p>}
@@ -527,7 +527,19 @@ export function MealsPage() {
 
   return (
     <div>
-      <h1 className="mb-4 font-editorial">Meals</h1>
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <h1 className="font-editorial">Meals</h1>
+        {missingPhotoCount > 0 && legacyStockCount === 0 && (
+          <button
+            type="button"
+            className="btn btn-secondary min-h-10 shrink-0"
+            disabled={refreshPhotos.isPending}
+            onClick={() => refreshPhotos.mutate()}
+          >
+            Refresh photos
+          </button>
+        )}
+      </div>
 
       {hasLibraryMeals === false && (
         <>
@@ -538,7 +550,7 @@ export function MealsPage() {
             primaryAction={
               <button
                 type="button"
-                className="btn btn-primary min-h-10"
+                className="btn btn-primary min-h-11"
                 onClick={() => {
                   if (!quickInput.trim()) setQuickInput(INTAKE_EXAMPLES[0]!.example)
                   quickInputRef.current?.focus()
@@ -591,7 +603,7 @@ export function MealsPage() {
         {failedCount > 0 && (
           <button
             type="button"
-            className="btn btn-primary min-h-10"
+            className="btn btn-primary min-h-11"
             disabled={retryAll.isPending}
             onClick={() => retryAll.mutate()}
           >
@@ -613,20 +625,10 @@ export function MealsPage() {
             type="button"
             role="switch"
             aria-checked={kidForkOnly}
-            className={`btn ${kidForkOnly ? 'btn-primary' : 'btn-secondary'}`}
+            className={`btn min-h-10 ${kidForkOnly ? 'btn-primary' : 'btn-secondary'}`}
             onClick={() => setKidForkOnly((value) => !value)}
           >
             Kid Fork Only
-          </button>
-        )}
-        {missingPhotoCount > 0 && legacyStockCount === 0 && (
-          <button
-            type="button"
-            className="btn btn-secondary"
-            disabled={refreshPhotos.isPending}
-            onClick={() => refreshPhotos.mutate()}
-          >
-            Refresh photos
           </button>
         )}
       </div>

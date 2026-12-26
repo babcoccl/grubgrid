@@ -43,6 +43,9 @@
   html.dark {
     color-scheme: dark;
   }
+  input[type='checkbox'] {
+    @apply size-4 shrink-0 accent-emerald-600;
+  }
   body {
     @apply bg-stone-50 font-sans text-[#1C1917] antialiased dark:bg-stone-950 dark:text-[#FAFAF9];
   }
@@ -92,7 +95,7 @@
     @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition-[color,background-color,border-color,box-shadow,transform,scale] duration-[var(--sg-duration-fast)] ease-[var(--sg-ease-out)] active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-emerald-600/40 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60 disabled:active:scale-100 motion-reduce:active:scale-100;
   }
   .btn-primary {
-    @apply bg-emerald-700 text-white hover:bg-emerald-800 dark:bg-emerald-500 dark:text-stone-950 dark:hover:bg-emerald-400;
+    @apply max-sm:min-h-11 bg-emerald-700 text-white hover:bg-emerald-800 dark:bg-emerald-500 dark:text-stone-950 dark:hover:bg-emerald-400;
   }
   .btn-secondary {
     @apply border border-stone-300 bg-white text-stone-700 hover:bg-stone-100 dark:border-stone-700 dark:bg-stone-900 dark:text-stone-200 dark:hover:bg-stone-800;

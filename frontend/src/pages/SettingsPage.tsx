@@ -62,7 +62,7 @@ function chipClass(selected: boolean) {
   return `rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${
     selected
       ? 'border-emerald-600 bg-emerald-50 text-emerald-800 dark:border-emerald-500 dark:bg-emerald-950/50 dark:text-emerald-300'
-      : 'border-zinc-300 text-zinc-700 hover:border-zinc-400 dark:border-zinc-700 dark:text-zinc-300 dark:hover:border-zinc-500'
+      : 'border-stone-300 text-stone-700 hover:border-stone-400 dark:border-stone-700 dark:text-stone-300 dark:hover:border-stone-500'
   }`
 }
 
@@ -111,8 +111,8 @@ function AccountAppearanceCard() {
   const [confirmingSignOut, setConfirmingSignOut] = useState(false)
 
   return (
-    <section className="card scroll-mt-28" aria-labelledby="account-appearance-heading">
-      <h2 id="account-appearance-heading" className="font-semibold scroll-mt-28">Account &amp; Appearance</h2>
+    <section className="card scroll-mt-36 md:scroll-mt-24" aria-labelledby="account-appearance-heading">
+      <h2 id="account-appearance-heading" className="font-semibold scroll-mt-36 md:scroll-mt-24">Account &amp; Appearance</h2>
       <div className="mt-4 grid gap-4 sm:grid-cols-2">
         <div>
           <h3 className="text-sm font-semibold">Appearance</h3>
@@ -132,7 +132,7 @@ function AccountAppearanceCard() {
               <span className="text-sm font-medium">Sign out of SupperGrid?</span>
               <button
                 type="button"
-                className="btn btn-primary min-h-10 px-3"
+                className="btn btn-primary min-h-11 px-3"
                 onClick={() => void logout()}
               >
                 Confirm sign out
@@ -212,8 +212,8 @@ function HouseholdCard({ onDirtyChange }: { onDirtyChange?: DirtyChangeHandler }
   })
 
   return (
-    <section className="card scroll-mt-28" aria-labelledby="household-settings">
-      <h2 id="household-settings" className="font-semibold scroll-mt-28">
+    <section className="card scroll-mt-36 md:scroll-mt-24" aria-labelledby="household-settings">
+      <h2 id="household-settings" className="font-semibold scroll-mt-36 md:scroll-mt-24">
         Household & Planning Defaults
       </h2>
       <form
@@ -463,10 +463,10 @@ function KitchenAppliancesCard() {
   }
 
   return (
-    <section className="card scroll-mt-28" aria-labelledby="kitchen-appliances-heading">
+    <section className="card scroll-mt-36 md:scroll-mt-24" aria-labelledby="kitchen-appliances-heading">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 id="kitchen-appliances-heading" className="font-semibold scroll-mt-28">
+          <h2 id="kitchen-appliances-heading" className="font-semibold scroll-mt-36 md:scroll-mt-24">
             Kitchen Appliances
           </h2>
           <p className="muted mt-1 text-sm">
@@ -595,7 +595,7 @@ function WeeklyScheduleCard({ onDirtyChange }: { onDirtyChange?: DirtyChangeHand
   const times = minutes && !ACTIVE_MINUTES.includes(minutes) ? [...ACTIVE_MINUTES, minutes] : ACTIVE_MINUTES
 
   return (
-    <section className="card scroll-mt-28" aria-labelledby="weekly-schedule-heading">
+    <section className="card scroll-mt-36 md:scroll-mt-24" aria-labelledby="weekly-schedule-heading">
       <h2 id="weekly-schedule-heading" className="font-semibold">
         Weekly Cooking Schedule
       </h2>
@@ -734,20 +734,20 @@ function PeopleCard() {
     setNotes(person.notes ?? ''); setBlock(person.block_household_plan)
   }
   return (
-    <section className="card scroll-mt-28" aria-labelledby="people-settings">
-      <h2 id="people-settings" className="font-semibold scroll-mt-28">Family & Household Profiles</h2>
+    <section className="card scroll-mt-36 md:scroll-mt-24" aria-labelledby="people-settings">
+      <h2 id="people-settings" className="font-semibold scroll-mt-36 md:scroll-mt-24">Family & Household Profiles</h2>
       <p className="muted mt-1 text-xs">Add adults and kids without requiring login accounts.</p>
       <div className="mt-2 divide-y divide-stone-200/70 dark:divide-stone-800/80">
         {(people.data ?? []).map((person) => (
           <div key={person.id} className="py-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <strong className="min-w-0 [overflow-wrap:anywhere]">{person.name}</strong>
-              <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs dark:bg-zinc-800">{person.role === 'adult' ? 'Adult' : 'Kid'}</span>
+              <span className="rounded-full bg-stone-100 px-2 py-0.5 text-xs dark:bg-stone-800">{person.role === 'adult' ? 'Adult' : 'Kid'}</span>
             </div>
             <div className="mt-2 flex flex-wrap gap-1.5 text-xs">
               {person.allergies.map((item) => <span key={item} className="rounded-full bg-red-100 px-2 py-0.5 text-red-800 dark:bg-red-950 dark:text-red-300">{item}</span>)}
-              {person.likes.map((item) => <span key={`like-${item}`} className="rounded-full bg-emerald-100 px-2 py-0.5 text-emerald-800">Likes {item}</span>)}
-              {person.dislikes.map((item) => <span key={`dislike-${item}`} className="rounded-full bg-amber-100 px-2 py-0.5 text-amber-900">Avoids {item}</span>)}
+              {person.likes.map((item) => <span key={`like-${item}`} className="rounded-full bg-emerald-100 px-2 py-0.5 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">Likes {item}</span>)}
+              {person.dislikes.map((item) => <span key={`dislike-${item}`} className="rounded-full bg-amber-100 px-2 py-0.5 text-amber-900 dark:bg-amber-950 dark:text-amber-200">Avoids {item}</span>)}
             </div>
             <p className="mt-2 text-xs font-semibold">{person.block_household_plan ? 'Blocks meals' : 'Flags meals'}</p>
             <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -858,7 +858,7 @@ function AllergiesCard({ onDirtyChange }: { onDirtyChange?: DirtyChangeHandler }
   }
 
   return (
-    <section className="card scroll-mt-28" aria-labelledby="allergy-settings">
+    <section className="card scroll-mt-36 md:scroll-mt-24" aria-labelledby="allergy-settings">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="allergy-settings" className="font-semibold">
           Allergies & Food Preferences
@@ -938,7 +938,7 @@ function AllergiesCard({ onDirtyChange }: { onDirtyChange?: DirtyChangeHandler }
           {dislikes.map((item) => (
             <span
               key={item}
-              className="inline-flex items-center gap-1 rounded-full bg-zinc-100 px-3 py-1 text-sm dark:bg-zinc-800"
+              className="inline-flex items-center gap-1 rounded-full bg-stone-100 px-3 py-1 text-sm dark:bg-stone-800"
             >
               {item}
               <button
@@ -1048,10 +1048,10 @@ function PreferredCuisinesCard() {
   }
 
   return (
-    <section className="card scroll-mt-28" aria-labelledby="preferred-cuisines-heading">
+    <section className="card scroll-mt-36 md:scroll-mt-24" aria-labelledby="preferred-cuisines-heading">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 id="preferred-cuisines-heading" className="font-semibold scroll-mt-28">
+          <h2 id="preferred-cuisines-heading" className="font-semibold scroll-mt-36 md:scroll-mt-24">
             Preferred Cuisines
           </h2>
           <p className="muted mt-1 text-sm">
@@ -1115,7 +1115,7 @@ function HouseholdProfileCard() {
   const brief = profile?.llm_brief
 
   return (
-    <section className="card min-w-0 scroll-mt-28" aria-labelledby="household-profile-heading">
+    <section className="card min-w-0 scroll-mt-36 md:scroll-mt-24" aria-labelledby="household-profile-heading">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 id="household-profile-heading" className="font-semibold">
@@ -1179,7 +1179,7 @@ function HouseholdProfileCard() {
               <h3 className="text-sm font-semibold">Recipe discovery themes</h3>
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {(brief.search_query_themes ?? []).map((theme) => (
-                  <span key={theme} className="rounded-full bg-zinc-100 px-2.5 py-1 text-xs font-medium text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+                  <span key={theme} className="rounded-full bg-stone-100 px-2.5 py-1 text-xs font-medium text-stone-700 dark:bg-stone-800 dark:text-stone-300">
                     {theme}
                   </span>
                 ))}
@@ -1238,7 +1238,7 @@ function FavoriteBlogsCard({ onDirtyChange }: { onDirtyChange?: DirtyChangeHandl
   }
 
   return (
-    <section className="card scroll-mt-28" aria-labelledby="favorite-blogs-settings">
+    <section className="card scroll-mt-36 md:scroll-mt-24" aria-labelledby="favorite-blogs-settings">
       <h2 id="favorite-blogs-settings" className="font-semibold">
         Favorite Food Blogs
       </h2>
@@ -1249,7 +1249,7 @@ function FavoriteBlogsCard({ onDirtyChange }: { onDirtyChange?: DirtyChangeHandl
         {sites.map((site) => (
           <span
             key={site}
-            className="inline-flex items-center gap-1 rounded-full bg-zinc-100 px-3 py-1 text-sm dark:bg-zinc-800"
+            className="inline-flex items-center gap-1 rounded-full bg-stone-100 px-3 py-1 text-sm dark:bg-stone-800"
           >
             {site}
             <button
@@ -1390,11 +1390,11 @@ function StoresCard() {
   )
 
   return (
-    <section className="card scroll-mt-28" aria-labelledby="store-settings">
-      <h2 id="store-settings" className="font-semibold scroll-mt-28">
+    <section className="card scroll-mt-36 md:scroll-mt-24" aria-labelledby="store-settings">
+      <h2 id="store-settings" className="font-semibold scroll-mt-36 md:scroll-mt-24">
         Grocery Stores
       </h2>
-      <ul className="mt-3 divide-y divide-zinc-200 dark:divide-zinc-800">
+      <ul className="mt-3 divide-y divide-stone-200 dark:divide-stone-800">
         {(stores.data ?? []).map((store) => (
           <StoreRow
             key={store.id}
@@ -1418,7 +1418,7 @@ function StoresCard() {
               <button
                 key={preset.chain_slug}
                 type="button"
-                className="inline-flex items-center gap-1.5 rounded-full border border-zinc-300 px-3 py-1.5 text-sm font-medium text-zinc-700 hover:border-emerald-500 dark:border-zinc-700 dark:text-zinc-300"
+                className="inline-flex items-center gap-1.5 rounded-full border border-stone-300 px-3 py-1.5 text-sm font-medium text-stone-700 hover:border-emerald-500 dark:border-stone-700 dark:text-stone-300"
                 disabled={addPreset.isPending}
                 onClick={() => addPreset.mutate(preset)}
               >
@@ -1483,7 +1483,7 @@ function StoreRow({
           </span>
         )}
         <StoreCapabilityBadge integrationType={store.cart_integration_type} />
-        <div className="ml-auto flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 max-sm:w-full sm:ml-auto">
           {!store.is_primary_curbside && (
             <button
               type="button"
@@ -1582,14 +1582,14 @@ function HealthBadge() {
     retry: false,
   })
   const [dot, text] = isPending
-    ? ['bg-zinc-400', 'Checking API\u2026']
+    ? ['bg-stone-400', 'Checking API\u2026']
     : ready
       ? ['bg-emerald-500', 'API online']
       : ['bg-red-500', 'API unavailable']
   return (
     <span
       role="status"
-      className="inline-flex items-center gap-2 rounded-full border border-zinc-200 px-3 py-1 text-xs font-medium dark:border-zinc-800"
+      className="inline-flex items-center gap-2 rounded-full border border-stone-200 px-3 py-1 text-xs font-medium dark:border-stone-800"
     >
       <span className={`size-2 rounded-full ${dot}`} aria-hidden="true" />
       {text}
@@ -1642,7 +1642,7 @@ function BrowserCompanionCard() {
   }
 
   return (
-    <section className="card scroll-mt-28" aria-labelledby="browser-companion-heading">
+    <section className="card scroll-mt-36 md:scroll-mt-24" aria-labelledby="browser-companion-heading">
       <h2 id="browser-companion-heading" className="font-semibold">
         Browser Companion (Chrome &amp; Edge)
       </h2>
@@ -1707,7 +1707,7 @@ function BrowserCompanionCard() {
 
       <h3 className="mt-5 text-sm font-medium">Active companion tokens</h3>
       {tokens.data?.length ? (
-        <ul className="mt-2 divide-y divide-zinc-200 dark:divide-zinc-800">
+        <ul className="mt-2 divide-y divide-stone-200 dark:divide-stone-800">
           {tokens.data.map((token: CompanionToken) => (
             <li key={token.id} className="flex items-center justify-between gap-3 py-2 text-sm">
               <span>
@@ -1758,11 +1758,11 @@ function MembersCard() {
   const { session } = useAuth()
   const members = session?.members ?? []
   return (
-    <section className="card scroll-mt-28" aria-labelledby="members-heading">
+    <section className="card scroll-mt-36 md:scroll-mt-24" aria-labelledby="members-heading">
       <h2 id="members-heading" className="font-semibold">
         Household Members
       </h2>
-      <ul className="mt-2 divide-y divide-zinc-200 dark:divide-zinc-800">
+      <ul className="mt-2 divide-y divide-stone-200 dark:divide-stone-800">
         {members.map((member) => (
           <li key={member.user_id} className="flex items-center justify-between py-2 text-sm">
             <span className="min-w-0">
@@ -1824,7 +1824,7 @@ function InviteCard() {
   }
 
   return (
-    <section className="card scroll-mt-28" aria-labelledby="invite-heading">
+    <section className="card scroll-mt-36 md:scroll-mt-24" aria-labelledby="invite-heading">
       <h2 id="invite-heading" className="font-semibold">
         Invite Household Member
       </h2>
@@ -1878,7 +1878,7 @@ function InviteCard() {
 
       <h3 className="mt-5 text-sm font-medium">Active invites</h3>
       {invites.data?.length ? (
-        <ul className="mt-2 divide-y divide-zinc-200 dark:divide-zinc-800">
+        <ul className="mt-2 divide-y divide-stone-200 dark:divide-stone-800">
           {invites.data.map((invite) => (
             <li key={invite.id} className="flex items-center justify-between gap-3 py-2 text-sm">
               <span>
@@ -1972,7 +1972,7 @@ function SavedStoreProductsCard({ onDirtyChange }: { onDirtyChange?: DirtyChange
   }
 
   return (
-    <section className="card scroll-mt-28" aria-labelledby="saved-store-products-heading">
+    <section className="card scroll-mt-36 md:scroll-mt-24" aria-labelledby="saved-store-products-heading">
       <h2 id="saved-store-products-heading" className="text-lg font-semibold">
         Saved Store Products
       </h2>
@@ -2073,7 +2073,7 @@ function SavedStoreProductsCard({ onDirtyChange }: { onDirtyChange?: DirtyChange
 
 function SystemStatusCard() {
   return (
-    <section className="card scroll-mt-28" aria-labelledby="system-status-heading">
+    <section className="card scroll-mt-36 md:scroll-mt-24" aria-labelledby="system-status-heading">
       <div className="flex items-center justify-between gap-3">
         <h2 id="system-status-heading" className="font-semibold">
           System Status
@@ -2149,7 +2149,7 @@ export function SettingsPage() {
       <nav
         aria-label="Settings sections"
         data-horizontal-scroll
-        className="surface-floating sticky top-[49px] z-20 -mx-4 mb-4 overflow-x-auto border-b border-stone-200 px-4 py-2 md:top-0 dark:border-stone-800"
+        className="surface-floating sticky top-[57px] z-20 -mx-4 mb-4 overflow-x-auto border-b border-stone-200 px-4 py-2 md:top-0 md:mx-0 md:rounded-2xl md:border md:px-3 dark:border-stone-800"
       >
         <GlidingTabs activeKey={activeSection} className="flex w-max gap-2">
           {SETTINGS_SECTIONS.map((section) => {
@@ -2177,7 +2177,7 @@ export function SettingsPage() {
                   <span
                     role="img"
                     aria-label="Unsaved changes"
-                    className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-amber-500"
+                    className="absolute top-0 right-0.5 size-2 rounded-full bg-amber-500"
                   />
                 )}
               </span>
@@ -2210,7 +2210,7 @@ export function SettingsPage() {
             </p>
             <button
               type="button"
-              className="btn btn-primary min-h-10 px-3 py-1.5 text-sm"
+              className="btn btn-primary min-h-11 px-3 py-1.5 text-sm"
               onClick={() => {
                 const firstDirty = dirtyEntries[0]
                 if (firstDirty) scrollToSection(firstDirty.saveTargetId, true)

@@ -637,7 +637,7 @@ export function StaplesPage() {
         </span>
       </div>
 
-      <div className="mb-5 inline-flex rounded-full border border-stone-200 bg-white p-1 dark:border-stone-800 dark:bg-stone-900" role="tablist" aria-label="Staples sections">
+      <div className="mb-3 inline-flex rounded-full border border-stone-200 bg-white p-1 dark:border-stone-800 dark:bg-stone-900" role="tablist" aria-label="Staples sections">
         {([
           ['staples', 'Pantry Staples'],
           ['routines', 'Breakfasts & Lunches'],
@@ -712,7 +712,7 @@ export function StaplesPage() {
             onChange={(e) => setQuickQuantity(e.target.value)}
           />
           <select
-            className="input w-auto"
+            className="input w-auto flex-1 sm:flex-none"
             aria-label="Store"
             value={quickStore}
             onChange={(e) => setQuickStore(e.target.value)}
@@ -724,7 +724,7 @@ export function StaplesPage() {
               </option>
             ))}
           </select>
-          <button type="submit" className="btn btn-primary" disabled={quickAdd.isPending || !quickQuantityValidation.ok}>
+          <button type="submit" className="btn btn-primary min-h-11 sm:min-h-0" disabled={quickAdd.isPending || !quickQuantityValidation.ok}>
             <Plus className="size-4" aria-hidden="true" />
             Add
           </button>
@@ -768,7 +768,7 @@ export function StaplesPage() {
           <option value="unassigned">Unassigned</option>
         </select>
         <input
-          className="input w-40"
+          className="input w-40 flex-1 sm:flex-none"
           placeholder="Search…"
           aria-label="Search staples"
           value={search}
@@ -818,7 +818,7 @@ export function StaplesPage() {
                 {section.icon}
                 <h2 className="text-lg font-semibold">{section.title}</h2>
                 <span className="rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-700 dark:bg-stone-800 dark:text-stone-300">
-                  {section.items.length} items · {active} active
+                  {section.items.length} {section.items.length === 1 ? 'item' : 'items'} · {active} active
                 </span>
                 <ChevronDown
                   className={`muted ml-auto size-4 transition-transform ${collapsed ? '-rotate-90' : ''}`}

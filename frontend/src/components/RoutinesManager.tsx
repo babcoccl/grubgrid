@@ -374,11 +374,11 @@ export function RoutinesManager() {
               <ul className="space-y-3">
                 {section.items.map((routine) => (
                   <li key={routine.id} className="card py-3">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button type="button" role="switch" aria-checked={routine.is_active} aria-label={`${routine.title} active`} className={`relative h-6 w-11 rounded-full ${routine.is_active ? 'bg-emerald-600' : 'bg-stone-300 dark:bg-stone-700'}`} onClick={() => toggle.mutate(routine)}>
-                        <span className={`absolute top-0.5 size-5 rounded-full bg-white shadow transition-transform ${routine.is_active ? 'translate-x-5.5' : 'translate-x-0.5'}`} />
+                    <div className="flex items-start gap-2 sm:items-center">
+                      <button type="button" role="switch" aria-checked={routine.is_active} aria-label={`${routine.title} active`} className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${routine.is_active ? 'bg-emerald-600' : 'bg-stone-300 dark:bg-stone-700'}`} onClick={() => toggle.mutate(routine)}>
+                        <span className={`absolute top-0.5 left-0 size-5 rounded-full bg-white shadow transition-transform ${routine.is_active ? 'translate-x-5.5' : 'translate-x-0.5'}`} />
                       </button>
-                      <div className="min-w-44 flex-1">
+                      <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="font-semibold">{routine.title}</span>
                           <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">
@@ -391,7 +391,7 @@ export function RoutinesManager() {
                                 className={`flex size-5 items-center justify-center rounded-full text-[10px] font-bold ${
                                   routine.active_days.includes(day)
                                     ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
-                                    : 'bg-stone-100 text-stone-400 dark:bg-stone-800 dark:text-stone-600'
+                                    : 'bg-stone-100 text-stone-600 dark:bg-stone-800 dark:text-stone-400'
                                 }`}
                               >
                                 {label}
@@ -413,7 +413,7 @@ export function RoutinesManager() {
                         <li key={item.id} className="rounded-lg bg-stone-50 px-2.5 py-1.5 dark:bg-stone-950/60">
                           <span className="font-medium">{item.display_name}</span>
                           <span className="muted ml-2 text-xs">
-                            {item.quantity ?? ''}{item.unit ? ` ${item.unit}` : ''} · {item.per_occurrence ? 'per day' : 'per week'}{item.item_role === 'snack' ? ' · snack' : ''}
+                            {[[item.quantity, item.unit].filter((part) => part != null && part !== '').join(' '), item.per_occurrence ? 'per day' : 'per week', item.item_role === 'snack' && 'snack'].filter(Boolean).join(' · ')}
                             {item.store_name ? ` · ${item.store_name}` : ''}
                           </span>
                         </li>

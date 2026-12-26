@@ -58,14 +58,14 @@ export function WeekGenerationProgress({ planning, meals, ref }: Props) {
           <div className="mx-auto mb-3 flex size-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
             <LoaderCircle className="size-7 motion-safe:animate-spin" aria-hidden="true" />
           </div>
-          <h3 ref={ref} tabIndex={-1} className="scroll-mt-20 text-xl font-semibold outline-none">Planning this week</h3>
+          <h3 ref={ref} tabIndex={-1} className="scroll-mt-20 font-editorial text-2xl outline-none">Planning this week</h3>
           <p className="muted mt-1 text-sm">Getting your dinners and recipes ready.</p>
         </div>
 
         <ol className="mt-5 space-y-3">
           {stages.map((stage, index) => (
-            <li key={stage.key} className="flex min-w-0 gap-3 rounded-xl border border-stone-200 p-3 dark:border-stone-800">
-              <span className={`mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full ${stage.status === 'done' ? 'bg-emerald-600 text-white' : stage.status === 'active' ? 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300' : stage.status === 'failed' ? 'bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300' : 'bg-stone-100 text-stone-400 dark:bg-stone-800'}`}>
+            <li key={stage.key} className="flex min-w-0 gap-3 rounded-xl border border-stone-200 bg-white p-3 dark:border-stone-800 dark:bg-stone-900">
+              <span className={`mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full ${stage.status === 'done' ? 'bg-emerald-600 text-white' : stage.status === 'active' ? 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300' : stage.status === 'failed' ? 'bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300' : 'bg-stone-200 text-stone-600 dark:bg-stone-800 dark:text-stone-300'}`}>
                 {stage.status === 'done' ? <Check className="size-4" aria-hidden="true" /> : stage.status === 'active' ? <LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden="true" /> : stage.status === 'failed' ? <CircleAlert className="size-4" aria-hidden="true" /> : index + 1}
               </span>
               <div className="min-w-0 flex-1">

@@ -221,7 +221,7 @@ export function HouseholdStep({ onDone }: { onDone: () => void }) {
 
           {save.error && <p role="alert" className="error-banner">{save.error.message}</p>}
           <OnboardingStepFooter>
-            <span />
+            <span className="max-sm:hidden" />
             <button type="button" className="btn btn-primary min-h-11" disabled={save.isPending || members.every((member) => !member.name.trim())} onClick={() => save.mutate()}>
               Next: Allergies<ArrowRight className="size-4" aria-hidden="true" />
             </button>

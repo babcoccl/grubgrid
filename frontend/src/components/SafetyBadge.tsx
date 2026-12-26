@@ -15,7 +15,7 @@ function PersonAlertPill({ alert }: { alert: PersonAlert }) {
     : `${alert.person_name}: verify ${matched === 'ambiguous' ? 'ingredients' : matched}`
   const buttonClass = isAlert
     ? 'border-red-500 bg-red-600 text-white dark:border-red-500 dark:bg-red-700 dark:text-white font-bold'
-    : 'border-amber-400 bg-amber-100 text-amber-950 font-semibold'
+    : 'border-amber-400 bg-amber-100 text-amber-950 font-semibold dark:border-amber-500/80 dark:bg-amber-900/60 dark:text-amber-100'
   const detailClass = isAlert
     ? 'border-red-200 bg-red-50 text-red-900 dark:border-red-900 dark:bg-red-950/30 dark:text-red-200'
     : 'border-amber-200 bg-amber-50 text-amber-950 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200'
@@ -74,7 +74,7 @@ export function SafetyBadge({
     : 'border-amber-200 bg-amber-50 text-amber-950 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200'
 
   return (
-    <div className="inline-flex max-w-full flex-col items-start gap-1.5">
+    <div className="inline-flex max-w-full flex-wrap items-start gap-1.5">
       {showHouseholdBadge && (
         <button
           type="button"
@@ -87,15 +87,17 @@ export function SafetyBadge({
         </button>
       )}
       {showHouseholdBadge && open && safety.hits.length > 0 && (
-        <div className={`block max-w-72 rounded-xl border px-2.5 py-2 text-left text-xs shadow-sm ${detailClass}`}>
-          <span className="sr-only">Allergen safety details</span>
-          <ul className="space-y-1">
-            {safety.hits.map((hit, index) => (
-              <li key={`${hit.ingredient}-${hit.allergen}-${index}`}>
-                <span className="font-medium">{hit.ingredient}</span> — {hit.reason}
-              </li>
-            ))}
-          </ul>
+        <div className="order-last basis-full">
+          <div className={`max-w-72 rounded-xl border px-2.5 py-2 text-left text-xs shadow-sm ${detailClass}`}>
+            <span className="sr-only">Allergen safety details</span>
+            <ul className="space-y-1">
+              {safety.hits.map((hit, index) => (
+                <li key={`${hit.ingredient}-${hit.allergen}-${index}`}>
+                  <span className="font-medium">{hit.ingredient}</span> — {hit.reason}
+                </li>
+              ))}
+            </ul>
+          </div>
         </div>
       )}
       {personAlerts.map((alert) => (

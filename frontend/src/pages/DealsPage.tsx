@@ -217,7 +217,7 @@ function DealCard({ deal, onList }: { deal: Deal; onList: boolean }) {
           className={`absolute top-2 right-2 flex size-9 items-center justify-center rounded-full bg-white/90 shadow-xs transition-colors dark:bg-stone-900/90 ${
             deal.is_featured
               ? 'text-amber-500 dark:text-amber-400'
-              : 'text-stone-300 hover:text-amber-400 dark:text-stone-600'
+              : 'text-stone-500 hover:text-amber-600 dark:text-stone-300 dark:hover:text-amber-400'
           }`}
         >
           <Star className="size-5" aria-hidden="true" fill={deal.is_featured ? 'currentColor' : 'none'} />
@@ -258,7 +258,7 @@ function DealCard({ deal, onList }: { deal: Deal; onList: boolean }) {
               onClick={() => {
                 if (!onList && !addToList.isPending) addToList.mutate()
               }}
-              className={`btn min-h-10 min-w-[116px] px-3.5 py-1.5 text-xs duration-[var(--sg-duration-base)] ${
+              className={`btn min-h-10 max-sm:min-h-11 min-w-[116px] px-3.5 py-1.5 text-xs duration-[var(--sg-duration-base)] ${
                 onList
                   ? 'cursor-default bg-emerald-50 text-emerald-800 active:scale-100 dark:bg-emerald-950/50 dark:text-emerald-300'
                   : 'btn-primary'
@@ -501,7 +501,7 @@ export function DealsPage() {
         <div className={`${filtersOpen ? 'flex' : 'hidden'} w-full flex-wrap items-center gap-2 md:flex md:w-auto`}>
           <select
             aria-label="Filter by category"
-            className="input min-h-10 w-auto"
+            className="input min-h-10 w-auto flex-1 md:flex-none"
             value={categoryFilter}
             onChange={(event) => setCategoryFilter(event.target.value)}
           >
@@ -512,14 +512,6 @@ export function DealsPage() {
               </option>
             ))}
           </select>
-          <input
-            type="search"
-            aria-label="Search deals"
-            className="input min-h-10 w-full sm:w-56"
-            placeholder="Search item, category, or store…"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
           <button
             type="button"
             aria-pressed={starredOnly}
@@ -529,6 +521,14 @@ export function DealsPage() {
             <Star className="size-4" aria-hidden="true" fill={starredOnly ? 'currentColor' : 'none'} />
             Starred Only
           </button>
+          <input
+            type="search"
+            aria-label="Search deals"
+            className="input min-h-10 w-full sm:w-56"
+            placeholder="Search item, category, or store…"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
         </div>
       </div>
 

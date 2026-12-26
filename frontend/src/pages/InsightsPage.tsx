@@ -423,7 +423,7 @@ export function InsightsPage() {
                 <ol className="mt-3 space-y-2">
                   {data.top_favorites.map((favorite, index) => (
                     <li key={favorite.meal_id} className="flex items-center gap-2 text-sm">
-                      <span className="muted w-5 text-right text-xs font-semibold tabular-meta">
+                      <span className="muted w-5 shrink-0 text-right text-xs font-semibold tabular-meta">
                         {index + 1}
                       </span>
                       <Link
@@ -437,7 +437,7 @@ export function InsightsPage() {
                       <span className="muted text-xs tabular-meta">{favorite.times_planned}×</span>
                       {favorite.kid_variation_notes &&
                         favorite.kid_variation_notes.trim() !== '' && (
-                          <span className="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+                          <span className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
                             Kid Fork
                           </span>
                         )}

@@ -14,7 +14,7 @@ export function ThemeToggle({ showLabels = false }: { showLabels?: boolean }) {
     <div
       role="group"
       aria-label="Theme"
-      className="inline-flex rounded-lg border border-zinc-200 bg-white p-0.5 dark:border-zinc-800 dark:bg-zinc-900"
+      className="inline-flex rounded-lg border border-stone-200 bg-white p-0.5 dark:border-stone-800 dark:bg-stone-900"
     >
       {OPTIONS.map(({ value, label, Icon }) => (
         <button
@@ -28,8 +28,8 @@ export function ThemeToggle({ showLabels = false }: { showLabels?: boolean }) {
             showLabels ? 'min-h-10 min-w-10 gap-1.5 px-2' : 'p-1.5'
           } ${
             theme === value
-              ? `${showLabels ? 'bg-emerald-700' : 'bg-emerald-600'} text-white dark:bg-emerald-500 dark:text-zinc-950`
-              : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+              ? `${showLabels ? 'bg-emerald-700' : 'bg-emerald-600'} text-white dark:bg-emerald-500 dark:text-stone-950`
+              : 'text-stone-500 hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-100'
           }`}
         >
           <Icon className="size-4" aria-hidden="true" />
