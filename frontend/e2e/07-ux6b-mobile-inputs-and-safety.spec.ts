@@ -54,6 +54,7 @@ test.describe('UX6-B mobile inputs, layout containment, and destructive safety',
 
     await page.goto('/settings')
     const controls = page.locator('input:not([type=checkbox]):not([type=radio]):not([type=range]):not([readonly]), select, textarea')
+    await controls.nth(10).waitFor()
     const fontSizes = await controls.evaluateAll((elements) =>
       elements
         .filter((element) => Boolean(element.getClientRects().length))

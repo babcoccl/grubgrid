@@ -594,14 +594,14 @@ function WeeklyScheduleCard({ onDirtyChange }: { onDirtyChange?: DirtyChangeHand
       <p className="muted mt-1 text-sm">
         Set each night&apos;s rhythm, realistic active cooking time, and preferred equipment.
       </p>
-      <div className="mt-4 space-y-2">
+      <div className="mt-2 divide-y divide-stone-200/70 dark:divide-stone-800/80">
         {WEEKDAY_NAMES.map((name, day) => {
           const row = draftForDay(day)
           const preferred = row.preferred_appliances?.[0] ?? ''
           return (
             <div
               key={name}
-              className="grid gap-2 rounded-xl border border-stone-200 p-2.5 dark:border-stone-800 md:grid-cols-[5rem_1fr_1fr_1fr_1.25fr] md:items-center"
+              className="grid gap-2 py-3 md:grid-cols-[5rem_1fr_1fr_1fr_1.25fr] md:items-center"
             >
               <span className="text-sm font-semibold text-stone-800 dark:text-stone-200">
                 {name.slice(0, 3)}
@@ -760,9 +760,9 @@ function PeopleCard() {
     <section className="card scroll-mt-28" aria-labelledby="people-settings">
       <h2 id="people-settings" className="font-semibold scroll-mt-28">Family & Household Profiles</h2>
       <p className="muted mt-1 text-xs">Add adults and kids without requiring login accounts.</p>
-      <div className="mt-4 space-y-2">
+      <div className="mt-2 divide-y divide-stone-200/70 dark:divide-stone-800/80">
         {(people.data ?? []).map((person) => (
-          <div key={person.id} className="rounded-xl border border-zinc-200 p-3 dark:border-zinc-800">
+          <div key={person.id} className="py-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <strong className="min-w-0 [overflow-wrap:anywhere]">{person.name}</strong>
               <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs dark:bg-zinc-800">{person.role === 'adult' ? 'Adult' : 'Kid'}</span>
@@ -1213,7 +1213,7 @@ function HouseholdProfileCard() {
             Last updated: {profile.updated_at ? new Date(profile.updated_at).toLocaleString() : 'Not generated yet'}
             {profile.brief_source === 'fallback' ? ' · deterministic fallback brief' : ''}
           </p>
-          <details className="max-w-full rounded-xl border border-stone-200 p-3 dark:border-stone-800">
+          <details className="max-w-full border-t border-stone-200/70 pt-3 dark:border-stone-800/80">
             <summary className="cursor-pointer text-sm font-semibold">View profile details (advanced)</summary>
             <pre className="mt-3 max-w-full overflow-x-auto rounded-lg bg-stone-950 p-3 text-xs text-stone-100">
               {JSON.stringify(profile, null, 2)}
@@ -1764,7 +1764,7 @@ function BrowserCompanionCard() {
         </p>
       )}
 
-      <details className="mt-4 rounded-xl border border-zinc-200 p-3 text-sm dark:border-zinc-800">
+      <details className="mt-4 border-t border-stone-200/70 pt-3 text-sm dark:border-stone-800/80">
         <summary className="cursor-pointer font-medium">How to install in Chrome / Edge</summary>
         <ol className="muted mt-2 list-decimal space-y-1 pl-5">
           <li>Build the extension with npm run build inside the extension folder.</li>
@@ -2161,7 +2161,7 @@ export function SettingsPage() {
   return (
     <div>
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-2xl font-semibold">Settings</h1>
+        <h1 className="font-editorial">Settings</h1>
         <Link
           to="/insights"
           className="btn btn-secondary px-3 py-1.5 text-xs font-semibold"
@@ -2172,7 +2172,7 @@ export function SettingsPage() {
       <nav
         aria-label="Settings sections"
         data-horizontal-scroll
-        className="sticky top-[49px] z-20 -mx-4 mb-4 flex gap-2 overflow-x-auto border-b border-stone-200 bg-stone-50/95 px-4 py-2 backdrop-blur md:top-0 dark:border-stone-800 dark:bg-stone-950/95"
+        className="surface-floating sticky top-[49px] z-20 -mx-4 mb-4 flex gap-2 overflow-x-auto border-b border-stone-200 px-4 py-2 md:top-0 dark:border-stone-800"
       >
         {SETTINGS_SECTIONS.map((section) => {
           const active = activeSection === section.id

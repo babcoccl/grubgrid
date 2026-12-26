@@ -369,9 +369,9 @@ export function MealEditor({
             <Plus className="size-4" aria-hidden="true" /> Add component
           </button>
         </div>
-        <div className="space-y-3">
+        <div className="divide-y divide-stone-200/70 dark:divide-stone-800/80">
           {form.components.map((component, index) => (
-            <div key={index} className="grid gap-2 rounded-lg border border-stone-200 p-3 dark:border-stone-800 md:grid-cols-[1fr_10rem_11rem_auto]">
+            <div key={index} className="grid gap-2 py-4 first:pt-0 last:pb-0 md:grid-cols-[1fr_10rem_11rem_auto]">
               <input className="input" aria-label={`Component ${index + 1} name`} placeholder="Component name" value={component.name} onChange={(e) => updateComponent(index, { name: e.target.value })} />
               <select className="input" aria-label={`Component ${index + 1} role`} value={component.role} onChange={(e) => updateComponent(index, { role: e.target.value as ComponentRole })}>
                 {ROLES.filter((role) => kidForksEnabled || role !== 'kid_fork' || component.role === 'kid_fork').map((role) => <option key={role} value={role}>{roleLabel(role)}</option>)}
@@ -394,9 +394,9 @@ export function MealEditor({
             <Plus className="size-4" aria-hidden="true" /> Add ingredient
           </button>
         </div>
-        <div className="space-y-2">
+        <div className="divide-y divide-stone-200/70 dark:divide-stone-800/80">
           {form.ingredients.map((ingredient, index) => (
-            <div key={index} className="grid grid-cols-2 items-center gap-2 rounded-lg border border-stone-200 p-2 dark:border-stone-800 sm:grid-cols-[minmax(0,2fr)_5rem_5rem_repeat(2,auto)_auto]">
+            <div key={index} className="grid grid-cols-2 items-center gap-2 py-3 first:pt-0 last:pb-0 sm:grid-cols-[minmax(0,2fr)_5rem_5rem_repeat(2,auto)_auto]">
               <input className="input col-span-2 sm:col-span-1" aria-label={`Ingredient ${index + 1} name`} placeholder="Ingredient name" value={ingredient.display_name} onChange={(e) => updateIngredient(index, { display_name: e.target.value })} />
               <input className="input" aria-label={`Ingredient ${index + 1} quantity`} placeholder="Qty" inputMode="decimal" value={ingredient.quantity} onChange={(e) => updateIngredient(index, { quantity: e.target.value })} />
               <input className="input" aria-label={`Ingredient ${index + 1} unit`} placeholder="Unit" value={ingredient.unit} onChange={(e) => updateIngredient(index, { unit: e.target.value })} />

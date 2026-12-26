@@ -209,7 +209,7 @@ function MealCard({
   }
 
   return (
-    <article className="card flex min-w-0 flex-col p-4">
+    <article className="card-raised flex min-w-0 flex-col p-4">
       {meal.image_url && (
         <MealPhoto
           imageUrl={meal.image_url}
@@ -229,17 +229,17 @@ function MealCard({
             </span>
           )}
           <div className="min-w-0">
-            <Link to={`/meals/${meal.id}`} className="block min-w-0 text-base font-semibold text-stone-900 [overflow-wrap:anywhere] hover:text-emerald-700 dark:text-stone-100 dark:hover:text-emerald-400">
+            <Link to={`/meals/${meal.id}`} className="block min-w-0 font-editorial text-[1.3125rem]/6.25 text-stone-900 [overflow-wrap:anywhere] lg:text-2xl/7 hover:text-emerald-700 dark:text-stone-100 dark:hover:text-emerald-400">
               {meal.title}
             </Link>
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
               {totalMinutes > 0 && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 tabular-meta text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
                   <Clock className="size-3" aria-hidden="true" />
                   {totalMinutes} min
                 </span>
               )}
-              <span className="rounded-full bg-stone-100 px-2 py-0.5 text-stone-600 dark:bg-stone-800 dark:text-stone-300">
+              <span className="rounded-full bg-stone-100 px-2 py-0.5 tabular-meta text-stone-600 dark:bg-stone-700/60 dark:text-stone-300">
                 {meal.ingredient_count} ingredients
               </span>
               <SafetyBadge safety={meal.safety} />
@@ -521,7 +521,7 @@ export function MealsPage() {
 
   return (
     <div>
-      <h1 className="mb-4 text-2xl font-semibold">Meals</h1>
+      <h1 className="mb-4 font-editorial">Meals</h1>
 
       {hasLibraryMeals === false && quickAddSection(true)}
 

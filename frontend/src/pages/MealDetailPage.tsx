@@ -171,7 +171,7 @@ function IngredientsList({
     <section id="recipe-ingredients" className="card scroll-mt-20 p-4" aria-label="Ingredients">
       {checkedCount > 0 && (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
-          <span>
+          <span className="tabular-meta">
             {checkedIngredients.length}/{meal.ingredients.length} ingredients · {checkedStepCount}/{totalStepCount} steps
           </span>
           <button
@@ -484,7 +484,7 @@ export function MealDetailPage() {
         <ArrowLeft className="size-4" aria-hidden="true" /> {backLabel}
       </Link>
 
-      <section className="card" aria-label="Recipe overview">
+      <section className="card-raised" aria-label="Recipe overview">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex min-w-0 items-start gap-3">
             {!meal.image_url && (
@@ -493,16 +493,16 @@ export function MealDetailPage() {
               </span>
             )}
             <div className="min-w-0">
-              <h1 className="min-w-0 text-2xl font-semibold [overflow-wrap:anywhere]">{isEditing ? `Editing: ${meal.title}` : meal.title}</h1>
+              <h1 className="min-w-0 font-editorial">{isEditing ? `Editing: ${meal.title}` : meal.title}</h1>
               <div className="mt-2 flex flex-wrap items-center gap-1.5">
                 {totalTime && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-stone-100 px-2.5 py-1 text-xs font-medium text-stone-700 dark:bg-stone-800 dark:text-stone-300">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-stone-100 px-2.5 py-1 text-xs font-medium tabular-meta text-stone-700 dark:bg-stone-700/60 dark:text-stone-300">
                     <Clock className="size-3" aria-hidden="true" />
                     {totalTime}
                   </span>
                 )}
                 {typeof meal.tags.effort_level === 'string' && (
-                  <span className="rounded-full bg-stone-100 px-2.5 py-1 text-xs font-medium text-stone-700 dark:bg-stone-800 dark:text-stone-300">
+                  <span className="rounded-full bg-stone-100 px-2.5 py-1 text-xs font-medium text-stone-700 dark:bg-stone-700/60 dark:text-stone-300">
                     {titleCase(meal.tags.effort_level)}
                   </span>
                 )}

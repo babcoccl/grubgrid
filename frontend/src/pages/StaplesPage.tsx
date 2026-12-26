@@ -618,12 +618,12 @@ export function StaplesPage() {
     <div>
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">Staples</h1>
+          <h1 className="font-editorial">Staples</h1>
           <p className="muted mt-1 text-sm">
             Active weekly and biweekly staples are automatically merged into your Shopping List each week.
           </p>
         </div>
-        <span className="rounded-full bg-emerald-50 px-3 py-1.5 text-sm font-medium text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">
+        <span className="rounded-full bg-emerald-50 px-3 py-1.5 text-sm font-medium tabular-meta text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">
           {activeCount} active of {totalCount}
         </span>
       </div>

@@ -224,7 +224,7 @@ export function OnboardingLaunchScreen({ zip }: { zip: string }) {
           <div className="mx-auto mb-3 flex size-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
             {allSet ? <Check className="size-7 motion-safe:animate-pulse" aria-hidden="true" /> : <LoaderCircle className="size-7 motion-safe:animate-spin" aria-hidden="true" />}
           </div>
-          <h1 id="launch-heading" className="text-2xl font-semibold">{allSet ? 'All set!' : 'Building your first week'}</h1>
+          <h1 id="launch-heading" className="font-editorial">{allSet ? 'All set!' : 'Building your first week'}</h1>
           <p className="muted mt-1 text-sm">Getting your dinners, recipes, and shopping list ready.</p>
         </div>
 

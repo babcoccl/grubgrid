@@ -36,7 +36,7 @@ export function AuthCard({
         <ThemeToggle />
       </div>
       <main className="card w-full max-w-sm">
-        <h1 className="mb-4 text-xl font-semibold">{title}</h1>
+        <h1 className="font-editorial mb-4 text-2xl md:text-3xl">{title}</h1>
         <form onSubmit={handleSubmit} className="space-y-4">
           {children}
           {error && (

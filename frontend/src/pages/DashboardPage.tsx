@@ -34,14 +34,14 @@ function QuickStartBanner() {
 
   return (
     <section
-      className="card relative border-emerald-200 bg-emerald-50/50 dark:border-emerald-900/60 dark:bg-emerald-950/20"
+      className="card surface-cream relative"
       aria-label="Quick start"
     >
       <button
         type="button"
         onClick={dismiss}
         aria-label="Dismiss quick start"
-        className="btn absolute top-3 right-3 p-1 text-stone-400 hover:text-stone-600 dark:hover:text-stone-300"
+        className="btn absolute top-3 right-3 p-1 text-stone-600 hover:text-stone-900 dark:text-stone-300 dark:hover:text-stone-100"
       >
         <X className="size-4" aria-hidden="true" />
       </button>
@@ -77,7 +77,7 @@ export function DashboardPage() {
     <div className="space-y-4 sm:space-y-6">
       <header className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
         <div>
-          <h1 className="text-xl font-semibold sm:text-2xl">This Week</h1>
+          <h1 className="font-editorial">This Week</h1>
           <p className="muted mt-1 hidden text-sm sm:block">
             Welcome, {user.display_name} · {household.name}
           </p>
@@ -107,7 +107,7 @@ export function DashboardPage() {
 
       {household.allergies_confirmed_at === null && (
         <section
-          className="card border-emerald-300 bg-emerald-50/60 dark:border-emerald-800 dark:bg-emerald-950/30"
+          className="card surface-cream"
           aria-label="Finish setup"
         >
           <h2 className="font-semibold">Finish setting up {household.name}</h2>
