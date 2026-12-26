@@ -14,10 +14,10 @@ test('@mobile POLISH-1 fonts are self-hosted and motion collapses under reduced 
   await expect(page.getByRole('button', { name: 'Regenerate Week' })).toBeVisible({ timeout: 30_000 })
   await page.goto('/insights')
   const heading = page.getByRole('heading', { level: 1 })
-  await expect(heading).toHaveCSS('font-family', /^"Source Serif 4"/)
+  await expect(heading).toHaveCSS('font-family', /^"DM Sans Variable"/)
   await expect(page.locator('body')).toHaveCSS('font-family', /^"DM Sans Variable"/)
   await page.evaluate(() => document.fonts.ready)
-  expect(await page.evaluate(() => [...document.fonts].filter((font) => font.status === 'loaded').length)).toBe(2)
+  expect(await page.evaluate(() => [...document.fonts].filter((font) => font.status === 'loaded').length)).toBe(1)
   expect(externalFonts).toEqual([])
 
   // The shell clips horizontal overflow, so check each card instead of the document width.
@@ -40,7 +40,7 @@ test('@mobile POLISH-1 fonts are self-hosted and motion collapses under reduced 
       host.remove()
       return result
     })
-  expect(await motion()).toEqual({ shimmer: 'block', press: '0.12s', reveal: '0.18s', pop: '0.18s' })
+  expect(await motion()).toEqual({ shimmer: 'block', press: '0.15s', reveal: '0.26s', pop: '0.26s' })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   expect(await motion()).toEqual({ shimmer: 'none', press: '0s', reveal: '0s', pop: '0s' })
 })

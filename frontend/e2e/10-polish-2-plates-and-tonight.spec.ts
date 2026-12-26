@@ -86,7 +86,7 @@ test('POLISH-2 reroll keeps the card and focus, and reduced motion skips the set
   await expect(tonight).toHaveAttribute('data-same-card', 'yes')
   await expect(reroll).toBeFocused()
   const settle = tonight.locator('.sg-reveal-up')
-  await expect(settle).toHaveCSS('animation-duration', '0.18s')
+  await expect(settle).toHaveCSS('animation-duration', '0.26s')
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await expect(settle).toHaveCSS('animation-duration', '0s')
 
@@ -97,5 +97,5 @@ test('POLISH-2 reroll keeps the card and focus, and reduced motion skips the set
   const delays = () => revealed.evaluateAll((cards) => cards.map((card) => getComputedStyle(card).animationDelay))
   expect(await delays()).toEqual(['0s', '0s', '0s'])
   await page.emulateMedia({ reducedMotion: 'no-preference' })
-  expect(await delays()).toEqual(['0s', '0.04s', '0.08s'])
+  expect(await delays()).toEqual(['0s', '0.06s', '0.12s'])
 })

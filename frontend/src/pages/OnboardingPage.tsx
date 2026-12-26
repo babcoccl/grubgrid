@@ -46,7 +46,10 @@ export function OnboardingPage() {
 
   // A resumed draft (no direction yet) renders in place without moving focus.
   useEffect(() => {
-    if (direction !== null) stepRef.current?.querySelector<HTMLElement>('h2')?.focus()
+    if (direction === null) return
+    const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    window.scrollTo({ top: 0, behavior: prefersReduced ? 'auto' : 'smooth' })
+    stepRef.current?.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true })
   }, [step, direction])
 
   if (!session) return null
@@ -71,7 +74,7 @@ export function OnboardingPage() {
         key={step}
         ref={stepRef}
         className={direction ? 'sg-step-enter' : undefined}
-        style={direction ? ({ '--sg-step-x': `${direction * 12}px` } as CSSProperties) : undefined}
+        style={direction ? ({ '--sg-step-x': `${direction * 36}px` } as CSSProperties) : undefined}
       >
         {step === 1 && <HouseholdStep onDone={() => goTo(2)} />}
         {step === 2 && <AllergiesStep onBack={() => goTo(1)} onDone={() => goTo(3)} />}

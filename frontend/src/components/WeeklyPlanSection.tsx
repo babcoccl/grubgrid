@@ -1291,7 +1291,7 @@ function DinnerSlotCard({
       {planned && meal ? (
         <div className="mt-3 space-y-3">
           <div>
-            <div key={dishKey} className={dish.replaced ? 'sg-reveal-up [--sg-reveal-y:4px]' : undefined}>
+            <div key={dishKey} className={dish.replaced ? 'sg-reveal-up [--sg-reveal-y:10px]' : undefined}>
               <MealPhoto
                 mealId={meal.id}
                 tags={meal.tags}
@@ -1523,8 +1523,8 @@ const QUICK_LINK =
   'btn min-h-10 gap-1.5 px-2 py-1.5 text-sm font-semibold text-emerald-800 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/40'
 const GENERATED_REVEAL = [
   'sg-reveal-up',
-  'sg-reveal-up motion-safe:[animation-delay:40ms]',
-  'sg-reveal-up motion-safe:[animation-delay:80ms]',
+  'sg-reveal-up motion-safe:[animation-delay:60ms]',
+  'sg-reveal-up motion-safe:[animation-delay:120ms]',
 ]
 
 export function WeeklyPlanSection({
