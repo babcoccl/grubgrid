@@ -404,6 +404,21 @@ describe('weekly meal planner', () => {
     ])
   })
 
+  it('does not present a past prep reminder as the next one', async () => {
+    const plan = makePlan()
+    plan.pre_prep_reminders = [1, 2].map((day) => ({
+      slot_id: `slot-${day}`, day_of_week: day, slot_date: `2000-01-0${day}`, meal_title: `Dinner ${day}`, note: `Past prep ${day}`, schedule_label: null,
+    }))
+    mockApi(baseRoutes(plan))
+    renderApp()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'All 2 prep notes' }))
+    expect(screen.getByText('Past prep 1')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'All 2 prep notes' }))
+    expect(screen.queryByText('Next prep')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Past prep/)).not.toBeInTheDocument()
+  })
+
   it('selects Tonight using the household timezone instead of the device date', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     vi.setSystemTime(new Date('2030-01-08T02:00:00Z'))

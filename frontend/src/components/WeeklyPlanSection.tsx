@@ -167,8 +167,8 @@ function PrePrepStrip({
   const [open, setOpen] = useState(single)
   if (reminders.length === 0) return null
   const sorted = [...reminders].sort((a, b) => a.slot_date.localeCompare(b.slot_date))
-  const next = sorted.find((reminder) => reminder.slot_date >= todayIso) ?? sorted[0]!
-  const visible = open ? sorted : single ? [] : [next]
+  const next = sorted.find((reminder) => reminder.slot_date >= todayIso)
+  const visible = open ? sorted : !single && next ? [next] : []
   return (
     <section className="surface-sage rounded-2xl px-3 py-2" aria-label="Pre-prep reminders">
       <button
@@ -184,7 +184,7 @@ function PrePrepStrip({
           </span>
         ) : (
           <>
-            <span className="font-semibold" aria-hidden="true">{open ? 'Pre-Prep Ahead' : 'Next prep'}</span>
+            <span className="font-semibold" aria-hidden="true">{open || !next ? 'Pre-Prep Ahead' : 'Next prep'}</span>
             <span className="ml-auto font-medium tabular-meta">All {reminders.length} prep notes</span>
           </>
         )}
