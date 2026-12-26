@@ -313,9 +313,16 @@ describe('weekly deals page', () => {
     )
 
     // 1-click add to list flips to On List
-    await user.click(screen.getByRole('button', { name: 'Add Chicken thighs to shopping list' }))
+    const add = screen.getByRole('button', { name: 'Add Chicken thighs to shopping list' })
+    expect(add).toHaveTextContent(/^Add to List$/)
+    expect(screen.getAllByText('Meat & Seafood', { selector: 'li *' })).toHaveLength(1)
+    await user.click(add)
     expect(calls.some((c) => c.route === 'POST /api/v1/deals/d1/add-to-list')).toBe(true)
-    expect(await screen.findByLabelText('Chicken thighs is on the shopping list')).toBeInTheDocument()
+    expect(await screen.findByLabelText('Chicken thighs is on the shopping list')).toBe(add)
+    expect(add).toHaveTextContent(/^On List$/)
+    expect(add).toHaveFocus()
+    await user.click(add)
+    expect(calls.filter((c) => c.route === 'POST /api/v1/deals/d1/add-to-list')).toHaveLength(1)
   })
 
   it('adds, stars, filters, and deletes a manual deal', async () => {

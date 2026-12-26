@@ -209,7 +209,7 @@ describe('shopping list page', () => {
     renderApp('/shopping')
 
     expect(
-      await screen.findByRole('heading', { name: 'Weekly Shopping List' }),
+      await screen.findByRole('heading', { name: 'Shopping List' }),
     ).toBeInTheDocument()
     expect(await screen.findByText(/Build this week/)).toBeInTheDocument()
 
@@ -252,6 +252,8 @@ describe('shopping list page', () => {
     )
 
     // Manual add
+    expect(screen.queryByLabelText('Item name')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '+ Add item' }))
     await user.type(screen.getByLabelText('Item name'), 'Paper towels')
     await user.click(screen.getByRole('button', { name: 'Add Item' }))
     await waitFor(() => expect(screen.getByText('Paper towels')).toBeInTheDocument())

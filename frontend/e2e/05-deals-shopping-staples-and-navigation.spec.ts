@@ -162,6 +162,7 @@ test.describe('Shopping List', () => {
     await expect(drawer).toHaveCount(0)
 
     // Manual item add + remove
+    await page.getByRole('button', { name: '+ Add item' }).click()
     const quickAdd = page.getByRole('region', { name: 'Quick add item' })
     await quickAdd.getByLabel('Item name').fill('Paper towels')
     await quickAdd.getByRole('button', { name: 'Add Item' }).click()

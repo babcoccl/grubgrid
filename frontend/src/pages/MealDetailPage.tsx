@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Check, Clock, ExternalLink, Heart, ImagePlus, Pencil, RefreshCw, Trash2, X } from 'lucide-react'
+import { ArrowLeft, Clock, ExternalLink, Heart, ImagePlus, Pencil, RefreshCw, Trash2, X } from 'lucide-react'
 import { useMemo, useState, type KeyboardEvent } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 
@@ -10,6 +10,7 @@ import { MealEditor, prepStyleLabel, roleLabel } from '../components/MealEditor'
 import { MealEnrichmentFallbacks } from '../components/MealEnrichmentFallbacks'
 import { MealPhoto } from '../components/MealPhoto'
 import { SafetyBadge } from '../components/SafetyBadge'
+import { ProgressTrack, TactileCheckmark } from '../components/TactileCheckmark'
 import { mealTagValues, titleCase } from '../lib/mealVisuals'
 
 import type { Schemas } from '../api/client'
@@ -151,40 +152,71 @@ function useCookProgress(meal: Meal | undefined) {
   return { progress, toggleIngredient, toggleStep, reset }
 }
 
+function CookingProgress({
+  ingredientCount,
+  checkedIngredientCount,
+  stepCount,
+  checkedStepCount,
+  onReset,
+}: {
+  ingredientCount: number
+  checkedIngredientCount: number
+  stepCount: number
+  checkedStepCount: number
+  onReset: () => void
+}) {
+  const cooking = checkedIngredientCount + checkedStepCount > 0
+  const tracks = [
+    { label: 'Ingredients', value: checkedIngredientCount, total: ingredientCount },
+    { label: 'Steps', value: checkedStepCount, total: stepCount },
+  ].filter((track) => track.total > 0)
+  if (tracks.length === 0) return null
+  // Same box pinned or not, so the first check never shifts the recipe.
+  return (
+    <section
+      aria-label="Cooking progress"
+      className={`surface-floating mb-3 flex min-h-[62px] items-center gap-3 rounded-xl border border-stone-200 px-3 py-2 dark:border-stone-700 ${
+        cooking ? 'sticky top-[57px] z-20 shadow-sm md:top-0' : ''
+      }`}
+    >
+      <div className="grid min-w-0 flex-1 auto-cols-fr grid-flow-col gap-3">
+        {tracks.map(({ label, value, total }) => (
+          <div key={label} className="min-w-0">
+            <p className="mb-1 flex flex-wrap justify-between gap-x-1 text-xs font-medium">
+              <span>{label}</span>{' '}
+              <span className="tabular-meta">{value}/{total}</span>
+            </p>
+            <ProgressTrack value={value} total={total} label={`${label} progress`} />
+          </div>
+        ))}
+      </div>
+      {cooking && (
+        <button
+          type="button"
+          aria-label="Reset checklist"
+          className="btn min-h-11 gap-1 px-2.5 text-xs text-emerald-800 hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-emerald-950/60"
+          onClick={onReset}
+        >
+          Reset<span className="hidden sm:inline">checklist</span>
+        </button>
+      )}
+    </section>
+  )
+}
+
 function IngredientsList({
   meal,
   kidForksEnabled,
   checkedIngredients,
-  checkedStepCount,
-  totalStepCount,
   onToggleIngredient,
-  onReset,
 }: {
   meal: Meal
   kidForksEnabled: boolean
   checkedIngredients: string[]
-  checkedStepCount: number
-  totalStepCount: number
   onToggleIngredient: (ingredientId: string) => void
-  onReset: () => void
 }) {
-  const checkedCount = checkedIngredients.length + checkedStepCount
   return (
-    <section id="recipe-ingredients" className="card scroll-mt-20 p-4" aria-label="Ingredients">
-      {checkedCount > 0 && (
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
-          <span className="tabular-meta">
-            {checkedIngredients.length}/{meal.ingredients.length} ingredients · {checkedStepCount}/{totalStepCount} steps
-          </span>
-          <button
-            type="button"
-            className="min-h-9 rounded-full px-2.5 text-emerald-800 hover:bg-emerald-100 dark:text-emerald-300 dark:hover:bg-emerald-900/60"
-            onClick={onReset}
-          >
-            Reset checklist
-          </button>
-        </div>
-      )}
+    <section id="recipe-ingredients" className="card scroll-mt-32 p-4 md:scroll-mt-20" aria-label="Ingredients">
       <div className="mb-3 flex items-center gap-2">
         <h2 className="font-semibold">Ingredients</h2>
         <span className="rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-600 dark:bg-stone-800 dark:text-stone-300">
@@ -204,13 +236,11 @@ function IngredientsList({
                   type="button"
                   role="checkbox"
                   aria-checked={done}
-                  className="flex min-h-11 w-full items-start gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-stone-50 focus-visible:ring-2 focus-visible:ring-emerald-600/35 focus-visible:outline-none dark:hover:bg-stone-800/60"
+                  className="group flex min-h-11 w-full items-start gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-stone-50 focus-visible:ring-2 focus-visible:ring-emerald-600/35 focus-visible:outline-none dark:hover:bg-stone-800/60"
                   onClick={() => onToggleIngredient(ingredient.id)}
                 >
-                  <span className={`mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-full border ${done ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-stone-300 text-transparent dark:border-stone-700'}`}>
-                    <Check className="size-3.5" aria-hidden="true" />
-                  </span>
-                  <span className={`min-w-0 [overflow-wrap:anywhere] ${done ? 'text-stone-500 line-through dark:text-stone-500' : ''}`}>{line}</span>
+                  <TactileCheckmark checked={done} />
+                  <span className={`mt-0.5 min-w-0 transition-colors duration-[var(--sg-duration-base)] [overflow-wrap:anywhere] ${done ? 'muted line-through' : ''}`}>{line}</span>
                 </button>
               </li>
             )
@@ -239,7 +269,7 @@ function AssemblySteps({
   const components = [...meal.components].sort((a, b) => a.sort_order - b.sort_order)
   const isInternalBrief = Boolean(meal.raw_input && /^AI-planned meal brief:/i.test(meal.raw_input.trim()))
   return (
-    <section id="recipe-steps" className="card scroll-mt-20 p-4" aria-label="Assembly and steps">
+    <section id="recipe-steps" className="card scroll-mt-32 p-4 md:scroll-mt-20" aria-label="Assembly and steps">
       <h2 className="mb-3 font-semibold">Assembly & Steps</h2>
       {components.length > 0 ? (
         <ol className="space-y-3">
@@ -251,17 +281,15 @@ function AssemblySteps({
                   type="button"
                   role="checkbox"
                   aria-checked={done}
-                  className="min-h-11 w-full rounded-lg px-1 py-1 text-left hover:bg-stone-50 focus-visible:ring-2 focus-visible:ring-emerald-600/35 focus-visible:outline-none dark:hover:bg-stone-800/60"
+                  className="group min-h-11 w-full rounded-lg px-1 py-1 text-left hover:bg-stone-50 focus-visible:ring-2 focus-visible:ring-emerald-600/35 focus-visible:outline-none dark:hover:bg-stone-800/60"
                   onClick={() => onToggleStep(component.id)}
                 >
                   <span className="flex flex-wrap items-center gap-2">
-                    <span className={`inline-flex size-5 shrink-0 items-center justify-center rounded-full border ${done ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-stone-300 text-transparent dark:border-stone-700'}`}>
-                      <Check className="size-3.5" aria-hidden="true" />
-                    </span>
+                    <TactileCheckmark checked={done} />
                     <span className="inline-flex size-6 items-center justify-center rounded-full bg-emerald-600 text-xs font-bold text-white dark:bg-emerald-500 dark:text-stone-950">
                       {index + 1}
                     </span>
-                    <span className={`min-w-0 font-semibold [overflow-wrap:anywhere] ${done ? 'text-stone-500 line-through dark:text-stone-500' : ''}`}>{component.name}</span>
+                    <span className={`min-w-0 font-semibold transition-colors duration-[var(--sg-duration-base)] [overflow-wrap:anywhere] ${done ? 'muted line-through' : ''}`}>{component.name}</span>
                     {(kidForksEnabled || component.role !== 'kid_fork') && (
                       <span className="rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-700 dark:bg-stone-800 dark:text-stone-300">
                         {roleLabel(component.role)}
@@ -272,7 +300,7 @@ function AssemblySteps({
                     </span>
                   </span>
                   {component.instructions && (
-                    <span className={`mt-2 block min-w-0 whitespace-pre-line pl-7 text-sm text-stone-700 [overflow-wrap:anywhere] dark:text-stone-300 ${done ? 'text-stone-500 line-through dark:text-stone-500' : ''}`}>
+                    <span className="mt-2 block min-w-0 whitespace-pre-line pl-8 text-sm text-stone-700 [overflow-wrap:anywhere] dark:text-stone-300">
                       {component.instructions}
                     </span>
                   )}
@@ -744,24 +772,30 @@ export function MealDetailPage() {
             </div>
           )}
 
-          <div className="mt-4 grid gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-            <IngredientsList
-              meal={meal}
-              kidForksEnabled={kidForksEnabled}
-              checkedIngredients={cookProgress.progress.ingredients}
+          <div className="mt-4">
+            <CookingProgress
+              ingredientCount={meal.ingredients.length}
+              checkedIngredientCount={cookProgress.progress.ingredients.length}
+              stepCount={totalStepCount}
               checkedStepCount={cookProgress.progress.steps.length}
-              totalStepCount={totalStepCount}
-              onToggleIngredient={cookProgress.toggleIngredient}
               onReset={cookProgress.reset}
             />
-            <AssemblySteps
-              meal={meal}
-              kidForksEnabled={kidForksEnabled}
-              checkedSteps={cookProgress.progress.steps}
-              onToggleStep={cookProgress.toggleStep}
-              onWriteRecipe={() => enrich.mutate(!meal.raw_input && !meal.source_url)}
-              writeRecipePending={enrich.isPending}
-            />
+            <div className="grid gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+              <IngredientsList
+                meal={meal}
+                kidForksEnabled={kidForksEnabled}
+                checkedIngredients={cookProgress.progress.ingredients}
+                onToggleIngredient={cookProgress.toggleIngredient}
+              />
+              <AssemblySteps
+                meal={meal}
+                kidForksEnabled={kidForksEnabled}
+                checkedSteps={cookProgress.progress.steps}
+                onToggleStep={cookProgress.toggleStep}
+                onWriteRecipe={() => enrich.mutate(!meal.raw_input && !meal.source_url)}
+                writeRecipePending={enrich.isPending}
+              />
+            </div>
           </div>
 
           <section className="card mt-4" aria-label="Similar Recipes & Citations">

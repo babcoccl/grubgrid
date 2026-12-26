@@ -232,7 +232,7 @@ describe('auth flows', () => {
 
     await user.click(screen.getAllByRole('link', { name: 'Shopping' })[0]!)
     expect(
-      await screen.findByRole('heading', { name: 'Weekly Shopping List' }),
+      await screen.findByRole('heading', { name: 'Shopping List' }),
     ).toBeInTheDocument()
 
     await user.click(screen.getAllByRole('button', { name: 'Sign out' })[0]!)
