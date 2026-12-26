@@ -13,6 +13,7 @@
 | **4** | `POLISH-4` | `docs/specs/polish-4-mobile-sheets-day-strip-and-accordions.md` | `feat/polish-4-mobile-sheets-day-strip-and-accordions` | **Astra 6.3** | No *(offline frontend + E2E)* |
 | **5** | `POLISH-5` | `docs/specs/polish-5-gliding-tabs-onboarding-insights-and-empty-states.md` | `feat/polish-5-gliding-tabs-onboarding-insights-and-empties` | **Claude Opus 5.6** | No *(offline frontend + E2E)* |
 | **6** | `POLISH-6` | `docs/specs/polish-6-opus-visual-art-director-pass.md` | `feat/polish-6-visual-art-director-polish` | **Claude Opus 5.6** | No *(offline live visual inspection + surgical polish PR)* |
+| **7** | `POLISH-7` | `docs/specs/polish-7-unified-sans-and-motion-pacing.md` | `feat/polish-7-unified-sans-and-motion-pacing` | **Devin SWE 2.1+** | No *(offline frontend + E2E)* |
 
 ---
 
@@ -274,4 +275,46 @@ Inspect `git status` and `git diff main...HEAD` line by line and verify:
 1. Push branch `feat/polish-6-visual-art-director-polish` and open a Pull Request targeting `main`.
 2. **DO NOT merge the Pull Request into `main`.** Leave it open for human review and approval.
 3. Include in the PR description: itemized list of visual seams found & polished (with `file:line` references), any optional future design ideas left out of scope, final `vite build` gzip sizes, and quality gate + E2E results.
+```
+
+---
+
+## Prompt 7 — Launch `POLISH-7` (Unified Sans Typography & Noticeable Motion Pacing — Devin SWE 2.1+)
+
+```markdown
+Repository: babcoccl/grubgrid
+Spec ID: POLISH-7
+Model: Devin SWE 2.1+
+Skills to use when appropriate: caveman, caveman-compress, rtk, ponytail
+
+## Task
+Implement Spec ID `POLISH-7` defined in:
+- Spec: `docs/specs/polish-7-unified-sans-and-motion-pacing.md`
+
+Before making edits, read:
+1. `AGENTS.md` (repository guardrails and required quality gates)
+2. `docs/specs/polish-7-unified-sans-and-motion-pacing.md` (exact typography & motion tuning specs)
+
+## Branch & Delivery Rules
+1. Start from the latest `main` branch and create a new branch named:
+   `feat/polish-7-unified-sans-and-motion-pacing`
+2. NEVER commit directly to `main`.
+3. Stay strictly within `POLISH-7` (frontend-only, zero `backend/app/` or `extension/` edits, zero migrations, zero JS animation libraries).
+4. Uninstall `@fontsource/source-serif-4`, point `--font-display` to the unified `DM Sans` stack (`font-weight: 700`, `letter-spacing: -0.025em`), tune motion tokens (`150ms / 260ms / 340ms`, `cubic-bezier(0.22, 1, 0.36, 1)`), bump Onboarding step slide to `±36px` over `340ms` (with smooth scroll-to-top), and tune route fade, card reveal, icon pop, accordion, `MobileSheet` (`translate-y-10`), and `useExitTransition` (`260ms` fallback) while keeping `0ms` under `prefers-reduced-motion: reduce`.
+5. Update the two exact test assertions in `frontend/e2e/09-polish-1-foundation.spec.ts:17` (`DM Sans Variable`) and `frontend/src/tests/onboarding_and_staples.test.tsx:1411` (`-36px`).
+6. Run all quality gates in `AGENTS.md`:
+   - `frontend/`: `npm run lint`, `npm run typecheck`, `npm run test`, `npm run build`
+   - Offline Playwright E2E: `scripts/run_e2e.sh`
+
+## Mandatory Self-Review Before Opening PR
+Inspect `git diff main...HEAD` line by line and verify:
+- [ ] `@fontsource/source-serif-4` is fully removed from `package.json`, `package-lock.json`, `main.tsx`, and `index.css`; headings and body share unified `DM Sans`.
+- [ ] Onboarding wizard steps glide `±36px` over `340ms` with smooth scroll-to-top; route fade, card reveals, icon pops, accordions, and `MobileSheet` feel visibly fluid and collapse cleanly to `0ms` under `prefers-reduced-motion: reduce`.
+- [ ] All Vitest and offline Playwright E2E tests pass 100% green.
+- [ ] Zero files under `backend/app/` or `extension/` modified; zero secrets or personal data.
+
+## Pull Request Output
+1. Push branch `feat/polish-7-unified-sans-and-motion-pacing` and open a Pull Request targeting `main`.
+2. **DO NOT merge the Pull Request into `main`.** Leave it open for human review and approval.
+3. Include in the PR description: summary of typography unification & motion pacing adjustments, updated build sizes, and quality gate + E2E results.
 ```
