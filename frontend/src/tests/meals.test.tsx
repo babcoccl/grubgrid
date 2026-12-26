@@ -214,6 +214,35 @@ describe('meals library', () => {
     await waitFor(() => expect(screen.getByText('Show examples')).toBeInTheDocument())
     expect(screen.queryByText('Build your family rotation')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Clear search' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }))
+    expect(await screen.findByRole('link', { name: 'Tacos' })).toBeInTheDocument()
+    expect(search).toHaveValue('')
+  })
+
+  it('offers every saved meal when none are active', async () => {
+    const user = userEvent.setup()
+    mockApi(routes([], {
+      'GET /api/v1/meals': (_body, url) => ({
+        status: 200,
+        body: url.searchParams.get('status') === 'all' ? [mealSummary()] : [],
+      }),
+    }))
+    renderApp('/meals')
+
+    await user.click(await screen.findByRole('button', { name: 'Show all meals' }))
+    expect(await screen.findByRole('link', { name: 'Tacos' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'All' })).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('starts an empty library with an editable example', async () => {
+    const user = userEvent.setup()
+    mockApi(routes([]))
+    renderApp('/meals')
+
+    await user.click(await screen.findByRole('button', { name: 'Start with an example' }))
+    const input = screen.getByLabelText('Meal description or recipe URL')
+    expect(input).toHaveValue('Beef tacos')
+    expect(input).toHaveFocus()
   })
 
   it('opens quick seed multiple and submits one meal per line', async () => {
@@ -223,8 +252,7 @@ describe('meals library', () => {
     }))
     renderApp('/meals')
 
-    const quickAdd = await screen.findByRole('region', { name: 'Quick add meal' })
-    await user.click(within(quickAdd).getByRole('button', { name: /Quick Seed Multiple/ }))
+    await user.click(await screen.findByRole('button', { name: /Quick Seed Multiple/ }))
     await user.type(
       screen.getByLabelText('Meal entries'),
       'Pizza night\nhttps://example.com/chicken-rice\nTacos',

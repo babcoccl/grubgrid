@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 
 import { useAuth } from '../auth/AuthContext'
 import { AllergiesStep } from '../components/onboarding/AllergiesStep'
@@ -22,6 +22,12 @@ export function OnboardingPage() {
   const initialDraft = useMemo(() => readWizardDraft(householdId), [householdId])
   const allergiesConfirmed = Boolean(session?.household.allergies_confirmed_at)
   const [step, setStep] = useState<WizardStepNumber>(() => clampResumeStep(initialDraft?.step, allergiesConfirmed))
+  const [direction, setDirection] = useState<1 | -1 | null>(null)
+  const stepRef = useRef<HTMLDivElement>(null)
+  const goTo = (next: WizardStepNumber) => {
+    setDirection(next > step ? 1 : -1)
+    setStep(next)
+  }
   const [resumed] = useState(() => Boolean(
     initialDraft && (
       (initialDraft.step ?? 1) > 1 ||
@@ -37,6 +43,11 @@ export function OnboardingPage() {
   useEffect(() => {
     if (!launchZip) updateWizardDraft(householdId, { step })
   }, [householdId, step, launchZip])
+
+  // A resumed draft (no direction yet) renders in place without moving focus.
+  useEffect(() => {
+    if (direction !== null) stepRef.current?.querySelector<HTMLElement>('h2')?.focus()
+  }, [step, direction])
 
   if (!session) return null
   if (launchZip !== null) return <OnboardingLaunchScreen zip={launchZip} />
@@ -56,11 +67,18 @@ export function OnboardingPage() {
         </p>
       )}
       <OnboardingStepper step={step} />
-      {step === 1 && <HouseholdStep onDone={() => setStep(2)} />}
-      {step === 2 && <AllergiesStep onBack={() => setStep(1)} onDone={() => setStep(3)} />}
-      {step === 3 && <FavoriteMealsStep onBack={() => setStep(2)} onDone={() => setStep(4)} />}
-      {step === 4 && <StaplesStep onBack={() => setStep(3)} onDone={() => setStep(5)} />}
-      {step === 5 && <StoresStep zip={session.household.zip_code ?? ''} onBack={() => setStep(4)} onLaunch={launch} />}
+      <div
+        key={step}
+        ref={stepRef}
+        className={direction ? 'sg-step-enter' : undefined}
+        style={direction ? ({ '--sg-step-x': `${direction * 12}px` } as CSSProperties) : undefined}
+      >
+        {step === 1 && <HouseholdStep onDone={() => goTo(2)} />}
+        {step === 2 && <AllergiesStep onBack={() => goTo(1)} onDone={() => goTo(3)} />}
+        {step === 3 && <FavoriteMealsStep onBack={() => goTo(2)} onDone={() => goTo(4)} />}
+        {step === 4 && <StaplesStep onBack={() => goTo(3)} onDone={() => goTo(5)} />}
+        {step === 5 && <StoresStep zip={session.household.zip_code ?? ''} onBack={() => goTo(4)} onLaunch={launch} />}
+      </div>
     </div>
   )
 }

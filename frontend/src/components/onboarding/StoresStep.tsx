@@ -154,7 +154,7 @@ export function StoresStep({ zip: initialZip, onBack, onLaunch }: { zip: string;
   return (
     <section className="card space-y-5 pb-2" aria-labelledby="stores-step-heading">
       <div>
-        <h2 id="stores-step-heading" className="font-semibold">Where do you shop?</h2>
+        <h2 id="stores-step-heading" tabIndex={-1} className="scroll-mt-20 font-semibold outline-none">Where do you shop?</h2>
         <p className="muted mt-1 text-sm">Enter your ZIP to discover local grocery stores, flyers, logos, and cart capabilities.</p>
       </div>
       <div className="flex flex-wrap items-end gap-2">

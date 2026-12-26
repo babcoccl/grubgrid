@@ -794,7 +794,7 @@ describe('weekly meal planner', () => {
     }
   })
 
-  it('keeps first generation disabled until a saved-week lookup finishes', async () => {
+  it('offers no first generation until a saved-week lookup finishes', async () => {
     let releaseLookup!: () => void
     const lookupGate = new Promise<void>((resolve) => {
       releaseLookup = resolve
@@ -808,8 +808,8 @@ describe('weekly meal planner', () => {
     })
     renderApp()
 
-    const planButton = await screen.findByRole('button', { name: 'Plan My Week' })
-    expect(planButton).toBeDisabled()
+    expect(await screen.findByText('Loading this week…')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Plan My Week' })).not.toBeInTheDocument()
     releaseLookup()
     expect(await screen.findByRole('button', { name: 'Regenerate Week' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Plan My Week' })).not.toBeInTheDocument()

@@ -136,7 +136,7 @@ export function AllergiesStep({ onBack, onDone }: { onBack: () => void; onDone: 
     <section className="card space-y-5 pb-2" aria-labelledby="allergies-step-heading">
       <div>
         <div className="mb-2 inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">Required</div>
-        <h2 id="allergies-step-heading" className="font-semibold">Allergies and Likes</h2>
+        <h2 id="allergies-step-heading" tabIndex={-1} className="scroll-mt-20 font-semibold outline-none">Allergies and Likes</h2>
         <p className="muted mt-1 text-sm">Allergies are checked on every meal. Likes and dislikes help tailor your week.</p>
         {initialDraft != null && members.length > 0 && (
           <p className="muted mt-1 text-xs">

@@ -906,9 +906,7 @@ describe('onboarding flow', () => {
     expect(await screen.findByRole('heading', { name: 'This Week' })).toBeInTheDocument()
   })
 
-  it('shows and dismisses the quick-start banner on This Week', async () => {
-    const user = userEvent.setup()
-    window.localStorage.removeItem('suppergrid-quickstart-dismissed')
+  it('leads an unplanned first week with one Plan My Week action', async () => {
     mockApi({
       ...commonRoutes(baseSession('2030-01-01T00:00:00Z')),
       'GET /api/v1/meal-plans/current': () => ({
@@ -918,15 +916,34 @@ describe('onboarding flow', () => {
       'GET /api/v1/deals': () => ({ status: 200, body: { week_start_date: '2030-01-06', deals: [] } }),
     })
     renderApp('/')
-    expect(await screen.findByText('Ready to plan your first week')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Dismiss quick start' }))
-    expect(screen.queryByText('Ready to plan your first week')).not.toBeInTheDocument()
-    expect(window.localStorage.getItem('suppergrid-quickstart-dismissed')).toBe('1')
+    expect(await screen.findByRole('heading', { name: 'No dinner plan for this week yet' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Plan My Week' })).toBeEnabled()
+    expect(screen.getByRole('link', { name: 'Add Favorite Meals' })).toHaveAttribute('href', '/meals')
   })
-
 })
 
 describe('staples page', () => {
+  it('separates an empty list from filters that hide everything', async () => {
+    const user = userEvent.setup()
+    mockApi({
+      ...commonRoutes(baseSession('2030-01-01T00:00:00Z')),
+      'GET /api/v1/staples': () => ({ status: 200, body: [stapleOut({ id: 'st1', display_name: 'Milk' })] }),
+      'GET /api/v1/staples/starter-pack': () => ({ status: 200, body: starterPack }),
+      'GET /api/v1/households/stores': () => ({ status: 200, body: [] }),
+    })
+    renderApp('/staples')
+
+    await screen.findByText('Milk')
+    await user.type(screen.getByLabelText('Search staples'), 'zz')
+    expect(screen.getByText('No staples match your filters')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }))
+    expect(screen.getByText('Milk')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('tab', { name: 'Always in Pantry' }))
+    await user.click(screen.getByRole('button', { name: 'Open Starter Pack' }))
+    expect(screen.getByRole('dialog', { name: 'Starter pack' })).toBeInTheDocument()
+  })
+
   it('quick-adds a staple, filters by group, toggles active, opens starter pack', async () => {
     const user = userEvent.setup()
     let staples: Schemas['StapleOut'][] = [stapleOut({})]
@@ -1372,6 +1389,28 @@ describe('UX6-E onboarding draft recovery', () => {
     expect(await screen.findByText('Noah')).toBeInTheDocument()
     expect(screen.getByText('Alex')).toBeInTheDocument()
     expect(screen.queryByText('Emma')).not.toBeInTheDocument()
+  })
+
+  it('names the active step and slides by direction without disturbing drafts', async () => {
+    const user = userEvent.setup()
+    const { routes } = onboardingApi(baseSession(null))
+    mockApi(routes)
+    window.sessionStorage.setItem('suppergrid:onboarding-draft:h1', JSON.stringify({ step: 2 }))
+    renderApp('/onboarding')
+
+    // A restored draft renders in place: no slide, no focus jump.
+    const allergies = await screen.findByRole('heading', { name: 'Allergies and Likes' })
+    expect(screen.getByText('Step 2 of 5 · Allergies & Likes')).toBeInTheDocument()
+    expect(allergies).not.toHaveFocus()
+    expect(document.querySelector('.sg-step-enter')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    expect(screen.getByRole('heading', { name: "Who's cooking dinner?" })).toHaveFocus()
+    expect(screen.getByText('Step 1 of 5 · Household')).toBeInTheDocument()
+    const slide = document.querySelector<HTMLElement>('.sg-step-enter')!
+    expect(slide.style.getPropertyValue('--sg-step-x')).toBe('-12px')
+    // The sticky footer opts out of the slide.
+    expect((await screen.findByRole('button', { name: 'Next: Allergies' })).closest('[data-step-footer]')).toBeInTheDocument()
   })
 
   it('preserves allergy edits made while the resumed roster is loading', async () => {

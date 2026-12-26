@@ -266,6 +266,9 @@ describe('kitchen insights page', () => {
     expect(sixteenWeeks).toHaveClass('min-h-10', 'px-3')
     expect(sixteenWeeks.parentElement).toHaveClass('gap-2')
     await user.click(sixteenWeeks)
+    // The selector stays mounted while the new window loads, so its pill can glide.
+    expect(sixteenWeeks).toBeInTheDocument()
+    expect(sixteenWeeks).toHaveAttribute('aria-pressed', 'true')
     await waitFor(() => {
       expect(calls.some((c) => c.route === 'GET /api/v1/insights/summary' && c.query.includes('weeks=16'))).toBe(true)
     })
@@ -318,5 +321,36 @@ describe('kitchen insights page', () => {
     renderApp('/insights')
 
     expect(await screen.findByText(/Nice rotation/)).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: /Bring These Back/ })).not.toBeInTheDocument()
+  })
+
+  it('spotlights the top-rated meal and draws the kid-fork ring and deal adoption bar', async () => {
+    mockApi(insightsRoutes(populatedInsights(), null))
+    renderApp('/insights')
+
+    const spotlight = within(await screen.findByRole('region', { name: 'Top-rated family meal' }))
+    expect(spotlight.getByRole('link', { name: 'Taco Night' })).toHaveAttribute('href', '/meals/m1')
+    expect(spotlight.getByText('4.8 average rating · planned 9 times')).toBeInTheDocument()
+
+    const kidFork = screen.getByLabelText('Kid-Fork Ready')
+    expect(within(kidFork).getByText('6 of 12 meals')).toBeInTheDocument()
+    expect(kidFork.querySelector('[stroke-dashoffset="50"]')).toBeInTheDocument()
+
+    expect(screen.getByRole('progressbar', { name: 'Deal adoption' })).toHaveAttribute('aria-valuetext', '3 of 4')
+  })
+
+  it('shows a neutral ring without meals and no spotlight without ratings', async () => {
+    const insights = populatedInsights()
+    insights.overview = { ...insights.overview, total_active_meals: 0, meals_with_kid_forks: 0, kid_fork_coverage_pct: 0 }
+    insights.top_favorites = [{ ...insights.top_favorites[0]!, avg_rating: null }]
+    insights.deal_utilization = { ...insights.deal_utilization, plans_in_window: 0, plans_using_deals: 0 }
+    mockApi(insightsRoutes(insights, null))
+    renderApp('/insights')
+
+    const kidFork = await screen.findByLabelText('Kid-Fork Ready')
+    expect(within(kidFork).getByText('—')).toBeInTheDocument()
+    expect(kidFork.querySelector('[stroke-dashoffset]')).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Top-rated family meal' })).not.toBeInTheDocument()
+    expect(screen.getByText('No plans in the last 8 weeks.')).toBeInTheDocument()
   })
 })

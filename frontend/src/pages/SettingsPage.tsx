@@ -6,6 +6,7 @@ import { Link } from 'react-router'
 import { api, errorMessage, type Schemas } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import { DAY_NAMES, DayScheduleStrip, RadioPills } from '../components/DayScheduleStrip'
+import { GlidingTabs } from '../components/GlidingTabs'
 import { IntegerStepper } from '../components/IntegerStepper'
 import { NewMealRatioSlider } from '../components/NewMealRatioSlider'
 import { useUnsavedChanges } from '../components/UnsavedChangesContext'
@@ -2148,39 +2149,41 @@ export function SettingsPage() {
       <nav
         aria-label="Settings sections"
         data-horizontal-scroll
-        className="surface-floating sticky top-[49px] z-20 -mx-4 mb-4 flex gap-2 overflow-x-auto border-b border-stone-200 px-4 py-2 md:top-0 dark:border-stone-800"
+        className="surface-floating sticky top-[49px] z-20 -mx-4 mb-4 overflow-x-auto border-b border-stone-200 px-4 py-2 md:top-0 dark:border-stone-800"
       >
-        {SETTINGS_SECTIONS.map((section) => {
-          const active = activeSection === section.id
-          const dirty = section.dirtyKey ? dirtyForms[section.dirtyKey] : false
-          return (
-            <span key={section.id} className="relative shrink-0">
-              <a
-                href={`#${section.targetId}`}
-                aria-current={active ? 'location' : undefined}
-                className={`inline-flex min-h-10 items-center rounded-full border px-3 py-1.5 text-sm font-medium ${
-                  active
-                    ? 'border-emerald-600 bg-emerald-50 text-emerald-800 dark:border-emerald-500 dark:bg-emerald-950/50 dark:text-emerald-300'
-                    : 'border-stone-300 text-stone-700 hover:border-stone-400 dark:border-stone-700 dark:text-stone-300 dark:hover:border-stone-500'
-                }`}
-                onClick={(event) => {
-                  event.preventDefault()
-                  setActiveSection(section.id)
-                  scrollToSection(section.targetId)
-                }}
-              >
-                {section.label}
-              </a>
-              {dirty && (
-                <span
-                  role="img"
-                  aria-label="Unsaved changes"
-                  className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-amber-500"
-                />
-              )}
-            </span>
-          )
-        })}
+        <GlidingTabs activeKey={activeSection} className="flex w-max gap-2">
+          {SETTINGS_SECTIONS.map((section) => {
+            const active = activeSection === section.id
+            const dirty = section.dirtyKey ? dirtyForms[section.dirtyKey] : false
+            return (
+              <span key={section.id} data-active={active} className="relative shrink-0">
+                <a
+                  href={`#${section.targetId}`}
+                  aria-current={active ? 'location' : undefined}
+                  className={`inline-flex min-h-10 items-center rounded-full border px-3 py-1.5 text-sm font-medium ${
+                    active
+                      ? 'border-transparent text-emerald-800 dark:text-emerald-300'
+                      : 'border-stone-300 text-stone-700 hover:border-stone-400 dark:border-stone-700 dark:text-stone-300 dark:hover:border-stone-500'
+                  }`}
+                  onClick={(event) => {
+                    event.preventDefault()
+                    setActiveSection(section.id)
+                    scrollToSection(section.targetId)
+                  }}
+                >
+                  {section.label}
+                </a>
+                {dirty && (
+                  <span
+                    role="img"
+                    aria-label="Unsaved changes"
+                    className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-amber-500"
+                  />
+                )}
+              </span>
+            )
+          })}
+        </GlidingTabs>
       </nav>
       <div className="space-y-6">
         <HouseholdCard onDirtyChange={handleDirtyChange} />

@@ -118,7 +118,7 @@ export function StaplesStep({ onBack, onDone }: { onBack: () => void; onDone: ()
     <section className="card space-y-5 pb-2" aria-labelledby="staples-step-heading">
       <div>
         <div className="mb-2 inline-flex rounded-full bg-stone-100 px-2 py-0.5 text-xs font-semibold text-stone-700 dark:bg-stone-800 dark:text-stone-300">Optional</div>
-        <h2 id="staples-step-heading" className="font-semibold">Pantry & weekly staples</h2>
+        <h2 id="staples-step-heading" tabIndex={-1} className="scroll-mt-20 font-semibold outline-none">Pantry & weekly staples</h2>
         <p className="muted mt-1 text-sm">A few taps now keeps basic ingredients off your shopping list and weekly regulars on it.</p>
       </div>
       {starterPack.error && <p role="alert" className="error-banner">Could not load starter staples: {starterPack.error.message}</p>}

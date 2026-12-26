@@ -7,6 +7,7 @@ import {
   ExternalLink,
   Link as LinkIcon,
   RefreshCw,
+  SearchX,
   ShoppingCart,
   Trash2,
   X,
@@ -16,6 +17,7 @@ import { Link, useSearchParams } from 'react-router'
 
 import { api, errorMessage, type Schemas } from '../api/client'
 import { CategoryIcon } from '../components/CategoryBadge'
+import { EmptyStateCard } from '../components/EmptyStateCard'
 import { SmoothDisclosure } from '../components/SmoothDisclosure'
 import { StoreCapabilityBadge } from '../components/StoreCapabilityBadge'
 import { StoreEmblem } from '../components/StoreEmblem'
@@ -842,64 +844,41 @@ export function ShoppingPage() {
         </div>
       )}
 
-      {!shoppingList && (
-        <section className="card mb-4" aria-label="List controls">
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="flex flex-col gap-0.5">
-              <button
-                type="button"
-                className="btn btn-primary self-start"
-                onClick={() => generate.mutate(!hasMealPlan)}
-                disabled={generate.isPending || listQuery.isPending || mealPlanQuery.isPending || recipePreparationIncomplete}
-              >
-                <ShoppingCart className="size-4" aria-hidden="true" />
-                {generate.isPending ? 'Building…' : 'Build List'}
-              </button>
-              <span className="muted text-xs">Pulls ingredients from this week&apos;s dinners, routines &amp; needed staples</span>
-            </span>
-          </div>
-        </section>
-      )}
-
       {!shoppingList && !listQuery.isPending && !mealPlanQuery.isPending && (
-        <section className="card surface-cream flex flex-col items-center gap-3 py-12 text-center">
-          <span className="flex size-14 items-center justify-center rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
-            <ShoppingCart className="size-8" aria-hidden="true" />
-          </span>
-          {hasMealPlan ? (
-            <>
-              <p className="font-medium">Build this week&apos;s shopping list from your meal plan</p>
+        hasMealPlan ? (
+          <EmptyStateCard
+            icon={ShoppingCart}
+            title="Build this week's shopping list from your meal plan"
+            description="Pulls ingredients from your dinners, routines, and needed staples, sorted by store."
+            primaryAction={
               <button
                 type="button"
-                className="btn btn-primary"
+                className="btn btn-primary min-h-11"
                 disabled={generate.isPending || recipePreparationIncomplete}
                 onClick={() => generate.mutate(false)}
               >
-                Build List
+                {generate.isPending ? 'Building…' : 'Build List'}
               </button>
-            </>
-          ) : (
-            <>
-              <p className="font-medium">No meal plan for this week yet</p>
-              <p className="muted max-w-md text-sm">
-                Build a staples-only list now, or plan dinners first for a full weekly list.
-              </p>
-              <div className="flex flex-wrap justify-center gap-2">
-                <Link to="/" className="btn btn-primary">
-                  Plan This Week&apos;s Dinners
-                </Link>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  disabled={generate.isPending}
-                  onClick={() => generate.mutate(true)}
-                >
-                  Build Staples-Only List
-                </button>
-              </div>
-            </>
-          )}
-        </section>
+            }
+          />
+        ) : (
+          <EmptyStateCard
+            icon={ShoppingCart}
+            title="No meal plan for this week yet"
+            description="Plan dinners first for a full weekly list, or start with just your staples."
+            primaryAction={<Link to="/" className="btn btn-primary min-h-11">Plan This Week&apos;s Dinners</Link>}
+            secondaryAction={
+              <button
+                type="button"
+                className="btn btn-secondary min-h-11"
+                disabled={generate.isPending}
+                onClick={() => generate.mutate(true)}
+              >
+                {generate.isPending ? 'Building…' : 'Build Staples-Only List'}
+              </button>
+            }
+          />
+        )
       )}
 
       {shoppingList && (
@@ -1021,6 +1000,28 @@ export function ShoppingPage() {
                 </p>
               )}
             </section>
+          )}
+
+          {storeGroups.length === 0 && eligibleItems.length > 0 && (
+            <div className="mb-4">
+              <EmptyStateCard
+                icon={SearchX}
+                title="No items match your filter"
+                description="Clear the filters to see the rest of this week's list."
+                primaryAction={
+                  <button
+                    type="button"
+                    className="btn btn-primary min-h-11"
+                    onClick={() => {
+                      setFilterText('')
+                      setHideDone(false)
+                    }}
+                  >
+                    Clear filters
+                  </button>
+                }
+              />
+            </div>
           )}
 
           {storeGroups.map((group) => {

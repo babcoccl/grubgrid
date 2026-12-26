@@ -216,6 +216,12 @@ describe('UX2-C shopping list page', () => {
     await user.type(screen.getByLabelText('Filter items, aisle, or recipe'), 'sheet pan')
     await waitFor(() => expect(screen.queryByText('Ground beef')).not.toBeInTheDocument())
     expect(screen.getByText('Baby potatoes')).toBeInTheDocument()
+
+    // a filter with no matches offers a way back
+    await user.type(screen.getByLabelText('Filter items, aisle, or recipe'), 'zz')
+    expect(await screen.findByText('No items match your filter')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }))
+    expect(screen.getByText('Ground beef')).toBeInTheDocument()
   })
 
   it('UX6-C: uses a full-row check target and restores dismissed items from the Undo snackbar', async () => {

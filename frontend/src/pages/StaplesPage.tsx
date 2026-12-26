@@ -1,10 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronDown, Pencil, Plus, Sparkles, Trash2, X } from 'lucide-react'
+import { ChevronDown, Pencil, Plus, SearchX, Sparkles, Sprout, Trash2, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { useSearchParams } from 'react-router'
 
 import { api, errorMessage, type Schemas } from '../api/client'
 import { CategoryBadge, CategoryIcon } from '../components/CategoryBadge'
+import { EmptyStateCard } from '../components/EmptyStateCard'
+import { GlidingTabs, glidingTabClass } from '../components/GlidingTabs'
 import { RoutinesManager } from '../components/RoutinesManager'
 import { StoreEmblem } from '../components/StoreEmblem'
 import { CATEGORY_ORDER, categoryLabel } from '../lib/categories'
@@ -411,7 +413,7 @@ function StapleRow({
   const assignedStore = stores.find((store) => store.id === staple.default_store_id)
 
   return (
-    <li className="card py-3">
+    <li className="py-3">
       <div className="flex flex-wrap items-center gap-3">
         {staple.is_active ? (
           <button
@@ -450,7 +452,7 @@ function StapleRow({
         <div className="flex min-w-36 items-center gap-1.5">
           {assignedStore && <StoreEmblem slug={assignedStore.chain_slug} name={assignedStore.name} logoUrl={assignedStore.logo_url} size="xs" />}
           <select
-            className="input w-auto px-2 py-1 text-base sm:text-xs"
+            className="input min-h-10 w-auto max-w-full rounded-full bg-stone-50 px-3 py-1 text-base sm:text-xs dark:border-stone-600 dark:bg-stone-800"
             aria-label={`Store for ${staple.display_name}`}
             value={staple.default_store_id ?? ''}
             onChange={(event) => assignStore.mutate({ staple, storeId: event.target.value })}
@@ -605,6 +607,13 @@ export function StaplesPage() {
   const activeCount = (staples.data ?? []).filter((staple) => staple.is_active).length
   const totalCount = (staples.data ?? []).length
 
+  const hasFilters = storeFilter !== 'all' || search !== '' || activeOnly
+  const clearFilters = () => {
+    setStoreFilter('all')
+    setSearch('')
+    setActiveOnly(false)
+  }
+
   const toggleGroup = (key: string) => {
     setCollapsedGroups((prev) => {
       const next = new Set(prev)
@@ -654,7 +663,12 @@ export function StaplesPage() {
         <RoutinesManager />
       ) : (
         <>
-      <div className="mb-4 inline-flex rounded-full border border-stone-200 bg-white p-1 dark:border-stone-800 dark:bg-stone-900" role="tablist" aria-label="Stock mode">
+      <GlidingTabs
+        activeKey={stockMode}
+        role="tablist"
+        aria-label="Stock mode"
+        className="mb-4 flex w-fit gap-1 rounded-full bg-stone-100 p-1 dark:bg-stone-900"
+      >
         {([
           ['buy_regularly', 'Buy Regularly'],
           ['always_on_hand', 'Always in Pantry'],
@@ -664,17 +678,14 @@ export function StaplesPage() {
             type="button"
             role="tab"
             aria-selected={stockMode === value}
-            className={`rounded-full px-4 py-1.5 text-sm font-semibold ${
-              stockMode === value
-                ? 'bg-emerald-600 text-white'
-                : 'text-stone-600 hover:bg-stone-100 dark:text-stone-400 dark:hover:bg-stone-800'
-            }`}
+            data-active={stockMode === value}
+            className={`min-h-10 rounded-full px-3.5 py-1 text-sm font-medium ${glidingTabClass(stockMode === value)}`}
             onClick={() => setStockMode(value)}
           >
             {label}
           </button>
         ))}
-      </div>
+      </GlidingTabs>
 
       {stockMode === 'always_on_hand' && (
         <p className="muted mb-4 text-sm">
@@ -815,7 +826,7 @@ export function StaplesPage() {
                 />
               </button>
               {!collapsed && (
-                <ul className="space-y-2">
+                <ul className="card divide-y divide-stone-100 px-4 py-0 dark:divide-stone-800">
                   {section.items.map((staple) => (
                     <StapleRow
                       key={staple.id}
@@ -834,25 +845,31 @@ export function StaplesPage() {
         })}
       </div>
 
-      {!filtered.length && (
-        <div className="card mt-4 flex flex-col items-center gap-2 py-12 text-center">
-          <p className="font-medium">
-            {(staples.data ?? []).length ? 'No staples match your filters.' : 'No staples yet.'}
-          </p>
-          {!(staples.data ?? []).length && (
-            <>
-              <p className="muted text-sm">
-                {stockMode === 'always_on_hand'
-                  ? 'Start with the pantry basics — oils, spices, and condiments in one tap.'
-                  : 'Start with the starter pack — common family staples in one tap.'}
-              </p>
-              <button type="button" className="btn btn-primary mt-1" onClick={() => setShowStarterPack(true)}>
+      {staples.isSuccess && !filtered.length && (
+        hasFilters ? (
+          <EmptyStateCard
+            icon={SearchX}
+            title="No staples match your filters"
+            description="Clear the filters to see everything in this list again."
+            primaryAction={<button type="button" className="btn btn-primary min-h-11" onClick={clearFilters}>Clear filters</button>}
+          />
+        ) : (
+          <EmptyStateCard
+            icon={Sprout}
+            title={stockMode === 'always_on_hand' ? 'Stock your pantry list' : 'Never forget the regulars'}
+            description={
+              stockMode === 'always_on_hand'
+                ? 'Add the oils, spices, and condiments you always keep so they stay off your shopping list.'
+                : 'Add the staples your family buys most and they join your shopping list each week.'
+            }
+            primaryAction={
+              <button type="button" className="btn btn-primary min-h-11" onClick={() => setShowStarterPack(true)}>
                 <Sparkles className="size-4" aria-hidden="true" />
                 Open Starter Pack
               </button>
-            </>
-          )}
-        </div>
+            }
+          />
+        )
       )}
         </>
       )}

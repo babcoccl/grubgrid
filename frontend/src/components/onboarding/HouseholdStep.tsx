@@ -163,7 +163,7 @@ export function HouseholdStep({ onDone }: { onDone: () => void }) {
   return (
     <section className="card space-y-5 pb-2" aria-labelledby="household-step-heading">
       <div>
-        <h2 id="household-step-heading" className="font-semibold">Who's cooking dinner?</h2>
+        <h2 id="household-step-heading" tabIndex={-1} className="scroll-mt-20 font-semibold outline-none">Who's cooking dinner?</h2>
         <p className="muted mt-1 text-sm">Add your family, kitchen equipment, and regular dinner nights.</p>
         {(initialDraft != null || originalIds.length > 0) && members.some((member) => member.name.trim()) && (
           <p className="muted mt-1 text-xs">

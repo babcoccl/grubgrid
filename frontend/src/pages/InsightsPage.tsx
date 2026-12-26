@@ -1,10 +1,13 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { BarChart3, Check, Sparkles, Star } from 'lucide-react'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 
 import { api, errorMessage, type Schemas } from '../api/client'
+import { EmptyStateCard } from '../components/EmptyStateCard'
+import { GlidingTabs, glidingTabClass } from '../components/GlidingTabs'
 import { StoreEmblem } from '../components/StoreEmblem'
+import { ProgressTrack } from '../components/TactileCheckmark'
 
 type Insights = Schemas['HouseholdInsightsOut']
 type OverdueFavorite = Schemas['OverdueFavoriteOut']
@@ -44,6 +47,8 @@ function useInsights(weeks: number) {
       if (!data) throw new Error(errorMessage(error))
       return data
     },
+    // Keeps the page and its period selector mounted while another window loads.
+    placeholderData: keepPreviousData,
   })
 }
 
@@ -71,17 +76,45 @@ function StatCard({
   label,
   value,
   footnote,
+  visual,
 }: {
   label: string
   value: string
   footnote?: string
+  visual?: ReactNode
 }) {
   return (
     <div className="card min-w-0 !p-4" aria-label={label}>
       <p className="muted text-xs font-medium tracking-wide uppercase">{label}</p>
-      <p className="mt-1 text-2xl font-semibold tabular-meta">{value}</p>
+      <div className="mt-1 flex items-center justify-between gap-2">
+        <p className="text-2xl font-semibold tabular-meta">{value}</p>
+        {visual}
+      </div>
       {footnote && <p className="muted mt-1 text-xs tabular-meta">{footnote}</p>}
     </div>
+  )
+}
+
+/** Decorative 36px ring; `percent` is null when there is nothing to measure. */
+function ProgressRing({ percent }: { percent: number | null }) {
+  return (
+    <svg viewBox="0 0 36 36" className="size-9 shrink-0" fill="none" strokeWidth={4} aria-hidden="true">
+      <circle cx={18} cy={18} r={16} className="stroke-stone-200 dark:stroke-stone-700" />
+      {percent === null ? (
+        <path d="M13 18h10" strokeWidth={2} strokeLinecap="round" className="stroke-stone-500 dark:stroke-stone-400" />
+      ) : (
+        <circle
+          cx={18}
+          cy={18}
+          r={16}
+          pathLength={100}
+          strokeDasharray={100}
+          strokeDashoffset={100 - percent}
+          transform="rotate(-90 18 18)"
+          className="stroke-emerald-600 transition-[stroke-dashoffset] duration-[var(--sg-duration-base)] ease-[var(--sg-ease-out)] dark:stroke-emerald-500"
+        />
+      )}
+    </svg>
   )
 }
 
@@ -104,7 +137,7 @@ function HorizontalBars({
         <ul className="space-y-1.5">
           {rows.map((row) => (
             <li key={row.label} className="flex items-center gap-2 text-sm">
-              <span className="w-28 shrink-0 truncate">{row.label}</span>
+              <span className="w-28 shrink-0 wrap-anywhere">{row.label}</span>
               <span className="h-2.5 flex-1 overflow-hidden rounded-full bg-stone-100 dark:bg-stone-800">
                 <span
                   className={`block h-full rounded-full ${colorClass}`}
@@ -229,7 +262,10 @@ export function InsightsPage() {
   const { overview, deal_utilization: deals } = data
   const plan = planQuery.data?.plan ?? null
   const draftPlan = plan?.status === 'draft' ? plan : null
-  const isBrandNew = overview.total_active_meals === 0 && overview.total_plans_locked === 0
+  // Ranked by the API, highest rating first with unrated meals last.
+  const topMeal = data.top_favorites[0]?.avg_rating != null ? data.top_favorites[0] : null
+  const hasMeals = overview.total_active_meals > 0
+  const isBrandNew = !hasMeals && overview.total_plans_locked === 0
 
   return (
     <div className="min-w-0 space-y-6">
@@ -243,7 +279,8 @@ export function InsightsPage() {
             How your family eats, rotates favorites, and saves on weekly deals.
           </p>
         </div>
-        <div
+        <GlidingTabs
+          activeKey={weeks}
           role="group"
           aria-label="Lookback window"
           className="flex gap-2 rounded-full border border-stone-200 p-1 dark:border-stone-700"
@@ -254,40 +291,46 @@ export function InsightsPage() {
               type="button"
               onClick={() => setWeeks(option)}
               aria-pressed={weeks === option}
-              className={`inline-flex min-h-10 items-center rounded-full px-3 py-1 text-xs font-semibold ${
-                weeks === option
-                  ? 'bg-emerald-600 text-white'
-                  : 'text-stone-600 hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-100'
-              }`}
+              data-active={weeks === option}
+              className={`inline-flex min-h-10 items-center rounded-full px-3 py-1 text-xs font-semibold ${glidingTabClass(weeks === option)}`}
             >
               {option} weeks
             </button>
           ))}
-        </div>
+        </GlidingTabs>
       </header>
 
       {isBrandNew ? (
-        <section className="card text-center" aria-label="Get started">
-          <Sparkles
-            className="mx-auto size-8 text-amber-500 dark:text-amber-400"
-            aria-hidden="true"
-          />
-          <h2 className="mt-2 text-lg font-semibold">Your kitchen story starts here</h2>
-          <p className="muted mx-auto mt-1 max-w-md text-sm">
-            Add a few family favorite meals and plan your first week — insights about taste,
-            rotation, and deal savings will bloom right here.
-          </p>
-          <div className="mt-4 flex justify-center gap-2">
-            <Link to="/meals" className="btn btn-primary px-4 py-2 text-sm">
-              Add Meals
-            </Link>
-            <Link to="/" className="btn btn-secondary px-4 py-2 text-sm">
-              Plan My Week
-            </Link>
-          </div>
-        </section>
+        <EmptyStateCard
+          icon={Sparkles}
+          title="Your kitchen story starts here"
+          description="Add a few family favorites and plan a week to see tastes, rotation, and deal savings."
+          primaryAction={<Link to="/meals" className="btn btn-primary min-h-11">Add Meals</Link>}
+          secondaryAction={<Link to="/" className="btn btn-secondary min-h-11">Plan My Week</Link>}
+        />
       ) : (
         <>
+          {topMeal && (
+            <section className="card surface-cream" aria-label="Top-rated family meal">
+              <p className="muted flex items-center gap-1.5 text-xs font-bold tracking-wide uppercase">
+                <Star className="size-3.5 fill-current text-amber-600 dark:text-amber-400" aria-hidden="true" />
+                Family favorite #1
+              </p>
+              <h2 className="font-editorial mt-1.5 text-2xl wrap-anywhere md:text-3xl">
+                <Link
+                  to={`/meals/${topMeal.meal_id}`}
+                  state={{ backTo: '/insights', backLabel: 'Back to Insights' }}
+                  className="hover:underline"
+                >
+                  {topMeal.title}
+                </Link>
+              </h2>
+              <p className="muted mt-1.5 text-sm tabular-meta">
+                {`${topMeal.avg_rating!.toFixed(1)} average rating · planned ${topMeal.times_planned} ${topMeal.times_planned === 1 ? 'time' : 'times'}`}
+              </p>
+            </section>
+          )}
+
           <section
             className="grid min-w-0 grid-cols-2 gap-3 lg:grid-cols-4"
             aria-label="Family overview"
@@ -303,8 +346,9 @@ export function InsightsPage() {
             />
             <StatCard
               label="Kid-Fork Ready"
-              value={`${overview.kid_fork_coverage_pct}%`}
-              footnote={`${overview.meals_with_kid_forks} meals with kid forks`}
+              value={hasMeals ? `${overview.kid_fork_coverage_pct}%` : '—'}
+              footnote={hasMeals ? `${overview.meals_with_kid_forks} of ${overview.total_active_meals} meals` : 'No meals yet'}
+              visual={<ProgressRing percent={hasMeals ? overview.kid_fork_coverage_pct : null} />}
             />
             <StatCard
               label="Weeks Locked"
@@ -318,18 +362,18 @@ export function InsightsPage() {
             />
           </section>
 
-          <section className="card" aria-labelledby="overdue-heading">
-            <h2 id="overdue-heading" className="text-lg font-semibold">
-              Bring These Back
-            </h2>
-            <p className="muted mt-0.5 text-sm">
-              Loved meals your family hasn&apos;t had in 3+ weeks.
+          {data.overdue_favorites.length === 0 ? (
+            <p className="muted px-1 text-sm">
+              <span className="font-semibold">Bring These Back:</span> Nice rotation! Every favorite is fresh in the mix.
             </p>
-            {data.overdue_favorites.length === 0 ? (
-              <p className="muted mt-3 text-sm">
-                Nice rotation! Every favorite is fresh in the mix — nothing is gathering dust.
+          ) : (
+            <section className="card" aria-labelledby="overdue-heading">
+              <h2 id="overdue-heading" className="text-lg font-semibold">
+                Bring These Back
+              </h2>
+              <p className="muted mt-0.5 text-sm">
+                Loved meals your family hasn&apos;t had in 3+ weeks.
               </p>
-            ) : (
               <ul className="mt-3 divide-y divide-stone-100 dark:divide-stone-800">
                 {data.overdue_favorites.map((favorite) => (
                   <li
@@ -363,8 +407,8 @@ export function InsightsPage() {
                   </li>
                 ))}
               </ul>
-            )}
-          </section>
+            </section>
+          )}
 
           <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-2">
             <section className="card" aria-labelledby="hits-heading">
@@ -407,9 +451,12 @@ export function InsightsPage() {
               <h2 id="deals-heading" className="text-lg font-semibold">
                 Weekly Deal Wins
               </h2>
-              <p className="muted mt-0.5 text-sm tabular-meta">
-                {deals.plans_using_deals} of {deals.plans_in_window} plans in the last{' '}
-                {deals.weeks_analyzed} weeks used store deals.
+              <h3 className="mt-3 mb-1.5 text-sm font-semibold">Deal adoption</h3>
+              <ProgressTrack value={deals.plans_using_deals} total={deals.plans_in_window} label="Deal adoption" />
+              <p className="muted mt-1.5 text-sm tabular-meta">
+                {deals.plans_in_window > 0
+                  ? `${deals.plans_using_deals} of ${deals.plans_in_window} plans in the last ${deals.weeks_analyzed} weeks used store deals.`
+                  : `No plans in the last ${deals.weeks_analyzed} weeks.`}
               </p>
               {deals.top_deal_stores.length === 0 ? (
                 <p className="muted mt-2 text-sm">
@@ -424,7 +471,7 @@ export function InsightsPage() {
                     return (
                       <li key={store.store_id} className="flex items-center gap-2.5">
                         <StoreEmblem slug={store.store_slug} name={store.store_name} logoUrl={(storesQuery.data ?? []).find((item) => item.id === store.store_id)?.logo_url} size="sm" />
-                        <span className="w-28 shrink-0 truncate text-sm font-medium">
+                        <span className="w-28 shrink-0 text-sm font-medium wrap-anywhere">
                           {store.store_name}
                         </span>
                         <span className="h-2.5 flex-1 overflow-hidden rounded-full bg-stone-100 dark:bg-stone-800">
