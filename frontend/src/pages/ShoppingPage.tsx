@@ -16,6 +16,7 @@ import { Link, useSearchParams } from 'react-router'
 
 import { api, errorMessage, type Schemas } from '../api/client'
 import { CategoryIcon } from '../components/CategoryBadge'
+import { SmoothDisclosure } from '../components/SmoothDisclosure'
 import { StoreCapabilityBadge } from '../components/StoreCapabilityBadge'
 import { StoreEmblem } from '../components/StoreEmblem'
 import { ProgressTrack, TactileCheckmark } from '../components/TactileCheckmark'
@@ -384,11 +385,11 @@ function DismissedDrawer({
       >
         <h2 className="text-sm font-semibold">Already at home ({items.length})</h2>
         <ChevronRight
-          className={`muted ml-auto size-4 transition-transform ${open ? 'rotate-90' : ''}`}
+          className={`muted ml-auto size-4 transition-transform ${open ? 'rotate-90 duration-[var(--sg-duration-base)]' : ''}`}
           aria-hidden="true"
         />
       </button>
-      {open && (
+      <SmoothDisclosure open={open}>
         <ul className="mt-2 divide-y divide-stone-100 dark:divide-stone-800">
           {items.map((item) => (
             <li key={item.id} className="flex flex-wrap items-center gap-2 py-2" data-testid={`dismissed-${item.canonical_name}`}>
@@ -410,7 +411,7 @@ function DismissedDrawer({
             </li>
           ))}
         </ul>
-      )}
+      </SmoothDisclosure>
     </section>
   )
 }

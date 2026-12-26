@@ -5,6 +5,7 @@ import { Link } from 'react-router'
 
 import { api, errorMessage, type Schemas } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
+import { DAY_NAMES, DayScheduleStrip, RadioPills } from '../components/DayScheduleStrip'
 import { IntegerStepper } from '../components/IntegerStepper'
 import { NewMealRatioSlider } from '../components/NewMealRatioSlider'
 import { useUnsavedChanges } from '../components/UnsavedChangesContext'
@@ -395,24 +396,8 @@ function HouseholdCard({ onDirtyChange }: { onDirtyChange?: DirtyChangeHandler }
 type AppliancePreset = Schemas['AppliancePresetOut']
 type DayScheduleOut = Schemas['DayScheduleOut']
 type DayScheduleUpsert = Schemas['DayScheduleUpsert']
-type DaySlotType = DayScheduleUpsert['default_slot_type']
-
-const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const DEFAULT_APPLIANCES = ['oven', 'stovetop', 'sheet_pan', 'microwave']
-const SLOT_TYPE_LABELS: Record<DaySlotType, string> = {
-  planned_meal: 'Dinner',
-  leftovers: 'Leftovers',
-  eat_out: 'Eat Out',
-  skip: 'Skip',
-}
-const ACTIVE_TIME_OPTIONS = [
-  { label: 'Any', value: '' },
-  { label: '20 min', value: '20' },
-  { label: '30 min', value: '30' },
-  { label: '45 min', value: '45' },
-  { label: '60 min', value: '60' },
-  { label: '90 min', value: '90' },
-]
+const ACTIVE_MINUTES = [20, 30, 45, 60, 90]
 
 function defaultScheduleDay(day: number): DayScheduleUpsert {
   return {
@@ -522,6 +507,8 @@ function WeeklyScheduleCard({ onDirtyChange }: { onDirtyChange?: DirtyChangeHand
   const { session } = useAuth()
   const queryClient = useQueryClient()
   const [edits, setEdits] = useState<Record<number, Partial<DayScheduleUpsert>>>({})
+  const [activeDay, setActiveDay] = useState(1)
+  const [dayErrors, setDayErrors] = useState<Record<number, string>>({})
   const [saved, setSaved] = useState(false)
   const scheduleQuery = useQuery({
     queryKey: ['weekly-schedule'],
@@ -560,13 +547,23 @@ function WeeklyScheduleCard({ onDirtyChange }: { onDirtyChange?: DirtyChangeHand
     }
   }
 
+  const days = DAY_NAMES.map((_, day) => draftForDay(day))
   const save = useMutation({
     mutationFn: async () => {
-      const body = {
-        days: Array.from({ length: 7 }, (_, day) => draftForDay(day)),
+      setDayErrors({})
+      const { error } = await api.PUT('/api/v1/households/schedule', { body: { days } })
+      if (error) {
+        // FastAPI indexes days in request order (Sunday first), not strip order.
+        const errors: Record<number, string> = {}
+        if (Array.isArray(error.detail)) {
+          for (const { loc, msg } of error.detail) {
+            const day = loc?.[2]
+            if (loc?.[1] === 'days' && typeof day === 'number' && days[day]) errors[day] = msg
+          }
+        }
+        setDayErrors(errors)
+        throw new Error(errorMessage(error))
       }
-      const { error } = await api.PUT('/api/v1/households/schedule', { body })
-      if (error) throw new Error(errorMessage(error))
     },
     onSuccess: async () => {
       setEdits({})
@@ -575,16 +572,26 @@ function WeeklyScheduleCard({ onDirtyChange }: { onDirtyChange?: DirtyChangeHand
     },
   })
 
-  const updateDay = (day: number, patch: Partial<DayScheduleUpsert>) => {
+  const updateDay = (patch: Partial<DayScheduleUpsert>) => {
     setSaved(false)
+    if (save.isError) save.reset()
+    if (dayErrors[activeDay]) {
+      const remaining = { ...dayErrors }
+      delete remaining[activeDay]
+      setDayErrors(remaining)
+    }
     setEdits((current) => ({
       ...current,
-      [day]: { ...current[day], ...patch },
+      [activeDay]: { ...current[activeDay], ...patch },
     }))
   }
 
   const catalog = catalogQuery.data ?? []
-  const ownedChoices = owned
+  const row = days[activeDay]!
+  const name = DAY_NAMES[activeDay]
+  const preferred = row.preferred_appliances?.[0] ?? ''
+  const minutes = row.max_active_minutes
+  const times = minutes && !ACTIVE_MINUTES.includes(minutes) ? [...ACTIVE_MINUTES, minutes] : ACTIVE_MINUTES
 
   return (
     <section className="card scroll-mt-28" aria-labelledby="weekly-schedule-heading">
@@ -594,88 +601,57 @@ function WeeklyScheduleCard({ onDirtyChange }: { onDirtyChange?: DirtyChangeHand
       <p className="muted mt-1 text-sm">
         Set each night&apos;s rhythm, realistic active cooking time, and preferred equipment.
       </p>
-      <div className="mt-2 divide-y divide-stone-200/70 dark:divide-stone-800/80">
-        {WEEKDAY_NAMES.map((name, day) => {
-          const row = draftForDay(day)
-          const preferred = row.preferred_appliances?.[0] ?? ''
-          return (
-            <div
-              key={name}
-              className="grid gap-2 py-3 md:grid-cols-[5rem_1fr_1fr_1fr_1.25fr] md:items-center"
-            >
-              <span className="text-sm font-semibold text-stone-800 dark:text-stone-200">
-                {name.slice(0, 3)}
-              </span>
-              <select
-                className="input"
-                aria-label={`${name} night type`}
-                value={row.default_slot_type}
-                onChange={(event) =>
-                  updateDay(day, { default_slot_type: event.target.value as DaySlotType })
-                }
-              >
-                {Object.entries(SLOT_TYPE_LABELS).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-              <select
-                className="input"
-                aria-label={`${name} max active time`}
-                value={row.max_active_minutes == null ? '' : String(row.max_active_minutes)}
-                onChange={(event) =>
-                  updateDay(day, {
-                    max_active_minutes: event.target.value ? Number(event.target.value) : null,
-                  })
-                }
-              >
-                {ACTIVE_TIME_OPTIONS.map((option) => (
-                  <option key={option.label} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-              <select
-                className="input"
-                aria-label={`${name} preferred appliance`}
-                value={preferred}
-                onChange={(event) =>
-                  updateDay(day, {
-                    preferred_appliances: event.target.value ? [event.target.value] : [],
-                  })
-                }
-              >
-                <option value="">No preference</option>
-                {ownedChoices.map((slug) => (
-                  <option key={slug} value={slug}>
-                    {applianceDisplayLabel(slug, catalog)}
-                  </option>
-                ))}
-              </select>
-              <input
-                className="input"
-                aria-label={`${name} schedule label`}
-                placeholder='Label (e.g. "Soccer night")'
-                value={row.schedule_label ?? ''}
-                onChange={(event) =>
-                  updateDay(day, { schedule_label: event.target.value || null })
-                }
-              />
-            </div>
-          )
-        })}
-      </div>
-      {scheduleQuery.isError && (
-        <p role="alert" className="error-banner mt-3">
-          Unable to load the weekly schedule.
-        </p>
+      {scheduleQuery.isError && <p role="alert" className="error-banner mt-3">Unable to load the weekly schedule.</p>}
+      {save.error && !Object.keys(dayErrors).length && (
+        <p role="alert" className="error-banner mt-3">{save.error.message}</p>
       )}
-      {save.error && (
-        <p role="alert" className="error-banner mt-3">
-          {save.error.message}
-        </p>
-      )}
+      {Object.entries(dayErrors).map(([index, message]) => (
+        <div key={index} role="alert" className="error-banner mt-3">
+          <button type="button" className="min-h-11 font-semibold underline" onClick={() => setActiveDay(Number(index))}>
+            Edit {DAY_NAMES[Number(index)]}
+          </button>{' '}
+          {message}
+        </div>
+      ))}
+      <fieldset disabled={save.isPending} className="min-w-0 space-y-3">
+        <DayScheduleStrip
+          days={days}
+          activeDay={activeDay}
+          onSelect={setActiveDay}
+          onTypeChange={(type) => updateDay({ default_slot_type: type })}
+        />
+        <div>
+          <span className="label">Max active time</span>
+          <RadioPills
+            label={`${name} max active time`}
+            value={String(minutes ?? '')}
+            options={[{ label: 'Any', value: '' }, ...times.map((time) => ({ label: `${time}m`, value: String(time) }))]}
+            onChange={(value) => updateDay({ max_active_minutes: value ? Number(value) : null })}
+          />
+        </div>
+        <div>
+          <span className="label">Preferred appliance</span>
+          <RadioPills
+            label={`${name} preferred appliance`}
+            value={owned.includes(preferred) ? preferred : ''}
+            options={[
+              { label: 'No preference', value: '' },
+              ...owned.map((slug) => ({ label: applianceDisplayLabel(slug, catalog), value: slug })),
+            ]}
+            onChange={(value) => updateDay({ preferred_appliances: value ? [value] : [] })}
+          />
+        </div>
+        <label className="block">
+          <span className="label">Day label</span>
+          <input
+            className="input min-h-11"
+            aria-label={`${name} schedule label`}
+            placeholder='Label (e.g. "Soccer night")'
+            value={row.schedule_label ?? ''}
+            onChange={(event) => updateDay({ schedule_label: event.target.value || null })}
+          />
+        </label>
+      </fieldset>
       <div className="mt-4 flex items-center gap-3">
         <button
           type="button"

@@ -11,37 +11,31 @@ import {
   ShoppingCart,
   Tag,
 } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
 import { Link } from 'react-router'
 
 import { api, errorMessage, type Schemas } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
+import { DAY_NAMES, DAY_PRIORITY, DayScheduleStrip, SLOT_LABELS, type SlotType } from './DayScheduleStrip'
 import { IntegerStepper } from './IntegerStepper'
 import { MealPhoto } from './MealPhoto'
+import { MobileSheet } from './MobileSheet'
 import { NewMealRatioSlider } from './NewMealRatioSlider'
 import { FeedbackBar } from './FeedbackBar'
 import { SafetyBadge } from './SafetyBadge'
+import { SmoothDisclosure } from './SmoothDisclosure'
 import { WeekGenerationProgress } from './WeekGenerationProgress'
 
 type Plan = Schemas['MealPlanOut']
 type Slot = Schemas['MealPlanSlotOut']
 type Meal = Schemas['MealSummaryOut']
-type SlotType = 'planned_meal' | 'leftovers' | 'eat_out' | 'skip'
 type RerollMode = Schemas['SlotRerollRequest']['mode']
 
-const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
-const DAY_PRIORITY = [1, 2, 3, 4, 5, 6, 0]
-const SLOT_LABELS: Record<SlotType, string> = {
-  planned_meal: 'Dinner',
-  leftovers: 'Leftovers',
-  eat_out: 'Eat Out',
-  skip: 'Skip',
-}
-const REROLL_OPTIONS: { mode: RerollMode; label: string }[] = [
-  { mode: 'any', label: 'Any idea' },
-  { mode: 'favorite', label: 'Family Favorite' },
-  { mode: 'new', label: 'New Idea' },
-  { mode: 'deal_focused', label: 'On Sale' },
+const REROLL_OPTIONS: { mode: RerollMode; label: string; mobileLabel: string }[] = [
+  { mode: 'any', label: 'Any idea', mobileLabel: 'Reroll any dinner' },
+  { mode: 'favorite', label: 'Family Favorite', mobileLabel: 'Swap to a Family Favorite' },
+  { mode: 'new', label: 'New Idea', mobileLabel: 'Try a New Idea' },
+  { mode: 'deal_focused', label: 'On Sale', mobileLabel: 'Use a Weekly Deal' },
 ]
 function pad(value: number) {
   return String(value).padStart(2, '0')
@@ -167,13 +161,26 @@ function PrePrepStrip({
   const [open, setOpen] = useState(single)
   if (reminders.length === 0) return null
   const sorted = [...reminders].sort((a, b) => a.slot_date.localeCompare(b.slot_date))
-  const next = sorted.find((reminder) => reminder.slot_date >= todayIso)
-  const visible = open ? sorted : !single && next ? [next] : []
+  const nextIndex = single ? -1 : sorted.findIndex((reminder) => reminder.slot_date >= todayIso)
+  const next = sorted[nextIndex]
+  const notes = (items: typeof reminders) => (
+    <ul className="space-y-2 pb-1">
+      {items.map((reminder) => (
+        <li key={reminder.slot_id} className="text-sm">
+          <span className="font-semibold">
+            {DAY_NAMES[reminder.day_of_week]} ({reminder.meal_title})
+            {reminder.schedule_label ? ` · ${reminder.schedule_label}` : ''}:
+          </span>{' '}
+          {reminder.note}
+        </li>
+      ))}
+    </ul>
+  )
   return (
     <section className="surface-sage rounded-2xl px-3 py-2" aria-label="Pre-prep reminders">
       <button
         type="button"
-        className="flex min-h-10 w-full items-center justify-between gap-3 text-left text-sm"
+        className="flex min-h-11 w-full items-center justify-between gap-3 text-left text-sm"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
       >
@@ -188,20 +195,12 @@ function PrePrepStrip({
             <span className="ml-auto font-medium tabular-meta">All {reminders.length} prep notes</span>
           </>
         )}
-        <ChevronDown className={`size-4 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+        <ChevronDown className={`size-4 shrink-0 transition-transform ${open ? 'rotate-180 duration-[var(--sg-duration-base)]' : ''}`} aria-hidden="true" />
       </button>
-      {visible.length > 0 && (
-        <ul className="space-y-2 pb-1">
-          {visible.map((reminder) => (
-            <li key={reminder.slot_id} className="text-sm">
-              <span className="font-semibold">
-                {DAY_NAMES[reminder.day_of_week]} ({reminder.meal_title})
-                {reminder.schedule_label ? ` · ${reminder.schedule_label}` : ''}:
-              </span>{' '}
-              {reminder.note}
-            </li>
-          ))}
-        </ul>
+      {nextIndex > 0 && <SmoothDisclosure open={open}>{notes(sorted.slice(0, nextIndex))}</SmoothDisclosure>}
+      {next && notes([next])}
+      {nextIndex < sorted.length - 1 && (
+        <SmoothDisclosure open={open}>{notes(sorted.slice(nextIndex + 1))}</SmoothDisclosure>
       )}
     </section>
   )
@@ -249,7 +248,7 @@ function TonightBand({ slot, onJump }: { slot: Slot; onJump: () => void }) {
   )
 }
 
-type NightAction = 'pick_saved' | 'leftovers' | 'eat_out' | 'skip'
+type NightAction = 'pick_saved' | SlotType
 
 const NIGHT_ACTIONS: { action: Exclude<NightAction, 'pick_saved'>; label: string }[] = [
   { action: 'leftovers', label: 'Switch to Leftovers' },
@@ -257,8 +256,63 @@ const NIGHT_ACTIONS: { action: Exclude<NightAction, 'pick_saved'>; label: string
   { action: 'skip', label: 'Skip night' },
 ]
 
+const MOBILE_QUERY = '(width < 768px)'
+
+function subscribeToMobile(listener: () => void) {
+  const media = window.matchMedia(MOBILE_QUERY)
+  media.addEventListener('change', listener)
+  return () => media.removeEventListener('change', listener)
+}
+
+const choiceClass = 'flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-base font-medium hover:bg-stone-100 focus-visible:bg-stone-100 dark:hover:bg-stone-800 dark:focus-visible:bg-stone-800'
+
+function SavedMealList({ meals, currentId, onPick }: {
+  meals: Meal[]
+  currentId: Slot['meal_id']
+  onPick: (mealId: string) => void
+}) {
+  const [search, setSearch] = useState('')
+  const query = search.trim().toLowerCase()
+  const matches = meals.filter((meal) => meal.title.toLowerCase().includes(query))
+  return (
+    <>
+      <input
+        type="search"
+        className="input mb-2 min-h-11 sm:text-base"
+        aria-label="Search saved meals"
+        placeholder="Search saved meals"
+        value={search}
+        onChange={(event) => setSearch(event.target.value)}
+      />
+      {matches.length === 0 && <p className="muted py-3">No matching saved meals.</p>}
+      {matches.map((meal) => (
+        <button
+          key={meal.id}
+          type="button"
+          className={choiceClass}
+          aria-current={meal.id === currentId}
+          onClick={() => onPick(meal.id)}
+        >
+          <MealPhoto mealId={meal.id} tags={meal.tags} variant="thumb" className="size-12!" imageUrl={meal.image_url} alt="" />
+          <span className="min-w-0 wrap-anywhere">
+            {meal.title}
+            <span className="muted block text-sm tabular-meta">
+              {meal.cook_minutes == null ? 'Cook time unavailable' : `${meal.cook_minutes} min cook`}
+              {meal.id === currentId && ' · Current meal'}
+            </span>
+          </span>
+        </button>
+      ))}
+    </>
+  )
+}
+
 function RerollSplitButton({
   dayName,
+  mobile,
+  slot,
+  meals,
+  onPick,
   disabled,
   rerolling,
   menuButtonRef,
@@ -266,6 +320,10 @@ function RerollSplitButton({
   onNightAction,
 }: {
   dayName: string
+  mobile: boolean
+  slot: Slot
+  meals: Meal[]
+  onPick: (mealId: string) => void
   disabled: boolean
   rerolling: boolean
   menuButtonRef: RefObject<HTMLButtonElement | null>
@@ -273,10 +331,12 @@ function RerollSplitButton({
   onNightAction: (action: NightAction) => void
 }) {
   const [menuOpen, setMenuOpen] = useState(false)
+  const [picking, setPicking] = useState(false)
+  const planned = slot.slot_type === 'planned_meal'
   const rootRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    if (!menuOpen) return
+    if (!menuOpen || mobile) return
     const closeOnOutsideClick = (event: PointerEvent) => {
       if (!rootRef.current?.contains(event.target as Node)) setMenuOpen(false)
     }
@@ -289,18 +349,18 @@ function RerollSplitButton({
       document.removeEventListener('pointerdown', closeOnOutsideClick)
       document.removeEventListener('keydown', closeOnEscape)
     }
-  }, [menuOpen])
+  }, [menuOpen, mobile])
 
   const choose = (mode: RerollMode) => {
     if (disabled) return
-    if (menuOpen) menuButtonRef.current?.focus()
+    if (menuOpen && !mobile) menuButtonRef.current?.focus()
     setMenuOpen(false)
     onReroll(mode)
   }
 
   const chooseAction = (action: NightAction) => {
     if (disabled) return
-    menuButtonRef.current?.focus()
+    if (!mobile) menuButtonRef.current?.focus()
     setMenuOpen(false)
     onNightAction(action)
   }
@@ -308,30 +368,82 @@ function RerollSplitButton({
   return (
     // aria-disabled rather than disabled: a disabled button would drop focus while the new dinner loads.
     <div ref={rootRef} className="relative inline-flex gap-2">
-      <button
-        type="button"
-        className="btn btn-secondary min-h-10 px-2.5 py-1.5 aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
-        onClick={() => choose('any')}
-        aria-disabled={disabled}
-      >
-        <RefreshCw className={`size-4 ${rerolling ? 'motion-safe:animate-spin' : ''}`} aria-hidden="true" />
-        Reroll
-      </button>
+      {planned && (
+        <button
+          type="button"
+          className="btn btn-secondary min-h-11 px-2.5 py-1.5 aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
+          onClick={() => choose('any')}
+          aria-disabled={disabled}
+        >
+          <RefreshCw className={`size-4 ${rerolling ? 'motion-safe:animate-spin' : ''}`} aria-hidden="true" />
+          Reroll
+        </button>
+      )}
       <button
         ref={menuButtonRef}
         type="button"
-        className="btn btn-secondary min-h-10 min-w-10 px-1.5 py-1.5 aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
+        className="btn btn-secondary min-h-11 min-w-11 px-2.5 py-1.5 aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
         aria-label={`More reroll options for ${dayName}`}
-        aria-haspopup="menu"
+        aria-haspopup={mobile ? 'dialog' : 'menu'}
         aria-expanded={menuOpen}
         onClick={() => {
-          if (!disabled) setMenuOpen((open) => !open)
+          if (disabled) return
+          setPicking(false)
+          setMenuOpen((open) => !open)
         }}
         aria-disabled={disabled}
       >
+        {!planned && 'Dinner options'}
         <ChevronDown className={`size-4 transition-transform ${menuOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
       </button>
-      {menuOpen && (
+      {mobile ? (
+        <MobileSheet
+          open={menuOpen}
+          title={picking ? 'Pick a saved meal' : `${dayName} dinner options`}
+          triggerRef={menuButtonRef}
+          onClose={() => setMenuOpen(false)}
+          onBack={picking ? () => setPicking(false) : undefined}
+        >
+          {picking ? (
+            <SavedMealList
+              meals={meals}
+              currentId={slot.meal_id}
+              onPick={(id) => {
+                if (disabled) return
+                setMenuOpen(false)
+                onPick(id)
+              }}
+            />
+          ) : (
+            <>
+              <section aria-label="Swap Dinner">
+                <h3 className="muted px-3 text-sm font-semibold">Swap Dinner</h3>
+                {REROLL_OPTIONS.map(({ mode, mobileLabel }) => (
+                  <button key={mode} type="button" className={choiceClass} onClick={() => choose(mode)}>
+                    {mobileLabel}
+                  </button>
+                ))}
+                <button type="button" className={choiceClass} onClick={() => setPicking(true)}>
+                  Pick a saved meal… <ChevronRight className="ml-auto size-5" aria-hidden="true" />
+                </button>
+              </section>
+              <section aria-label="Change Night Type" className="mt-2 border-t border-stone-200 pt-3 dark:border-stone-700">
+                <h3 className="muted px-3 text-sm font-semibold">Change Night Type</h3>
+                {!planned && (
+                  <button type="button" className={choiceClass} onClick={() => chooseAction('planned_meal')}>
+                    Restore planned dinner
+                  </button>
+                )}
+                {NIGHT_ACTIONS.filter(({ action }) => action !== slot.slot_type).map(({ action }) => (
+                  <button key={action} type="button" className={choiceClass} onClick={() => chooseAction(action)}>
+                    {action === 'skip' ? 'Skip this night' : SLOT_LABELS[action]}
+                  </button>
+                ))}
+              </section>
+            </>
+          )}
+        </MobileSheet>
+      ) : menuOpen && (
         <div
           role="menu"
           aria-label={`Reroll options for ${dayName}`}
@@ -1051,6 +1163,7 @@ function DinnerSlotCard({
   const kidForksEnabled = session?.household.enable_kid_forks ?? true
   const [openNote, setOpenNote] = useState<'kid' | 'prep' | null>(null)
   const [mealPickerOpen, setMealPickerOpen] = useState(false)
+  const mobile = useSyncExternalStore(subscribeToMobile, () => window.matchMedia(MOBILE_QUERY).matches)
   const [dealsOpen, setDealsOpen] = useState(false)
   const menuButtonRef = useRef<HTMLButtonElement>(null)
   const dishKey = slot.meal_id ?? slot.slot_type
@@ -1097,6 +1210,7 @@ function DinnerSlotCard({
     onPatch(slot, { slot_type: action })
   }
 
+  const eligibleMeals = meals.filter((item) => item.safety?.status !== 'blocked_allergen')
   const mealPicker = (
     <select
       className="input mt-2"
@@ -1112,13 +1226,11 @@ function DinnerSlotCard({
       disabled={disabled}
     >
       <option value="">Pick a saved meal…</option>
-      {meals
-        .filter((item) => item.safety?.status !== 'blocked_allergen')
-        .map((item) => (
-          <option key={item.id} value={item.id}>
-            {item.title}
-          </option>
-        ))}
+      {eligibleMeals.map((item) => (
+        <option key={item.id} value={item.id}>
+          {item.title}
+        </option>
+      ))}
     </select>
   )
 
@@ -1131,7 +1243,7 @@ function DinnerSlotCard({
   } ${revealClass}`
 
   return (
-    <article id={isTonight ? 'tonight-slot-card' : undefined} className={cardClass} aria-label={`${dayName} dinner`}>
+    <article tabIndex={-1} id={isTonight ? 'tonight-slot-card' : undefined} className={cardClass} aria-label={`${dayName} dinner`}>
       <div className="flex items-start justify-between gap-3">
         <DayBadge slot={slot} />
         <div className="flex items-center gap-1.5">
@@ -1320,12 +1432,16 @@ function DinnerSlotCard({
 
       {(isEditable || (planned && meal?.status === 'candidate')) && (
         <div className="pt-4">
-          {planned ? (
+          {planned || mobile ? (
             <>
               <div className="flex flex-wrap items-center gap-2">
                 {isEditable && (
                   <RerollSplitButton
                     dayName={dayName}
+                    mobile={mobile}
+                    slot={slot}
+                    meals={eligibleMeals}
+                    onPick={(id) => onPatch(slot, { meal_id: id })}
                     disabled={disabled}
                     rerolling={rerolling}
                     menuButtonRef={menuButtonRef}
@@ -1335,7 +1451,7 @@ function DinnerSlotCard({
                 )}
               </div>
               {saveFavorite.error && <p role="alert" className="error-banner mt-2">{saveFavorite.error.message}</p>}
-              {isEditable && mealPickerOpen && mealPicker}
+              {isEditable && !mobile && mealPickerOpen && mealPicker}
             </>
           ) : (
             <div className="space-y-2">
@@ -1402,6 +1518,7 @@ export function WeeklyPlanSection({
   const queryClient = useQueryClient()
   const [weekStart, setWeekStart] = useState<string | null>(null)
   const [customizeOpen, setCustomizeOpen] = useState(false)
+  const [activeDay, setActiveDay] = useState(1)
   const [dinnerCount, setDinnerCount] = useState(session?.household.default_dinners_per_week ?? 5)
   const [newMealRatio, setNewMealRatio] = useState(session?.household.default_new_meal_ratio ?? 0.35)
   const [useDeals, setUseDeals] = useState(true)
@@ -1699,7 +1816,7 @@ export function WeeklyPlanSection({
         <div className="mt-3 rounded-2xl border border-stone-200 bg-white dark:border-stone-800 dark:bg-stone-900 sm:mt-4">
           <button
             type="button"
-            className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left sm:gap-3 sm:px-4 sm:py-3"
+            className="flex min-h-11 w-full items-center justify-between gap-2 px-3 py-2 text-left sm:gap-3 sm:px-4 sm:py-3"
             aria-label="Customize this week"
             aria-expanded={customizeOpen}
             onClick={() => {
@@ -1716,12 +1833,13 @@ export function WeeklyPlanSection({
                 {plannedDays.length} dinners · {Math.round(newMealRatio * 100)}% new{showHealthFocusSummary ? ` · ${healthFocusLabels[healthFocus]}` : ''} · Deals {useDeals ? 'on' : 'off'}
               </span>
             </span>
-            <ChevronDown className={`size-4 transition-transform ${customizeOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
+            <ChevronDown className={`size-4 transition-transform ${customizeOpen ? 'rotate-180 duration-[var(--sg-duration-base)]' : ''}`} aria-hidden="true" />
           </button>
-          {customizeOpen && (
+          <SmoothDisclosure open={customizeOpen}>
             <div className="border-t border-stone-200 p-4 dark:border-stone-800">
               <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
                 <IntegerStepper
+                  key={String(customizeOpen)}
                   id="planner-dinner-count"
                   label="Dinners this week"
                   min={1}
@@ -1777,30 +1895,17 @@ export function WeeklyPlanSection({
                   />
                 </div>
               </div>
-              <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
-                {DAY_NAMES.map((name, day) => (
-                  <label key={name} className="text-xs font-medium text-stone-600 dark:text-stone-400">
-                    {name.slice(0, 3)}
-                    <select
-                      className="input mt-1"
-                      aria-label={`${name} plan type`}
-                      value={dayTypes[day]}
-                      onChange={(event) => {
-                        setDaysCustomized(true)
-                        setDayTypes((current) => ({ ...current, [day]: event.target.value as SlotType }))
-                      }}
-                    >
-                      {Object.entries(SLOT_LABELS).map(([value, label]) => (
-                        <option key={value} value={value}>
-                          {label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                ))}
-              </div>
+              <DayScheduleStrip
+                activeDay={activeDay}
+                onSelect={setActiveDay}
+                days={DAY_NAMES.map((_, day) => ({ default_slot_type: dayTypes[day]! }))}
+                onTypeChange={(type) => {
+                  setDaysCustomized(true)
+                  setDayTypes((current) => ({ ...current, [activeDay]: type }))
+                }}
+              />
             </div>
-          )}
+          </SmoothDisclosure>
         </div>
       )}
 

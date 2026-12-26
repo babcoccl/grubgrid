@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Clock, Pencil, Plus, Sparkles, Trash2, X } from 'lucide-react'
+import { ChevronDown, Clock, Pencil, Plus, Sparkles, Trash2, X } from 'lucide-react'
 import { useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 
@@ -9,6 +9,7 @@ import { MealEditor } from '../components/MealEditor'
 import { MealEnrichmentFallbacks } from '../components/MealEnrichmentFallbacks'
 import { SafetyBadge } from '../components/SafetyBadge'
 import { MealPhoto } from '../components/MealPhoto'
+import { SmoothDisclosure } from '../components/SmoothDisclosure'
 import { mealTagValues, titleCase } from '../lib/mealVisuals'
 
 type Meal = Schemas['MealSummaryOut']
@@ -494,12 +495,15 @@ export function MealsPage() {
           <button
             type="button"
             aria-expanded={showExamples}
-            className="inline-flex min-h-10 items-center rounded-full px-3 text-sm font-semibold text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/40"
+            className="inline-flex min-h-11 items-center gap-2 rounded-full px-3 text-sm font-semibold text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/40"
             onClick={() => setShowExamples((current) => !current)}
           >
             Show examples
+            <ChevronDown className={`size-4 transition-transform ${showExamples ? 'rotate-180 duration-[var(--sg-duration-base)]' : ''}`} aria-hidden="true" />
           </button>
-          {showExamples && <div className="mt-2">{examplesGrid}</div>}
+          <SmoothDisclosure open={showExamples}>
+            <div className="mt-2">{examplesGrid}</div>
+          </SmoothDisclosure>
         </div>
       )}
       <p className="muted mt-3 text-xs">

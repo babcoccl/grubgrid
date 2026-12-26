@@ -363,10 +363,28 @@ test.describe('Navigation, Insights & themes', () => {
 
     // The planner controls remain usable at phone width.
     const more = page.getByRole('button', { name: /^More reroll options for / }).first()
-    await more.click()
-    await expect(page.getByRole('menu', { name: /^Reroll options for / })).toBeVisible()
-    await expectContentFits(page)
-    await more.click()
+    for (const viewport of [{ width: 375, height: 667 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport)
+      await more.evaluate((button) => button.scrollIntoView({ block: 'center' }))
+      await more.click()
+      const scrollY = await page.evaluate(() => window.scrollY)
+      const sheet = page.getByRole('dialog', { name: /dinner options$/ })
+      await expect(sheet).toBeVisible()
+      await expect(sheet.getByRole('heading', { name: /dinner options$/ })).toBeFocused()
+      await page.keyboard.press('Shift+Tab')
+      await expect(sheet.getByRole('button', { name: 'Skip this night' })).toBeFocused()
+      await page.keyboard.press('Tab')
+      await expect(sheet.getByRole('button', { name: /^Close/ })).toBeFocused()
+      await expectContentFits(page)
+      await sheet.getByRole('button', { name: 'Pick a saved meal…' }).click()
+      const picker = page.getByRole('dialog', { name: 'Pick a saved meal' })
+      await picker.getByRole('searchbox').fill('tacos')
+      await expect(picker.getByRole('button', { name: /Beef Tacos/ })).toBeVisible()
+      await picker.getByRole('button', { name: /Back/ }).click()
+      await sheet.getByRole('button', { name: /^Close/ }).click()
+      await expect(more).toBeFocused()
+      expect(await page.evaluate(() => window.scrollY)).toBe(scrollY)
+    }
 
     await tabs.getByRole('link', { name: 'Meals' }).click()
     await expect(page.getByRole('heading', { name: 'Meals', level: 1 })).toBeVisible()

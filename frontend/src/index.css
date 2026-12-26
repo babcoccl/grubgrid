@@ -179,19 +179,20 @@
   .sg-accordion {
     display: grid;
     grid-template-rows: 0fr;
-    transition: grid-template-rows var(--sg-duration-base) var(--sg-ease-out);
+    opacity: 0;
+    transition: grid-template-rows, opacity;
+    transition-duration: var(--sg-duration-fast);
+    transition-timing-function: var(--sg-ease-in);
   }
   .sg-accordion > * {
     min-height: 0;
     overflow: hidden;
-    visibility: hidden;
-    transition: visibility var(--sg-duration-base);
   }
   .sg-accordion[data-open='true'] {
     grid-template-rows: 1fr;
-  }
-  .sg-accordion[data-open='true'] > * {
-    visibility: visible;
+    opacity: 1;
+    transition-duration: var(--sg-duration-base);
+    transition-timing-function: var(--sg-ease-out);
   }
 }
 

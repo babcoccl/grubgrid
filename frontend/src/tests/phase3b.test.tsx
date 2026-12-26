@@ -230,11 +230,16 @@ describe('phase 3b appliance and weekly schedule settings', () => {
     })
 
     expect(await screen.findByRole('heading', { name: 'Weekly Cooking Schedule' })).toBeInTheDocument()
-    await user.selectOptions(screen.getByLabelText('Tuesday night type'), 'planned_meal')
-    await user.selectOptions(screen.getByLabelText('Tuesday max active time'), '30')
-    await user.selectOptions(screen.getByLabelText('Tuesday preferred appliance'), 'slow_cooker')
+    const editor = within(screen.getByRole('region', { name: 'Weekly Cooking Schedule' }))
+    await user.click(editor.getByRole('button', { name: /^Tuesday/ }))
+    expect(editor.queryByText('Unsaved')).not.toBeInTheDocument()
+    await user.click(editor.getByRole('radio', { name: '30m' }))
+    await user.click(editor.getByRole('radio', { name: 'Slow Cooker / Crock-Pot' }))
     await user.type(screen.getByLabelText('Tuesday schedule label'), 'Soccer night')
-    await user.selectOptions(screen.getByLabelText('Wednesday night type'), 'leftovers')
+    await user.click(editor.getByRole('button', { name: /^Wednesday/ }))
+    await user.click(editor.getByRole('radio', { name: 'Leftovers' }))
+    expect(editor.getByText('Unsaved')).toBeInTheDocument()
+    expect(editor.getByRole('button', { name: 'Tuesday · ≤30m' })).toHaveAttribute('aria-pressed', 'false')
     await user.click(screen.getByRole('button', { name: 'Save Schedule' }))
 
     await waitFor(() =>
@@ -253,7 +258,34 @@ describe('phase 3b appliance and weekly schedule settings', () => {
     expect(request.days.find((day) => day.day_of_week === 3)).toMatchObject({
       default_slot_type: 'leftovers',
     })
-    expect(await screen.findByDisplayValue('Soccer night')).toBeInTheDocument()
+    expect(await editor.findByText('Saved')).toBeInTheDocument()
+    expect(editor.queryByText('Unsaved')).not.toBeInTheDocument()
+    await user.click(editor.getByRole('button', { name: /^Tuesday/ }))
+    expect(editor.getByDisplayValue('Soccer night')).toBeInTheDocument()
+  })
+
+  it('links an inactive day validation error to the draft that needs fixing', async () => {
+    const user = userEvent.setup()
+    mockApi({
+      'GET /api/v1/auth/me': () => ({ status: 200, body: session() }),
+      'GET /api/v1/households/appliances/catalog': () => ({ status: 200, body: catalog }),
+      'GET /api/v1/households/schedule': () => ({ status: 200, body: defaultSchedule() }),
+      'PUT /api/v1/households/schedule': () => ({
+        status: 422,
+        body: { detail: [{ loc: ['body', 'days', 2, 'schedule_label'], msg: 'Label too long' }] },
+      }),
+    })
+    renderApp('/settings')
+    const editor = within(await screen.findByRole('region', { name: 'Weekly Cooking Schedule' }))
+    await user.click(editor.getByRole('button', { name: /^Tuesday/ }))
+    await user.click(editor.getByLabelText('Tuesday schedule label'))
+    await user.paste('a'.repeat(81))
+    await user.click(editor.getByRole('button', { name: /^Monday/ }))
+    await user.click(editor.getByRole('button', { name: 'Save Schedule' }))
+    expect(await editor.findByRole('alert')).toHaveTextContent('Label too long')
+    await user.click(editor.getByRole('button', { name: 'Edit Tuesday' }))
+    expect(editor.getByLabelText('Tuesday schedule label')).toHaveValue('a'.repeat(81))
+    expect(editor.getByText('Unsaved')).toBeInTheDocument()
   })
 
   it('does not offer unknown appliance preferences or erase them when inventory data is stale', async () => {
@@ -268,10 +300,11 @@ describe('phase 3b appliance and weekly schedule settings', () => {
     })
 
     renderApp('/settings')
-    const select = await screen.findByLabelText('Tuesday preferred appliance')
-    await waitFor(() => expect(select).toHaveValue(''))
+    await user.click(await screen.findByRole('button', { name: /^Tuesday/ }))
+    const group = screen.getByRole('radiogroup', { name: 'Tuesday preferred appliance' })
+    expect(within(group).getByRole('radio', { name: 'No preference' })).toBeChecked()
     expect(
-      within(select).queryByRole('option', { name: 'Slow Cooker / Crock-Pot' }),
+      within(group).queryByRole('radio', { name: 'Slow Cooker / Crock-Pot' }),
     ).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Save Schedule' }))
@@ -308,7 +341,7 @@ describe('phase 3b weekly plan rhythm and pre-prep UI', () => {
     expect(screen.getByText(/Season pork and load the insert Monday night/)).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: /Pre-Prep Ahead/ }))
-    expect(screen.queryByText(/Season pork and load the insert Monday night/)).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByText(/Season pork and load the insert Monday night/)).not.toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: /Pre-Prep Ahead/ }))
     expect(screen.getByText(/Season pork and load the insert Monday night/)).toBeInTheDocument()
   })
