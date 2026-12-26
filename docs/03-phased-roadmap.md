@@ -98,7 +98,9 @@ flowchart LR
   - `UX6-C` (Completed): One-handed 2-row mobile shopping list (`>= 48px` full-row check-off, zero off-screen clipping, reachable floating `Undo` bar; `UX-F02`, `UX-F06`, Strategic #3), enlarged Deals targets, `[overflow-wrap:anywhere]` long-label wrapping (`UX-F14`), and in-flow failed recipe photo fallback (`UX-F15`).
   - `UX6-D` (Completed): Compact This Week mobile top bar, `Tonight` highlight + `Jump to Tonight` pill, auto-scrolled `WeekGenerationProgress`, separated `Reroll` / menu buttons, larger ratio slider + presets & child lunch tabs (`UX-F10`, `UX-F11`, Strategic #5), hands-busy tap-to-check ingredients & steps on `MealDetailPage` (`UX-F12`, Strategic #4), and returning-family Meals Library & Insights polish (`UX-F17`, `UX-F18`).
   - `UX6-E` (Completed): Sticky 6-section jump bar + per-section dirty tracking + `<BrowserRouter>`-safe unsaved-changes navigation guard on `/settings` (`UX-F08`, Strategic #1), plus sticky mobile Back/Continue footer and `sessionStorage` tab-session draft recovery on `/onboarding` (`UX-F09`, Strategic #6).
-  - `UX6-F` (Ready — Devin SWE 2.1+): Env-driven evergreen warm-kitchen animated welcome easter egg overlay (`WELCOME_EASTER_EGG_*` in private `.env`, zero personal data in Git, one-time first-login reveal flowing smoothly into `/onboarding`).
+  - `UX6-F` (Completed): Env-driven evergreen warm-kitchen animated welcome easter egg overlay (`WELCOME_EASTER_EGG_*` in private `.env`, zero personal data in Git, one-time first-login reveal flowing smoothly into `/onboarding`).
+- **Visual Craft & Motion Elevation (`QA-5` → `POLISH-*`):**
+  - `QA-5` (Ready — Astra 6.3, Report-Only): Live mobile + desktop visual craft, editorial typography, surface depth, de-forming, and motion/micro-interaction audit (`docs/qa/qa-5-visual-craft-and-motion-report.md`), prescribing a concrete `POLISH-1`–`POLISH-4` elevation roadmap.
 
 ### Phase 5: Nice-to-Have External Integrations & Smart Boards *(Deferred Until Core Is Hardened — Specs Already Drafted)*
 *Goal: Layer high-convenience passive inputs and wall displays onto the hardened core app.*

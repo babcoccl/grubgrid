@@ -9,6 +9,7 @@
 | **2** | `QA-2` | `docs/specs/qa-2-outpost-live-llm-and-full-app-audit.md` | `test/qa-2-outpost-live-llm-audit` | **Higher** | **Yes — attach GPU Outpost!** *(local throwaway Postgres + live `llama.cpp`)* |
 | **3** | `QA-3` | `docs/specs/qa-3-outpost-variety-and-randomness-benchmark.md` | `test/qa-3-outpost-variety-benchmark` | **Higher** | **Yes — attach GPU Outpost!** *(live `llama.cpp` multi-arm variety & ratio benchmark)* |
 | **4** | `QA-4` | `docs/specs/qa-4-mobile-ux-and-usability-audit.md` | `test/qa-4-mobile-ux-audit` | **Astra 6.3** | No *(100% offline local Postgres + stub FastAPI + Playwright mobile)* |
+| **5** | `QA-5` | `docs/specs/qa-5-visual-craft-and-motion-audit.md` | `test/qa-5-visual-craft-and-motion-audit` | **Astra 6.3** | No *(100% offline local Postgres + stub FastAPI + Playwright visual audit)* |
 
 ---
 
@@ -187,4 +188,58 @@ Inspect `git status` and `git diff main...HEAD` line by line and verify:
 1. Push branch `test/qa-4-mobile-ux-audit` and open a Pull Request targeting `main`.
 2. **DO NOT merge the Pull Request into `main`.** Leave it open for human review and approval.
 3. Include in the PR description: severity counts (`P0`–`P3`), mobile readiness scorecard (Onboarding / Couch Planning / In-Store Shopping / Kitchen Cooking), top 5 highest-impact findings, and top 3 strategic flow proposals.
+```
+
+---
+
+## Prompt 5 — Launch `QA-5` with Astra 6.3 (Visual Craft, Motion Language & Consumer-App Polish Audit)
+
+```markdown
+Repository: babcoccl/grubgrid
+Spec ID: QA-5
+Model: Astra 6.3
+Skills to use when appropriate: caveman, caveman-compress, rtk, ponytail
+
+## Task
+Execute Spec ID `QA-5` defined in:
+- Spec: `docs/specs/qa-5-visual-craft-and-motion-audit.md`
+
+Before starting the audit, read:
+1. `AGENTS.md` (repository guardrails and required quality gates)
+2. `docs/specs/qa-5-visual-craft-and-motion-audit.md` (authoritative 7 craft pillars, visual inspection method, and report format)
+3. `docs/adr/0009-plan-first-ux-and-read-first-cards.md` and `docs/adr/0010-warm-kitchen-design-system-and-store-emblems.md`
+4. `frontend/src/index.css`, `frontend/index.html`, and `frontend/package.json`
+
+## Execution Rules (Live Visual & Motion Critique — No Production, No Outpost)
+- Spin up the **100% isolated offline local stack** matching `scripts/run_e2e.sh` (local Docker Postgres 16 `suppergrid_e2e` + FastAPI `APP_ENV=test` stub adapters + Vite preview build of `frontend/`). NEVER touch production or make live internet calls.
+- Seed a realistic daily-driver household (plus a fresh account for `/login`, `/register`, `/onboarding` Steps 1–5, and the welcome overlay) and capture temporary screenshots into `frontend/test-results/qa-5-visual-audit/` (gitignored — NEVER commit!) across:
+  - **`390×844` Mobile (Light & Dark)** — every route + key open drawers/pickers/states
+  - **`1440×900` Desktop (Light & Dark)** — editorial layout rhythm & visual hierarchy
+- **Visually inspect the rendered screenshots** alongside the frontend source code, acting as a **Staff Consumer Product Designer & Motion Systems Lead** (not a bug hunter — `UX6` already resolved the functional mobile bugs).
+- Focus sharply on **why screens currently feel like "data entry with text fields and buttons"** and prescribe concrete, tasteful, high-ROI upgrades across:
+  1. Editorial typography pairing & hierarchy
+  2. Surface depth, color rhythm & visual de-forming (replacing raw form stacks with tactile consumer UI)
+  3. Cohesive motion & transition language (evaluate pure CSS / View Transitions vs. `motion` library, exact timing/easing tokens, `prefers-reduced-motion`, and 10–14 concrete signature micro-interactions + mobile bottom sheets)
+  4. Screen-by-screen Before → After visual blueprints (all 9 surfaces)
+  5. Appetizing unpictured-meal fallbacks, warm empty states, directional shimmers & lightweight Insights visuals
+  6. Hard guardrails preserving `UX6` mobile ergonomics, WCAG AA contrast, and fast non-blocking responsiveness
+  7. Phased `POLISH-1`–`POLISH-4` implementation roadmap + owner decision queue
+
+## Strict Report-Only & Delivery Rules
+1. Start from the latest `main` branch and create a new branch named:
+   `test/qa-5-visual-craft-and-motion-audit`
+2. NEVER commit directly to `main`.
+3. **STRICTLY REPORT-ONLY:** Do **NOT** modify any file under `backend/app/`, `frontend/src/`, `extension/`, `package.json`, `frontend/e2e/`, or `.github/`. Commit **ONLY** `docs/qa/qa-5-visual-craft-and-motion-report.md` (zero committed PNGs, traces, or temporary audit scripts).
+4. **STRICT SANITIZATION:** Never include personal emails, real names, local machine paths, LAN IPs, credentials, or production URLs in the report or PR text.
+
+## Mandatory Self-Review Before Opening PR
+Inspect `git status` and `git diff main...HEAD` line by line and verify:
+- [ ] `git diff --name-only main...HEAD` lists **ONLY** `docs/qa/qa-5-visual-craft-and-motion-report.md`.
+- [ ] All 7 required sections from `docs/specs/qa-5-visual-craft-and-motion-audit.md` are thorough, opinionated, grounded in real `file:line` references + live screenshot observations, and completely free of generic fluff.
+- [ ] Zero temporary files, screenshots, personal data, LAN IPs, or production URLs exist in the diff or PR description.
+
+## Pull Request Output
+1. Push branch `test/qa-5-visual-craft-and-motion-audit` and open a Pull Request targeting `main`.
+2. **DO NOT merge the Pull Request into `main`.** Leave it open for human review and approval.
+3. Include in the PR description: headline visual diagnosis, recommended typography + motion-stack choice (pure CSS vs. `motion`), top 5 highest-ROI visual/motion upgrades, and proposed `POLISH-1`–`POLISH-4` rollout.
 ```
