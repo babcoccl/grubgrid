@@ -11,6 +11,7 @@
 | **3** | `ONBOARD-3` | `docs/specs/onboard-3-cuisines-and-household-profile-json.md` | `feat/onboard-3-cuisines-and-household-profile-json` | **Higher** | `0022_household_profile_json.py` |
 | **4** | `ONBOARD-4` | `docs/specs/onboard-4-onboarding-v2-wizard-and-launch-screen.md` | `feat/onboard-4-onboarding-v2-wizard-and-launch` | **Lite** | *None* |
 | **5** | `ONBOARD-5` | `docs/specs/onboard-5-onboarding-ux-polish.md` | `feat/onboard-5-onboarding-ux-polish` | **Lite** | *None* |
+| **6** | `ONBOARD-6` | `docs/specs/onboard-6-conversational-interview-wizard.md` | `feat/onboard-6-conversational-interview-wizard` | **Claude Opus 5.6** | *None* |
 
 ---
 
@@ -230,4 +231,54 @@ Inspect `git diff main...HEAD` line by line and verify:
 1. Push branch `feat/onboard-5-onboarding-ux-polish` and open a Pull Request targeting `main`.
 2. **DO NOT merge the Pull Request into `main`.** Leave it open for human review and approval.
 3. Include in the PR description: summary of the 5 UX polish improvements and all quality gate + E2E results.
+```
+
+---
+
+## Prompt 6 — Launch `ONBOARD-6` (Conversational Interview Onboarding Wizard & Two-Tier Taste Discovery — Claude Opus 5.6)
+
+```markdown
+Repository: babcoccl/grubgrid
+Spec ID: ONBOARD-6
+Model: Claude Opus 5.6
+Skills to use when appropriate: caveman, caveman-compress, rtk, ponytail
+
+## Task
+Implement Spec ID `ONBOARD-6` defined in:
+- Spec: `docs/specs/onboard-6-conversational-interview-wizard.md`
+
+Before writing any code, read:
+1. `AGENTS.md` (repository guardrails and required quality gates)
+2. `docs/specs/onboard-6-conversational-interview-wizard.md` (authoritative 5-step interview design, Tier 1 + Tier 2 Step 3 spec, and test update requirements)
+3. `frontend/src/pages/OnboardingPage.tsx` and `frontend/src/components/onboarding/`
+
+## Strict Execution & Delivery Rules
+1. Start from the latest `main` branch and create a new branch named:
+   `feat/onboard-6-conversational-interview-wizard`
+2. NEVER commit or push directly to `main`.
+3. **Frontend & E2E only:** Zero `backend/app/` edits, zero `extension/` edits, zero Alembic migrations.
+4. Implement the full conversational interview redesign cleanly across all 5 steps:
+   - **Wizard Header & Stepper:** Reassuring 1-minute subtitle and concise interview step labels (`Household`, `Allergies`, `Dinner Tastes`, `Staples`, `Stores`), preserving `UX6-E` `sessionStorage` draft recovery and `POLISH-7` smooth directional slides (`±36px`, `340ms`).
+   - **Step 1 (`HouseholdStep`):** *"Who's around the dinner table?"* — focus on family members + cooking nights; keep essential appliances assumed and tuck extra appliances behind an expandable `SmoothDisclosure`.
+   - **Step 2 (`AllergiesStep`):** *"Any food allergies we should watch out for?"* — prominent 2-choice start (`No known food allergies` 1-tap fast path confirming `allergies_confirmed_at` vs. `Yes — let's set allergies` revealing allergen cards); remove `Likes & Dislikes` inputs from onboarding while preserving any existing DB `likes`/`dislikes` untouched on re-entry!
+   - **Step 3 (`FavoriteMealsStep`):** *"What does your family enjoy for dinner?"* — Two-Tier design:
+     - **Tier 1 (Weeknight Vibe):** 3 descriptive Overall Meal Style cards (`Flexible & Comfort-Friendly`, `Balanced Everyday`, `Health-Forward & Whole-Food`) + non-mutually-exclusive multi-select **Weeknight Priorities** (`Quick weeknights ≤ 30 min` updating planned Mon–Fri schedule `max_active_minutes: 30`, `High-Protein`, `Veggie-Forward`, `Whole / Minimally Processed`, `Lighter / Lower-Carb`, `Budget-Friendly`, and `Kid-Friendly Forks` auto-checked if kids were added in Step 1).
+     - **Tier 2 (Cuisine & Food Types):** All 14 curated cuisines with live counter and gentle inline nudge requiring `>= 1` cuisine (or custom favorite) on `Save & Continue` — **NO "Surprise me" button!**
+     - **Collapsed Optional Imports (`SmoothDisclosure`):** Tuck Quick Standbys, Recipe URLs, Favorite Food Blogs, and Manual Favorite Meals behind `+ Already have favorite recipes or food blogs? (optional)`.
+   - **Step 4 (`StaplesStep`):** *"What basics do you already keep on hand?"* — open with 2 clean 1-tap preset cards (`Standard Pantry Basics` pre-selected + optional `Common Weekly Regulars`), tucking the full 60+ item tabbed picker behind `Fine-tune individual items ({N} selected)`.
+   - **Step 5 (`StoresStep`):** *"Where do you like to grocery shop?"* — warm conversational copy preserving ZIP lookup, real store logos, draft recovery, and launch screen.
+5. Update `frontend/e2e/01-onboarding-and-auth.spec.ts` and `frontend/src/tests/onboarding_and_staples.test.tsx` cleanly, and run EVERY quality gate in `AGENTS.md` (`lint`, `typecheck`, `test`, `build`, and offline `scripts/run_e2e.sh`).
+
+## Mandatory Self-Review Before Opening PR
+Inspect `git diff main...HEAD` line by line and verify:
+- [ ] Zero files under `backend/app/` or `extension/` were modified; zero DB migrations.
+- [ ] Step 2 removes Likes/Dislikes inputs from onboarding, keeps the mandatory allergy safety gate intact, and never wipes existing `likes`/`dislikes` stored in Settings.
+- [ ] Step 3 implements Tier 1 (Meal Style + multi-select Weeknight Priorities wired to `health_focus`, `nutrition_goals`, `enable_kid_forks`, and Mon–Fri `30m` schedule when toggled) + Tier 2 (14 cuisines with gentle bias nudge, zero `"Surprise me"` button) + collapsed power-user imports (`SmoothDisclosure`).
+- [ ] Step 4 leads with `Standard Pantry Basics` (pre-checked) + `Common Weekly Regulars` presets synced cleanly with the collapsed `Fine-tune individual items` panel.
+- [ ] All Vitest and offline Playwright E2E tests pass 100% green on desktop and mobile (`375px` & `390px`, Light & Dark, zero horizontal overflow).
+
+## Pull Request Output
+1. Push branch `feat/onboard-6-conversational-interview-wizard` and open a Pull Request targeting `main`.
+2. **DO NOT merge the Pull Request into `main`.** Leave it open for human review and approval.
+3. Include in the PR description: concise walkthrough of the 5-step interview redesign, Step 3 Tier 1/Tier 2 backend field mapping, updated tests, and quality gate + E2E results.
 ```
