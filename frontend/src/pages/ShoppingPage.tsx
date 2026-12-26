@@ -431,14 +431,14 @@ function UndoSnackbar({
     <div
       role="status"
       aria-live="polite"
-      className="fixed inset-x-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-40 flex flex-wrap items-center gap-2 rounded-2xl border border-stone-700 bg-stone-900 p-3 text-sm text-white shadow-xl md:left-auto md:right-6 md:bottom-6 md:w-96 dark:border-stone-500"
+      className="surface-floating fixed inset-x-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-40 flex flex-wrap items-center gap-2 rounded-2xl border border-stone-200 p-3 text-sm shadow-xl md:left-auto md:right-6 md:bottom-6 md:w-96 dark:border-stone-700"
     >
       <p className="min-w-0 flex-1 [overflow-wrap:anywhere]">
         Moved &quot;{item.display_name}&quot; to Already at home.
       </p>
       <button
         type="button"
-        className="btn min-h-10 bg-emerald-500 px-3 py-1.5 text-sm font-semibold text-stone-950 hover:bg-emerald-400"
+        className="btn btn-primary min-h-10 px-3 py-1.5 font-semibold"
         disabled={restore.isPending}
         onClick={() => restore.mutate()}
       >
@@ -447,13 +447,13 @@ function UndoSnackbar({
       <button
         type="button"
         aria-label="Dismiss undo message"
-        className="btn min-h-10 px-2.5 py-1.5 text-stone-300 hover:bg-stone-800 hover:text-white"
+        className="btn min-h-10 px-2.5 py-1.5 text-stone-600 hover:bg-stone-100 hover:text-stone-900 dark:text-stone-300 dark:hover:bg-stone-800 dark:hover:text-white"
         onClick={onClose}
       >
         ×
       </button>
       {restore.error && (
-        <p role="alert" className="w-full text-xs text-red-300">
+        <p role="alert" className="w-full text-xs text-red-700 dark:text-red-300">
           {restore.error.message}
         </p>
       )}
@@ -732,7 +732,7 @@ export function ShoppingPage() {
   return (
     <>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">Weekly Shopping List</h1>
+        <h1 className="font-editorial">Weekly Shopping List</h1>
         <div className="flex flex-wrap items-center gap-2">
           <Link
             to="/deals"
@@ -815,7 +815,7 @@ export function ShoppingPage() {
       </section>
 
       {!shoppingList && !listQuery.isPending && !mealPlanQuery.isPending && (
-        <section className="card flex flex-col items-center gap-3 border-amber-200/70 bg-gradient-to-b from-amber-50/70 to-white py-12 text-center dark:border-amber-900/40 dark:from-amber-950/20 dark:to-stone-900">
+        <section className="card surface-cream flex flex-col items-center gap-3 py-12 text-center">
           <span className="flex size-14 items-center justify-center rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
             <ShoppingCart className="size-8" aria-hidden="true" />
           </span>
@@ -858,7 +858,7 @@ export function ShoppingPage() {
       {shoppingList && counts && (
         <>
           <section className="card mb-4" aria-label="Progress and filters">
-            <div className="flex flex-wrap items-center gap-4 text-sm">
+            <div className="flex flex-wrap items-center gap-4 text-sm tabular-meta">
               <span>
                 <strong>{counts.needed}</strong> to buy
               </span>
@@ -992,7 +992,7 @@ export function ShoppingPage() {
                         )}
                       </h2>
                       <div className="mt-1 flex items-center gap-2">
-                        <span className="muted text-sm font-normal">{neededCount} needed</span>
+                        <span className="muted text-sm font-normal tabular-meta">{neededCount} needed</span>
                         <span className="h-1.5 w-24 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-800" aria-hidden="true">
                           <span className="block h-full rounded-full bg-emerald-500" style={{ width: `${handledPercent}%` }} />
                         </span>

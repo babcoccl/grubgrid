@@ -30,7 +30,7 @@ export function NewMealRatioSlider({ value, onChange, compact = false }: Props) 
         <label htmlFor={id} className={compact ? 'label' : 'text-sm font-medium'}>
           New meal ratio
         </label>
-        <span className={`${compact ? 'text-xs' : 'text-sm'} font-medium text-emerald-700 dark:text-emerald-400`}>
+        <span className={`${compact ? 'text-xs' : 'text-sm'} font-medium tabular-meta text-emerald-700 dark:text-emerald-400`}>
           {percent}% — {newMealRatioLabel(percent)}
         </span>
       </div>

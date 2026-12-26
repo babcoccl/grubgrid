@@ -148,7 +148,7 @@ function DayBadge({ slot }: { slot: Slot }) {
       <p className="text-sm font-bold text-stone-900 dark:text-stone-100">{dayName}</p>
       <p className="muted text-xs">{shortDate}</p>
       {rhythm && (
-        <span className="mt-1 inline-flex rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-600 dark:bg-stone-800 dark:text-stone-400">
+        <span className="mt-1 inline-flex rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium tabular-meta text-stone-600 dark:bg-stone-700/60 dark:text-stone-300">
           {rhythm}
         </span>
       )}
@@ -160,7 +160,7 @@ function PrePrepStrip({ reminders }: { reminders: NonNullable<Plan['pre_prep_rem
   const [open, setOpen] = useState(true)
   if (reminders.length === 0) return null
   return (
-    <div className="mt-5 rounded-2xl border border-amber-200 bg-amber-50/80 p-3 dark:border-amber-900 dark:bg-amber-950/30">
+    <div className="surface-sage mt-5 rounded-2xl p-3">
       <button
         type="button"
         className="flex w-full items-center justify-between gap-3 text-left"
@@ -168,15 +168,15 @@ function PrePrepStrip({ reminders }: { reminders: NonNullable<Plan['pre_prep_rem
         onClick={() => setOpen((value) => !value)}
       >
         <span>
-          <span className="font-semibold text-amber-950 dark:text-amber-200">Pre-Prep Ahead</span>
-          <span className="muted ml-2 text-xs">{reminders.length} {reminders.length === 1 ? 'night' : 'nights'}</span>
+          <span className="font-semibold">Pre-Prep Ahead</span>
+          <span className="muted ml-2 text-xs tabular-meta">{reminders.length} {reminders.length === 1 ? 'night' : 'nights'}</span>
         </span>
         <ChevronDown className={`size-4 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
       </button>
       {open && (
         <ul className="mt-3 space-y-2">
           {reminders.map((reminder) => (
-            <li key={reminder.slot_id} className="text-sm text-stone-800 dark:text-stone-200">
+            <li key={reminder.slot_id} className="text-sm">
               <span className="font-semibold">
                 {DAY_NAMES[reminder.day_of_week]} ({reminder.meal_title})
                 {reminder.schedule_label ? ` · ${reminder.schedule_label}` : ''}:
@@ -248,7 +248,7 @@ function RerollSplitButton({
         onClick={() => choose('any')}
         disabled={disabled}
       >
-        <RefreshCw className={`size-4 ${rerolling ? 'animate-spin' : ''}`} aria-hidden="true" />
+        <RefreshCw className={`size-4 ${rerolling ? 'motion-safe:animate-spin' : ''}`} aria-hidden="true" />
         Reroll
       </button>
       <button
@@ -309,7 +309,7 @@ function PendingRecipeBody() {
   return (
     <div role="status" aria-live="polite" className="space-y-2" aria-label="Preparing recipe details">
       <div className="flex items-center gap-2 text-sm font-medium text-amber-800 dark:text-amber-300">
-        <span className="size-2 animate-pulse rounded-full bg-amber-500" aria-hidden="true" />
+        <span className="size-2 motion-safe:animate-pulse rounded-full bg-amber-500" aria-hidden="true" />
         Preparing recipe details…
         <span className="muted text-xs font-normal">Writing full recipe…</span>
       </div>
@@ -647,7 +647,7 @@ function DayBreakfastLunchFooter({
         : (breakfast?.options_text ?? null)
 
   return (
-    <div className="mt-3 border-t border-stone-200/70 pt-2.5 text-xs dark:border-stone-800" aria-label="Breakfast and school lunch">
+    <div className="mt-3 border-t border-stone-200/70 pt-2.5 text-xs dark:border-stone-700/80" aria-label="Breakfast and school lunch">
       <div className="flex items-center gap-1.5 text-stone-600 dark:text-stone-400">
         <span aria-hidden="true">☀</span>
         <span className="font-semibold">Breakfast</span>
@@ -1043,7 +1043,7 @@ function DinnerSlotCard({
   )
 
   const cardClass = `${planned
-    ? 'card flex h-full min-w-0 flex-col p-4'
+    ? 'card-raised flex h-full min-w-0 flex-col p-4'
     : compact
       ? 'flex h-full min-w-0 flex-col rounded-xl border border-dashed border-stone-300 bg-stone-50/80 p-3 dark:border-stone-700 dark:bg-stone-900/50'
       : 'flex h-full min-w-0 flex-col rounded-2xl border border-dashed border-stone-300 bg-stone-50/80 p-4 dark:border-stone-700 dark:bg-stone-900/50'}${
@@ -1061,7 +1061,7 @@ function DinnerSlotCard({
             </span>
           )}
           {total != null && (
-          <span className="inline-flex items-center gap-1 rounded-full bg-stone-100 px-2 py-1 text-xs font-medium text-stone-700 dark:bg-stone-800 dark:text-stone-300">
+          <span className="inline-flex items-center gap-1 rounded-full bg-stone-100 px-2 py-1 text-xs font-medium tabular-meta text-stone-700 dark:bg-stone-700/60 dark:text-stone-300">
             <Clock className="size-3" aria-hidden="true" />
             {total} min
           </span>
@@ -1098,7 +1098,7 @@ function DinnerSlotCard({
               <Link
                 to={`/meals/${meal.id}`}
                 state={{ backTo: '/', backLabel: 'Back to This Week' }}
-                className="block min-w-0 text-base font-semibold text-stone-900 [overflow-wrap:anywhere] hover:text-emerald-700 dark:text-stone-100 dark:hover:text-emerald-400"
+                className="block min-w-0 font-editorial text-[1.3125rem]/6.25 text-stone-900 [overflow-wrap:anywhere] lg:text-2xl/7 hover:text-emerald-700 dark:text-stone-100 dark:hover:text-emerald-400"
               >
                 {meal.title}
               </Link>
@@ -1150,12 +1150,12 @@ function DinnerSlotCard({
                 <div className="relative">
                   <div className="flex min-w-0 flex-nowrap items-center gap-1.5">
                     {slot.reasoning_badge && (
-                      <span className="max-w-full shrink truncate rounded-full bg-stone-100 px-2 py-1 text-xs font-medium text-stone-700 dark:bg-stone-800 dark:text-stone-300">
+                      <span className="max-w-full shrink truncate rounded-full bg-stone-100 px-2 py-1 text-xs font-medium text-stone-700 dark:bg-stone-700/60 dark:text-stone-300">
                         {slot.reasoning_badge}
                       </span>
                     )}
                     {slot.matched_deals[0] && (
-                      <span className="badge-deal min-w-0 max-w-44 shrink truncate">
+                      <span className="badge-deal tabular-meta min-w-0 max-w-44 shrink truncate">
                         <Tag className="size-3 shrink-0" aria-hidden="true" />
                         <span className="truncate">
                           {slot.matched_deals[0].item_name} {slot.matched_deals[0].sale_price_text}
@@ -1178,7 +1178,7 @@ function DinnerSlotCard({
                     <div className="absolute left-0 top-full z-40 mt-1 w-64 rounded-xl border border-stone-200 bg-white p-2 shadow-lg dark:border-stone-700 dark:bg-stone-900">
                       <ul className="space-y-1.5">
                         {slot.matched_deals.map((deal) => (
-                          <li key={deal.id} className="flex items-center gap-1.5 text-xs font-semibold text-emerald-800 dark:text-emerald-300">
+                          <li key={deal.id} className="flex items-center gap-1.5 text-xs font-semibold tabular-meta text-emerald-800 dark:text-emerald-300">
                             <Tag className="size-3 shrink-0" aria-hidden="true" />
                             <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{deal.item_name} {deal.sale_price_text}</span>
                             <span className="muted min-w-0 font-normal [overflow-wrap:anywhere]">{deal.store_name}</span>
@@ -1208,7 +1208,7 @@ function DinnerSlotCard({
                     {prePrepNote && (
                       <button
                         type="button"
-                        className="inline-flex min-h-8 items-center gap-1 rounded-full bg-stone-100 px-2.5 py-1 text-xs font-semibold text-stone-700 hover:bg-stone-200 dark:bg-stone-800 dark:text-stone-300 dark:hover:bg-stone-700"
+                        className="inline-flex surface-sage min-h-8 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold hover:border-emerald-500"
                         title={prePrepNote}
                         aria-expanded={openNote === 'prep'}
                         onClick={() => setOpenNote((open) => (open === 'prep' ? null : 'prep'))}
@@ -1224,7 +1224,7 @@ function DinnerSlotCard({
                     </p>
                   )}
                   {openNote === 'prep' && prePrepNote && (
-                    <p className="rounded-xl bg-stone-100 px-3 py-2 text-sm text-stone-800 dark:bg-stone-800/70 dark:text-stone-200">
+                    <p className="callout-prep">
                       {prePrepNote}
                     </p>
                   )}
@@ -1285,7 +1285,7 @@ function DinnerSlotCard({
       <DayBreakfastLunchFooter plan={plan} slot={slot} meals={meals} disabled={disabled} />
 
       {planned && meal && (
-        <div className="mt-auto border-t border-stone-200 pt-2.5 dark:border-stone-800">
+        <div className="mt-auto border-t border-stone-200/70 pt-2.5 dark:border-stone-700/80">
           <FeedbackBar
             key={`${slot.id}:${meal.id}`}
             mealId={meal.id}
@@ -1609,10 +1609,10 @@ export function WeeklyPlanSection() {
           >
             <span>
               <span className="text-sm font-semibold">Customize this week</span>
-              <span className="muted ml-2 text-xs sm:hidden" aria-hidden="true">
+              <span className="muted ml-2 text-xs tabular-meta sm:hidden" aria-hidden="true">
                 {plannedDays.length} dinners
               </span>
-              <span className="muted ml-2 hidden text-xs sm:inline">
+              <span className="muted ml-2 hidden text-xs tabular-meta sm:inline">
                 {plannedDays.length} dinners · {Math.round(newMealRatio * 100)}% new{showHealthFocusSummary ? ` · ${healthFocusLabels[healthFocus]}` : ''} · Deals {useDeals ? 'on' : 'off'}
               </span>
             </span>

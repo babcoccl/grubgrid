@@ -79,8 +79,8 @@ function StatCard({
   return (
     <div className="card min-w-0 !p-4" aria-label={label}>
       <p className="muted text-xs font-medium tracking-wide uppercase">{label}</p>
-      <p className="mt-1 text-2xl font-semibold">{value}</p>
-      {footnote && <p className="muted mt-1 text-xs">{footnote}</p>}
+      <p className="mt-1 text-2xl font-semibold tabular-meta">{value}</p>
+      {footnote && <p className="muted mt-1 text-xs tabular-meta">{footnote}</p>}
     </div>
   )
 }
@@ -111,7 +111,7 @@ function HorizontalBars({
                   style={{ width: `${Math.max(6, Math.round((row.count / max) * 100))}%` }}
                 />
               </span>
-              <span className="muted w-6 text-right text-xs">{row.count}</span>
+              <span className="muted w-6 text-right text-xs tabular-meta">{row.count}</span>
             </li>
           ))}
         </ul>
@@ -235,7 +235,7 @@ export function InsightsPage() {
     <div className="min-w-0 space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="flex items-center gap-2 text-2xl font-semibold">
+          <h1 className="flex items-center gap-2 font-editorial">
             <BarChart3 className="size-6 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
             Kitchen Insights
           </h1>
@@ -336,7 +336,7 @@ export function InsightsPage() {
                     key={favorite.meal_id}
                     className="flex flex-wrap items-center gap-2 py-2.5"
                   >
-                    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold tabular-meta text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
                       {favorite.days_since_planned} days ago
                     </span>
                     <Link
@@ -347,7 +347,7 @@ export function InsightsPage() {
                       {favorite.title}
                     </Link>
                     <RatingBadge rating={favorite.avg_rating} />
-                    <span className="muted text-xs">{favorite.times_planned}× planned</span>
+                    <span className="muted text-xs tabular-meta">{favorite.times_planned}× planned</span>
                     <span className="ml-auto">
                       {draftPlan ? (
                         <AddToWeekPicker favorite={favorite} plan={draftPlan} />
@@ -366,7 +366,7 @@ export function InsightsPage() {
             )}
           </section>
 
-          <div className="grid min-w-0 gap-4 lg:grid-cols-2">
+          <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-2">
             <section className="card" aria-labelledby="hits-heading">
               <h2 id="hits-heading" className="text-lg font-semibold">
                 Top Family Hits
@@ -379,7 +379,7 @@ export function InsightsPage() {
                 <ol className="mt-3 space-y-2">
                   {data.top_favorites.map((favorite, index) => (
                     <li key={favorite.meal_id} className="flex items-center gap-2 text-sm">
-                      <span className="muted w-5 text-right text-xs font-semibold">
+                      <span className="muted w-5 text-right text-xs font-semibold tabular-meta">
                         {index + 1}
                       </span>
                       <Link
@@ -390,7 +390,7 @@ export function InsightsPage() {
                         {favorite.title}
                       </Link>
                       <RatingBadge rating={favorite.avg_rating} />
-                      <span className="muted text-xs">{favorite.times_planned}×</span>
+                      <span className="muted text-xs tabular-meta">{favorite.times_planned}×</span>
                       {favorite.kid_variation_notes &&
                         favorite.kid_variation_notes.trim() !== '' && (
                           <span className="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
@@ -407,7 +407,7 @@ export function InsightsPage() {
               <h2 id="deals-heading" className="text-lg font-semibold">
                 Weekly Deal Wins
               </h2>
-              <p className="muted mt-0.5 text-sm">
+              <p className="muted mt-0.5 text-sm tabular-meta">
                 {deals.plans_using_deals} of {deals.plans_in_window} plans in the last{' '}
                 {deals.weeks_analyzed} weeks used store deals.
               </p>
@@ -435,7 +435,7 @@ export function InsightsPage() {
                             }}
                           />
                         </span>
-                        <span className="muted w-8 text-right text-xs font-semibold">
+                        <span className="muted w-8 text-right text-xs font-semibold tabular-meta">
                           {store.matched_count}
                         </span>
                       </li>

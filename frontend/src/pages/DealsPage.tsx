@@ -209,7 +209,7 @@ function DealCard({ deal, onList }: { deal: Deal; onList: boolean }) {
       : null
 
   return (
-    <li className="overflow-hidden rounded-2xl border border-stone-200/90 bg-white shadow-xs dark:border-stone-800 dark:bg-stone-900">
+    <li className="card-raised overflow-hidden p-0">
       <div className="relative">
         <DealMedia deal={deal} />
         <button
@@ -227,7 +227,7 @@ function DealCard({ deal, onList }: { deal: Deal; onList: boolean }) {
         </button>
       </div>
       <div className="flex flex-1 flex-col p-4">
-        <span className="badge-deal self-start px-3 py-1 text-sm">{deal.sale_price_text}</span>
+        <span className="badge-deal tabular-meta self-start px-3 py-1 text-sm">{deal.sale_price_text}</span>
         <h3 className="mt-2 line-clamp-2 min-w-0 font-semibold text-stone-900 [overflow-wrap:anywhere] dark:text-stone-100">{deal.item_name}</h3>
         {normalizedHint && <span className="muted mt-0.5 block min-w-0 text-xs [overflow-wrap:anywhere]">{normalizedHint}</span>}
         <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-3">
@@ -282,7 +282,7 @@ function GallerySkeleton() {
   return (
     <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" aria-label="Loading deals">
       {Array.from({ length: 8 }, (_, index) => (
-        <li key={index} className="overflow-hidden rounded-2xl border border-stone-200/90 dark:border-stone-800">
+        <li key={index} className="card-raised overflow-hidden p-0">
           <div className="skeleton-shimmer h-36 rounded-none" />
           <div className="space-y-3 p-4">
             <div className="skeleton-shimmer h-6 w-24 rounded-full" />
@@ -382,7 +382,7 @@ export function DealsPage() {
     <div className="space-y-5">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">Weekly Store Deals</h1>
+          <h1 className="font-editorial">Weekly Store Deals</h1>
           {deals.data && (
             <p className="muted mt-1 text-sm">
               <span className="rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium dark:bg-stone-800">
@@ -403,7 +403,7 @@ export function DealsPage() {
             onClick={() => refresh.mutate()}
             disabled={refresh.isPending}
           >
-            <RefreshCw className={`size-4 ${refresh.isPending ? 'animate-spin' : ''}`} aria-hidden="true" />
+            <RefreshCw className={`size-4 ${refresh.isPending ? 'motion-safe:animate-spin' : ''}`} aria-hidden="true" />
             {refresh.isPending ? 'Refreshing…' : 'Refresh Flyers'}
           </button>
           {stores.data && (

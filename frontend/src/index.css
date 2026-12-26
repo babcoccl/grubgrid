@@ -2,6 +2,40 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* Fontsource's DM Sans stylesheet also bundles latin-ext, so declare the Latin file alone. */
+@font-face {
+  font-family: 'DM Sans Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 1000;
+  src: url('@fontsource-variable/dm-sans/files/dm-sans-latin-wght-normal.woff2') format('woff2-variations');
+}
+
+@theme {
+  --font-display: 'Source Serif 4', Georgia, 'Times New Roman', serif;
+  --font-sans: 'DM Sans Variable', 'DM Sans', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --default-transition-duration: var(--sg-duration-fast);
+  --default-transition-timing-function: var(--sg-ease-out);
+}
+
+:root {
+  --sg-duration-instant: 0ms;
+  --sg-duration-fast: 120ms;
+  --sg-duration-base: 180ms;
+  --sg-duration-expressive: 240ms;
+  --sg-ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --sg-ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --sg-ease-pop: cubic-bezier(0.2, 1.35, 0.4, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --sg-duration-fast: 0ms;
+    --sg-duration-base: 0ms;
+    --sg-duration-expressive: 0ms;
+  }
+}
+
 @layer base {
   html {
     color-scheme: light;
@@ -10,22 +44,52 @@
     color-scheme: dark;
   }
   body {
-    @apply bg-stone-50 text-stone-900 antialiased dark:bg-stone-950 dark:text-stone-100;
+    @apply bg-stone-50 font-sans text-[#1C1917] antialiased dark:bg-stone-950 dark:text-[#FAFAF9];
   }
 }
 
 @layer components {
+  .font-editorial {
+    font-family: var(--font-display);
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+  h1.font-editorial {
+    @apply text-3xl/8.5 wrap-anywhere md:text-[2.5rem]/11;
+  }
+  .tabular-meta {
+    font-variant-numeric: tabular-nums;
+  }
   .card {
-    @apply rounded-2xl border border-stone-200/90 bg-white p-5 shadow-xs dark:border-stone-800 dark:bg-stone-900;
+    @apply rounded-2xl border border-stone-200/75 bg-white p-5 shadow-[0_1px_2px_rgba(28,25,23,0.04)] dark:border-stone-800/90 dark:bg-stone-900;
+  }
+  .card-raised {
+    @apply rounded-2xl border border-stone-200/60 bg-white p-5 shadow-[0_1px_2px_rgba(28,25,23,0.06),0_6px_18px_rgba(28,25,23,0.05)] dark:border-stone-700/80 dark:bg-stone-800/80;
+  }
+  .surface-cream {
+    @apply border border-amber-200/70 bg-[#FFF5E5] dark:border-amber-900/50 dark:bg-[#38291F];
+  }
+  .surface-sage,
+  .callout-prep {
+    @apply border border-emerald-200/70 bg-[#EAF3EA] text-stone-800 dark:border-emerald-900/60 dark:bg-[#1C3028] dark:text-stone-100;
+  }
+  .surface-floating {
+    @apply bg-white/94 backdrop-blur-md dark:bg-stone-900/94;
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .surface-floating {
+      @apply bg-white backdrop-blur-none dark:bg-stone-900;
+    }
   }
   .input {
-    @apply w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-base sm:text-sm text-stone-900 outline-none placeholder:text-stone-400 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/25 dark:border-stone-700 dark:bg-stone-950 dark:text-stone-100 dark:placeholder:text-stone-500;
+    @apply w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-base sm:text-sm text-stone-900 outline-none placeholder:text-stone-500 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/25 dark:border-stone-700/80 dark:bg-stone-900/90 dark:text-stone-100 dark:placeholder:text-stone-400 dark:focus:border-emerald-500 dark:focus:ring-emerald-500/40;
   }
   .label {
     @apply mb-1 block text-sm font-medium text-stone-700 dark:text-stone-300;
   }
   .btn {
-    @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-emerald-600/40 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60;
+    @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition-[color,background-color,border-color,box-shadow,transform,scale] duration-[var(--sg-duration-fast)] ease-[var(--sg-ease-out)] active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-emerald-600/40 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60 disabled:active:scale-100 motion-reduce:active:scale-100;
   }
   .btn-primary {
     @apply bg-emerald-700 text-white hover:bg-emerald-800 dark:bg-emerald-500 dark:text-stone-950 dark:hover:bg-emerald-400;
@@ -34,7 +98,7 @@
     @apply border border-stone-300 bg-white text-stone-700 hover:bg-stone-100 dark:border-stone-700 dark:bg-stone-900 dark:text-stone-200 dark:hover:bg-stone-800;
   }
   .muted {
-    @apply text-stone-500 dark:text-stone-400;
+    @apply text-[#57534E] dark:text-[#D6D3D1];
   }
   .error-banner {
     @apply rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/50 dark:text-red-300;
@@ -43,13 +107,73 @@
     @apply rounded-xl border border-amber-200/80 bg-amber-50/80 px-3 py-2 text-sm text-amber-950 dark:border-amber-900/60 dark:bg-amber-950/35 dark:text-amber-200;
   }
   .callout-prep {
-    @apply rounded-xl border border-stone-200 bg-stone-100/80 px-3 py-2 text-sm text-stone-800 dark:border-stone-700/80 dark:bg-stone-800/60 dark:text-stone-200;
+    @apply rounded-xl px-3 py-2 text-sm;
   }
   .badge-deal {
     @apply inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300;
   }
   .skeleton-shimmer {
-    @apply animate-pulse rounded-xl bg-stone-200/80 dark:bg-stone-800/80;
+    @apply relative overflow-hidden rounded-xl bg-stone-200/70 dark:bg-stone-800/70;
+    --sg-sheen: rgba(255, 245, 229, 0.45);
+  }
+  .dark .skeleton-shimmer {
+    --sg-sheen: rgba(255, 245, 229, 0.08);
+  }
+  .skeleton-shimmer::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(110deg, transparent 30%, var(--sg-sheen) 50%, transparent 70%);
+    transform: translateX(-100%);
+    animation: sg-shimmer 1100ms linear infinite;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .skeleton-shimmer::after {
+      display: none;
+    }
+  }
+  .sg-reveal-up {
+    animation: sg-reveal-up var(--sg-duration-base) var(--sg-ease-out) both;
+  }
+  .sg-icon-pop {
+    animation: sg-icon-pop var(--sg-duration-base) var(--sg-ease-pop) both;
+  }
+  /* Disclosure with one child; set data-open="true" to expand. Closed content is hidden from focus. */
+  .sg-accordion {
+    display: grid;
+    grid-template-rows: 0fr;
+    transition: grid-template-rows var(--sg-duration-base) var(--sg-ease-out);
+  }
+  .sg-accordion > * {
+    min-height: 0;
+    overflow: hidden;
+    visibility: hidden;
+    transition: visibility var(--sg-duration-base);
+  }
+  .sg-accordion[data-open='true'] {
+    grid-template-rows: 1fr;
+  }
+  .sg-accordion[data-open='true'] > * {
+    visibility: visible;
+  }
+}
+
+@keyframes sg-shimmer {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes sg-reveal-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@keyframes sg-icon-pop {
+  from {
+    transform: scale(0.85);
   }
 }
 

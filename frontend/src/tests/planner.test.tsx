@@ -17,11 +17,9 @@ type MealSummary = Schemas['MealSummaryOut']
 const weekStart = '2030-01-06'
 const safeSafety: Schemas['AllergenAssessment'] = { status: 'safe', hits: [], detected_top9: [] }
 
-function localTodayIso() {
-  const today = new Date()
-  const month = String(today.getMonth() + 1).padStart(2, '0')
-  const day = String(today.getDate()).padStart(2, '0')
-  return `${today.getFullYear()}-${month}-${day}`
+// Tonight is resolved in the household timezone, not the test runner's.
+function householdTodayIso() {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date())
 }
 
 function session(allergiesConfirmed = true): Schemas['AuthSessionResponse'] {
@@ -306,7 +304,7 @@ describe('weekly meal planner', () => {
     window.HTMLElement.prototype.scrollIntoView = scrollIntoView
     try {
       const plan = makePlan()
-      plan.slots[1]!.slot_date = localTodayIso()
+      plan.slots[1]!.slot_date = householdTodayIso()
       mockApi(baseRoutes(plan))
       renderApp()
 
