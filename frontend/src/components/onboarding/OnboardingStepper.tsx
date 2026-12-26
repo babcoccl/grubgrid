@@ -1,6 +1,6 @@
 import { Check } from 'lucide-react'
 
-const STEPS = ['Household', 'Allergies & Likes', 'Favorites', 'Staples', 'Stores']
+const STEPS = ['Household', 'Allergies', 'Dinner Tastes', 'Staples', 'Stores']
 
 export function OnboardingStepper({ step }: { step: number }) {
   return (

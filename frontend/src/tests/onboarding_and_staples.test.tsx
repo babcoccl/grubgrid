@@ -274,6 +274,7 @@ function onboardingApi(session: Schemas['AuthSessionResponse'], options: { launc
     session: structuredClone(session),
     people: [] as Schemas['HouseholdPersonOut'][],
     stores: [] as Schemas['StoreOut'][],
+    staples: [] as Schemas['StapleOut'][],
     plan: null as Schemas['MealPlanOut'] | null,
     personCount: 0,
   }
@@ -296,6 +297,7 @@ function onboardingApi(session: Schemas['AuthSessionResponse'], options: { launc
     }),
     'GET /api/v1/households/cuisines': () => ({ status: 200, body: cuisineCatalog }),
     'GET /api/v1/staples/starter-pack': () => ({ status: 200, body: starterPack }),
+    'GET /api/v1/staples': () => ({ status: 200, body: state.staples }),
     'GET /api/v1/households/stores': () => ({ status: 200, body: state.stores }),
     'GET /api/v1/households/stores/discover': () => ({
       status: 200,
@@ -363,22 +365,22 @@ function onboardingApi(session: Schemas['AuthSessionResponse'], options: { launc
 async function completeHouseholdStep(user: ReturnType<typeof userEvent.setup>) {
   await screen.findByDisplayValue('Alex')
   await user.click(screen.getByRole('button', { name: 'Next: Allergies' }))
-  await screen.findByRole('heading', { name: /Allergies and Likes/ })
+  await screen.findByRole('heading', { name: /Any food allergies we should watch out for\?/ })
 }
 
 async function completeAllergyStep(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(await screen.findByRole('button', { name: /No known allergies/ }))
-  await screen.findByRole('heading', { name: /Favorite meals & recipe inspiration/ })
+  await user.click(await screen.findByRole('button', { name: /No known food allergies/ }))
+  await screen.findByRole('heading', { name: /What does your family enjoy for dinner\?/ })
 }
 
 async function completeFavoritesStep(user: ReturnType<typeof userEvent.setup>) {
   await user.click(await screen.findByRole('button', { name: 'Skip for now' }))
-  await screen.findByRole('heading', { name: /Pantry & weekly staples/ })
+  await screen.findByRole('heading', { name: /What basics do you already keep on hand\?/ })
 }
 
 async function completeStaplesStep(user: ReturnType<typeof userEvent.setup>) {
   await user.click(await screen.findByRole('button', { name: 'Skip for now' }))
-  await screen.findByRole('heading', { name: /Where do you shop?/ })
+  await screen.findByRole('heading', { name: /Where do you like to grocery shop\?/ })
 }
 
 async function reachStoresStep(user: ReturnType<typeof userEvent.setup>) {
@@ -416,7 +418,13 @@ describe('onboarding flow', () => {
     const emmaRow = emmaInput.closest('div')
     expect(emmaRow).not.toBeNull()
     await user.click(within(emmaRow!).getByRole('button', { name: 'Kid' }))
+    expect(screen.getByText('Standard kitchen assumed (Oven, Stovetop, Sheet Pan, Microwave)')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Air Fryer' })).not.toBeInTheDocument()
+    const disclosure = screen.getByRole('button', { name: /Add extra appliances/ })
+    expect(disclosure).toHaveAttribute('aria-expanded', 'false')
+    await user.click(disclosure)
     await user.click(screen.getByRole('button', { name: 'Air Fryer' }))
+    expect(screen.getByRole('button', { name: 'Remove Air Fryer' })).toBeInTheDocument()
 
     for (const day of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']) {
       expect(screen.getByRole('button', { name: day })).toHaveAttribute('aria-pressed', 'true')
@@ -424,7 +432,7 @@ describe('onboarding flow', () => {
     expect(screen.getByRole('button', { name: 'Sun' })).toHaveAttribute('aria-pressed', 'false')
     await user.click(screen.getByRole('button', { name: 'Next: Allergies' }))
 
-    await screen.findByRole('heading', { name: /Allergies and Likes/ })
+    await screen.findByRole('heading', { name: /Any food allergies we should watch out for\?/ })
     const peoplePosts = calls.filter((call) => call.route === 'POST /api/v1/households/people')
     expect(peoplePosts.map((call) => call.body)).toEqual([
       expect.objectContaining({ name: 'Alex', role: 'adult', linked_user_id: 'u1' }),
@@ -495,7 +503,7 @@ describe('onboarding flow', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('temporary failure')
     await user.click(screen.getByRole('button', { name: 'Next: Allergies' }))
 
-    await screen.findByRole('heading', { name: /Allergies and Likes/ })
+    await screen.findByRole('heading', { name: /Any food allergies we should watch out for\?/ })
     const posts = calls.filter((call) => call.route === 'POST /api/v1/households/people').map((call) => (call.body as { name: string }).name)
     expect(posts).toEqual(['Alex', 'Emma', 'Emma'])
     expect(calls.filter((call) => call.route === 'PATCH /api/v1/households/people/p1')).toHaveLength(1)
@@ -522,7 +530,7 @@ describe('onboarding flow', () => {
     await screen.findByDisplayValue('Alex')
     await user.click(screen.getByRole('button', { name: 'Next: Allergies' }))
 
-    await screen.findByRole('heading', { name: /Allergies and Likes/ })
+    await screen.findByRole('heading', { name: /Any food allergies we should watch out for\?/ })
     const scheduleCall = calls.find((call) => call.route === 'PUT /api/v1/households/schedule')
     const days = (scheduleCall?.body as { days: { day_of_week: number; default_slot_type: string }[] }).days
     expect(days.find((day) => day.day_of_week === 2)?.default_slot_type).toBe('leftovers')
@@ -536,11 +544,11 @@ describe('onboarding flow', () => {
     renderApp('/onboarding')
     await completeHouseholdStep(user)
 
-    const button = screen.getByRole('button', { name: /No known allergies/ })
+    const button = screen.getByRole('button', { name: /No known food allergies/ })
     await waitFor(() => expect(button).toBeEnabled())
     await user.click(button)
 
-    await screen.findByRole('heading', { name: /Favorite meals & recipe inspiration/ })
+    await screen.findByRole('heading', { name: /What does your family enjoy for dinner\?/ })
     const personPatch = calls.find((call) => call.route === 'PATCH /api/v1/households/people/p1')
     expect(personPatch?.body).toMatchObject({ allergies: [], block_household_plan: false })
     const householdPatches = calls.filter((call) => call.route === 'PATCH /api/v1/households/current')
@@ -554,13 +562,16 @@ describe('onboarding flow', () => {
     renderApp('/onboarding')
     await completeHouseholdStep(user)
 
+    await user.click(screen.getByRole('button', { name: /Yes — let's set allergies/ }))
     await user.click(await screen.findByRole('button', { name: 'Alex allergy peanuts' }))
     await user.type(screen.getByLabelText(/Kitchen-wide allergies/), 'milk')
-    await user.click(screen.getByRole('button', { name: /No known allergies/ }))
-    await screen.findByRole('heading', { name: /Favorite meals & recipe inspiration/ })
+    await user.click(screen.getByRole('button', { name: /No known food allergies/ }))
+    await screen.findByRole('heading', { name: /What does your family enjoy for dinner\?/ })
 
     await user.click(screen.getByRole('button', { name: 'Back' }))
-    await screen.findByRole('heading', { name: /Allergies and Likes/ })
+    await screen.findByRole('heading', { name: /Any food allergies we should watch out for\?/ })
+    expect(screen.queryByRole('button', { name: 'Alex allergy peanuts' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /Yes — let's set allergies/ }))
     expect(screen.getByRole('button', { name: 'Alex allergy peanuts' })).toHaveAttribute('aria-pressed', 'false')
     expect(screen.getByLabelText(/Kitchen-wide allergies/)).toHaveValue('')
   })
@@ -580,6 +591,7 @@ describe('onboarding flow', () => {
       patchPending = true
       finishPatch = () => resolve(originalHouseholdPatch(body, url))
     })
+    await user.click(screen.getByRole('button', { name: /Yes — let's set allergies/ }))
     await user.click(await screen.findByRole('button', { name: 'Alex allergy peanuts' }))
     await user.click(screen.getByRole('button', { name: /Save & Confirm Allergies/ }))
 
@@ -593,42 +605,165 @@ describe('onboarding flow', () => {
     expect(window.sessionStorage.getItem('suppergrid:onboarding-draft:h1')).toBeNull()
   })
 
-  it('Step 2 saves per-member allergens, kitchen blocking, likes, and dislikes', async () => {
+  it('Step 2 saves per-member allergens and kitchen blocking', async () => {
     const user = userEvent.setup()
     const { routes } = onboardingApi(baseSession(null))
     const calls = mockApi(routes)
     renderApp('/onboarding')
     await completeHouseholdStep(user)
 
-    expect(await screen.findByRole('heading', { name: 'Allergies and Likes' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Any food allergies we should watch out for?' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Save & Confirm Allergies/ })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /Yes — let's set allergies/ }))
     const memberCard = screen.getByRole('heading', { name: 'Alex' }).closest('article')
     expect(memberCard).not.toBeNull()
     expect(within(memberCard!).getByText('Allergies', { selector: 'h4' })).toBeInTheDocument()
-    expect(within(memberCard!).getByText(/Likes & Dislikes/, { selector: 'h4' })).toBeInTheDocument()
+    expect(screen.queryByLabelText(/likes/i)).not.toBeInTheDocument()
 
     await user.click(await screen.findByRole('button', { name: 'Alex allergy peanuts' }))
     await user.click(screen.getByRole('checkbox', { name: /Keep out of all family meals/ }))
-    await user.type(screen.getByLabelText('Likes'), 'tacos, salmon')
-    await user.type(screen.getByLabelText('Dislikes'), 'mushrooms')
     await user.type(screen.getByLabelText('Custom allergen for Alex'), 'mustard')
     await user.type(screen.getByLabelText(/Kitchen-wide dietary note/), 'vegetarian Mondays')
     await user.click(screen.getByRole('button', { name: /Save & Confirm Allergies/ }))
 
-    await screen.findByRole('heading', { name: /Favorite meals & recipe inspiration/ })
+    await screen.findByRole('heading', { name: /What does your family enjoy for dinner\?/ })
     const personPatch = calls.find((call) => call.route === 'PATCH /api/v1/households/people/p1')
     expect(personPatch?.body).toMatchObject({
       allergies: ['peanuts', 'mustard'],
       block_household_plan: true,
-      likes: ['tacos', 'salmon'],
-      dislikes: ['mushrooms'],
     })
     const householdPatches = calls.filter((call) => call.route === 'PATCH /api/v1/households/current')
     expect(householdPatches.at(-1)?.body).toMatchObject({ dietary_notes: 'vegetarian Mondays', confirm_allergies: true })
 
     await user.click(screen.getByRole('button', { name: 'Back' }))
-    await screen.findByRole('heading', { name: /Allergies and Likes/ })
+    await screen.findByRole('heading', { name: /Any food allergies we should watch out for\?/ })
     expect(screen.getByRole('button', { name: 'mustard' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByLabelText('Custom allergen for Alex')).toHaveValue('')
+  })
+
+  it.each([
+    ['the no-allergies fast path', /No known food allergies/],
+    ['Save & Confirm', /Save & Confirm Allergies/],
+  ])('Step 2 leaves likes and dislikes from Settings untouched through %s', async (_label, button) => {
+    const user = userEvent.setup()
+    const { routes, state } = onboardingApi(baseSession(null))
+    const alex = personOut('p-alex', 'Alex', 'adult', { likes: ['Thai basil', 'tacos'], dislikes: ['mushrooms'], allergies: ['peanuts'] })
+    state.people = [alex]
+    routes['PATCH /api/v1/households/people/p-alex'] = (body) => {
+      Object.assign(alex, body as object)
+      return { status: 200, body: alex }
+    }
+    // A pre-ONBOARD-6 draft can still hold older taste text; it must not win over Settings.
+    window.sessionStorage.setItem('suppergrid:onboarding-draft:h1', JSON.stringify({
+      step: 2,
+      allergies: {
+        members: [{ id: 'p-alex', name: 'Alex', role: 'adult', allergies: ['peanuts'], block_household_plan: false, likes: [], dislikes: [] }],
+        likesText: { 'p-alex': '' }, dislikesText: { 'p-alex': '' }, customAllergies: {}, kitchenAllergies: '', notes: '',
+      },
+    }))
+    const calls = mockApi(routes)
+    renderApp('/onboarding')
+
+    // Saved allergies open the "Yes" path on their own.
+    expect(await screen.findByRole('button', { name: 'Alex allergy peanuts' })).toHaveAttribute('aria-pressed', 'true')
+    expect(calls.some((call) => call.route.startsWith('PATCH'))).toBe(false)
+    await waitFor(() => expect(screen.getByRole('button', { name: button })).toBeEnabled())
+    await user.click(screen.getByRole('button', { name: button }))
+    await screen.findByRole('heading', { name: /What does your family enjoy for dinner/ })
+    expect(calls.find((call) => call.route === 'PATCH /api/v1/households/people/p-alex')?.body).toMatchObject({ likes: ['Thai basil', 'tacos'], dislikes: ['mushrooms'] })
+  })
+
+  it('Step 3 wires the weeknight vibe to health focus, goals, kid forks, and a Mon–Fri 30-minute cap', async () => {
+    const user = userEvent.setup()
+    const { routes, state } = onboardingApi(baseSession('2030-01-01T00:00:00Z'))
+    state.people = [personOut('p1', 'Alex'), personOut('p2', 'Emma', 'kid')]
+    let schedule = Array.from({ length: 7 }, (_, day) => ({
+      day_of_week: day,
+      default_slot_type: day === 3 ? 'leftovers' : 'planned_meal',
+      max_active_minutes: day === 1 ? 25 : day === 2 ? 45 : day === 6 ? 90 : null,
+      preferred_appliances: [],
+      allow_pre_prep: true,
+      schedule_label: day === 1 ? 'Late bedtime' : null,
+    }))
+    const original = structuredClone(schedule)
+    routes['GET /api/v1/households/schedule'] = () => ({ status: 200, body: schedule })
+    routes['PUT /api/v1/households/schedule'] = (body) => {
+      schedule = (body as { days: typeof schedule }).days
+      return { status: 200, body: schedule }
+    }
+    window.sessionStorage.setItem('suppergrid:onboarding-draft:h1', JSON.stringify({ step: 3 }))
+    const calls = mockApi(routes)
+    renderApp('/onboarding')
+
+    const styles = await screen.findByRole('radiogroup', { name: 'Overall meal style' })
+    expect(within(styles).getByRole('radio', { name: /Balanced Everyday/ })).toBeChecked()
+    await user.click(within(styles).getByRole('radio', { name: /Health-Forward/ }))
+    await waitFor(() => expect(screen.getByRole('button', { name: /Kid-Friendly Forks/ })).toHaveAttribute('aria-pressed', 'true'))
+    await user.click(screen.getByRole('button', { name: /Quick weeknights/ }))
+    await user.click(screen.getByRole('button', { name: /High-Protein/ }))
+    await user.click(screen.getByRole('button', { name: /Budget-Friendly/ }))
+    await user.click(await screen.findByRole('button', { name: 'Italian' }))
+    await user.click(screen.getByRole('button', { name: /Save & Continue/ }))
+    await screen.findByRole('heading', { name: /What basics do you already keep on hand/ })
+
+    expect(calls.find((call) => call.route === 'PATCH /api/v1/households/current')?.body).toEqual({
+      health_focus: 'healthy',
+      nutrition_goals: ['high_protein', 'budget_friendly'],
+      enable_kid_forks: true,
+      preferred_cuisines: ['italian'],
+      preferred_recipe_sites: [],
+    })
+    // Leftovers and weekend nights stay as they were, and a tighter limit is never loosened.
+    expect(schedule.map((day) => day.max_active_minutes)).toEqual([null, 25, 30, null, 30, 30, 90])
+    expect(schedule.map(({ default_slot_type, schedule_label }) => [default_slot_type, schedule_label]))
+      .toEqual(original.map(({ default_slot_type, schedule_label }) => [default_slot_type, schedule_label]))
+
+    // Changing your mind restores the earlier limits.
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    await user.click(await screen.findByRole('button', { name: /Quick weeknights/, pressed: true }))
+    await user.click(screen.getByRole('button', { name: /Save & Continue/ }))
+    await screen.findByRole('heading', { name: /What basics do you already keep on hand/ })
+    expect(schedule).toEqual(original)
+  })
+
+  it('Step 3 respects a kid-forks opt-out and leaves the schedule alone when quick weeknights is untouched', async () => {
+    const user = userEvent.setup()
+    const { routes, state } = onboardingApi(baseSession('2030-01-01T00:00:00Z', { enable_kid_forks: false, preferred_cuisines: ['mexican'] }))
+    state.people = [personOut('p2', 'Emma', 'kid')]
+    window.sessionStorage.setItem('suppergrid:onboarding-draft:h1', JSON.stringify({ step: 3 }))
+    const calls = mockApi(routes)
+    renderApp('/onboarding')
+
+    await user.click(await screen.findByRole('button', { name: /Save & Continue/ }))
+    await screen.findByRole('heading', { name: /What basics do you already keep on hand/ })
+    expect(calls.some((call) => call.route === 'PUT /api/v1/households/schedule')).toBe(false)
+    expect(state.session.household.enable_kid_forks).toBe(false)
+  })
+
+  it('Step 3 nudges for a cuisine instead of saving with no taste bias', async () => {
+    const user = userEvent.setup()
+    const scrollIntoView = vi.fn()
+    Element.prototype.scrollIntoView = scrollIntoView
+    const { routes } = onboardingApi(baseSession('2030-01-01T00:00:00Z'))
+    window.sessionStorage.setItem('suppergrid:onboarding-draft:h1', JSON.stringify({ step: 3 }))
+    const calls = mockApi(routes)
+    renderApp('/onboarding')
+
+    const mexican = await screen.findByRole('button', { name: 'Mexican / Tex-Mex' })
+    expect(screen.queryByRole('button', { name: /surprise me/i })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /Save & Continue/ }))
+    expect(screen.getByRole('alert')).toHaveTextContent('Pick at least 1–2 cuisines you enjoy')
+    expect(screen.getByRole('heading', { name: /Which cuisines & dinner styles/ })).toHaveFocus()
+    expect(scrollIntoView).toHaveBeenCalled()
+    expect(calls.some((call) => call.route.startsWith('PATCH'))).toBe(false)
+
+    await user.click(mexican)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByText(/^1 selected/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Italian' }))
+    expect(screen.getByText('Great mix — 2 selected')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /Save & Continue/ }))
+    await screen.findByRole('heading', { name: /What basics do you already keep on hand/ })
   })
 
   it('Step 3 saves cuisines, normalized blog domains, recipe URLs, and favorite meals', async () => {
@@ -640,6 +775,7 @@ describe('onboarding flow', () => {
     await completeAllergyStep(user)
 
     await user.click(await screen.findByRole('button', { name: 'Mexican / Tex-Mex' }))
+    await user.click(await screen.findByRole('button', { name: /Already have favorite recipes or food blogs/ }))
     const blogInput = screen.getByLabelText('Add food blog domain')
     await user.type(blogInput, 'https://www.budgetbytes.com/some-recipe')
     await user.click(within(blogInput.closest('form')!).getByRole('button', { name: 'Add' }))
@@ -672,7 +808,7 @@ describe('onboarding flow', () => {
     await user.type(screen.getByLabelText('Manual favorite meals'), 'Beef tacos — plain beef for kids')
     await user.click(screen.getByRole('button', { name: /Save & Continue/ }))
 
-    await screen.findByRole('heading', { name: /Pantry & weekly staples/ })
+    await screen.findByRole('heading', { name: /What basics do you already keep on hand\?/ })
     const householdPatches = calls.filter((call) => call.route === 'PATCH /api/v1/households/current')
     expect(householdPatches.at(-1)?.body).toMatchObject({
       preferred_cuisines: ['mexican'],
@@ -693,6 +829,20 @@ describe('onboarding flow', () => {
     await completeAllergyStep(user)
     await completeFavoritesStep(user)
 
+    const pantryCard = screen.getByRole('button', { name: /Standard Pantry Basics/ })
+    const weeklyCard = screen.getByRole('button', { name: /Common Weekly Regulars/ })
+    await waitFor(() => expect(pantryCard).toHaveAttribute('aria-pressed', 'true'))
+    expect(weeklyCard).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.queryByRole('tablist', { name: 'Staple types' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Fine-tune individual items (2 selected)' }))
+    // cards and chips stay in sync both ways
+    await user.click(screen.getByRole('button', { name: 'Salt' }))
+    expect(pantryCard).toHaveAttribute('aria-pressed', 'mixed')
+    expect(screen.getByRole('button', { name: 'Fine-tune individual items (1 selected)' })).toBeInTheDocument()
+    await user.click(pantryCard)
+    expect(screen.getByRole('button', { name: 'Salt' })).toHaveAttribute('aria-pressed', 'true')
+    await user.click(pantryCard)
+    expect(screen.getByRole('button', { name: 'Olive oil' })).toHaveAttribute('aria-pressed', 'false')
     expect(screen.getByRole('tablist', { name: 'Staple types' })).toBeInTheDocument()
     expect(screen.getByRole('tabpanel')).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: 'Always in my pantry' })).toHaveAttribute('aria-selected', 'true')
@@ -703,11 +853,13 @@ describe('onboarding flow', () => {
     await user.click(screen.getByRole('tab', { name: 'Buy regularly' }))
     // switching tabs swaps panel contents cleanly
     expect(screen.queryByRole('button', { name: 'Olive oil' })).not.toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Milk' }))
+    await user.click(weeklyCard)
+    expect(screen.getByRole('button', { name: 'Milk' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Cheese sticks' })).toHaveAttribute('aria-pressed', 'false')
     expect(within(screen.getByRole('tab', { name: /Buy regularly/ })).getByText('1')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /Save Staples & Continue/ }))
 
-    await screen.findByRole('heading', { name: /Where do you shop?/ })
+    await screen.findByRole('heading', { name: /Where do you like to grocery shop\?/ })
     const bulk = calls.find((call) => call.route === 'POST /api/v1/staples/bulk')
     const items = (bulk?.body as { items: { display_name: string; stock_mode: string }[] }).items
     expect(items).toEqual([
@@ -715,6 +867,18 @@ describe('onboarding flow', () => {
       expect.objectContaining({ display_name: 'Salt', stock_mode: 'always_on_hand' }),
       expect.objectContaining({ display_name: 'Milk', stock_mode: 'buy_regularly' }),
     ])
+  })
+
+  it('Step 4 does not preselect the pantry preset when staples already exist', async () => {
+    const { routes, state } = onboardingApi(baseSession('2030-01-01T00:00:00Z'))
+    state.staples = [stapleOut({})]
+    window.sessionStorage.setItem('suppergrid:onboarding-draft:h1', JSON.stringify({ step: 4 }))
+    mockApi(routes)
+    renderApp('/onboarding')
+
+    const pantryCard = await screen.findByRole('button', { name: /Standard Pantry Basics/ })
+    await waitFor(() => expect(pantryCard).toBeEnabled())
+    expect(pantryCard).toHaveAttribute('aria-pressed', 'false')
   })
 
   it('Step 5 discovers stores by ZIP, renders real logos, and saves selected stores', async () => {
@@ -760,7 +924,7 @@ describe('onboarding flow', () => {
 
     expect(await screen.findByDisplayValue('Alex')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Next: Allergies' }))
-    await screen.findByRole('heading', { name: /Allergies and Likes/ })
+    await screen.findByRole('heading', { name: /Any food allergies we should watch out for\?/ })
     expect(calls.some((call) => call.route === 'POST /api/v1/households/people')).toBe(false)
     expect(calls.some((call) => call.route === 'PATCH /api/v1/households/people/p-existing')).toBe(true)
 
@@ -1345,17 +1509,18 @@ describe('UX6-E onboarding draft recovery', () => {
     renderApp('/onboarding')
 
     await completeHouseholdStep(user)
+    await user.click(screen.getByRole('button', { name: /Yes — let's set allergies/ }))
     await user.click(await screen.findByRole('button', { name: 'Alex allergy peanuts' }))
     await user.click(screen.getByRole('button', { name: /Save & Confirm Allergies/ }))
-    await screen.findByRole('heading', { name: /Favorite meals & recipe inspiration/ })
+    await screen.findByRole('heading', { name: /What does your family enjoy for dinner\?/ })
     expect(state.people[0]?.allergies).toEqual(['peanuts'])
 
     await user.click(screen.getByRole('button', { name: 'Back' }))
-    await screen.findByRole('heading', { name: /Allergies and Likes/ })
+    await screen.findByRole('heading', { name: /Any food allergies we should watch out for\?/ })
     await user.click(screen.getByRole('button', { name: 'Back' }))
-    await screen.findByRole('heading', { name: /Who's cooking dinner?/ })
+    await screen.findByRole('heading', { name: /Who's around the dinner table\?/ })
     await user.click(screen.getByRole('button', { name: 'Next: Allergies' }))
-    await screen.findByRole('heading', { name: /Allergies and Likes/ })
+    await screen.findByRole('heading', { name: /Any food allergies we should watch out for\?/ })
 
     const lastRosterPatch = calls.filter((call) => call.route === 'PATCH /api/v1/households/people/p1').at(-1)
     expect(lastRosterPatch?.body).not.toHaveProperty('allergies')
@@ -1372,20 +1537,21 @@ describe('UX6-E onboarding draft recovery', () => {
     await user.click(screen.getByRole('button', { name: /Add family member/ }))
     await user.type(await screen.findByPlaceholderText('Family member 2'), 'Emma')
     await user.click(screen.getByRole('button', { name: 'Next: Allergies' }))
-    await screen.findByRole('heading', { name: /Allergies and Likes/ })
-    await user.click(screen.getByRole('button', { name: 'No known allergies' }))
-    await screen.findByRole('heading', { name: /Favorite meals & recipe inspiration/ })
+    await screen.findByRole('heading', { name: /Any food allergies we should watch out for\?/ })
+    await user.click(screen.getByRole('button', { name: 'No known food allergies' }))
+    await screen.findByRole('heading', { name: /What does your family enjoy for dinner\?/ })
 
     await user.click(screen.getByRole('button', { name: 'Back' }))
-    await screen.findByRole('heading', { name: /Allergies and Likes/ })
+    await screen.findByRole('heading', { name: /Any food allergies we should watch out for\?/ })
     await user.click(screen.getByRole('button', { name: 'Back' }))
-    await screen.findByRole('heading', { name: /Who's cooking dinner?/ })
+    await screen.findByRole('heading', { name: /Who's around the dinner table\?/ })
     await user.click(screen.getByRole('button', { name: /Add family member/ }))
     await user.type(await screen.findByPlaceholderText('Family member 3'), 'Noah')
     await user.click(screen.getByRole('button', { name: 'Remove Emma' }))
     await user.click(screen.getByRole('button', { name: 'Next: Allergies' }))
 
-    await screen.findByRole('heading', { name: /Allergies and Likes/ })
+    await screen.findByRole('heading', { name: /Any food allergies we should watch out for\?/ })
+    await user.click(screen.getByRole('button', { name: /Yes — let's set allergies/ }))
     expect(await screen.findByText('Noah')).toBeInTheDocument()
     expect(screen.getByText('Alex')).toBeInTheDocument()
     expect(screen.queryByText('Emma')).not.toBeInTheDocument()
@@ -1399,13 +1565,13 @@ describe('UX6-E onboarding draft recovery', () => {
     renderApp('/onboarding')
 
     // A restored draft renders in place: no slide, no focus jump.
-    const allergies = await screen.findByRole('heading', { name: 'Allergies and Likes' })
-    expect(screen.getByText('Step 2 of 5 · Allergies & Likes')).toBeInTheDocument()
+    const allergies = await screen.findByRole('heading', { name: 'Any food allergies we should watch out for?' })
+    expect(screen.getByText('Step 2 of 5 · Allergies')).toBeInTheDocument()
     expect(allergies).not.toHaveFocus()
     expect(document.querySelector('.sg-step-enter')).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Back' }))
-    expect(screen.getByRole('heading', { name: "Who's cooking dinner?" })).toHaveFocus()
+    expect(screen.getByRole('heading', { name: "Who's around the dinner table?" })).toHaveFocus()
     expect(screen.getByText('Step 1 of 5 · Household')).toBeInTheDocument()
     const slide = document.querySelector<HTMLElement>('.sg-step-enter')!
     expect(slide.style.getPropertyValue('--sg-step-x')).toBe('-36px')
@@ -1434,6 +1600,7 @@ describe('UX6-E onboarding draft recovery', () => {
     }))
     renderApp('/onboarding')
 
+    await user.click(await screen.findByRole('button', { name: /Yes — let's set allergies/ }))
     await user.click(await screen.findByRole('button', { name: 'Alex allergy peanuts' }))
     expect(screen.getByRole('button', { name: 'Alex allergy peanuts' })).toHaveAttribute('aria-pressed', 'true')
     resolvePeople({ status: 200, body: [personOut('p1', 'Alex')] })
@@ -1451,7 +1618,7 @@ describe('UX6-E onboarding draft recovery', () => {
     }
     mockApi(routes)
     const first = renderApp('/onboarding')
-    await screen.findByRole('heading', { name: /Who's cooking dinner?/ })
+    await screen.findByRole('heading', { name: /Who's around the dinner table\?/ })
     first.unmount()
 
     renderApp('/onboarding')
@@ -1466,13 +1633,14 @@ describe('UX6-E onboarding draft recovery', () => {
 
     await completeHouseholdStep(user)
     await completeAllergyStep(user)
+    await user.click(await screen.findByRole('button', { name: /Already have favorite recipes or food blogs/ }))
     await user.type(await screen.findByLabelText('Recipe URL'), 'https://example.com/tacos{enter}')
     await user.type(screen.getByLabelText('Manual favorite meals'), 'Beef tacos')
     expect(screen.getByRole('list', { name: 'Added recipe URLs' }).textContent).toContain('https://example.com/tacos')
     first.unmount()
 
     renderApp('/onboarding')
-    expect(await screen.findByRole('heading', { name: /Favorite meals & recipe inspiration/ })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: /What does your family enjoy for dinner\?/ })).toBeInTheDocument()
     expect(screen.getByText('Picked up where you left off.')).toBeInTheDocument()
     expect(screen.getByRole('list', { name: 'Added recipe URLs' }).textContent).toContain('https://example.com/tacos')
     expect(screen.getByLabelText('Manual favorite meals')).toHaveValue('Beef tacos')
@@ -1484,8 +1652,8 @@ describe('UX6-E onboarding draft recovery', () => {
     mockApi(routes)
     renderApp('/onboarding')
 
-    expect(await screen.findByRole('heading', { name: /Allergies and Likes/ })).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: /Where do you shop?/ })).not.toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: /Any food allergies we should watch out for\?/ })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: /Where do you like to grocery shop\?/ })).not.toBeInTheDocument()
   })
 
   it('does not import the same favorites again when saving Step 3 after Back', async () => {
@@ -1496,17 +1664,18 @@ describe('UX6-E onboarding draft recovery', () => {
 
     await completeHouseholdStep(user)
     await completeAllergyStep(user)
+    await user.click(await screen.findByRole('button', { name: /Already have favorite recipes or food blogs/ }))
     await user.type(await screen.findByLabelText('Recipe URL'), 'https://example.com/tacos{enter}')
     await user.type(screen.getByLabelText('Manual favorite meals'), 'Beef tacos')
     await user.click(screen.getByRole('button', { name: /Save & Continue/ }))
-    await screen.findByRole('heading', { name: /Pantry & weekly staples/ })
+    await screen.findByRole('heading', { name: /What basics do you already keep on hand\?/ })
 
     await user.click(screen.getByRole('button', { name: 'Back' }))
-    await screen.findByRole('heading', { name: /Favorite meals & recipe inspiration/ })
+    await screen.findByRole('heading', { name: /What does your family enjoy for dinner\?/ })
     expect(screen.getByRole('list', { name: 'Added recipe URLs' }).textContent).toContain('https://example.com/tacos')
     expect(screen.getByLabelText('Manual favorite meals')).toHaveValue('Beef tacos')
     await user.click(screen.getByRole('button', { name: /Save & Continue/ }))
-    await screen.findByRole('heading', { name: /Pantry & weekly staples/ })
+    await screen.findByRole('heading', { name: /What basics do you already keep on hand\?/ })
 
     expect(calls.filter((call) => call.route === 'POST /api/v1/meals/bulk')).toHaveLength(1)
   })
@@ -1520,10 +1689,10 @@ describe('UX6-E onboarding draft recovery', () => {
     await reachStoresStep(user)
     await user.type(await screen.findByLabelText('ZIP code'), '04101')
     await user.click(screen.getByRole('button', { name: 'Back' }))
-    await screen.findByRole('heading', { name: /Pantry & weekly staples/ })
+    await screen.findByRole('heading', { name: /What basics do you already keep on hand\?/ })
     await user.click(screen.getByRole('button', { name: 'Save Staples & Continue' }))
 
-    await screen.findByRole('heading', { name: /Where do you shop?/ })
+    await screen.findByRole('heading', { name: /Where do you like to grocery shop\?/ })
     expect(screen.getByLabelText('ZIP code')).toHaveValue('04101')
   })
 

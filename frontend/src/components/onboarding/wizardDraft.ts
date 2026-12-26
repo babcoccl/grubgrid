@@ -1,5 +1,5 @@
 import type { Schemas } from '../../api/client'
-import type { WizardPerson } from './wizardUtils'
+import type { MinutesByDay, WizardPerson } from './wizardUtils'
 
 export type WizardStepNumber = 1 | 2 | 3 | 4 | 5
 export type WizardDraft = {
@@ -11,11 +11,10 @@ export type WizardDraft = {
   }
   allergies?: {
     members: WizardPerson[]
-    likesText: Record<string, string>
-    dislikesText: Record<string, string>
     customAllergies: Record<string, string>
     kitchenAllergies: string
     notes: string
+    showAllergies?: boolean
   }
   favoriteMeals?: {
     recipeUrlList: string[]
@@ -25,11 +24,17 @@ export type WizardDraft = {
     customBlog: string
     selectedCuisines: string[]
     importedEntries?: string[]
+    healthFocus?: Schemas['HouseholdOut']['health_focus']
+    nutritionGoals?: string[]
+    // null: untouched, so the current schedule / roster decides the default.
+    quickWeeknights?: boolean | null
+    enableKidForks?: boolean | null
+    minutesBeforeQuick?: MinutesByDay
   }
   staples?: {
     customName: string
     tab: 'always_on_hand' | 'buy_regularly'
-    selected: string[]
+    selected?: string[]
     customItems: Schemas['StaplePresetOut'][]
   }
   stores?: {

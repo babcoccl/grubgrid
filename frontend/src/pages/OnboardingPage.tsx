@@ -63,7 +63,7 @@ export function OnboardingPage() {
   return (
     <div className="mx-auto max-w-3xl min-w-0">
       <h1 className="mb-1 font-editorial">Set up {session.household.name}</h1>
-      <p className="muted mb-3 text-sm">Five quick steps now save hours every week.</p>
+      <p className="muted mb-3 text-sm">Takes about a minute — nothing is locked in, and you can adjust anything later in Settings.</p>
       {resumed && (
         <p role="status" className="mb-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200">
           Picked up where you left off.

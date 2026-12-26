@@ -465,23 +465,23 @@ test.describe('Navigation, Insights & themes', () => {
 
     await registerHousehold(page, 'Mobile Onboarding')
     await page.goto('/onboarding')
-    await expect(page.getByRole('heading', { name: /Who's cooking dinner?/ })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /Who's around the dinner table\?/ })).toBeVisible()
     await expectNoHorizontalOverflow(page)
     await page.getByRole('button', { name: 'Next: Allergies' }).click()
 
-    await expect(page.getByRole('heading', { name: /Allergies and Likes/ })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /Any food allergies we should watch out for\?/ })).toBeVisible()
     await expectNoHorizontalOverflow(page)
-    await page.getByRole('button', { name: 'No known allergies' }).click()
+    await page.getByRole('button', { name: 'No known food allergies' }).click()
 
-    await expect(page.getByRole('heading', { name: /Favorite meals/ })).toBeVisible()
-    await expectNoHorizontalOverflow(page)
-    await page.getByRole('button', { name: 'Skip for now' }).click()
-
-    await expect(page.getByRole('heading', { name: /Pantry & weekly staples/ })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /What does your family enjoy for dinner/ })).toBeVisible()
     await expectNoHorizontalOverflow(page)
     await page.getByRole('button', { name: 'Skip for now' }).click()
 
-    await expect(page.getByRole('heading', { name: /Where do you shop?/ })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /What basics do you already keep on hand\?/ })).toBeVisible()
+    await expectNoHorizontalOverflow(page)
+    await page.getByRole('button', { name: 'Skip for now' }).click()
+
+    await expect(page.getByRole('heading', { name: /Where do you like to grocery shop\?/ })).toBeVisible()
     await page.getByLabel('ZIP code').fill('04101')
     await page.getByRole('button', { name: 'Find local stores' }).click()
     await page.getByRole('button', { name: /^Hannaford/ }).click()

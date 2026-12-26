@@ -62,3 +62,31 @@ export function normalizeRootDomain(value: string) {
 export function unique(values: string[]) {
   return [...new Set(values.map((value) => value.trim()).filter(Boolean))]
 }
+
+export type MinutesByDay = Partial<Record<number, number | null>>
+type DaySchedule = Schemas['DayScheduleOut']
+
+const isPlannedWeeknight = (day: DaySchedule) => day.day_of_week >= 1 && day.day_of_week <= 5 && day.default_slot_type === 'planned_meal'
+
+export function hasQuickWeeknights(schedule: DaySchedule[]) {
+  const minutes = schedule.filter(isPlannedWeeknight).map((day) => day.max_active_minutes)
+  return minutes.includes(30) && minutes.every((value) => value != null && value <= 30)
+}
+
+/** Caps planned Mon–Fri nights at 30 minutes (keeping tighter limits), or restores the limits from before the cap. */
+export function applyQuickWeeknights(schedule: DaySchedule[], quick: boolean, before: MinutesByDay) {
+  const wasQuick = hasQuickWeeknights(schedule)
+  const nextBefore: MinutesByDay = quick ? { ...before } : {}
+  const days = schedule.map((day) => {
+    const minutes = day.max_active_minutes
+    if (!isPlannedWeeknight(day)) return day
+    if (quick) {
+      if (minutes != null && minutes <= 30) return day
+      nextBefore[day.day_of_week] = minutes
+      return { ...day, max_active_minutes: 30 }
+    }
+    if (minutes !== 30 || (!wasQuick && !(day.day_of_week in before))) return day
+    return { ...day, max_active_minutes: before[day.day_of_week] ?? null }
+  })
+  return { days, before: nextBefore, changed: days.some((day, index) => day !== schedule[index]) }
+}
