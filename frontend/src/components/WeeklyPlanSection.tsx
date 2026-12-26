@@ -11,7 +11,7 @@ import {
   ShoppingCart,
   Tag,
 } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
 import { Link } from 'react-router'
 
 import { api, errorMessage, type Schemas } from '../api/client'
@@ -334,6 +334,18 @@ function RerollSplitButton({
   const [picking, setPicking] = useState(false)
   const planned = slot.slot_type === 'planned_meal'
   const rootRef = useRef<HTMLDivElement>(null)
+  const triggerId = `dinner-options-${slot.id}`
+
+  // A refetch can move this slot between grids after the sheet has returned focus.
+  useLayoutEffect(() => {
+    const trigger = menuButtonRef.current
+    return () => {
+      if (!mobile || document.activeElement !== trigger) return
+      queueMicrotask(() => {
+        if (document.activeElement === document.body) document.getElementById(triggerId)?.focus()
+      })
+    }
+  }, [menuButtonRef, mobile, triggerId])
 
   useEffect(() => {
     if (!menuOpen || mobile) return
@@ -380,6 +392,7 @@ function RerollSplitButton({
         </button>
       )}
       <button
+        id={triggerId}
         ref={menuButtonRef}
         type="button"
         className="btn btn-secondary min-h-11 min-w-11 px-2.5 py-1.5 aria-disabled:cursor-not-allowed aria-disabled:opacity-60"

@@ -576,12 +576,46 @@ describe('weekly meal planner', () => {
     ).toBe(true)
   })
 
-  it('keeps the mobile saved-meal search in the sheet and excludes blocked meals', async () => {
-    const user = userEvent.setup()
+  function mockMobileViewport() {
     const matchMedia = window.matchMedia
-    const media = vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({
+    return vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({
       ...matchMedia(query), matches: query.includes('width'),
     }))
+  }
+
+  it('keeps focus on the mobile options button when a night moves between grids', async () => {
+    const user = userEvent.setup()
+    const media = mockMobileViewport()
+    try {
+      const plan = makePlan()
+      mockApi({
+        ...baseRoutes(plan),
+        'PATCH /api/v1/meal-plans/plan-1/slots/slot-1': (body) => {
+          const patch = body as Schemas['SlotUpdateRequest']
+          plan.slots[1] = patch.meal_id ? slot(1, plannerMeal(patch.meal_id, 'Pasta Night', 'active')) : slot(1, null)
+          return { status: 200, body: plan.slots[1] }
+        },
+      })
+      renderApp()
+      const options = () => screen.findByRole('button', { name: 'More reroll options for Monday' })
+      await user.click(await options())
+      await user.click(screen.getByRole('button', { name: 'Skip this night' }))
+      await waitFor(() => expect(screen.queryByRole('link', { name: 'Taco Night' })).not.toBeInTheDocument())
+      expect(await options()).toHaveFocus()
+
+      await user.click(await options())
+      await user.click(screen.getByRole('button', { name: 'Pick a saved meal…' }))
+      await user.click(screen.getByRole('button', { name: /Pasta Night/ }))
+      expect(await screen.findByRole('link', { name: 'Pasta Night' })).toBeInTheDocument()
+      expect(await options()).toHaveFocus()
+    } finally {
+      media.mockRestore()
+    }
+  })
+
+  it('keeps the mobile saved-meal search in the sheet and excludes blocked meals', async () => {
+    const user = userEvent.setup()
+    const media = mockMobileViewport()
     try {
       const plan = makePlan()
       const blocked = mealSummary('meal-blocked', 'Peanut Noodles')
