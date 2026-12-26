@@ -413,7 +413,7 @@ export function RoutinesManager() {
                         <li key={item.id} className="rounded-lg bg-stone-50 px-2.5 py-1.5 dark:bg-stone-950/60">
                           <span className="font-medium">{item.display_name}</span>
                           <span className="muted ml-2 text-xs">
-                            {item.quantity != null && `${item.quantity}${item.unit ? ` ${item.unit}` : ''} · `}{item.per_occurrence ? 'per day' : 'per week'}{item.item_role === 'snack' ? ' · snack' : ''}
+                            {[[item.quantity, item.unit].filter((part) => part != null && part !== '').join(' '), item.per_occurrence ? 'per day' : 'per week', item.item_role === 'snack' && 'snack'].filter(Boolean).join(' · ')}
                             {item.store_name ? ` · ${item.store_name}` : ''}
                           </span>
                         </li>
