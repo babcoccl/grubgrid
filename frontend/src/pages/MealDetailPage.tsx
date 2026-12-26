@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Clock, ExternalLink, Heart, ImagePlus, Pencil, RefreshCw, Trash2, X } from 'lucide-react'
+import { ArrowLeft, Clock, ExternalLink, Heart, ImagePlus, Pencil, RefreshCw, Sparkles, Trash2, X } from 'lucide-react'
 import { useMemo, useState, type KeyboardEvent } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 
@@ -176,7 +176,7 @@ function CookingProgress({
     <section
       aria-label="Cooking progress"
       className={`surface-floating mb-3 flex min-h-[62px] items-center gap-3 rounded-xl border border-stone-200 px-3 py-2 dark:border-stone-700 ${
-        cooking ? 'sticky top-[57px] z-20 shadow-sm md:top-0' : ''
+        cooking ? 'sticky top-[57px] z-20 shadow-sm max-md:-mx-4 max-md:rounded-none max-md:border-x-0 max-md:border-t-transparent max-md:px-4 md:top-0' : ''
       }`}
     >
       <div className="grid min-w-0 flex-1 auto-cols-fr grid-flow-col gap-3">
@@ -284,19 +284,21 @@ function AssemblySteps({
                   className="group min-h-11 w-full rounded-lg px-1 py-1 text-left hover:bg-stone-50 focus-visible:ring-2 focus-visible:ring-emerald-600/35 focus-visible:outline-none dark:hover:bg-stone-800/60"
                   onClick={() => onToggleStep(component.id)}
                 >
-                  <span className="flex flex-wrap items-center gap-2">
+                  <span className="flex items-start gap-2">
                     <TactileCheckmark checked={done} />
-                    <span className="inline-flex size-6 items-center justify-center rounded-full bg-emerald-600 text-xs font-bold text-white dark:bg-emerald-500 dark:text-stone-950">
+                    <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-xs font-bold text-white dark:bg-emerald-500 dark:text-stone-950">
                       {index + 1}
                     </span>
-                    <span className={`min-w-0 font-semibold transition-colors duration-[var(--sg-duration-base)] [overflow-wrap:anywhere] ${done ? 'muted line-through' : ''}`}>{component.name}</span>
-                    {(kidForksEnabled || component.role !== 'kid_fork') && (
-                      <span className="rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-700 dark:bg-stone-800 dark:text-stone-300">
-                        {roleLabel(component.role)}
+                    <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+                      <span className={`min-w-0 font-semibold transition-colors duration-[var(--sg-duration-base)] [overflow-wrap:anywhere] ${done ? 'muted line-through' : ''}`}>{component.name}</span>
+                      {(kidForksEnabled || component.role !== 'kid_fork') && (
+                        <span className="rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-700 dark:bg-stone-800 dark:text-stone-300">
+                          {roleLabel(component.role)}
+                        </span>
+                      )}
+                      <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${prepStyleClass(component.prep_style)}`}>
+                        {prepStyleLabel(component.prep_style)}
                       </span>
-                    )}
-                    <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${prepStyleClass(component.prep_style)}`}>
-                      {prepStyleLabel(component.prep_style)}
                     </span>
                   </span>
                   {component.instructions && (
@@ -649,6 +651,7 @@ export function MealDetailPage() {
             <div className={isEditing ? undefined : 'mt-2 -ml-3 flex flex-wrap items-center gap-x-1'}>
               {(meal.raw_input || meal.source_url) && (
                 <button type="button" className={`btn min-h-10 px-3 text-xs ${QUIET_BUTTON}`} disabled={enrich.isPending} onClick={() => enrich.mutate(false)}>
+                  <Sparkles className="size-3.5" aria-hidden="true" />
                   Re-run AI Enrich
                 </button>
               )}

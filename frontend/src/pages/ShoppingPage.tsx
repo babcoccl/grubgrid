@@ -231,7 +231,7 @@ function ItemRow({
             {audibleDetails}
           </span>
         </button>
-        <div className="mt-2 flex flex-wrap items-center gap-2 pl-8 sm:pl-9 md:mt-0 md:max-w-3/5 md:shrink-0 md:justify-end md:pl-0">
+        <div className="flex flex-wrap items-center gap-2 pl-7 sm:pl-9 md:mt-0 md:max-w-3/5 md:shrink-0 md:justify-end md:pl-0">
           {item.preferred_product_url && (
             <a
               href={item.preferred_product_url}
@@ -272,7 +272,7 @@ function ItemRow({
             </button>
           )}
           <select
-            className="input min-h-10 w-full max-w-full px-2 py-1 text-base sm:w-auto sm:text-xs"
+            className="input min-h-10 w-auto min-w-0 flex-1 basis-32 px-2 py-1 text-base sm:flex-none sm:basis-auto sm:text-xs"
             aria-label={`Store for ${item.display_name}`}
             value={item.store_id ?? ''}
             onChange={(event) => patch.mutate({ store_id: event.target.value || null })}
@@ -466,7 +466,7 @@ function UndoSnackbar({
       </p>
       <button
         type="button"
-        className="btn btn-primary min-h-10 px-3 py-1.5 font-semibold"
+        className="btn btn-primary min-h-11 px-3 py-1.5 font-semibold"
         disabled={restore.isPending}
         onClick={() => restore.mutate()}
       >
@@ -780,22 +780,22 @@ export function ShoppingPage() {
     <>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-editorial">Shopping List</h1>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2">
           <Link
             to="/deals"
-            className="btn min-h-10 px-2 py-1.5 text-sm font-semibold text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/40"
+            className="btn min-h-10 px-2 py-1.5 text-sm font-semibold text-emerald-700 max-sm:hidden hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/40"
           >
             Browse weekly Deals →
           </Link>
           <button
             type="button"
-            className="btn btn-secondary px-2.5 py-1.5"
+            className="btn btn-secondary min-h-10 px-2.5 py-1.5"
             onClick={() => setWeek(addWeeks(displayedWeek, -1))}
           >
             <ChevronLeft className="size-4" aria-hidden="true" />
             Prev
           </button>
-          <span className="min-w-28 text-center text-sm font-medium">
+          <span className="min-w-26 text-center text-sm font-medium tabular-meta sm:min-w-28">
             Week of{' '}
             {new Date(`${displayedWeek}T00:00:00`).toLocaleDateString(undefined, {
               month: 'short',
@@ -804,7 +804,7 @@ export function ShoppingPage() {
           </span>
           <button
             type="button"
-            className="btn btn-secondary px-2.5 py-1.5"
+            className="btn btn-secondary min-h-10 px-2.5 py-1.5"
             onClick={() => setWeek(addWeeks(displayedWeek, 1))}
           >
             Next
@@ -966,7 +966,7 @@ export function ShoppingPage() {
                   onChange={(event) => setNewUnit(event.target.value)}
                 />
                 <select
-                  className="input w-auto"
+                  className="input w-auto flex-1 sm:flex-none"
                   aria-label="Category"
                   value={newCategory}
                   onChange={(event) => setNewCategory(event.target.value)}
@@ -978,7 +978,7 @@ export function ShoppingPage() {
                   ))}
                 </select>
                 <select
-                  className="input w-auto"
+                  className="input w-auto flex-1 sm:flex-none"
                   aria-label="Store"
                   value={newStoreId}
                   onChange={(event) => setNewStoreId(event.target.value)}
@@ -990,7 +990,7 @@ export function ShoppingPage() {
                     </option>
                   ))}
                 </select>
-                <button type="submit" className="btn btn-primary" disabled={addItem.isPending || !newName.trim() || !newQuantityValidation.ok}>
+                <button type="submit" className="btn btn-primary min-h-11 sm:min-h-0" disabled={addItem.isPending || !newName.trim() || !newQuantityValidation.ok}>
                   Add Item
                 </button>
               </form>
@@ -1038,7 +1038,7 @@ export function ShoppingPage() {
             return (
               <section key={group.key} className="card mb-4" aria-label={`${group.name} items`}>
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex min-w-0 items-center gap-2.5">
+                  <div className="flex min-w-0 items-start gap-2.5">
                     {group.key !== 'unassigned' && (
                       <span
                         id={`store-emblem-${group.key}`}
@@ -1110,7 +1110,7 @@ export function ShoppingPage() {
                 <ProgressTrack value={group.handled} total={group.total} label={`${group.name} progress`} />
                 {byCategory.map((entry) => (
                   <div key={entry.category}>
-                    <h3 className="muted mt-3 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide">
+                    <h3 className="muted mt-4 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide">
                       <CategoryIcon category={entry.category} className="size-3.5" />
                       {categoryLabel(entry.category)}
                     </h3>

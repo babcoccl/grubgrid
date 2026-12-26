@@ -186,7 +186,7 @@ export function StaplesStep({ onBack, onDone }: { onBack: () => void; onDone: ()
       {save.error && <p role="alert" className="error-banner">{save.error.message}</p>}
       <OnboardingStepFooter>
         <button type="button" className="btn btn-secondary min-h-11" onClick={onBack}><ArrowLeft className="size-4" aria-hidden="true" />Back</button>
-        <div className="flex flex-wrap gap-2">
+        <div className="contents sm:flex sm:flex-wrap sm:justify-end sm:gap-2">
           <button type="button" className="btn btn-secondary min-h-11" onClick={onDone}>Skip for now</button>
           <button type="button" className="btn btn-primary min-h-11" disabled={save.isPending || starterPack.isPending} onClick={() => save.mutate()}>Save Staples & Continue<ArrowRight className="size-4" aria-hidden="true" /></button>
         </div>

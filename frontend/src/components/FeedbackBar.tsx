@@ -97,7 +97,7 @@ export function FeedbackBar({
             className={`inline-flex min-h-10 min-w-10 items-center justify-center rounded-full transition-colors ${
               thumbsUp
                 ? 'bg-emerald-600 text-white'
-                : 'bg-stone-100 text-stone-700 hover:bg-stone-200 dark:bg-stone-800 dark:text-stone-300 dark:hover:bg-stone-700'
+                : 'bg-stone-100 text-stone-700 hover:bg-stone-200 dark:bg-stone-700/60 dark:text-stone-200 dark:hover:bg-stone-700'
             }`}
             disabled={submit.isPending}
             onClick={() => submit.mutate('loved')}
@@ -114,7 +114,7 @@ export function FeedbackBar({
                 ? saved === 'never_again'
                   ? 'bg-red-600 text-white'
                   : 'bg-amber-500 text-white'
-                : 'bg-stone-100 text-stone-700 hover:bg-stone-200 dark:bg-stone-800 dark:text-stone-300 dark:hover:bg-stone-700'
+                : 'bg-stone-100 text-stone-700 hover:bg-stone-200 dark:bg-stone-700/60 dark:text-stone-200 dark:hover:bg-stone-700'
             }`}
             disabled={submit.isPending}
             onClick={() => submit.mutate('skip_for_now')}
@@ -152,7 +152,7 @@ export function FeedbackBar({
                   ? value === 'never_again'
                     ? 'bg-red-600 text-white'
                     : 'bg-emerald-600 text-white'
-                  : 'bg-stone-100 text-stone-700 hover:bg-stone-200 dark:bg-stone-800 dark:text-stone-300 dark:hover:bg-stone-700'
+                  : 'bg-stone-100 text-stone-700 hover:bg-stone-200 dark:bg-stone-700/60 dark:text-stone-200 dark:hover:bg-stone-700'
               }`}
               disabled={submit.isPending}
               onClick={() => submit.mutate(value)}
@@ -183,7 +183,7 @@ export function FeedbackBar({
                   className={`min-h-8 rounded-full px-2 py-0.5 text-xs font-medium transition-colors ${
                     reactions[person.id] === value
                       ? 'bg-emerald-600 text-white'
-                      : 'bg-stone-100 text-stone-600 hover:bg-stone-200 dark:bg-stone-800 dark:text-stone-300 dark:hover:bg-stone-700'
+                      : 'bg-stone-100 text-stone-600 hover:bg-stone-200 dark:bg-stone-700/60 dark:text-stone-200 dark:hover:bg-stone-700'
                   }`}
                   disabled={submit.isPending}
                   onClick={() => toggleReaction(person.id, value)}

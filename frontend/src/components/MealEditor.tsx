@@ -287,8 +287,8 @@ export function MealEditor({
           <h2 className="font-semibold">Overview & Family Notes</h2>
           <button type="button" className="btn btn-secondary" onClick={onCancel}>Cancel</button>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="label sm:col-span-2">Title
+        <div className="grid grid-cols-2 gap-3">
+          <label className="label col-span-2">Title
             <input className="input mt-1" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
           </label>
           <label className="label">Source Type
@@ -301,10 +301,10 @@ export function MealEditor({
               {['active', 'candidate', 'archived', 'blocked'].map((value) => <option key={value} value={value}>{label(value)}</option>)}
             </select>
           </label>
-          <label className="label sm:col-span-2">Source URL
+          <label className="label col-span-2">Source URL
             <input className="input mt-1" value={form.source_url} onChange={(e) => setForm({ ...form, source_url: e.target.value })} />
           </label>
-          <label className="label sm:col-span-2">Raw Input Notes
+          <label className="label col-span-2">Raw Input Notes
             <textarea className="input mt-1" rows={3} value={form.raw_input} onChange={(e) => setForm({ ...form, raw_input: e.target.value })} />
           </label>
           <label className="label">Prep Minutes
@@ -337,24 +337,24 @@ export function MealEditor({
               </span>
             )}
           </label>
-          <label className="label sm:col-span-2">Pre-Prep Notes
+          <label className="label col-span-2">Pre-Prep Notes
             <textarea className="input mt-1" rows={2} value={form.pre_prep_notes} onChange={(e) => setForm({ ...form, pre_prep_notes: e.target.value })} />
           </label>
           {kidForksEnabled && (
-            <label className="label sm:col-span-2">Kid Variation Notes
+            <label className="label col-span-2">Kid Variation Notes
               <textarea className="input mt-1" rows={2} aria-label="Kid Variation Notes" value={form.kid_variation_notes} onChange={(e) => setForm({ ...form, kid_variation_notes: e.target.value })} />
             </label>
           )}
-          <label className="label">Proteins (comma-separated)
+          <label className="label max-sm:col-span-2">Proteins (comma-separated)
             <input className="input mt-1" value={form.proteins} onChange={(e) => setForm({ ...form, proteins: e.target.value })} />
           </label>
-          <label className="label">Cuisines
+          <label className="label max-sm:col-span-2">Cuisines
             <input className="input mt-1" value={form.cuisines} onChange={(e) => setForm({ ...form, cuisines: e.target.value })} />
           </label>
-          <label className="label">Cooking Methods
+          <label className="label max-sm:col-span-2">Cooking Methods
             <input className="input mt-1" value={form.cooking_methods} onChange={(e) => setForm({ ...form, cooking_methods: e.target.value })} />
           </label>
-          <label className="label">Effort Level
+          <label className="label max-sm:col-span-2">Effort Level
             <select className="input mt-1" value={form.effort_level} onChange={(e) => setForm({ ...form, effort_level: e.target.value as MealForm['effort_level'] })}>
               <option value="">None</option><option value="quick">Quick</option><option value="medium">Medium</option><option value="project">Project</option>
             </select>

@@ -237,7 +237,7 @@ export function OnboardingLaunchScreen({ zip }: { zip: string }) {
                   className={`absolute top-7 -bottom-px left-3 w-px -translate-x-1/2 ${stage.status === 'done' ? 'bg-emerald-600' : 'bg-stone-300 dark:bg-stone-700'}`}
                 />
               )}
-              <span className={`mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full ${stage.status === 'done' ? 'bg-emerald-600 text-white' : stage.status === 'active' ? 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300' : stage.status === 'failed' || stage.status === 'warning' ? 'bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300' : 'bg-stone-100 text-stone-400 dark:bg-stone-800'}`}>
+              <span className={`mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full ${stage.status === 'done' ? 'bg-emerald-600 text-white' : stage.status === 'active' ? 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300' : stage.status === 'failed' || stage.status === 'warning' ? 'bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300' : 'bg-stone-200 text-stone-600 dark:bg-stone-800 dark:text-stone-300'}`}>
                 {stage.status === 'done' ? <Check className="size-4" aria-hidden="true" /> : stage.status === 'active' ? <LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden="true" /> : stage.status === 'failed' || stage.status === 'warning' ? <CircleAlert className="size-4" aria-hidden="true" /> : index + 1}
               </span>
               <div className="min-w-0 flex-1">

@@ -2,14 +2,17 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   ArrowDown,
   Baby,
+  Backpack,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock,
   CookingPot,
   Heart,
+  Pencil,
   RefreshCw,
   ShoppingCart,
+  Sun,
   Tag,
 } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
@@ -166,7 +169,7 @@ function PrePrepStrip({
   const nextIndex = single ? -1 : sorted.findIndex((reminder) => reminder.slot_date >= todayIso)
   const next = sorted[nextIndex]
   const notes = (items: typeof reminders) => (
-    <ul className="space-y-2 pb-1">
+    <ul className="space-y-2 pb-2">
       {items.map((reminder) => (
         <li key={reminder.slot_id} className="text-sm">
           <span className="font-semibold">
@@ -179,7 +182,7 @@ function PrePrepStrip({
     </ul>
   )
   return (
-    <section className="surface-sage rounded-2xl px-3 py-2" aria-label="Pre-prep reminders">
+    <section className="surface-sage rounded-2xl px-3 py-1 sm:px-4" aria-label="Pre-prep reminders">
       <button
         type="button"
         className="flex min-h-11 w-full items-center justify-between gap-3 text-left text-sm"
@@ -845,7 +848,7 @@ function DayBreakfastLunchFooter({
   return (
     <div className="mt-3 border-t border-stone-200/70 pt-2.5 text-xs dark:border-stone-700/80" aria-label="Breakfast and school lunch">
       <div className="flex items-center gap-1.5 text-stone-600 dark:text-stone-400">
-        <span aria-hidden="true">☀</span>
+        <Sun className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
         <span className="font-semibold">Breakfast</span>
         {breakfast == null ? (
           <button
@@ -877,13 +880,13 @@ function DayBreakfastLunchFooter({
         )}
         <button
           type="button"
-          className="ml-auto -my-1 inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded p-0.5 text-stone-400 hover:text-emerald-700 dark:hover:text-emerald-400"
+          className="ml-auto -my-1 inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-lg text-stone-500 hover:text-emerald-700 dark:text-stone-400 dark:hover:text-emerald-400"
           aria-label={`Edit breakfast for ${DAY_NAMES[slot.day_of_week]}`}
           aria-expanded={breakfastOpen}
           disabled={disabled}
           onClick={openBreakfastEditor}
         >
-          ✎
+          <Pencil className="size-3.5" aria-hidden="true" />
         </button>
       </div>
       {breakfastOpen && (
@@ -912,7 +915,7 @@ function DayBreakfastLunchFooter({
             />
             <button
               type="button"
-              className="btn btn-secondary px-2 py-0.5 text-xs"
+              className="btn btn-secondary px-3 py-1 text-xs"
               disabled={!customInput.trim()}
               onClick={addCustomBreakfastOption}
             >
@@ -950,7 +953,7 @@ function DayBreakfastLunchFooter({
           <div className="flex items-center gap-2">
             <button
               type="button"
-              className="btn btn-primary px-2 py-0.5 text-xs"
+              className="btn btn-primary min-h-11 px-3 py-1 text-xs"
               disabled={
                 saveBreakfast.isPending ||
                 (mode === 'prepared_meal' && !mealId) ||
@@ -992,44 +995,48 @@ function DayBreakfastLunchFooter({
         </div>
       )}
       {lunches.length > 0 && (
-        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-stone-600 dark:text-stone-400">
-          <span aria-hidden="true">🎒</span>
-          <span className="font-semibold">Lunches</span>
-          {lunches.map((lunch) => {
-            const lunchMode = lunch.mode as LunchMode
-            const next = LUNCH_CYCLE[lunchMode] ?? 'pack'
-            const hint = lunch.summary
-              ? `${LUNCH_TITLES[lunchMode] ?? lunchMode}: ${lunch.summary}`
-              : (LUNCH_TITLES[lunchMode] ?? lunchMode)
-            return (
-              <button
-                key={lunch.person_id ?? 'household'}
-                type="button"
-                className="inline-flex min-h-10 max-w-full min-w-0 items-center gap-1.5 rounded-lg px-1.5 py-1 text-left text-xs font-medium whitespace-normal text-stone-700 [overflow-wrap:anywhere] hover:bg-stone-100 dark:text-stone-300 dark:hover:bg-stone-700/60"
-                title={hint}
-                disabled={disabled || cycleLunch.isPending}
-                onClick={() => cycleLunch.mutate({ personId: lunch.person_id, next })}
-              >
-                <span
-                  className={`size-2 shrink-0 rounded-full border ${
-                    lunchMode === 'off'
-                      ? 'border-stone-400 dark:border-stone-500'
-                      : lunchMode === 'school_plus_snacks'
-                        ? 'border-sky-500/70 bg-sky-500/50'
-                        : 'border-emerald-600/70 bg-emerald-600/50'
-                  }`}
-                  aria-hidden="true"
-                />
-                <span className="min-w-0">
-                  {lunch.person_name}: {LUNCH_LABELS[lunchMode] ?? lunch.mode}
-                  {lunch.notes ? ` · ${lunch.notes}` : ''}
-                </span>
-              </button>
-            )
-          })}
+        <div className="mt-0.5 flex items-start gap-1.5 text-stone-600 dark:text-stone-400">
+          <span className="inline-flex min-h-10 shrink-0 items-center gap-1.5 font-semibold">
+            <Backpack className="size-3.5 shrink-0" aria-hidden="true" />
+            Lunches
+          </span>
+          <div className="flex min-w-0 flex-1 flex-wrap items-center">
+            {lunches.map((lunch) => {
+              const lunchMode = lunch.mode as LunchMode
+              const next = LUNCH_CYCLE[lunchMode] ?? 'pack'
+              const hint = lunch.summary
+                ? `${LUNCH_TITLES[lunchMode] ?? lunchMode}: ${lunch.summary}`
+                : (LUNCH_TITLES[lunchMode] ?? lunchMode)
+              return (
+                <button
+                  key={lunch.person_id ?? 'household'}
+                  type="button"
+                  className="inline-flex min-h-10 max-w-full min-w-0 items-center gap-1.5 rounded-lg px-1.5 py-1 text-left text-xs font-medium whitespace-normal text-stone-700 [overflow-wrap:anywhere] hover:bg-stone-100 dark:text-stone-300 dark:hover:bg-stone-700/60"
+                  title={hint}
+                  disabled={disabled || cycleLunch.isPending}
+                  onClick={() => cycleLunch.mutate({ personId: lunch.person_id, next })}
+                >
+                  <span
+                    className={`size-2 shrink-0 rounded-full border ${
+                      lunchMode === 'off'
+                        ? 'border-stone-400 dark:border-stone-500'
+                        : lunchMode === 'school_plus_snacks'
+                          ? 'border-sky-500/70 bg-sky-500/50'
+                          : 'border-emerald-600/70 bg-emerald-600/50'
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span className="min-w-0">
+                    {lunch.person_name}: {LUNCH_LABELS[lunchMode] ?? lunch.mode}
+                    {lunch.notes ? ` · ${lunch.notes}` : ''}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
           <button
             type="button"
-            className="ml-auto -my-1 inline-flex min-h-10 min-w-10 items-center justify-center rounded p-0.5 text-stone-400 hover:text-emerald-700"
+            className="inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-lg text-stone-500 hover:text-emerald-700 dark:text-stone-400 dark:hover:text-emerald-400"
             aria-label={`Edit lunches for ${DAY_NAMES[slot.day_of_week]}`}
             aria-expanded={lunchEditor !== null}
             disabled={disabled}
@@ -1043,7 +1050,7 @@ function DayBreakfastLunchFooter({
               if (opening) scrollEditorIntoView(lunchEditorRef)
             }}
           >
-            ✎
+            <Pencil className="size-3.5" aria-hidden="true" />
           </button>
         </div>
       )}
@@ -1087,8 +1094,8 @@ function DayBreakfastLunchFooter({
                   type="button"
                   className={`inline-flex min-h-10 items-center rounded-full px-3 py-1 text-xs font-semibold ${
                     activeLunch?.mode === value
-                      ? 'bg-sky-600 text-white'
-                      : 'bg-stone-200 dark:bg-stone-800'
+                      ? 'bg-emerald-700 text-white'
+                      : 'bg-stone-200 text-stone-600 dark:bg-stone-800 dark:text-stone-300'
                   }`}
                   disabled={disabled || cycleLunch.isPending}
                   onClick={() => cycleLunch.mutate({ personId, next: value })}
@@ -1117,7 +1124,7 @@ function DayBreakfastLunchFooter({
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                className="btn btn-primary min-h-10 px-3 py-1 text-xs"
+                className="btn btn-primary min-h-11 px-3 py-1 text-xs"
                 disabled={saveLunch.isPending}
                 onClick={() =>
                   saveLunch.mutate({
@@ -1303,7 +1310,7 @@ function DinnerSlotCard({
                 {meal.title}
               </Link>
             </div>
-            <div className="mt-1 flex flex-wrap items-center gap-1.5">
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
               {meal.status === 'candidate' ? (
                 <span className="rounded-full bg-sky-100 px-2 py-0.5 text-xs font-medium text-sky-800 dark:bg-sky-950 dark:text-sky-300">
                   New Idea
@@ -1738,11 +1745,11 @@ export function WeeklyPlanSection({
           <h1 className="font-editorial">This Week</h1>
           {subtitle && <p className="muted mt-1 hidden text-sm sm:block">{subtitle}</p>}
         </div>
-        <div className="flex items-center gap-1 sm:gap-2">
+        <div className="flex items-center gap-0.5 sm:gap-2">
           <button type="button" aria-label="Prev Week" className="btn btn-secondary min-h-10 min-w-10 px-2 py-1 text-sm" onClick={() => navigateWeeks(-1)} disabled={planQuery.isPending}>
             <ChevronLeft className="size-4" aria-hidden="true" />
           </button>
-          <span className="min-w-28 text-center text-sm font-medium tabular-meta">{formatWeekLabel(displayedWeekStart)}</span>
+          <span className="min-w-26 text-center text-sm font-medium tabular-meta sm:min-w-28">{formatWeekLabel(displayedWeekStart)}</span>
           <button type="button" aria-label="Next Week" className="btn btn-secondary min-h-10 min-w-10 px-2 py-1 text-sm" onClick={() => navigateWeeks(1)} disabled={planQuery.isPending}>
             <ChevronRight className="size-4" aria-hidden="true" />
           </button>
@@ -1786,10 +1793,7 @@ export function WeeklyPlanSection({
             <ShoppingCart className="size-3.5" aria-hidden="true" />
             Shopping List
           </Link>
-          <Link to="/insights" className={QUICK_LINK}>
-            <span className="sm:hidden">Insights</span>
-            <span className="hidden sm:inline">Taste Insights</span>
-          </Link>
+          <Link to="/insights" className={`${QUICK_LINK} max-sm:hidden`}>Taste Insights</Link>
         </nav>
       </div>
 
@@ -1864,10 +1868,10 @@ export function WeeklyPlanSection({
                       <button
                         key={value}
                         type="button"
-                        className={`rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+                        className={`min-h-9 rounded-full border px-3 text-xs font-semibold transition-colors ${
                           healthFocus === value
                             ? 'border-emerald-600 bg-emerald-50 text-emerald-800 dark:border-emerald-500 dark:bg-emerald-950/50 dark:text-emerald-300'
-                            : 'border-zinc-300 text-zinc-700 hover:border-zinc-400 dark:border-zinc-700 dark:text-zinc-300 dark:hover:border-zinc-500'
+                            : 'border-stone-300 text-stone-700 hover:border-stone-400 dark:border-stone-700 dark:text-stone-300 dark:hover:border-stone-500'
                         }`}
                         aria-pressed={healthFocus === value}
                         onClick={() => setHealthFocus(value)}
@@ -1877,7 +1881,7 @@ export function WeeklyPlanSection({
                     ))}
                   </div>
                 </div>
-                <div className="flex items-end">
+                <div className="flex items-center xl:items-start xl:pt-7">
                   <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-medium">
                     <input
                       type="checkbox"
@@ -1888,7 +1892,7 @@ export function WeeklyPlanSection({
                     Use weekly store deals
                   </label>
                 </div>
-                <div>
+                <div className="md:col-span-2 xl:col-span-4">
                   <label htmlFor="planner-week-notes" className="label">
                     Week notes
                   </label>
