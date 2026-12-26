@@ -39,8 +39,10 @@ test.describe('UX6-A mobile numeric inputs', () => {
 
     await page.goto('/')
     await page.getByRole('button', { name: 'Customize this week' }).click()
-    await page.getByLabel('Tuesday plan type').selectOption('eat_out')
-    await page.getByLabel('Wednesday plan type').selectOption('leftovers')
+    await page.getByRole('button', { name: /^Tuesday/ }).click()
+    await page.getByRole('radio', { name: 'Eat Out' }).check()
+    await page.getByRole('button', { name: /^Wednesday/ }).click()
+    await page.getByRole('radio', { name: 'Leftovers' }).check()
     const plannerCount = page.getByRole('textbox', { name: 'Dinners this week' })
     for (const name of ['Decrease Dinners this week', 'Increase Dinners this week']) {
       const box = (await page.getByRole('button', { name }).boundingBox())!
@@ -53,8 +55,8 @@ test.describe('UX6-A mobile numeric inputs', () => {
     await expect(plannerCount).toHaveValue('')
     await page.keyboard.type('4')
     await expect(plannerCount).toHaveValue('4')
-    await expect(page.getByLabel('Tuesday plan type')).toHaveValue('eat_out')
-    await expect(page.getByLabel('Wednesday plan type')).toHaveValue('leftovers')
+    await expect(page.getByRole('button', { name: 'Tuesday · Eat Out' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Wednesday · Leftovers' })).toBeVisible()
 
     await page.getByRole('button', { name: 'Increase Dinners this week' }).click()
     await page.getByRole('button', { name: 'Increase Dinners this week' }).click()
@@ -62,8 +64,8 @@ test.describe('UX6-A mobile numeric inputs', () => {
     await expect(
       page.getByText('You have 2 nights set to Eat Out or Leftovers — change a day below to plan more dinners.'),
     ).toBeVisible()
-    await expect(page.getByLabel('Tuesday plan type')).toHaveValue('eat_out')
-    await expect(page.getByLabel('Wednesday plan type')).toHaveValue('leftovers')
+    await expect(page.getByRole('button', { name: 'Tuesday · Eat Out' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Wednesday · Leftovers' })).toBeVisible()
   })
 
   test('@mobile malformed minutes and quantities show inline errors without API writes', async ({ page }) => {

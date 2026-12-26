@@ -416,7 +416,7 @@ describe('weekly meal planner', () => {
     expect(screen.getByText('Past prep 1')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'All 2 prep notes' }))
     expect(screen.queryByText('Next prep')).not.toBeInTheDocument()
-    expect(screen.queryByText(/Past prep/)).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.queryAllByText(/Past prep/)).toHaveLength(0))
   })
 
   it('selects Tonight using the household timezone instead of the device date', async () => {
@@ -441,8 +441,8 @@ describe('weekly meal planner', () => {
     const monday = await screen.findByRole('article', { name: 'Monday dinner' })
     const reroll = within(monday).getByRole('button', { name: 'Reroll' })
     const moreReroll = within(monday).getByRole('button', { name: 'More reroll options for Monday' })
-    expect(reroll).toHaveClass('min-h-10')
-    expect(moreReroll).toHaveClass('min-h-10', 'min-w-10')
+    expect(reroll).toHaveClass('min-h-11')
+    expect(moreReroll).toHaveClass('min-h-11', 'min-w-11')
     expect(reroll.parentElement).toHaveClass('gap-2')
     expect(reroll.parentElement).toContainElement(moreReroll)
     expect(within(monday).queryByRole('button', { name: 'Edit Night' })).not.toBeInTheDocument()
@@ -574,6 +574,84 @@ describe('weekly meal planner', () => {
           (call.body as Schemas['SlotUpdateRequest']).slot_type === 'leftovers',
       ),
     ).toBe(true)
+  })
+
+  function mockMobileViewport() {
+    const matchMedia = window.matchMedia
+    return vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({
+      ...matchMedia(query), matches: query.includes('width'),
+    }))
+  }
+
+  it('keeps focus on the mobile options button when a night moves between grids', async () => {
+    const user = userEvent.setup()
+    const media = mockMobileViewport()
+    try {
+      const plan = makePlan()
+      mockApi({
+        ...baseRoutes(plan),
+        'PATCH /api/v1/meal-plans/plan-1/slots/slot-1': (body) => {
+          const patch = body as Schemas['SlotUpdateRequest']
+          plan.slots[1] = patch.meal_id ? slot(1, plannerMeal(patch.meal_id, 'Pasta Night', 'active')) : slot(1, null)
+          return { status: 200, body: plan.slots[1] }
+        },
+      })
+      renderApp()
+      const options = () => screen.findByRole('button', { name: 'More reroll options for Monday' })
+      await user.click(await options())
+      await user.click(screen.getByRole('button', { name: 'Skip this night' }))
+      await waitFor(() => expect(screen.queryByRole('link', { name: 'Taco Night' })).not.toBeInTheDocument())
+      expect(await options()).toHaveFocus()
+
+      await user.click(await options())
+      await user.click(screen.getByRole('button', { name: 'Pick a saved meal…' }))
+      await user.click(screen.getByRole('button', { name: /Pasta Night/ }))
+      expect(await screen.findByRole('link', { name: 'Pasta Night' })).toBeInTheDocument()
+      expect(await options()).toHaveFocus()
+    } finally {
+      media.mockRestore()
+    }
+  })
+
+  it('keeps the mobile saved-meal search in the sheet and excludes blocked meals', async () => {
+    const user = userEvent.setup()
+    const media = mockMobileViewport()
+    try {
+      const plan = makePlan()
+      const blocked = mealSummary('meal-blocked', 'Peanut Noodles')
+      blocked.safety = { ...safeSafety, status: 'blocked_allergen' }
+      const calls = mockApi({
+        ...baseRoutes(plan),
+        'GET /api/v1/meals': () => ({
+          status: 200,
+          body: [mealSummary('meal-tacos', 'Taco Night'), mealSummary('meal-pasta', 'Pasta Night'), blocked],
+        }),
+        'PATCH /api/v1/meal-plans/plan-1/slots/slot-1': () => ({ status: 200, body: plan.slots[1] }),
+      })
+      renderApp()
+      const trigger = await screen.findByRole('button', { name: 'More reroll options for Monday' })
+      await user.click(trigger)
+      const dialog = screen.getByRole('dialog', { name: 'Monday dinner options' })
+      const sheet = within(dialog)
+      const pick = () => user.click(sheet.getByRole('button', { name: 'Pick a saved meal…' }))
+      await pick()
+      expect(screen.getByRole('dialog', { name: 'Pick a saved meal' })).toBe(dialog)
+      expect(sheet.queryByText('Peanut Noodles')).not.toBeInTheDocument()
+      const current = sheet.getByRole('button', { name: /Taco Night.*20 min cook.*Current meal/ })
+      expect(within(current).getByTestId('meal-plate')).toBeInTheDocument()
+      await user.type(sheet.getByRole('searchbox'), 'pASTa')
+      expect(current).not.toBeInTheDocument()
+      await user.click(sheet.getByRole('button', { name: '← Back' }))
+      expect(sheet.getByRole('heading', { name: 'Monday dinner options' })).toHaveFocus()
+      await pick()
+      await user.click(sheet.getByRole('button', { name: /Pasta Night/ }))
+      expect(trigger).toHaveFocus()
+      await waitFor(() => expect(calls).toContainEqual({
+        route: 'PATCH /api/v1/meal-plans/plan-1/slots/slot-1', body: { meal_id: 'meal-pasta' },
+      }))
+    } finally {
+      media.mockRestore()
+    }
   })
 
   it('does not carry fallback notes onto a swapped meal', async () => {
@@ -791,7 +869,8 @@ describe('weekly meal planner', () => {
     fireEvent.change(screen.getByLabelText('Dinners this week'), { target: { value: '5' } })
     expect(yesButton()).toBeEnabled()
     for (const day of ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']) {
-      await user.selectOptions(screen.getByLabelText(`${day} plan type`), 'skip')
+      await user.click(screen.getByRole('button', { name: `${day} · Dinner` }))
+      await user.click(screen.getByRole('radio', { name: 'Skip' }))
     }
     expect(yesButton()).toBeDisabled()
     await user.click(yesButton())
@@ -847,7 +926,7 @@ describe('weekly meal planner', () => {
     expect(screen.getByLabelText('Week notes')).toBeInTheDocument()
 
     await user.click(toggle)
-    expect(screen.queryByLabelText('Week notes')).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByLabelText('Week notes')).not.toBeInTheDocument())
   })
 
   it('places Insights immediately above Settings at the bottom of the desktop sidebar', async () => {
@@ -867,11 +946,12 @@ describe('weekly meal planner', () => {
     await user.click(await screen.findByRole('button', { name: 'Customize this week' }))
     const notes = screen.getByLabelText('Week notes')
     await user.type(notes, 'quick meal Tuesday')
-    await user.selectOptions(screen.getByLabelText('Sunday plan type'), 'planned_meal')
+    await user.click(screen.getByRole('button', { name: 'Sunday · Skip' }))
+    await user.click(screen.getByRole('radio', { name: 'Planned Dinner' }))
 
     await user.click(screen.getByRole('button', { name: 'Next Week' }))
     await waitFor(() => expect((screen.getByLabelText('Week notes') as HTMLInputElement).value).toBe(''))
-    expect((screen.getByLabelText('Sunday plan type') as HTMLSelectElement).value).toBe('skip')
+    expect(screen.getByRole('radio', { name: 'Skip' })).toBeChecked()
   })
 
   it('keeps matched deals to one row and expands the +N overflow popover', async () => {

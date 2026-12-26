@@ -294,16 +294,20 @@ describe('UX6-A weekly planner dinner count', () => {
     renderWithProviders(<WeeklyPlanSection />)
 
     await user.click(await screen.findByRole('button', { name: 'Customize this week' }))
-    await user.selectOptions(screen.getByLabelText('Tuesday plan type'), 'eat_out')
-    await user.selectOptions(screen.getByLabelText('Wednesday plan type'), 'leftovers')
+    const days = screen.getByRole('group', { name: 'Days of the week' })
+    expect(days.querySelectorAll('button')).toHaveLength(7)
+    await user.click(screen.getByRole('button', { name: /^Tuesday/ }))
+    await user.click(screen.getByRole('radio', { name: 'Eat Out' }))
+    await user.click(screen.getByRole('button', { name: /^Wednesday/ }))
+    await user.click(screen.getByRole('radio', { name: 'Leftovers' }))
 
     const count = screen.getByLabelText('Dinners this week')
     await user.clear(count)
     expect(count).toHaveValue('')
     await user.type(count, '4')
     expect(count).toHaveValue('4')
-    expect(screen.getByLabelText('Tuesday plan type')).toHaveValue('eat_out')
-    expect(screen.getByLabelText('Wednesday plan type')).toHaveValue('leftovers')
+    expect(screen.getByRole('button', { name: 'Tuesday · Eat Out' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Wednesday · Leftovers' })).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Increase Dinners this week' }))
     await user.click(screen.getByRole('button', { name: 'Increase Dinners this week' }))
@@ -311,8 +315,8 @@ describe('UX6-A weekly planner dinner count', () => {
     expect(
       screen.getByText('You have 2 nights set to Eat Out or Leftovers — change a day below to plan more dinners.'),
     ).toBeInTheDocument()
-    expect(screen.getByLabelText('Tuesday plan type')).toHaveValue('eat_out')
-    expect(screen.getByLabelText('Wednesday plan type')).toHaveValue('leftovers')
+    expect(screen.getByRole('button', { name: 'Tuesday · Eat Out' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Wednesday · Leftovers' })).toBeInTheDocument()
 
     fireEvent.change(count, { target: { value: 'abc' } })
     expect(screen.getByRole('button', { name: 'Plan My Week' })).toBeDisabled()
