@@ -343,6 +343,14 @@ describe('weekly meal planner', () => {
     expect(within(screen.getByRole('article', { name: 'Monday dinner' })).queryByTestId('meal-media')).not.toBeInTheDocument()
   })
 
+  it('links Shopping List to the displayed week even when it has no plan', async () => {
+    mockApi(baseRoutes(null))
+    renderApp()
+    await screen.findByRole('heading', { name: 'No dinner plan for this week yet' })
+    expect(within(screen.getByRole('navigation', { name: 'Quick links' })).getByRole('link', { name: 'Shopping List' }))
+      .toHaveAttribute('href', `/shopping?week_start=${weekStart}`)
+  })
+
   it('jumps to Tonight instantly under reduced motion', async () => {
     const originalScrollIntoView = window.HTMLElement.prototype.scrollIntoView
     const scrollIntoView = vi.fn()

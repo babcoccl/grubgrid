@@ -1659,7 +1659,7 @@ export function WeeklyPlanSection({
               </span>
             )}
           </Link>
-          <Link to={plan ? `/shopping?week_start=${displayedWeekStart}` : '/shopping'} className={QUICK_LINK}>
+          <Link to={planQuery.data ? `/shopping?week_start=${displayedWeekStart}` : '/shopping'} className={QUICK_LINK}>
             <ShoppingCart className="size-3.5" aria-hidden="true" />
             Shopping List
           </Link>
