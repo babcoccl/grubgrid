@@ -1,21 +1,21 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
+  ArrowDown,
   Baby,
-  CalendarDays,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock,
   Heart,
   RefreshCw,
+  ShoppingCart,
   Tag,
 } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Link } from 'react-router'
 
 import { api, errorMessage, type Schemas } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
-import { mealVisual } from '../lib/mealVisuals'
 import { IntegerStepper } from './IntegerStepper'
 import { MealPhoto } from './MealPhoto'
 import { NewMealRatioSlider } from './NewMealRatioSlider'
@@ -156,26 +156,43 @@ function DayBadge({ slot }: { slot: Slot }) {
   )
 }
 
-function PrePrepStrip({ reminders }: { reminders: NonNullable<Plan['pre_prep_reminders']> }) {
-  const [open, setOpen] = useState(true)
+function PrePrepStrip({
+  reminders,
+  todayIso,
+}: {
+  reminders: NonNullable<Plan['pre_prep_reminders']>
+  todayIso: string
+}) {
+  const single = reminders.length === 1
+  const [open, setOpen] = useState(single)
   if (reminders.length === 0) return null
+  const sorted = [...reminders].sort((a, b) => a.slot_date.localeCompare(b.slot_date))
+  const next = sorted.find((reminder) => reminder.slot_date >= todayIso)
+  const visible = open ? sorted : !single && next ? [next] : []
   return (
-    <div className="surface-sage mt-5 rounded-2xl p-3">
+    <section className="surface-sage rounded-2xl px-3 py-2" aria-label="Pre-prep reminders">
       <button
         type="button"
-        className="flex w-full items-center justify-between gap-3 text-left"
+        className="flex min-h-10 w-full items-center justify-between gap-3 text-left text-sm"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
       >
-        <span>
-          <span className="font-semibold">Pre-Prep Ahead</span>
-          <span className="muted ml-2 text-xs tabular-meta">{reminders.length} {reminders.length === 1 ? 'night' : 'nights'}</span>
-        </span>
-        <ChevronDown className={`size-4 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+        {single ? (
+          <span>
+            <span className="font-semibold">Pre-Prep Ahead</span>
+            <span className="muted ml-2 text-xs tabular-meta">1 night</span>
+          </span>
+        ) : (
+          <>
+            <span className="font-semibold" aria-hidden="true">{open || !next ? 'Pre-Prep Ahead' : 'Next prep'}</span>
+            <span className="ml-auto font-medium tabular-meta">All {reminders.length} prep notes</span>
+          </>
+        )}
+        <ChevronDown className={`size-4 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
       </button>
-      {open && (
-        <ul className="mt-3 space-y-2">
-          {reminders.map((reminder) => (
+      {visible.length > 0 && (
+        <ul className="space-y-2 pb-1">
+          {visible.map((reminder) => (
             <li key={reminder.slot_id} className="text-sm">
               <span className="font-semibold">
                 {DAY_NAMES[reminder.day_of_week]} ({reminder.meal_title})
@@ -186,7 +203,49 @@ function PrePrepStrip({ reminders }: { reminders: NonNullable<Plan['pre_prep_rem
           ))}
         </ul>
       )}
-    </div>
+    </section>
+  )
+}
+
+function TonightBand({ slot, onJump }: { slot: Slot; onJump: () => void }) {
+  const meal = slot.slot_type === 'planned_meal' ? slot.meal : null
+  const total = totalMinutes(slot)
+  if (!meal) {
+    const label = slot.slot_type === 'planned_meal' ? 'No meal assigned yet' : SLOT_LABELS[slot.slot_type as SlotType]
+    return (
+      <button
+        type="button"
+        className="surface-cream flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 rounded-2xl px-4 py-2 text-left text-sm"
+        aria-label={`Jump to Tonight: ${label}`}
+        onClick={onJump}
+      >
+        <span>
+          <span className="font-semibold">Tonight:</span> {label}
+        </span>
+        <ArrowDown className="size-4 shrink-0" aria-hidden="true" />
+      </button>
+    )
+  }
+  return (
+    <button
+      type="button"
+      className="surface-cream flex min-h-24 w-full cursor-pointer items-center gap-3.5 rounded-2xl p-3 text-left shadow-[0_1px_2px_rgba(28,25,23,0.06),0_6px_18px_rgba(120,72,20,0.08)] transition-colors hover:border-amber-400 focus-visible:ring-2 focus-visible:ring-emerald-600/40 focus-visible:outline-none sm:gap-5 sm:px-4 dark:hover:border-amber-700"
+      aria-label={`Jump to Tonight: ${meal.title}${total != null ? `, ${total} min` : ''}`}
+      onClick={onJump}
+    >
+      <MealPhoto mealId={meal.id} tags={meal.tags} variant="thumb" imageUrl={meal.image_url} alt="" />
+      <span className="min-w-0 flex-1">
+        <span className="block text-xs font-bold tracking-[0.06em] text-amber-900 uppercase dark:text-amber-200">Tonight</span>
+        <span className="mt-0.5 line-clamp-3 font-editorial text-[1.3125rem]/6.25 [overflow-wrap:anywhere] lg:text-2xl/7">{meal.title}</span>
+        {total != null && (
+          <span className="muted mt-1 flex items-center gap-1 text-sm tabular-meta">
+            <Clock className="size-3.5" aria-hidden="true" />
+            {total} min
+          </span>
+        )}
+      </span>
+      <ArrowDown className="size-5 shrink-0 text-amber-900 dark:text-amber-200" aria-hidden="true" />
+    </button>
   )
 }
 
@@ -202,12 +261,14 @@ function RerollSplitButton({
   dayName,
   disabled,
   rerolling,
+  menuButtonRef,
   onReroll,
   onNightAction,
 }: {
   dayName: string
   disabled: boolean
   rerolling: boolean
+  menuButtonRef: RefObject<HTMLButtonElement | null>
   onReroll: (mode: RerollMode) => void
   onNightAction: (action: NightAction) => void
 }) {
@@ -231,34 +292,42 @@ function RerollSplitButton({
   }, [menuOpen])
 
   const choose = (mode: RerollMode) => {
+    if (disabled) return
+    if (menuOpen) menuButtonRef.current?.focus()
     setMenuOpen(false)
     onReroll(mode)
   }
 
   const chooseAction = (action: NightAction) => {
+    if (disabled) return
+    menuButtonRef.current?.focus()
     setMenuOpen(false)
     onNightAction(action)
   }
 
   return (
+    // aria-disabled rather than disabled: a disabled button would drop focus while the new dinner loads.
     <div ref={rootRef} className="relative inline-flex gap-2">
       <button
         type="button"
-        className="btn btn-secondary min-h-10 px-2.5 py-1.5"
+        className="btn btn-secondary min-h-10 px-2.5 py-1.5 aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
         onClick={() => choose('any')}
-        disabled={disabled}
+        aria-disabled={disabled}
       >
         <RefreshCw className={`size-4 ${rerolling ? 'motion-safe:animate-spin' : ''}`} aria-hidden="true" />
         Reroll
       </button>
       <button
+        ref={menuButtonRef}
         type="button"
-        className="btn btn-secondary min-h-10 min-w-10 px-1.5 py-1.5"
+        className="btn btn-secondary min-h-10 min-w-10 px-1.5 py-1.5 aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
         aria-label={`More reroll options for ${dayName}`}
         aria-haspopup="menu"
         aria-expanded={menuOpen}
-        onClick={() => setMenuOpen((open) => !open)}
-        disabled={disabled}
+        onClick={() => {
+          if (!disabled) setMenuOpen((open) => !open)
+        }}
+        aria-disabled={disabled}
       >
         <ChevronDown className={`size-4 transition-transform ${menuOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
       </button>
@@ -809,19 +878,25 @@ function DayBreakfastLunchFooter({
               <button
                 key={lunch.person_id ?? 'household'}
                 type="button"
-                className={`max-w-full min-w-0 min-h-10 rounded-full px-3 py-1 text-left text-xs font-semibold whitespace-normal [overflow-wrap:anywhere] ${
-                  lunchMode === 'off'
-                    ? 'bg-stone-200 text-stone-500 dark:bg-stone-800 dark:text-stone-500'
-                    : lunchMode === 'school_plus_snacks'
-                      ? 'bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300'
-                      : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
-                }`}
+                className="inline-flex min-h-10 max-w-full min-w-0 items-center gap-1.5 rounded-lg px-1.5 py-1 text-left text-xs font-medium whitespace-normal text-stone-700 [overflow-wrap:anywhere] hover:bg-stone-100 dark:text-stone-300 dark:hover:bg-stone-700/60"
                 title={hint}
                 disabled={disabled || cycleLunch.isPending}
                 onClick={() => cycleLunch.mutate({ personId: lunch.person_id, next })}
               >
-                {lunch.person_name}: {LUNCH_LABELS[lunchMode] ?? lunch.mode}
-                {lunch.notes ? ` · ${lunch.notes}` : ''}
+                <span
+                  className={`size-2 shrink-0 rounded-full border ${
+                    lunchMode === 'off'
+                      ? 'border-stone-400 dark:border-stone-500'
+                      : lunchMode === 'school_plus_snacks'
+                        ? 'border-sky-500/70 bg-sky-500/50'
+                        : 'border-emerald-600/70 bg-emerald-600/50'
+                  }`}
+                  aria-hidden="true"
+                />
+                <span className="min-w-0">
+                  {lunch.person_name}: {LUNCH_LABELS[lunchMode] ?? lunch.mode}
+                  {lunch.notes ? ` · ${lunch.notes}` : ''}
+                </span>
               </button>
             )
           })}
@@ -954,6 +1029,7 @@ function DinnerSlotCard({
   rerolling,
   compact = false,
   isTonight = false,
+  revealClass = '',
   onPatch,
   onReroll,
   onFeedbackSaved,
@@ -965,6 +1041,7 @@ function DinnerSlotCard({
   rerolling: boolean
   compact?: boolean
   isTonight?: boolean
+  revealClass?: string
   onPatch: (slot: Slot, body: Schemas['SlotUpdateRequest']) => void
   onReroll: (slot: Slot, mode: RerollMode) => void
   onFeedbackSaved: () => void
@@ -975,12 +1052,15 @@ function DinnerSlotCard({
   const [openNote, setOpenNote] = useState<'kid' | 'prep' | null>(null)
   const [mealPickerOpen, setMealPickerOpen] = useState(false)
   const [dealsOpen, setDealsOpen] = useState(false)
+  const menuButtonRef = useRef<HTMLButtonElement>(null)
+  const dishKey = slot.meal_id ?? slot.slot_type
+  const [dish, setDish] = useState({ key: dishKey, replaced: false })
+  if (dish.key !== dishKey) setDish({ key: dishKey, replaced: true })
   const { dayName } = slotDateParts(slot)
   const total = totalMinutes(slot)
   const meal = slot.meal
   const isEditable = plan.status !== 'completed'
   const planned = slot.slot_type === 'planned_meal'
-  const visual = meal ? mealVisual(meal.tags) : null
   const kidNote = meal ? (slot.custom_kid_notes ?? meal.kid_variation_notes) : slot.custom_kid_notes
   const prePrepNote = meal ? (slot.custom_pre_prep_notes ?? meal.pre_prep_notes) : slot.custom_pre_prep_notes
 
@@ -996,10 +1076,9 @@ function DinnerSlotCard({
   })
 
   const saveFavorite = useMutation({
-    mutationFn: async () => {
-      if (!meal) throw new Error('No meal assigned to this night.')
+    mutationFn: async (mealId: string) => {
       const { error } = await api.PATCH('/api/v1/meals/{meal_id}', {
-        params: { path: { meal_id: meal.id } },
+        params: { path: { meal_id: mealId } },
         body: { status: 'active' },
       })
       if (error) throw new Error(errorMessage(error))
@@ -1025,6 +1104,7 @@ function DinnerSlotCard({
       value=""
       onChange={(event) => {
         if (event.target.value) {
+          menuButtonRef.current?.focus()
           onPatch(slot, { meal_id: event.target.value })
           setMealPickerOpen(false)
         }
@@ -1048,7 +1128,7 @@ function DinnerSlotCard({
       ? 'flex h-full min-w-0 flex-col rounded-xl border border-dashed border-stone-300 bg-stone-50/80 p-3 dark:border-stone-700 dark:bg-stone-900/50'
       : 'flex h-full min-w-0 flex-col rounded-2xl border border-dashed border-stone-300 bg-stone-50/80 p-4 dark:border-stone-700 dark:bg-stone-900/50'}${
     isTonight ? ' scroll-mt-20 ring-2 ring-emerald-600/35' : ''
-  }`
+  } ${revealClass}`
 
   return (
     <article id={isTonight ? 'tonight-slot-card' : undefined} className={cardClass} aria-label={`${dayName} dinner`}>
@@ -1067,53 +1147,52 @@ function DinnerSlotCard({
           </span>
           )}
           {planned && meal?.status === 'candidate' && (
-            <button type="button" className="inline-flex min-h-9 items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 text-xs text-emerald-800 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300" disabled={disabled || saveFavorite.isPending} onClick={() => saveFavorite.mutate()}>
+            <button type="button" className="inline-flex min-h-9 items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 text-xs text-emerald-800 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300" disabled={disabled || saveFavorite.isPending} onClick={() => saveFavorite.mutate(meal.id)}>
               <Heart className="size-3" aria-hidden="true" /> + Favorite
             </button>
           )}
         </div>
       </div>
 
-      {planned && meal?.image_url && (
-        <MealPhoto
-          imageUrl={meal.image_url}
-          alt={meal.title}
-          className="h-full w-full object-cover"
-          wrapperClassName="relative mt-3 h-24 w-full overflow-hidden rounded-xl"
-          imageSource={meal.image_source}
-          attributionUrl={meal.image_attribution_url}
-          attributionLabel={meal.image_attribution_label}
-        />
-      )}
-
       {planned && meal ? (
         <div className="mt-3 space-y-3">
-          <div className="flex items-start gap-2.5">
-            {visual && !meal.image_url && (
-              <span className={`mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-full ${visual.badgeClass}`}>
-                <visual.Icon className="size-4" aria-hidden="true" />
-              </span>
-            )}
-            <div className="min-w-0">
+          <div>
+            <div key={dishKey} className={dish.replaced ? 'sg-reveal-up [--sg-reveal-y:4px]' : undefined}>
+              <MealPhoto
+                mealId={meal.id}
+                tags={meal.tags}
+                variant="weekly"
+                imageUrl={meal.image_url}
+                alt={meal.title}
+                imageSource={meal.image_source}
+                attributionUrl={meal.image_attribution_url}
+                attributionLabel={meal.image_attribution_label}
+              />
               <Link
                 to={`/meals/${meal.id}`}
                 state={{ backTo: '/', backLabel: 'Back to This Week' }}
-                className="block min-w-0 font-editorial text-[1.3125rem]/6.25 text-stone-900 [overflow-wrap:anywhere] lg:text-2xl/7 hover:text-emerald-700 dark:text-stone-100 dark:hover:text-emerald-400"
+                className="mt-3 block min-w-0 font-editorial text-[1.3125rem]/6.25 text-stone-900 [overflow-wrap:anywhere] lg:text-2xl/7 hover:text-emerald-700 dark:text-stone-100 dark:hover:text-emerald-400"
               >
                 {meal.title}
               </Link>
-              <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                <span
-                  className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-                    meal.status === 'candidate'
-                      ? 'bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300'
-                      : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
-                  }`}
-                >
-                  {meal.status === 'candidate' ? 'New Idea' : 'Favorite'}
+            </div>
+            <div className="mt-1 flex flex-wrap items-center gap-1.5">
+              {meal.status === 'candidate' ? (
+                <span className="rounded-full bg-sky-100 px-2 py-0.5 text-xs font-medium text-sky-800 dark:bg-sky-950 dark:text-sky-300">
+                  New Idea
                 </span>
-                <SafetyBadge safety={slot.safety} />
-              </div>
+              ) : (
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                  <Heart
+                    className={`size-3 fill-current ${
+                      saveFavorite.isSuccess && saveFavorite.variables === meal.id ? 'sg-icon-pop' : ''
+                    }`}
+                    aria-hidden="true"
+                  />
+                  Favorite
+                </span>
+              )}
+              <SafetyBadge safety={slot.safety} />
             </div>
           </div>
 
@@ -1249,6 +1328,7 @@ function DinnerSlotCard({
                     dayName={dayName}
                     disabled={disabled}
                     rerolling={rerolling}
+                    menuButtonRef={menuButtonRef}
                     onReroll={(mode) => onReroll(slot, mode)}
                     onNightAction={handleNightAction}
                   />
@@ -1301,7 +1381,23 @@ function DinnerSlotCard({
 }
 
 
-export function WeeklyPlanSection() {
+const QUICK_LINK =
+  'btn min-h-10 gap-1.5 px-2 py-1.5 text-sm font-semibold text-emerald-800 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/40'
+const GENERATED_REVEAL = [
+  'sg-reveal-up',
+  'sg-reveal-up motion-safe:[animation-delay:40ms]',
+  'sg-reveal-up motion-safe:[animation-delay:80ms]',
+]
+
+export function WeeklyPlanSection({
+  dealCount = 0,
+  subtitle,
+  children,
+}: {
+  dealCount?: number
+  subtitle?: string
+  children?: ReactNode
+}) {
   const { session } = useAuth()
   const queryClient = useQueryClient()
   const [weekStart, setWeekStart] = useState<string | null>(null)
@@ -1492,35 +1588,36 @@ export function WeeklyPlanSection() {
   const scrollToTonight = () => {
     const element = document.getElementById('tonight-slot-card')
     if (element && typeof element.scrollIntoView === 'function') {
-      element.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      element.scrollIntoView({ behavior: reduceMotion ? 'instant' : 'smooth', block: 'start' })
     }
   }
   const skipSlots = sortedSlots.filter((slot) => slot.slot_type === 'skip')
   const allSkipped = sortedSlots.length > 0 && skipSlots.length === sortedSlots.length
   const mainSlots = allSkipped ? sortedSlots : sortedSlots.filter((slot) => slot.slot_type !== 'skip')
 
+  // Slot edits, rerolls and week navigation all clear trackingGeneration, so only a fresh week reveals.
+  const justGenerated = trackingGeneration && generate.isSuccess
+
   return (
-    <section className="card p-3.5 sm:p-5" aria-labelledby="weekly-plan-heading">
-      <div className="flex flex-wrap items-start justify-between gap-2 sm:gap-3">
+    <section aria-label="This Week's Dinners">
+      <header className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
         <div>
-          <h2 id="weekly-plan-heading" className="flex items-center gap-2 text-lg font-semibold">
-            <CalendarDays className="size-5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-            This Week&apos;s Dinners
-          </h2>
-          <p className="muted mt-1 hidden text-sm sm:block">Plan proven favorites and a few sale-inspired new ideas.</p>
+          <h1 className="font-editorial">This Week</h1>
+          {subtitle && <p className="muted mt-1 hidden text-sm sm:block">{subtitle}</p>}
         </div>
-        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-          <button type="button" aria-label="Prev Week" className="btn btn-secondary min-h-10 px-2 py-1 text-sm" onClick={() => navigateWeeks(-1)} disabled={planQuery.isPending}>
+        <div className="flex items-center gap-1 sm:gap-2">
+          <button type="button" aria-label="Prev Week" className="btn btn-secondary min-h-10 min-w-10 px-2 py-1 text-sm" onClick={() => navigateWeeks(-1)} disabled={planQuery.isPending}>
             <ChevronLeft className="size-4" aria-hidden="true" />
-            <span aria-hidden="true">Prev<span className="hidden sm:inline"> Week</span></span>
           </button>
-          <span className="min-w-28 text-center text-sm font-medium">{formatWeekLabel(displayedWeekStart)}</span>
-          <button type="button" aria-label="Next Week" className="btn btn-secondary min-h-10 px-2 py-1 text-sm" onClick={() => navigateWeeks(1)} disabled={planQuery.isPending}>
-            <span aria-hidden="true">Next<span className="hidden sm:inline"> Week</span></span>
+          <span className="min-w-28 text-center text-sm font-medium tabular-meta">{formatWeekLabel(displayedWeekStart)}</span>
+          <button type="button" aria-label="Next Week" className="btn btn-secondary min-h-10 min-w-10 px-2 py-1 text-sm" onClick={() => navigateWeeks(1)} disabled={planQuery.isPending}>
             <ChevronRight className="size-4" aria-hidden="true" />
           </button>
         </div>
-      </div>
+      </header>
+
+      {children && <div className="mt-4 space-y-4 empty:hidden">{children}</div>}
 
       <div className="mt-3 flex flex-wrap items-center gap-1.5 sm:mt-4 sm:gap-2">
         {!allergiesConfirmed ? (
@@ -1533,11 +1630,6 @@ export function WeeklyPlanSection() {
             </span>
           </div>
         ) : plan ? (
-          <>
-            <Link to={`/shopping?week_start=${displayedWeekStart}`} aria-label="View Shopping List" className="btn btn-primary min-h-10 px-2.5 py-1.5 text-sm">
-              <span className="sm:hidden" aria-hidden="true">Shopping →</span>
-              <span className="hidden sm:inline" aria-hidden="true">View Shopping List</span>
-            </Link>
             <button
               type="button"
               aria-label="Regenerate Week"
@@ -1547,7 +1639,6 @@ export function WeeklyPlanSection() {
             >
               <span aria-hidden="true">Regenerate<span className="hidden sm:inline"> Week</span></span>
             </button>
-          </>
         ) : (
           <button
             type="button"
@@ -1558,23 +1649,32 @@ export function WeeklyPlanSection() {
             Plan My Week
           </button>
         )}
-        {tonightSlot && (
-          <button
-            type="button"
-            className="inline-flex min-h-10 max-w-full items-center truncate rounded-full bg-emerald-100 px-3 py-1.5 text-sm font-semibold text-emerald-800 hover:bg-emerald-200 dark:bg-emerald-950/70 dark:text-emerald-300 dark:hover:bg-emerald-900"
-            onClick={scrollToTonight}
-          >
-            {tonightSlot.meal ? `Tonight: ${tonightSlot.meal.title}` : 'Jump to Tonight'}
-          </button>
-        )}
-        <Link
-          to="/insights"
-          className="btn min-h-10 px-2 py-1.5 text-sm font-semibold text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/40"
-        >
-          <span className="sm:hidden">Insights →</span>
-          <span className="hidden sm:inline">View Taste Insights →</span>
-        </Link>
+        <nav aria-label="Quick links" className="flex flex-wrap items-center gap-0.5 sm:ml-auto">
+          <Link to="/deals" className={QUICK_LINK}>
+            <Tag className="size-3.5" aria-hidden="true" />
+            Weekly Deals
+            {dealCount > 0 && (
+              <span className="rounded-full bg-emerald-100 px-1.5 py-0.5 text-xs font-bold tabular-meta text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300">
+                {dealCount}
+              </span>
+            )}
+          </Link>
+          <Link to={planQuery.data ? `/shopping?week_start=${displayedWeekStart}` : '/shopping'} className={QUICK_LINK}>
+            <ShoppingCart className="size-3.5" aria-hidden="true" />
+            Shopping List
+          </Link>
+          <Link to="/insights" className={QUICK_LINK}>
+            <span className="sm:hidden">Insights</span>
+            <span className="hidden sm:inline">Taste Insights</span>
+          </Link>
+        </nav>
       </div>
+
+      {tonightSlot && !showGenerationProgress && (
+        <div className="mt-3 sm:mt-4">
+          <TonightBand slot={tonightSlot} onJump={scrollToTonight} />
+        </div>
+      )}
 
       {plan && regenerateConfirmOpen && (
         <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950 dark:border-amber-900 dark:bg-amber-950/35 dark:text-amber-100" aria-live="polite">
@@ -1596,7 +1696,7 @@ export function WeeklyPlanSection() {
       )}
 
       {canCustomize && (
-        <div className="mt-3 rounded-lg border border-stone-200 dark:border-stone-800 sm:mt-4">
+        <div className="mt-3 rounded-2xl border border-stone-200 bg-white dark:border-stone-800 dark:bg-stone-900 sm:mt-4">
           <button
             type="button"
             className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left sm:gap-3 sm:px-4 sm:py-3"
@@ -1743,9 +1843,15 @@ export function WeeklyPlanSection() {
         <p className="muted mt-5">Loading this week…</p>
       ) : plan ? (
         <>
-          <PrePrepStrip reminders={plan.pre_prep_reminders ?? []} />
+          <div className="mt-3 empty:hidden sm:mt-4">
+            <PrePrepStrip
+              key={`${plan.id}:${plan.pre_prep_reminders?.length === 1}`}
+              reminders={plan.pre_prep_reminders ?? []}
+              todayIso={todayIso}
+            />
+          </div>
           <div className="mt-4 grid gap-3 sm:mt-5 sm:gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {mainSlots.map((slot) => (
+            {mainSlots.map((slot, index) => (
               <DinnerSlotCard
                 key={slot.id}
                 plan={plan}
@@ -1754,6 +1860,7 @@ export function WeeklyPlanSection() {
                 disabled={busy}
                 rerolling={reroll.isPending && reroll.variables?.slot.id === slot.id}
                 isTonight={tonightSlot?.id === slot.id}
+                revealClass={justGenerated ? GENERATED_REVEAL[index] : undefined}
                 onPatch={(target, body) => { setTrackingGeneration(false); patchSlot.mutate({ slot: target, body }) }}
                 onReroll={(target, mode) => { setTrackingGeneration(false); reroll.mutate({ slot: target, mode }) }}
                 onFeedbackSaved={() => void invalidatePlan()}
@@ -1762,7 +1869,7 @@ export function WeeklyPlanSection() {
           </div>
           {!allSkipped && skipSlots.length > 0 && (
             <div className="mt-5">
-              <h3 className="text-sm font-semibold text-stone-700 dark:text-stone-300">Unplanned nights</h3>
+              <h2 className="text-sm font-semibold text-stone-700 dark:text-stone-300">Unplanned nights</h2>
               <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                 {skipSlots.map((slot) => (
                   <DinnerSlotCard
@@ -1785,7 +1892,7 @@ export function WeeklyPlanSection() {
         </>
       ) : (
         <div className="mt-5 rounded-lg border border-dashed border-stone-300 px-4 py-8 text-center dark:border-stone-700">
-          <h3 className="font-semibold">No dinner plan for this week yet</h3>
+          <h2 className="font-semibold">No dinner plan for this week yet</h2>
           <p className="muted mt-1 text-sm">Use Plan My Week to create a plan in seconds.</p>
         </div>
       )}

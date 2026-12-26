@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { ShoppingCart, Tag, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 
@@ -74,37 +74,7 @@ export function DashboardPage() {
   const dealCount = deals.data?.deals.length ?? 0
 
   return (
-    <div className="space-y-4 sm:space-y-6">
-      <header className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
-        <div>
-          <h1 className="font-editorial">This Week</h1>
-          <p className="muted mt-1 hidden text-sm sm:block">
-            Welcome, {user.display_name} · {household.name}
-          </p>
-        </div>
-        <nav aria-label="Quick links" className="flex items-center gap-2">
-          <Link
-            to="/deals"
-            className="btn btn-secondary px-3 py-1.5 text-xs font-semibold"
-          >
-            <Tag className="size-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-            Weekly Deals
-            {dealCount > 0 && (
-              <span className="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300">
-                {dealCount}
-              </span>
-            )}
-          </Link>
-          <Link
-            to="/shopping"
-            className="btn btn-secondary px-3 py-1.5 text-xs font-semibold"
-          >
-            <ShoppingCart className="size-3.5" aria-hidden="true" />
-            Shopping List
-          </Link>
-        </nav>
-      </header>
-
+    <WeeklyPlanSection dealCount={dealCount} subtitle={`Welcome, ${user.display_name} · ${household.name}`}>
       {household.allergies_confirmed_at === null && (
         <section
           className="card surface-cream"
@@ -121,8 +91,6 @@ export function DashboardPage() {
       )}
 
       {household.allergies_confirmed_at !== null && <QuickStartBanner />}
-
-      <WeeklyPlanSection />
-    </div>
+    </WeeklyPlanSection>
   )
 }

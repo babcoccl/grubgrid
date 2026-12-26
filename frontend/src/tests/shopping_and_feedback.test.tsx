@@ -427,6 +427,9 @@ describe('meal feedback', () => {
       ).toBe(true),
     )
 
+    const thumbsUp = within(feedback).getByRole('button', { name: 'Thumbs up' })
+    await waitFor(() => expect(thumbsUp).toHaveAttribute('aria-pressed', 'true'))
+    expect(thumbsUp.querySelector('svg')).toHaveClass('sg-icon-pop', 'fill-current')
     await user.click(within(feedback).getByRole('button', { name: 'Thumbs down' }))
     await waitFor(() =>
       expect(

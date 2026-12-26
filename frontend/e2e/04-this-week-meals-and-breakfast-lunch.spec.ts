@@ -110,6 +110,7 @@ test.describe('This Week', () => {
     await pill.click()
     const upgraded = dinners(page).getByRole('article').filter({ has: page.getByRole('link', { name, exact: true }) })
     await expect(upgraded.getByRole('button', { name: '+ Favorite' })).toHaveCount(0)
+    await expect(upgraded.locator('svg.sg-icon-pop')).toHaveCount(1)
     await expect(upgraded).not.toContainText('New Idea')
     await expect(upgraded.getByText('Favorite', { exact: true })).toBeVisible()
 

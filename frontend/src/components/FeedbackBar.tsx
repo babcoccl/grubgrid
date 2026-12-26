@@ -81,6 +81,10 @@ export function FeedbackBar({
     },
   })
 
+  const thumbsUp = saved === 'loved'
+  const thumbsDown = saved === 'skip_for_now' || saved === 'never_again'
+  const pressedIcon = `size-4 fill-current ${submit.isSuccess ? 'sg-icon-pop' : ''}`
+
   return (
     <div className="space-y-1.5" aria-label="Meal feedback">
       {variant === 'compact' ? (
@@ -89,24 +93,24 @@ export function FeedbackBar({
             type="button"
             aria-label="Thumbs up"
             title="Loved it"
-            aria-pressed={saved === 'loved'}
+            aria-pressed={thumbsUp}
             className={`inline-flex min-h-10 min-w-10 items-center justify-center rounded-full transition-colors ${
-              saved === 'loved'
+              thumbsUp
                 ? 'bg-emerald-600 text-white'
                 : 'bg-stone-100 text-stone-700 hover:bg-stone-200 dark:bg-stone-800 dark:text-stone-300 dark:hover:bg-stone-700'
             }`}
             disabled={submit.isPending}
             onClick={() => submit.mutate('loved')}
           >
-            <ThumbsUp className="size-4" aria-hidden="true" />
+            <ThumbsUp className={thumbsUp ? pressedIcon : 'size-4'} aria-hidden="true" />
           </button>
           <button
             type="button"
             aria-label="Thumbs down"
             title="Skip next time"
-            aria-pressed={saved === 'skip_for_now' || saved === 'never_again'}
+            aria-pressed={thumbsDown}
             className={`inline-flex min-h-10 min-w-10 items-center justify-center rounded-full transition-colors ${
-              saved === 'skip_for_now' || saved === 'never_again'
+              thumbsDown
                 ? saved === 'never_again'
                   ? 'bg-red-600 text-white'
                   : 'bg-amber-500 text-white'
@@ -115,7 +119,7 @@ export function FeedbackBar({
             disabled={submit.isPending}
             onClick={() => submit.mutate('skip_for_now')}
           >
-            <ThumbsDown className="size-4" aria-hidden="true" />
+            <ThumbsDown className={thumbsDown ? pressedIcon : 'size-4'} aria-hidden="true" />
           </button>
           <button
             type="button"

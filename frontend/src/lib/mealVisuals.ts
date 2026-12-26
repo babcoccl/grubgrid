@@ -3,35 +3,21 @@ import { Beef, Drumstick, Fish, Leaf, UtensilsCrossed } from 'lucide-react'
 
 import type { Schemas } from '../api/client'
 
-type MealTags = Schemas['MealTags']
+export type MealTags = Schemas['MealTags']
 
 export interface MealVisual {
+  kind: 'poultry' | 'beef' | 'fish' | 'plant' | 'fallback'
   Icon: LucideIcon
-  badgeClass: string
+  plateClass: string
 }
 
 const VISUALS = {
-  poultry: {
-    Icon: Drumstick,
-    badgeClass: 'bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300',
-  },
-  beef: {
-    Icon: Beef,
-    badgeClass: 'bg-rose-100 text-rose-800 dark:bg-rose-950/50 dark:text-rose-300',
-  },
-  fish: {
-    Icon: Fish,
-    badgeClass: 'bg-sky-100 text-sky-800 dark:bg-sky-950/50 dark:text-sky-300',
-  },
-  plant: {
-    Icon: Leaf,
-    badgeClass: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300',
-  },
-  fallback: {
-    Icon: UtensilsCrossed,
-    badgeClass: 'bg-stone-100 text-stone-700 dark:bg-stone-800 dark:text-stone-300',
-  },
-} satisfies Record<string, MealVisual>
+  poultry: { kind: 'poultry', Icon: Drumstick, plateClass: 'meal-plate-saffron' },
+  beef: { kind: 'beef', Icon: Beef, plateClass: 'meal-plate-paprika' },
+  fish: { kind: 'fish', Icon: Fish, plateClass: 'meal-plate-sea-glass' },
+  plant: { kind: 'plant', Icon: Leaf, plateClass: 'meal-plate-sage' },
+  fallback: { kind: 'fallback', Icon: UtensilsCrossed, plateClass: 'meal-plate-oat' },
+} satisfies Record<MealVisual['kind'], MealVisual>
 
 function tagValues(tags: MealTags | undefined, key: 'proteins' | 'cuisines' | 'cooking_methods'): string[] {
   const value = tags?.[key]

@@ -9,7 +9,7 @@ import { MealEditor } from '../components/MealEditor'
 import { MealEnrichmentFallbacks } from '../components/MealEnrichmentFallbacks'
 import { SafetyBadge } from '../components/SafetyBadge'
 import { MealPhoto } from '../components/MealPhoto'
-import { mealTagValues, mealVisual, titleCase } from '../lib/mealVisuals'
+import { mealTagValues, titleCase } from '../lib/mealVisuals'
 
 type Meal = Schemas['MealSummaryOut']
 type SourceType = NonNullable<Schemas['MealCreateRequest']['source_type']>
@@ -202,7 +202,6 @@ function MealCard({
 
   const totalMinutes = (meal.prep_minutes ?? 0) + (meal.cook_minutes ?? 0)
   const tags = [...mealTagValues(meal.tags), ...(effortLabel(meal) ? [effortLabel(meal)!] : [])]
-  const visual = mealVisual(meal.tags)
 
   if (editing) {
     return <InPlaceMealEditor mealId={meal.id} kidForksEnabled={kidForksEnabled} onClose={onCloseEditor} />
@@ -210,40 +209,31 @@ function MealCard({
 
   return (
     <article className="card-raised flex min-w-0 flex-col p-4">
-      {meal.image_url && (
-        <MealPhoto
-          imageUrl={meal.image_url}
-          alt={meal.title}
-          className="h-full w-full object-cover"
-          wrapperClassName="relative -mx-4 -mt-4 mb-3 h-28 w-[calc(100%+2rem)] overflow-hidden rounded-t-2xl"
-          imageSource={meal.image_source}
-          attributionUrl={meal.image_attribution_url}
-          attributionLabel={meal.image_attribution_label}
-        />
-      )}
+      <MealPhoto
+        mealId={meal.id}
+        tags={meal.tags}
+        variant="library"
+        imageUrl={meal.image_url}
+        alt={meal.title}
+        className="-mx-4 -mt-4 mb-3"
+        imageSource={meal.image_source}
+        attributionUrl={meal.image_attribution_url}
+        attributionLabel={meal.image_attribution_label}
+      />
       <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 items-start gap-3">
-          {!meal.image_url && (
-            <span className={`inline-flex size-10 shrink-0 items-center justify-center rounded-full ${visual.badgeClass}`}>
-              <visual.Icon className="size-5" aria-hidden="true" />
-            </span>
-          )}
-          <div className="min-w-0">
-            <Link to={`/meals/${meal.id}`} className="block min-w-0 font-editorial text-[1.3125rem]/6.25 text-stone-900 [overflow-wrap:anywhere] lg:text-2xl/7 hover:text-emerald-700 dark:text-stone-100 dark:hover:text-emerald-400">
-              {meal.title}
-            </Link>
-            <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
-              {totalMinutes > 0 && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 tabular-meta text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
-                  <Clock className="size-3" aria-hidden="true" />
-                  {totalMinutes} min
-                </span>
-              )}
-              <span className="rounded-full bg-stone-100 px-2 py-0.5 tabular-meta text-stone-600 dark:bg-stone-700/60 dark:text-stone-300">
-                {meal.ingredient_count} ingredients
+        <div className="min-w-0">
+          <Link to={`/meals/${meal.id}`} className="block min-w-0 font-editorial text-[1.3125rem]/6.25 text-stone-900 [overflow-wrap:anywhere] lg:text-2xl/7 hover:text-emerald-700 dark:text-stone-100 dark:hover:text-emerald-400">
+            {meal.title}
+          </Link>
+          <div className="muted mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm tabular-meta">
+            {totalMinutes > 0 && (
+              <span className="inline-flex items-center gap-1">
+                <Clock className="size-3.5" aria-hidden="true" />
+                {totalMinutes} min
               </span>
-              <SafetyBadge safety={meal.safety} />
-            </div>
+            )}
+            <span>{meal.ingredient_count} ingredients</span>
+            <SafetyBadge safety={meal.safety} />
           </div>
         </div>
         {meal.enrichment_status === 'pending' && (
@@ -301,8 +291,8 @@ function MealCard({
         </div>
       )}
       {remove.error && <p role="alert" className="error-banner mt-3">{remove.error.message}</p>}
-      <div className="mt-4 flex items-center gap-2 border-t border-stone-200 pt-3 dark:border-stone-800">
-        <button type="button" className="btn btn-secondary px-2.5 py-1.5" onClick={onEdit}>
+      <div className="mt-auto -mb-2 flex flex-wrap items-center gap-1 pt-3">
+        <button type="button" className="btn muted min-h-10 px-2.5 py-1.5 hover:bg-stone-100 dark:hover:bg-stone-700/60" onClick={onEdit}>
           <Pencil className="size-4" aria-hidden="true" />
           Edit
         </button>
@@ -317,7 +307,7 @@ function MealCard({
             </button>
           </span>
         ) : (
-          <button type="button" className="btn btn-secondary px-2.5 py-1.5" onClick={() => setConfirmDelete(true)}>
+          <button type="button" className="btn muted min-h-10 px-2.5 py-1.5 hover:bg-stone-100 dark:hover:bg-stone-700/60" onClick={() => setConfirmDelete(true)}>
             <Trash2 className="size-4" aria-hidden="true" />
             Delete
           </button>

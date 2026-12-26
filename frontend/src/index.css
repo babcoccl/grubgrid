@@ -112,6 +112,32 @@
   .badge-deal {
     @apply inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300;
   }
+  .meal-plate {
+    --plate-base: #fff5e5;
+    --plate-tint: 25%;
+    color: color-mix(in srgb, var(--plate-accent) 72%, #1c1917);
+    background: linear-gradient(125deg, var(--plate-base), color-mix(in srgb, var(--plate-accent) var(--plate-tint), var(--plate-base)));
+  }
+  .dark .meal-plate {
+    --plate-base: #1c1917;
+    --plate-tint: 18%;
+    color: color-mix(in srgb, var(--plate-accent) 80%, #fff5e5);
+  }
+  .meal-plate-saffron {
+    --plate-accent: #dd9a22;
+  }
+  .meal-plate-paprika {
+    --plate-accent: #c2502e;
+  }
+  .meal-plate-sea-glass {
+    --plate-accent: #4f9f98;
+  }
+  .meal-plate-sage {
+    --plate-accent: #6f9460;
+  }
+  .meal-plate-oat {
+    --plate-accent: #b8965f;
+  }
   .skeleton-shimmer {
     @apply relative overflow-hidden rounded-xl bg-stone-200/70 dark:bg-stone-800/70;
     --sg-sheen: rgba(255, 245, 229, 0.45);
@@ -133,7 +159,8 @@
     }
   }
   .sg-reveal-up {
-    animation: sg-reveal-up var(--sg-duration-base) var(--sg-ease-out) both;
+    /* No forwards fill: a retained transform would trap card popovers under later cards. */
+    animation: sg-reveal-up var(--sg-duration-base) var(--sg-ease-out) backwards;
   }
   .sg-icon-pop {
     animation: sg-icon-pop var(--sg-duration-base) var(--sg-ease-pop) both;
@@ -167,7 +194,7 @@
 @keyframes sg-reveal-up {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(var(--sg-reveal-y, 6px));
   }
 }
 
