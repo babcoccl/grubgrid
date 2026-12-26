@@ -16,12 +16,13 @@ test.describe('UX6-B mobile inputs, layout containment, and destructive safety',
     await registerHousehold(page, 'UX6B URLs')
     await page.goto('/onboarding')
 
-    await expect(page.getByRole('heading', { name: /Who's cooking dinner?/ })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /Who's around the dinner table\?/ })).toBeVisible()
     await page.getByRole('button', { name: 'Next: Allergies' }).click()
-    await expect(page.getByRole('heading', { name: /Allergies and Likes/ })).toBeVisible()
-    await page.getByRole('button', { name: 'No known allergies' }).click()
-    await expect(page.getByRole('heading', { name: /Favorite meals/ })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /Any food allergies we should watch out for\?/ })).toBeVisible()
+    await page.getByRole('button', { name: 'No known food allergies' }).click()
+    await expect(page.getByRole('heading', { name: /What does your family enjoy for dinner/ })).toBeVisible()
 
+    await page.getByRole('button', { name: /Already have favorite recipes or food blogs/ }).click()
     const input = page.getByRole('textbox', { name: 'Recipe URL' })
     for (const index of [1, 2, 3]) {
       await input.fill(`https://recipes.example.com/an-extremely-long-family-recipe-url-path-${index}/with-many-descriptive-segments-that-would-previously-force-horizontal-clipping`)

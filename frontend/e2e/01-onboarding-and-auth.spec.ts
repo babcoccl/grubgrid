@@ -1,4 +1,4 @@
-import { PASSWORD, addMeal, expect, seedHousehold, test } from './fixtures'
+import { PASSWORD, addMeal, expect, expectNoHorizontalOverflow, registerHousehold, seedHousehold, test } from './fixtures'
 
 test.describe('Onboarding & auth', () => {
   test('register, complete all 5 onboarding steps, launch sample week and shopping list', async ({ page }) => {
@@ -34,16 +34,25 @@ test.describe('Onboarding & auth', () => {
     await expect(page.getByRole('button', { name: 'Sat' })).toHaveAttribute('aria-pressed', 'false')
     await page.getByRole('button', { name: /Add family member/ }).click()
     await page.getByPlaceholder('Family member 2').fill('Emma')
-    await page.getByRole('button', { name: 'Air Fryer' }).click()
+    await page.getByRole('button', { name: /Add extra appliances/ }).click()
+    await page.getByRole('button', { name: 'Air Fryer', exact: true }).click()
     await page.getByRole('button', { name: 'Next: Allergies' }).click()
 
     // Step 2 — required allergy gate fast path.
-    await expect(page.getByRole('heading', { name: 'Allergies and Likes' })).toBeVisible()
-    await page.getByRole('button', { name: 'No known allergies' }).click()
+    await expect(page.getByRole('heading', { name: 'Any food allergies we should watch out for?' })).toBeVisible()
+    await page.getByRole('button', { name: 'No known food allergies' }).click()
 
-    // Step 3 — favorite meals: cuisine, blog, and two manual favorites.
-    await expect(page.getByRole('heading', { name: /Favorite meals & recipe inspiration/ })).toBeVisible()
+    // Step 3 — weeknight vibe, cuisine, then the optional blog, URL, and manual favorites.
+    await expect(page.getByRole('heading', { name: /What does your family enjoy for dinner\?/ })).toBeVisible()
+    await expect(page.getByRole('radio', { name: /Balanced Everyday/ })).toBeChecked()
+    await expect(page.getByRole('button', { name: /Kid-Friendly Forks/ })).toHaveAttribute('aria-pressed', 'true')
+    await page.getByRole('button', { name: /Quick weeknights/ }).click()
+    await page.getByRole('button', { name: /High-Protein/ }).click()
+    await expect(page.getByRole('button', { name: /surprise me/i })).toHaveCount(0)
+    await page.getByRole('button', { name: 'Save & Continue' }).click()
+    await expect(page.getByText(/Pick at least 1–2 cuisines you enjoy/)).toBeInViewport()
     await page.getByRole('button', { name: 'Mexican / Tex-Mex' }).click()
+    await page.getByRole('button', { name: /Already have favorite recipes or food blogs/ }).click()
     await page.getByRole('button', { name: 'budgetbytes.com' }).click()
     await page.getByLabel('Manual favorite meals').fill('Beef tacos\nChicken stir fry')
     // Growing Recipe URLs list: add a valid URL, reject an invalid one.
@@ -57,21 +66,22 @@ test.describe('Onboarding & auth', () => {
     await page.getByRole('button', { name: 'Save & Continue' }).click()
 
     // Step 4 — staples: standard pantry basics plus one weekly staple.
-    await expect(page.getByRole('heading', { name: /Pantry & weekly staples/ })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /What basics do you already keep on hand\?/ })).toBeVisible()
+    await expect(page.getByRole('button', { name: /Standard Pantry Basics/ })).toHaveAttribute('aria-pressed', 'true')
+    await page.getByRole('button', { name: /Fine-tune individual items/ }).click()
     await expect(page.getByRole('tablist', { name: 'Staple types' })).toBeVisible()
     await expect(page.getByRole('tabpanel')).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Olive oil' })).toBeVisible()
-    await page.getByRole('button', { name: 'Select all standard basics' }).click()
-    await expect(page.getByRole('button', { name: 'Olive oil' })).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByRole('button', { name: 'Olive oil', exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Olive oil', exact: true })).toHaveAttribute('aria-pressed', 'true')
     // The offline enrichment fixture uses chicken; marking it on hand proves pantry auto-checking end to end.
     await page.getByLabel('Add custom staple').fill('Chicken')
     await page.getByRole('button', { name: /^Add$/ }).click()
     await page.getByRole('tab', { name: 'Buy regularly' }).click()
-    await page.getByRole('button', { name: 'Milk' }).click()
+    await page.getByRole('button', { name: 'Milk', exact: true }).click()
     await page.getByRole('button', { name: 'Save Staples & Continue' }).click()
 
     // Step 5 — ZIP store discovery, real logo/capability store card, then animated launch.
-    await expect(page.getByRole('heading', { name: /Where do you shop?/ })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /Where do you like to grocery shop\?/ })).toBeVisible()
     await page.getByLabel('ZIP code').fill('04101')
     await page.getByRole('button', { name: 'Find local stores' }).click()
     const aldi = page.getByRole('button', { name: /^Aldi/ })
@@ -182,3 +192,42 @@ test.describe('Onboarding & auth', () => {
     await otherContext.close()
   })
 })
+
+for (const { tag, width, height } of [
+  { tag: '@mobile ', width: 375, height: 667 },
+  { tag: '@mobile ', width: 390, height: 844 },
+  { tag: '', width: 1440, height: 900 },
+]) {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`${tag}ONBOARD-6 every step fits at ${width}px in ${colorScheme} with its details open`, async ({ page }) => {
+      await page.setViewportSize({ width, height })
+      await page.emulateMedia({ colorScheme })
+      await registerHousehold(page, 'Fits')
+      await page.goto('/onboarding')
+
+      await page.getByRole('button', { name: /Add extra appliances/ }).click()
+      await page.getByRole('button', { name: 'Air Fryer', exact: true }).click()
+      await expectNoHorizontalOverflow(page)
+      await page.getByRole('button', { name: 'Next: Allergies' }).click()
+
+      await page.getByRole('button', { name: /Yes — let's set allergies/ }).click()
+      await page.getByRole('button', { name: / allergy peanuts$/ }).click()
+      await expectNoHorizontalOverflow(page)
+      await page.getByRole('button', { name: 'Save & Confirm Allergies' }).click()
+
+      await page.getByRole('button', { name: 'Italian' }).click()
+      await page.getByRole('button', { name: /Already have favorite recipes or food blogs/ }).click()
+      await expect(page.getByLabel('Manual favorite meals')).toBeVisible()
+      await expectNoHorizontalOverflow(page)
+      await page.getByRole('button', { name: 'Save & Continue' }).click()
+
+      await page.getByRole('button', { name: /Fine-tune individual items/ }).click()
+      await expect(page.getByRole('tablist', { name: 'Staple types' })).toBeVisible()
+      await expectNoHorizontalOverflow(page)
+      await page.getByRole('button', { name: 'Save Staples & Continue' }).click()
+
+      await expect(page.getByRole('heading', { name: 'Where do you like to grocery shop?' })).toBeVisible()
+      await expectNoHorizontalOverflow(page)
+    })
+  }
+}
