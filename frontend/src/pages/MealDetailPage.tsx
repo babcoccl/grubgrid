@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Check, Clock, ExternalLink, Heart, ImagePlus, Pencil, RefreshCw, Trash2, Utensils, X } from 'lucide-react'
+import { ArrowLeft, Check, Clock, ExternalLink, Heart, ImagePlus, Pencil, RefreshCw, Trash2, X } from 'lucide-react'
 import { useMemo, useState, type KeyboardEvent } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 
@@ -10,7 +10,7 @@ import { MealEditor, prepStyleLabel, roleLabel } from '../components/MealEditor'
 import { MealEnrichmentFallbacks } from '../components/MealEnrichmentFallbacks'
 import { MealPhoto } from '../components/MealPhoto'
 import { SafetyBadge } from '../components/SafetyBadge'
-import { mealTagValues, mealVisual, titleCase } from '../lib/mealVisuals'
+import { mealTagValues, titleCase } from '../lib/mealVisuals'
 
 import type { Schemas } from '../api/client'
 
@@ -41,6 +41,8 @@ function statusPillLabel(status: string) {
   if (status === 'archived') return 'Archived'
   return null
 }
+
+const QUIET_BUTTON = 'muted hover:bg-stone-100 dark:hover:bg-stone-700/60'
 
 function prepStyleClass(style: string) {
   if (style === 'store_bought') {
@@ -334,6 +336,7 @@ export function MealDetailPage() {
   const [notice, setNotice] = useState<string | null>(null)
   const [ratingOverride, setRatingOverride] = useState<number | null>(null)
   const [failedPhotoKey, setFailedPhotoKey] = useState<string | null>(null)
+  const [photoAttempt, setPhotoAttempt] = useState(0)
 
   const mealQuery = useQuery({
     queryKey: ['meal', mealId],
@@ -465,10 +468,9 @@ export function MealDetailPage() {
     )
   }
 
-  const visual = mealVisual(meal.tags)
   const totalTime = timeLabel(meal)
   const tags = mealTagValues(meal.tags)
-  const photoKey = meal.image_url ? `${meal.id}:${meal.image_url}` : null
+  const photoKey = meal.image_url ? `${meal.id}:${meal.image_url}:${photoAttempt}` : null
   const photoFailed = Boolean(photoKey && failedPhotoKey === photoKey)
   const totalStepCount = meal.components.length
   const scrollToRecipe = () => {
@@ -478,6 +480,54 @@ export function MealDetailPage() {
     }
   }
 
+  const hasPhoto = Boolean(meal.image_url) && !photoFailed
+  const photoButton = `btn min-h-10 px-3 text-xs ${hasPhoto ? QUIET_BUTTON : 'btn-secondary'}`
+  const photoControls = (
+    <>
+      <button
+        type="button"
+        className={photoButton}
+        onClick={() => {
+          if (photoFailed) setPhotoAttempt((attempt) => attempt + 1)
+          refreshImage.mutate()
+        }}
+        disabled={refreshImage.isPending}
+      >
+        <RefreshCw className="size-3.5" aria-hidden="true" />
+        {meal.image_url
+          ? refreshImage.isPending ? 'Trying…' : 'Try another photo'
+          : refreshImage.isPending ? 'Finding photo…' : 'Find a photo'}
+      </button>
+      <label tabIndex={0} onKeyDown={uploadLabelKeyDown} className={`${photoButton} cursor-pointer`}>
+        <ImagePlus className="size-3.5" aria-hidden="true" />
+        Upload photo
+        <input
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          className="hidden"
+          aria-label="Upload photo"
+          onChange={(event) => {
+            const file = event.target.files?.[0]
+            if (file) uploadImage.mutate(file)
+            event.target.value = ''
+          }}
+        />
+      </label>
+      {meal.image_url && (
+        <button
+          type="button"
+          aria-label="Remove photo"
+          className={photoButton}
+          onClick={() => removeImage.mutate()}
+          disabled={removeImage.isPending}
+        >
+          <X className="size-3.5" aria-hidden="true" />
+          Remove
+        </button>
+      )}
+    </>
+  )
+
   return (
     <div>
       <Link to={backTo} className="mb-4 inline-flex min-h-10 items-center gap-1.5 text-sm font-medium text-emerald-700 dark:text-emerald-400">
@@ -485,48 +535,72 @@ export function MealDetailPage() {
       </Link>
 
       <section className="card-raised" aria-label="Recipe overview">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="flex min-w-0 items-start gap-3">
-            {!meal.image_url && (
-              <span className={`inline-flex size-11 shrink-0 items-center justify-center rounded-full ${visual.badgeClass}`}>
-                <visual.Icon className="size-5" aria-hidden="true" />
-              </span>
+        <div className={isEditing ? undefined : 'grid gap-x-8 gap-y-4 md:grid-cols-[minmax(0,1fr)_320px] md:grid-rows-[auto_1fr]'}>
+          <div className="min-w-0">
+            <h1 className="min-w-0 font-editorial">{isEditing ? `Editing: ${meal.title}` : meal.title}</h1>
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              {totalTime && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-stone-100 px-2.5 py-1 text-xs font-medium tabular-meta text-stone-700 dark:bg-stone-700/60 dark:text-stone-300">
+                  <Clock className="size-3" aria-hidden="true" />
+                  {totalTime}
+                </span>
+              )}
+              {typeof meal.tags.effort_level === 'string' && (
+                <span className="rounded-full bg-stone-100 px-2.5 py-1 text-xs font-medium text-stone-700 dark:bg-stone-700/60 dark:text-stone-300">
+                  {titleCase(meal.tags.effort_level)}
+                </span>
+              )}
+              {statusPillLabel(meal.status) && (
+                <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${statusPillClass(meal.status)}`}>{statusPillLabel(meal.status)}</span>
+              )}
+              <SafetyBadge safety={meal.safety} />
+            </div>
+            {meal.source_url && (
+              <p className="muted mt-3 flex flex-wrap items-center gap-x-2 text-sm">
+                From {meal.source_url.replace(/^https?:\/\/(www\.)?/i, '').split('/')[0]}
+                <a href={meal.source_url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center gap-1.5 font-semibold text-emerald-700 hover:underline dark:text-emerald-400">
+                  <ExternalLink className="size-4" aria-hidden="true" />
+                  Open Original Recipe
+                </a>
+              </p>
             )}
-            <div className="min-w-0">
-              <h1 className="min-w-0 font-editorial">{isEditing ? `Editing: ${meal.title}` : meal.title}</h1>
-              <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                {totalTime && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-stone-100 px-2.5 py-1 text-xs font-medium tabular-meta text-stone-700 dark:bg-stone-700/60 dark:text-stone-300">
-                    <Clock className="size-3" aria-hidden="true" />
-                    {totalTime}
-                  </span>
-                )}
-                {typeof meal.tags.effort_level === 'string' && (
-                  <span className="rounded-full bg-stone-100 px-2.5 py-1 text-xs font-medium text-stone-700 dark:bg-stone-700/60 dark:text-stone-300">
-                    {titleCase(meal.tags.effort_level)}
-                  </span>
-                )}
-                {statusPillLabel(meal.status) && (
-                  <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${statusPillClass(meal.status)}`}>{statusPillLabel(meal.status)}</span>
-                )}
-                <SafetyBadge safety={meal.safety} />
-              </div>
-              {!isEditing && (
-                <button
-                  type="button"
-                  className="btn btn-secondary mt-3 min-h-10 px-3 text-sm"
-                  onClick={scrollToRecipe}
-                >
-                  Jump to Ingredients & Steps
-                </button>
+            {!isEditing && (
+              <button
+                type="button"
+                className="btn btn-secondary mt-3 min-h-10 px-3 text-sm"
+                onClick={scrollToRecipe}
+              >
+                Jump to Ingredients & Steps
+              </button>
+            )}
+          </div>
+          {!isEditing && (
+            <div className="min-w-0 md:col-start-2 md:row-span-2 md:row-start-1" data-testid={hasPhoto ? undefined : 'meal-photo-fallback'}>
+              <MealPhoto
+                key={photoKey}
+                mealId={meal.id}
+                tags={meal.tags}
+                variant="detail"
+                imageUrl={meal.image_url}
+                alt={meal.title}
+                imageSource={meal.image_source}
+                attributionUrl={meal.image_attribution_url}
+                attributionLabel={meal.image_attribution_label}
+                onImageError={() => setFailedPhotoKey(photoKey)}
+              />
+              {!hasPhoto && (
+                <>
+                  <p className="muted mt-2 text-sm">{photoFailed ? 'Photo unavailable' : 'No photo yet'}</p>
+                  <div className="mt-2 flex flex-wrap items-center gap-2">{photoControls}</div>
+                </>
               )}
             </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
+          )}
+          <div className={isEditing ? 'mt-4 flex flex-wrap items-center gap-2' : 'min-w-0 md:col-start-1 md:row-start-2'}>
             {isEditing ? (
               <button type="button" className="btn btn-secondary" onClick={() => setIsEditing(false)}>Cancel</button>
             ) : (
-              <>
+              <div className="flex flex-wrap items-center gap-2">
                 {meal.status === 'candidate' && (
                   <button
                     type="button"
@@ -538,144 +612,44 @@ export function MealDetailPage() {
                     {saveFavorite.isPending ? 'Saving…' : 'Save to Favorites'}
                   </button>
                 )}
-                <button type="button" className="btn btn-secondary" onClick={() => { setNotice(null); setConfirmDelete(false); setIsEditing(true) }}>
+                <button type="button" className={`btn ${meal.status === 'candidate' ? 'btn-secondary' : 'btn-primary'}`} onClick={() => { setNotice(null); setConfirmDelete(false); setIsEditing(true) }}>
                   <Pencil className="size-4" aria-hidden="true" />
                   Edit Meal
                 </button>
-                {confirmDelete ? (
-                  <span className="flex items-center gap-2">
-                    <span className="text-sm font-medium text-red-700 dark:text-red-300">Delete?</span>
-                    <button type="button" className="btn bg-red-600 text-white hover:bg-red-700" disabled={remove.isPending} onClick={() => remove.mutate()}>
-                      Confirm
-                    </button>
-                    <button type="button" className="btn btn-secondary" onClick={() => setConfirmDelete(false)}>
-                      Cancel
-                    </button>
-                  </span>
-                ) : (
-                  <button type="button" className="btn btn-secondary" onClick={() => setConfirmDelete(true)}>
-                    <Trash2 className="size-4" aria-hidden="true" />
-                    Delete
+              </div>
+            )}
+            <div className={isEditing ? undefined : 'mt-2 -ml-3 flex flex-wrap items-center gap-x-1'}>
+              {(meal.raw_input || meal.source_url) && (
+                <button type="button" className={`btn min-h-10 px-3 text-xs ${QUIET_BUTTON}`} disabled={enrich.isPending} onClick={() => enrich.mutate(false)}>
+                  Re-run AI Enrich
+                </button>
+              )}
+              {!isEditing && hasPhoto && photoControls}
+              {!isEditing && (confirmDelete ? (
+                <span className="flex items-center gap-2">
+                  <span className="text-sm font-medium text-red-700 dark:text-red-300">Delete?</span>
+                  <button type="button" className="btn bg-red-600 text-white hover:bg-red-700" disabled={remove.isPending} onClick={() => remove.mutate()}>
+                    Confirm
                   </button>
-                )}
-              </>
-            )}
-            {(meal.raw_input || meal.source_url) && (
-              <button type="button" className="btn btn-secondary" disabled={enrich.isPending} onClick={() => enrich.mutate(false)}>
-                Re-run AI Enrich
-              </button>
-            )}
+                  <button type="button" className="btn btn-secondary" onClick={() => setConfirmDelete(false)}>
+                    Cancel
+                  </button>
+                </span>
+              ) : (
+                <button type="button" className={`btn min-h-10 px-3 text-xs ${QUIET_BUTTON}`} onClick={() => setConfirmDelete(true)}>
+                  <Trash2 className="size-4" aria-hidden="true" />
+                  Delete
+                </button>
+              ))}
+            </div>
           </div>
         </div>
         {!isEditing && (
-          <div className="my-4">
-            {meal.image_url && !photoFailed ? (
-              <div className="relative">
-                <MealPhoto
-                  imageUrl={meal.image_url}
-                  alt={meal.title}
-                  className="h-full w-full object-cover"
-                  wrapperClassName="relative h-48 w-full overflow-hidden rounded-2xl sm:h-56"
-                  imageSource={meal.image_source}
-                  attributionUrl={meal.image_attribution_url}
-                  attributionLabel={meal.image_attribution_label}
-                  onImageError={() => setFailedPhotoKey(photoKey)}
-                />
-                <div className="absolute right-2 top-2 flex flex-wrap items-center justify-end gap-1.5">
-                  <button
-                    type="button"
-                    className="inline-flex items-center gap-1 rounded-full bg-black/50 px-2.5 py-1 text-xs font-medium text-white backdrop-blur-sm hover:bg-black/70 disabled:opacity-60"
-                    onClick={() => refreshImage.mutate()}
-                    disabled={refreshImage.isPending}
-                  >
-                    <RefreshCw className="size-3" aria-hidden="true" />
-                    {refreshImage.isPending ? 'Trying…' : 'Try another photo'}
-                  </button>
-                  <label tabIndex={0} onKeyDown={uploadLabelKeyDown} className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-black/50 px-2.5 py-1 text-xs font-medium text-white backdrop-blur-sm hover:bg-black/70">
-                    <ImagePlus className="size-3" aria-hidden="true" />
-                    Upload photo
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      className="hidden"
-                      aria-label="Upload photo"
-                      onChange={(event) => {
-                        const file = event.target.files?.[0]
-                        if (file) uploadImage.mutate(file)
-                        event.target.value = ''
-                      }}
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    aria-label="Remove photo"
-                    className="inline-flex items-center rounded-full bg-black/50 p-1.5 text-white backdrop-blur-sm hover:bg-black/70 disabled:opacity-60"
-                    onClick={() => removeImage.mutate()}
-                    disabled={removeImage.isPending}
-                  >
-                    <X className="size-3" aria-hidden="true" />
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div data-testid="meal-photo-fallback" className="flex min-h-48 flex-col rounded-2xl border border-dashed border-stone-300 bg-stone-50 p-4 sm:min-h-56 dark:border-stone-700 dark:bg-stone-950/40">
-                <div className="flex min-h-0 flex-1 flex-col items-center justify-center text-center">
-                  <Utensils className="size-8 text-stone-400 dark:text-stone-500" aria-hidden="true" />
-                  <p className="muted mt-2 text-sm">
-                    {photoFailed ? 'Photo unavailable' : 'No photo yet'}
-                  </p>
-                </div>
-                <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
-                  <button
-                    type="button"
-                    className="btn btn-secondary min-h-10 px-3 text-xs"
-                    onClick={() => {
-                      setFailedPhotoKey(null)
-                      refreshImage.mutate()
-                    }}
-                    disabled={refreshImage.isPending}
-                  >
-                    <RefreshCw className="size-3.5" aria-hidden="true" />
-                    {refreshImage.isPending
-                      ? photoFailed
-                        ? 'Trying…'
-                        : 'Finding photo…'
-                      : photoFailed
-                        ? 'Try another photo'
-                        : 'Find a photo'}
-                  </button>
-                  <label tabIndex={0} onKeyDown={uploadLabelKeyDown} className="btn btn-secondary min-h-10 cursor-pointer px-3 text-xs">
-                    <ImagePlus className="size-3.5" aria-hidden="true" />
-                    Upload photo
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      className="hidden"
-                      aria-label="Upload photo"
-                      onChange={(event) => {
-                        const file = event.target.files?.[0]
-                        if (file) uploadImage.mutate(file)
-                        event.target.value = ''
-                      }}
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    aria-label="Remove photo"
-                    className="btn btn-secondary min-h-10 px-3 text-xs"
-                    onClick={() => removeImage.mutate()}
-                    disabled={!meal.image_url || removeImage.isPending}
-                  >
-                    <X className="size-3.5" aria-hidden="true" />
-                    Remove
-                  </button>
-                </div>
-              </div>
-            )}
+          <>
             {refreshImage.error && <p role="alert" className="error-banner mt-2">{refreshImage.error.message}</p>}
             {uploadImage.error && <p role="alert" className="error-banner mt-2">{uploadImage.error.message}</p>}
             {removeImage.error && <p role="alert" className="error-banner mt-2">{removeImage.error.message}</p>}
-          </div>
+          </>
         )}
         {remove.error && <p role="alert" className="error-banner mt-3">{remove.error.message}</p>}
         {saveFavorite.error && <p role="alert" className="error-banner mt-3">{saveFavorite.error.message}</p>}
@@ -712,12 +686,6 @@ export function MealDetailPage() {
           >
             {meal.enrichment_notice}
           </p>
-        )}
-        {meal.source_url && (
-          <a href={meal.source_url} target="_blank" rel="noopener noreferrer" className="btn btn-primary mt-4">
-            <ExternalLink className="size-4" aria-hidden="true" />
-            Open Original Recipe
-          </a>
         )}
         {tags.length > 0 && (
           <div className="mt-4 flex flex-wrap gap-1.5">

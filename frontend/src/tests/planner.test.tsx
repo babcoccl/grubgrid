@@ -258,6 +258,8 @@ describe('weekly meal planner', () => {
     expect(screen.getByText('Brown seasoned taco beef in a skillet.')).toBeInTheDocument()
     expect(screen.queryByText(/Plain taco beef/)).not.toBeInTheDocument()
     const monday = screen.getByRole('article', { name: 'Monday dinner' })
+    expect(monday).toHaveClass('sg-reveal-up')
+    expect(screen.getByRole('article', { name: 'Tuesday dinner' })).toHaveClass('sg-reveal-up', 'motion-safe:[animation-delay:40ms]')
     await user.click(within(monday).getByRole('button', { name: 'Kid Fork' }))
     expect(screen.getByText(/Plain taco beef/)).toBeInTheDocument()
     await user.click(within(monday).getByRole('button', { name: 'Pre-Prep' }))
@@ -312,13 +314,86 @@ describe('weekly meal planner', () => {
       expect(monday).toHaveAttribute('id', 'tonight-slot-card')
       expect(monday).toHaveClass('ring-2', 'ring-emerald-600/35', 'scroll-mt-20')
       expect(within(monday).getByText('Tonight')).toHaveClass('bg-emerald-100', 'text-emerald-800')
-      const jump = screen.getByRole('button', { name: 'Tonight: Taco Night' })
-      expect(jump).toHaveClass('min-h-10')
+      const jump = screen.getByRole('button', { name: 'Jump to Tonight: Taco Night, 30 min' })
+      expect(jump).toHaveClass('surface-cream', 'min-h-24')
+      expect(within(jump).getByText('Taco Night')).toHaveClass('font-editorial')
+      expect(within(jump).getByTestId('meal-plate')).toBeInTheDocument()
       fireEvent.click(jump)
       expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' })
     } finally {
       window.HTMLElement.prototype.scrollIntoView = originalScrollIntoView
     }
+  })
+
+  it.each([
+    ['leftovers', 'Leftovers'],
+    ['eat_out', 'Eat Out'],
+    ['skip', 'Skip'],
+  ])('shows a compact Tonight note without artwork for %s', async (type, label) => {
+    const plan = makePlan()
+    // A stale meal on the slot must not bring artwork back.
+    plan.slots[1]!.slot_type = type
+    plan.slots[1]!.slot_date = householdTodayIso()
+    mockApi(baseRoutes(plan))
+    renderApp()
+
+    const note = await screen.findByRole('button', { name: `Jump to Tonight: ${label}` })
+    expect(note).not.toHaveClass('min-h-24')
+    expect(within(note).queryByTestId('meal-media')).not.toBeInTheDocument()
+    expect(within(screen.getByRole('article', { name: 'Monday dinner' })).queryByTestId('meal-media')).not.toBeInTheDocument()
+  })
+
+  it('jumps to Tonight instantly under reduced motion', async () => {
+    const originalScrollIntoView = window.HTMLElement.prototype.scrollIntoView
+    const scrollIntoView = vi.fn()
+    window.HTMLElement.prototype.scrollIntoView = scrollIntoView
+    const originalMatchMedia = window.matchMedia
+    window.matchMedia = ((query: string) => ({
+      ...originalMatchMedia(query),
+      matches: query === '(prefers-reduced-motion: reduce)',
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    })) as typeof window.matchMedia
+    try {
+      const plan = makePlan()
+      plan.slots[1]!.slot_date = householdTodayIso()
+      mockApi(baseRoutes(plan))
+      renderApp()
+      fireEvent.click(await screen.findByRole('button', { name: /^Jump to Tonight/ }))
+      expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'instant', block: 'start' })
+    } finally {
+      window.HTMLElement.prototype.scrollIntoView = originalScrollIntoView
+      window.matchMedia = originalMatchMedia
+    }
+  })
+
+  it('collapses two or more prep reminders to the next one behind an All N disclosure', async () => {
+    const user = userEvent.setup()
+    const plan = makePlan()
+    const reminder = (day: number, slotDate: string, note: string) => ({
+      slot_id: `slot-${day}`, day_of_week: day, slot_date: slotDate, meal_title: `Dinner ${day}`, note, schedule_label: null,
+    })
+    plan.pre_prep_reminders = [
+      reminder(3, '2999-01-02', 'Marinate the chicken.'),
+      reminder(1, '2000-01-01', 'Soak the beans.'),
+      reminder(2, '2999-01-01', 'Thaw the salmon.'),
+    ]
+    mockApi(baseRoutes(plan))
+    renderApp()
+
+    const toggle = await screen.findByRole('button', { name: 'All 3 prep notes' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByText('Thaw the salmon.')).toBeInTheDocument()
+    expect(screen.queryByText('Soak the beans.')).not.toBeInTheDocument()
+    expect(screen.queryByText('Marinate the chicken.')).not.toBeInTheDocument()
+    await user.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    const notes = within(screen.getByRole('region', { name: 'Pre-prep reminders' })).getAllByRole('listitem')
+    expect(notes.map((item) => item.textContent)).toEqual([
+      expect.stringContaining('Soak the beans.'),
+      expect.stringContaining('Thaw the salmon.'),
+      expect.stringContaining('Marinate the chicken.'),
+    ])
   })
 
   it('selects Tonight using the household timezone instead of the device date', async () => {
@@ -378,8 +453,15 @@ describe('weekly meal planner', () => {
     const monday = await screen.findByRole('article', { name: 'Monday dinner' })
     await user.click(within(monday).getByRole('button', { name: 'Add note' }))
     await user.type(within(monday).getByLabelText('Feedback note'), 'extra sauce')
-    await user.click(within(monday).getByRole('button', { name: 'Reroll' }))
+    expect(monday).not.toHaveClass('sg-reveal-up')
+    expect(within(monday).getByTestId('meal-media').parentElement).not.toHaveClass('sg-reveal-up')
+    const rerollButton = within(monday).getByRole('button', { name: 'Reroll' })
+    await user.click(rerollButton)
     expect(await screen.findByText('Rerolled Salmon')).toBeInTheDocument()
+    expect(screen.getByRole('article', { name: 'Monday dinner' })).toBe(monday)
+    expect(rerollButton).toHaveFocus()
+    expect(monday).not.toHaveClass('sg-reveal-up')
+    expect(within(monday).getByTestId('meal-media').parentElement).toHaveClass('sg-reveal-up')
     expect(within(monday).queryByLabelText('Feedback note')).not.toBeInTheDocument()
     expect(within(monday).getByText('Preparing recipe details…')).toBeInTheDocument()
     const rerollCall = calls.find((call) => call.route === 'POST /api/v1/meal-plans/plan-1/slots/slot-1/reroll')
@@ -495,6 +577,7 @@ describe('weekly meal planner', () => {
     await user.click(within(monday).getByRole('menuitem', { name: 'Pick a saved meal…' }))
     await user.selectOptions(within(monday).getByLabelText('Pick a saved meal for Monday'), 'meal-pasta')
     expect(await screen.findByRole('link', { name: 'Pasta Night' })).toBeInTheDocument()
+    expect(within(monday).getByRole('button', { name: 'More reroll options for Monday' })).toHaveFocus()
 
     await waitFor(() =>
       expect(within(screen.getByRole('article', { name: 'Monday dinner' })).queryByLabelText('Kid Fork note')).not.toBeInTheDocument(),
@@ -713,8 +796,8 @@ describe('weekly meal planner', () => {
     expect(within(monday).getByRole('button', { name: 'Reroll' })).toBeInTheDocument()
     expect(within(monday).queryByRole('button', { name: 'Edit Night' })).not.toBeInTheDocument()
     expect(within(monday).getByLabelText('Meal feedback')).toBeInTheDocument()
-    const shoppingLink = screen.getByRole('link', { name: 'View Shopping List' })
-    expect(shoppingLink).toHaveClass('btn-primary')
+    const shoppingLink = within(screen.getByRole('navigation', { name: 'Quick links' })).getByRole('link', { name: 'Shopping List' })
+    expect(shoppingLink).toHaveAttribute('href', `/shopping?week_start=${weekStart}`)
     expect(screen.getByRole('button', { name: 'Regenerate Week' })).toHaveClass('btn-secondary')
     expect(screen.queryByRole('button', { name: 'Lock Plan' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Unlock to Edit' })).not.toBeInTheDocument()
