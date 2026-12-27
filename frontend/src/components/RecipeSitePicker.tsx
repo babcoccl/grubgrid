@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Check, ChevronDown, Plus, X } from 'lucide-react'
-import { useState } from 'react'
+import { useId, useState } from 'react'
 
 import { api, errorMessage, type Schemas } from '../api/client'
 import { chipClass, normalizeRootDomain, toggleValue, unique } from './onboarding/wizardUtils'
@@ -44,6 +44,7 @@ export function RecipeSitePicker({
   const settings = mode === 'settings'
   const [filter, setFilter] = useState(settings ? 'recommended' : 'all')
   const [browsing, setBrowsing] = useState(Boolean(customInput))
+  const browseButtonId = useId()
   const catalogQuery = useQuery({
     queryKey: ['recipe-site-catalog'],
     queryFn: async () => {
@@ -57,11 +58,12 @@ export function RecipeSitePicker({
   const catalog = catalogQuery.data ?? []
   const byDomain = new Map(catalog.map((site) => [site.domain, site]))
   const ranked = rankRecommendedSites(catalog, recommendedCuisines, recommendedVibes)
-  const selectedCards = selectedSites.flatMap((domain) => byDomain.get(domain) ?? [])
-  const recommended = settings
-    ? ranked.slice(0, RECOMMENDED_COUNT)
-    : [...selectedCards, ...ranked.filter((site) => !selectedSites.includes(site.domain))]
-        .slice(0, Math.max(RECOMMENDED_COUNT, selectedCards.length))
+  const recommendedFor = (selected: string[]) => {
+    if (settings) return ranked.slice(0, RECOMMENDED_COUNT)
+    const pinned = selected.flatMap((domain) => byDomain.get(domain) ?? [])
+    return [...pinned, ...ranked.filter((site) => !selected.includes(site.domain))].slice(0, Math.max(RECOMMENDED_COUNT, pinned.length))
+  }
+  const recommended = recommendedFor(selectedSites)
   const visible = filter === 'recommended' ? recommended : catalog.filter((site) => filter === 'all' || site.category === filter)
   const filters: [string, string][] = [
     ...(settings ? [['recommended', 'Recommended'] as [string, string]] : []),
@@ -72,7 +74,14 @@ export function RecipeSitePicker({
   const pills = settings ? selectedSites : catalogQuery.isPending ? [] : selectedSites.filter((domain) => !byDomain.has(domain))
   const full = selectedSites.length >= MAX_SITES
 
-  const cards = (label: string, sites: RecipeSite[]) => (
+  const toggleRecommended = (domain: string) => {
+    const next = toggleValue(selectedSites, domain)
+    // An unpicked card can drop out of the matches; keep keyboard focus in the picker.
+    if (!recommendedFor(next).some((site) => site.domain === domain)) document.getElementById(browseButtonId)?.focus()
+    onChange(next)
+  }
+
+  const cards = (label: string, sites: RecipeSite[], onToggle = (domain: string) => onChange(toggleValue(selectedSites, domain))) => (
     <div role="group" aria-label={label} className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
       {sites.map((site) => {
         const selected = selectedSites.includes(site.domain)
@@ -82,7 +91,7 @@ export function RecipeSitePicker({
             type="button"
             aria-pressed={selected}
             disabled={full && !selected}
-            onClick={() => onChange(toggleValue(selectedSites, site.domain))}
+            onClick={() => onToggle(site.domain)}
             className={`flex min-h-14 min-w-0 cursor-pointer items-start gap-2 rounded-2xl border p-3 text-left transition-colors focus-visible:ring-2 focus-visible:ring-emerald-600/40 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60 ${
               selected
                 ? 'border-emerald-600 bg-emerald-50 ring-1 ring-emerald-600 dark:border-emerald-500 dark:bg-emerald-950/50 dark:ring-emerald-500'
@@ -154,9 +163,9 @@ export function RecipeSitePicker({
         </>
       ) : (
         <>
-          {cards('Recommended food blogs', recommended)}
+          {cards('Recommended food blogs', recommended, toggleRecommended)}
           <div>
-            <button type="button" className="btn btn-secondary min-h-11 max-w-full text-left" aria-expanded={browsing} onClick={() => setBrowsing((open) => !open)}>
+            <button id={browseButtonId} type="button" className="btn btn-secondary min-h-11 max-w-full text-left" aria-expanded={browsing} onClick={() => setBrowsing((open) => !open)}>
               {catalog.length > 0 ? `Browse all ${catalog.length} blogs by theme` : 'Add a food blog'}
               <ChevronDown className={`size-4 shrink-0 transition-transform ${browsing ? 'rotate-180' : ''}`} aria-hidden="true" />
             </button>

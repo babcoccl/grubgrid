@@ -870,13 +870,20 @@ describe('onboarding flow', () => {
     expect(names()).toHaveLength(6)
     expect(within(recommended).getByRole('button', { name: /Skinnytaste/, pressed: true })).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'Browse all 8 blogs by theme' }))
+    // Unpicking it removes the card, so focus moves to the next control instead of being lost.
+    within(recommended).getByRole('button', { name: /Skinnytaste/ }).focus()
+    await user.keyboard('{Enter}')
+    expect(within(recommended).queryByRole('button', { name: /Skinnytaste/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Browse all 8 blogs by theme' })).toHaveFocus()
+    await user.keyboard('{Enter}')
     const all = screen.getByRole('group', { name: 'All food blogs' })
     expect(within(all).getAllByRole('button')).toHaveLength(8)
     for (const [theme, count] of [['Quick & Easy', 2], ['Healthy & Whole-Food', 1], ['Kid-Friendly & Budget', 1], ['Comfort & Chef-Tested', 2], ['Mediterranean, Latin & Indian', 1], ['Asian & Pacific', 1]] as const) {
       await user.click(screen.getByRole('button', { name: theme }))
       expect(within(all).getAllByRole('button')).toHaveLength(count)
     }
+    await user.click(screen.getByRole('button', { name: 'All' }))
+    await user.click(within(all).getByRole('button', { name: /Skinnytaste/ }))
     await user.click(within(all).getByRole('button', { name: /The Woks of Life/ }))
     await user.type(screen.getByLabelText('Add food blog domain'), 'https://www.grandmas.example.com/pie{enter}')
     await user.click(screen.getByRole('button', { name: 'Remove grandmas.example.com' }))
