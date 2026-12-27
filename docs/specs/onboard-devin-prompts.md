@@ -12,6 +12,7 @@
 | **4** | `ONBOARD-4` | `docs/specs/onboard-4-onboarding-v2-wizard-and-launch-screen.md` | `feat/onboard-4-onboarding-v2-wizard-and-launch` | **Lite** | *None* |
 | **5** | `ONBOARD-5` | `docs/specs/onboard-5-onboarding-ux-polish.md` | `feat/onboard-5-onboarding-ux-polish` | **Lite** | *None* |
 | **6** | `ONBOARD-6` | `docs/specs/onboard-6-conversational-interview-wizard.md` | `feat/onboard-6-conversational-interview-wizard` | **Claude Opus 5.6** | *None* |
+| **7** | `ONBOARD-7` | `docs/specs/onboard-7-curated-food-blog-directory.md` | `feat/onboard-7-curated-food-blog-directory` | **Claude Opus 5.6** | *None* |
 
 ---
 
@@ -281,4 +282,54 @@ Inspect `git diff main...HEAD` line by line and verify:
 1. Push branch `feat/onboard-6-conversational-interview-wizard` and open a Pull Request targeting `main`.
 2. **DO NOT merge the Pull Request into `main`.** Leave it open for human review and approval.
 3. Include in the PR description: concise walkthrough of the 5-step interview redesign, Step 3 Tier 1/Tier 2 backend field mapping, updated tests, and quality gate + E2E results.
+```
+
+---
+
+## Prompt 7 — Launch `ONBOARD-7` (Curated 25-Blog Food Directory with Descriptions in Onboarding & Settings — Claude Opus 5.6)
+
+```markdown
+Repository: babcoccl/grubgrid
+Spec ID: ONBOARD-7
+Model: Claude Opus 5.6
+Skills to use when appropriate: caveman, caveman-compress, rtk, ponytail
+
+## Task
+Implement Spec ID `ONBOARD-7` defined in:
+- Spec: `docs/specs/onboard-7-curated-food-blog-directory.md`
+
+Before writing any code, read:
+1. `AGENTS.md` (repository guardrails, OpenAPI typegen requirement, and required quality gates)
+2. `docs/specs/onboard-7-curated-food-blog-directory.md` (authoritative 25-blog catalog, smart recommendation rules, and Onboarding + Settings placement)
+3. `backend/app/households/presets.py`, `backend/app/households/router.py`, `frontend/src/components/onboarding/FavoriteMealsStep.tsx`, and `frontend/src/pages/SettingsPage.tsx`
+
+## Strict Execution & Delivery Rules
+1. Start from the latest `main` branch and create a new branch named:
+   `feat/onboard-7-curated-food-blog-directory`
+2. NEVER commit or push directly to `main`.
+3. **Zero DB migrations, zero LLM prompt edits, 100% offline (no GPU Outpost needed).**
+4. Implement all pieces cleanly:
+   - **Backend Catalog (`backend/app/households/`):** Add `RecipeSitePresetOut` (`schemas.py`), all 25 curated blogs across 6 themes in `RECIPE_SITE_CATALOG` (`presets.py`, keeping all 6 prior blogs including `sallysbakingaddiction.com` plus 19 dinner-focused blogs with 1-sentence descriptions + vibe/cuisine tags), and `GET /api/v1/households/recipe-sites` (`router.py`).
+   - **OpenAPI Sync:** Regenerate `frontend/src/api/openapi.json` (if tracked) and run `npm run gen:api-types` so frontend types stay 100% in sync with backend Pydantic schemas.
+   - **Shared `<RecipeSitePicker />` (`frontend/src/components/RecipeSitePicker.tsx`):** Crisp selectable blog cards (Name, quiet domain, theme pill, checkmark, 1-sentence description), smart recommendation ranking matched to household vibes & cuisines, category filter pills (`Quick & Easy`, `Healthy & Whole-Food`, `Kid-Friendly & Budget`, `Comfort & Chef-Tested`, `Asian & Pacific`, `Mediterranean, Latin & Indian`), and custom domain input.
+   - **Onboarding Step 3 (`FavoriteMealsStep.tsx`):** Render `Food blogs for inspiration (optional)` **directly visible right below Tier 2 (Cuisines)** showing 6 smart-matched cards + `Browse all 25 blogs by theme` expandable directory, keeping Recipe URLs / Standbys / Manual Favorite Meals tucked in the collapsed specific-recipes disclosure.
+   - **Settings (`SettingsPage.tsx`):** Upgrade `Favorite Food Blogs` to use `<RecipeSitePicker mode="settings" />` (defaulting to a concise Recommended view with 1-tap category filters to browse all 25, preserving `Favorite food blog domain` + `Add Blog`, and wired cleanly into `UX6-E` dirty tracking).
+5. Update `frontend/src/tests/onboarding_and_staples.test.tsx`, `frontend/e2e/01-onboarding-and-auth.spec.ts`, and add backend pytest coverage for `/api/v1/households/recipe-sites`.
+6. Run EVERY quality gate in `AGENTS.md`:
+   - `backend/`: `ruff check .`, `ruff format --check .`, `mypy app`, `pytest -q`
+   - `frontend/`: `npm run gen:api-types`, `npm run lint`, `npm run typecheck`, `npm run test`, `npm run build`
+   - Offline Playwright E2E: `scripts/run_e2e.sh`
+
+## Mandatory Self-Review Before Opening PR
+Inspect `git diff main...HEAD` line by line and verify:
+- [ ] Zero Alembic migrations; zero LLM prompt/schema edits; zero hardcoded secrets or personal data.
+- [ ] `GET /api/v1/households/recipe-sites` returns all 25 unique blogs across all 6 categories with clear 1-sentence descriptions, and OpenAPI TypeScript types are regenerated cleanly.
+- [ ] On Onboarding Step 3, 6 smart-matched descriptive blog cards appear directly below Cuisines (updating dynamically as Vibe/Cuisines are toggled, keeping selected blogs visible) with `Browse all 25 blogs by theme` right underneath.
+- [ ] Settings → `Favorite Food Blogs` renders the same descriptive card browser with category filters, dirty-state tracking, and custom domain entry.
+- [ ] All backend, frontend, and offline Playwright E2E tests pass 100% green on desktop and mobile (`375px` & `390px`, Light & Dark, zero horizontal overflow).
+
+## Pull Request Output
+1. Push branch `feat/onboard-7-curated-food-blog-directory` and open a Pull Request targeting `main`.
+2. **DO NOT merge the Pull Request into `main`.** Leave it open for human review and approval.
+3. Include in the PR description: summary of the 25-blog catalog, Onboarding Step 3 & Settings integration, new tests, and quality gate + E2E results.
 ```
