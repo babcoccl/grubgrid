@@ -455,7 +455,7 @@ describe('weekly meal planner', () => {
     expect(within(monday).getByRole('menuitem', { name: 'Pick a saved meal…' })).toBeInTheDocument()
     expect(within(monday).getByRole('menuitem', { name: 'Switch to Leftovers' })).toBeInTheDocument()
     expect(within(monday).getByRole('menuitem', { name: 'Switch to Eat Out' })).toBeInTheDocument()
-    expect(within(monday).getByRole('menuitem', { name: 'Skip night' })).toBeInTheDocument()
+    expect(within(monday).getByRole('menuitem', { name: 'Skip this night' })).toBeInTheDocument()
   })
 
   it('uses instant any-mode reroll from the split button primary action', async () => {
@@ -707,6 +707,8 @@ describe('weekly meal planner', () => {
     renderApp()
 
     const skippedSunday = await screen.findByRole('article', { name: 'Sunday dinner' })
+    await user.click(within(skippedSunday).getByRole('button', { name: 'More reroll options for Sunday' }))
+    await user.click(within(skippedSunday).getByRole('menuitem', { name: 'Pick a saved meal…' }))
     await user.selectOptions(within(skippedSunday).getByLabelText('Pick a saved meal for Sunday'), 'meal-pasta')
 
     expect(await screen.findByRole('link', { name: 'Pasta Night' })).toBeInTheDocument()
@@ -886,8 +888,83 @@ describe('weekly meal planner', () => {
     const sunday = screen.getByRole('article', { name: 'Sunday dinner' })
     expect(within(sunday).getByText('Unplanned / Skip')).toBeInTheDocument()
     expect(within(sunday).queryByRole('button', { name: 'Edit Night' })).not.toBeInTheDocument()
-    expect(within(sunday).getByLabelText('Pick a saved meal for Sunday')).toBeInTheDocument()
-    expect(within(sunday).getByLabelText('Dinner type for Sunday')).toHaveValue('skip')
+    expect(within(sunday).getByRole('button', { name: 'Plan dinner for Sunday' })).toHaveClass('min-h-11')
+    expect(within(sunday).getByRole('button', { name: 'More reroll options for Sunday' })).toBeInTheDocument()
+  })
+
+  it('skips a planned dinner visibly and Undo restores the exact previous meal', async () => {
+    const user = userEvent.setup()
+    const currentPlan = makePlan()
+    const calls = mockApi({
+      ...baseRoutes(currentPlan),
+      'PATCH /api/v1/meal-plans/plan-1/slots/slot-1': (body) => {
+        const patch = body as Schemas['SlotUpdateRequest']
+        const target = currentPlan.slots[1]!
+        if (patch.slot_type === 'skip') {
+          target.slot_type = 'skip'
+          target.meal = null
+          target.meal_id = null
+          target.matched_deals = []
+        }
+        if (patch.meal_id) {
+          target.slot_type = 'planned_meal'
+          target.meal_id = patch.meal_id
+          target.meal = plannerMeal(patch.meal_id, 'Taco Night', 'active')
+        }
+        return { status: 200, body: target }
+      },
+    })
+    renderApp()
+
+    const monday = await screen.findByRole('article', { name: 'Monday dinner' })
+    const skipButton = within(monday).getByRole('button', { name: 'Skip Monday dinner' })
+    expect(skipButton).toHaveClass('min-h-11', 'min-w-11')
+    await user.click(skipButton)
+
+    expect(await screen.findByText('Skipped Monday dinner.')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Taco Night' })).not.toBeInTheDocument()
+    expect(calls).toContainEqual(
+      expect.objectContaining({
+        route: 'PATCH /api/v1/meal-plans/plan-1/slots/slot-1',
+        body: { slot_type: 'skip' },
+      }),
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(await screen.findByRole('link', { name: 'Taco Night' })).toBeInTheDocument()
+    expect(calls).toContainEqual(
+      expect.objectContaining({
+        route: 'PATCH /api/v1/meal-plans/plan-1/slots/slot-1',
+        body: { slot_type: 'planned_meal', meal_id: 'meal-tacos' },
+      }),
+    )
+  })
+
+  it('plans a skipped night in one tap with any-mode reroll', async () => {
+    const user = userEvent.setup()
+    const currentPlan = makePlan()
+    const calls = mockApi({
+      ...baseRoutes(currentPlan),
+      'POST /api/v1/meal-plans/plan-1/slots/slot-0/reroll': () => {
+        const target = currentPlan.slots[0]!
+        target.slot_type = 'planned_meal'
+        target.meal_id = 'meal-pasta'
+        target.meal = plannerMeal('meal-pasta', 'Pasta Night', 'active')
+        return { status: 200, body: target }
+      },
+    })
+    renderApp()
+
+    const sunday = await screen.findByRole('article', { name: 'Sunday dinner' })
+    await user.click(within(sunday).getByRole('button', { name: 'Plan dinner for Sunday' }))
+
+    expect(await screen.findByRole('link', { name: 'Pasta Night' })).toBeInTheDocument()
+    expect(calls).toContainEqual(
+      expect.objectContaining({
+        route: 'POST /api/v1/meal-plans/plan-1/slots/slot-0/reroll',
+        body: { mode: 'any' },
+      }),
+    )
   })
 
   it('keeps every non-completed plan directly editable without lock or draft ceremony', async () => {

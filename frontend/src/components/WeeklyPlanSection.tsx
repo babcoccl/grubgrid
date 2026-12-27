@@ -10,10 +10,12 @@ import {
   CookingPot,
   Heart,
   Pencil,
+  Plus,
   RefreshCw,
   ShoppingCart,
   Sun,
   Tag,
+  Trash2,
 } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
 import { Link } from 'react-router'
@@ -258,7 +260,7 @@ type NightAction = 'pick_saved' | SlotType
 const NIGHT_ACTIONS: { action: Exclude<NightAction, 'pick_saved'>; label: string }[] = [
   { action: 'leftovers', label: 'Switch to Leftovers' },
   { action: 'eat_out', label: 'Switch to Eat Out' },
-  { action: 'skip', label: 'Skip night' },
+  { action: 'skip', label: 'Skip this night' },
 ]
 
 const MOBILE_QUERY = '(width < 768px)'
@@ -1166,6 +1168,7 @@ function DinnerSlotCard({
   revealClass = '',
   onPatch,
   onReroll,
+  onSkip,
   onFeedbackSaved,
 }: {
   plan: Plan
@@ -1178,6 +1181,7 @@ function DinnerSlotCard({
   revealClass?: string
   onPatch: (slot: Slot, body: Schemas['SlotUpdateRequest']) => void
   onReroll: (slot: Slot, mode: RerollMode) => void
+  onSkip: (slot: Slot) => void
   onFeedbackSaved: () => void
 }) {
   const { session } = useAuth()
@@ -1454,9 +1458,21 @@ function DinnerSlotCard({
 
       {(isEditable || (planned && meal?.status === 'candidate')) && (
         <div className="pt-4">
-          {planned || mobile ? (
+          {planned || mobile || slot.slot_type === 'skip' ? (
             <>
               <div className="flex flex-wrap items-center gap-2">
+                {isEditable && slot.slot_type === 'skip' && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary min-h-11 px-2.5 py-1.5"
+                    aria-label={`Plan dinner for ${dayName}`}
+                    disabled={disabled}
+                    onClick={() => onReroll(slot, 'any')}
+                  >
+                    <Plus className="size-4" aria-hidden="true" />
+                    Plan dinner
+                  </button>
+                )}
                 {isEditable && (
                   <RerollSplitButton
                     dayName={dayName}
@@ -1470,6 +1486,18 @@ function DinnerSlotCard({
                     onReroll={(mode) => onReroll(slot, mode)}
                     onNightAction={handleNightAction}
                   />
+                )}
+                {isEditable && planned && meal && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary min-h-11 min-w-11 px-2.5 text-stone-500 hover:border-red-300 hover:bg-red-50 hover:text-red-700 dark:text-stone-400 dark:hover:border-red-900 dark:hover:bg-red-950/50 dark:hover:text-red-300"
+                    aria-label={`Skip ${dayName} dinner`}
+                    title="Skip this night"
+                    disabled={disabled}
+                    onClick={() => onSkip(slot)}
+                  >
+                    <Trash2 className="size-4" aria-hidden="true" />
+                  </button>
                 )}
               </div>
               {saveFavorite.error && <p role="alert" className="error-banner mt-2">{saveFavorite.error.message}</p>}
@@ -1556,6 +1584,7 @@ export function WeeklyPlanSection({
   const handleDinnerDraftValidChange = useCallback((valid: boolean) => setDinnerDraftValid(valid), [])
   const [trackingGeneration, setTrackingGeneration] = useState(false)
   const [regenerateConfirmOpen, setRegenerateConfirmOpen] = useState(false)
+  const [skipUndo, setSkipUndo] = useState<{ slotId: string; mealId: string; dayName: string } | null>(null)
   const generationProgressRef = useRef<HTMLHeadingElement>(null)
   const generationProgressWasVisible = useRef(false)
 
@@ -1582,6 +1611,7 @@ export function WeeklyPlanSection({
   const navigateWeeks = (weeks: number) => {
     setTrackingGeneration(false)
     setRegenerateConfirmOpen(false)
+    setSkipUndo(null)
     const defaultCount = session?.household.default_dinners_per_week ?? 5
     setDinnerCount(defaultCount)
     setNewMealRatio(session?.household.default_new_meal_ratio ?? 0.35)
@@ -1664,6 +1694,7 @@ export function WeeklyPlanSection({
   const triggerGenerate = () => {
     if (plannedDays.length === 0 || !dinnerDraftValid) return
     setRegenerateConfirmOpen(false)
+    setSkipUndo(null)
     setTrackingGeneration(true)
     generate.mutate()
   }
@@ -1703,6 +1734,43 @@ export function WeeklyPlanSection({
   const healthFocusLabels = { flexible: 'Flexible', balanced: 'Balanced', healthy: 'Healthy' } as const
   const defaultHealthFocus = session?.household.health_focus ?? 'balanced'
   const showHealthFocusSummary = healthFocus !== defaultHealthFocus || healthFocus === 'healthy'
+
+  useEffect(() => {
+    if (!skipUndo) return
+    const timeout = window.setTimeout(() => setSkipUndo(null), 8000)
+    return () => window.clearTimeout(timeout)
+  }, [skipUndo])
+
+  const patchSlotFromCard = (target: Slot, body: Schemas['SlotUpdateRequest']) => {
+    setTrackingGeneration(false)
+    setSkipUndo(null)
+    patchSlot.mutate({ slot: target, body })
+  }
+
+  const rerollSlotFromCard = (target: Slot, mode: RerollMode) => {
+    setTrackingGeneration(false)
+    setSkipUndo(null)
+    reroll.mutate({ slot: target, mode })
+  }
+
+  const skipDinner = (slot: Slot) => {
+    if (!slot.meal_id) return
+    setTrackingGeneration(false)
+    setSkipUndo({ slotId: slot.id, mealId: slot.meal_id, dayName: slotDateParts(slot).dayName })
+    patchSlot.mutate({ slot, body: { slot_type: 'skip' } })
+  }
+
+  const undoSkippedDinner = () => {
+    if (!skipUndo || !plan) return
+    const target = plan.slots.find((slot) => slot.id === skipUndo.slotId)
+    if (!target) return
+    setSkipUndo(null)
+    setTrackingGeneration(false)
+    patchSlot.mutate({
+      slot: target,
+      body: { slot_type: 'planned_meal', meal_id: skipUndo.mealId },
+    })
+  }
 
   const updateDinnerCount = (count: number) => {
     const clamped = Math.max(1, Math.min(7, count))
@@ -1976,8 +2044,9 @@ export function WeeklyPlanSection({
                 rerolling={reroll.isPending && reroll.variables?.slot.id === slot.id}
                 isTonight={tonightSlot?.id === slot.id}
                 revealClass={justGenerated ? GENERATED_REVEAL[index] : undefined}
-                onPatch={(target, body) => { setTrackingGeneration(false); patchSlot.mutate({ slot: target, body }) }}
-                onReroll={(target, mode) => { setTrackingGeneration(false); reroll.mutate({ slot: target, mode }) }}
+                onPatch={patchSlotFromCard}
+                onReroll={rerollSlotFromCard}
+                onSkip={skipDinner}
                 onFeedbackSaved={() => void invalidatePlan()}
               />
             ))}
@@ -1996,8 +2065,9 @@ export function WeeklyPlanSection({
                     disabled={busy}
                     rerolling={reroll.isPending && reroll.variables?.slot.id === slot.id}
                     isTonight={tonightSlot?.id === slot.id}
-                    onPatch={(target, body) => { setTrackingGeneration(false); patchSlot.mutate({ slot: target, body }) }}
-                    onReroll={(target, mode) => { setTrackingGeneration(false); reroll.mutate({ slot: target, mode }) }}
+                    onPatch={patchSlotFromCard}
+                    onReroll={rerollSlotFromCard}
+                    onSkip={skipDinner}
                     onFeedbackSaved={() => void invalidatePlan()}
                   />
                 ))}
@@ -2026,6 +2096,31 @@ export function WeeklyPlanSection({
             />
           </div>
         )
+      )}
+      {skipUndo && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="surface-floating fixed inset-x-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-40 flex flex-wrap items-center gap-2 rounded-2xl border border-stone-200 p-3 text-sm shadow-xl md:left-auto md:right-6 md:bottom-6 md:w-96 dark:border-stone-700"
+        >
+          <p className="min-w-0 flex-1 [overflow-wrap:anywhere]">Skipped {skipUndo.dayName} dinner.</p>
+          <button
+            type="button"
+            className="btn btn-primary min-h-10 px-3 py-1.5 font-semibold"
+            disabled={patchSlot.isPending}
+            onClick={undoSkippedDinner}
+          >
+            Undo
+          </button>
+          <button
+            type="button"
+            aria-label="Dismiss undo message"
+            className="btn min-h-10 px-2.5 py-1.5 text-stone-600 hover:bg-stone-100 hover:text-stone-900 dark:text-stone-300 dark:hover:bg-stone-800 dark:hover:text-white"
+            onClick={() => setSkipUndo(null)}
+          >
+            ×
+          </button>
+        </div>
       )}
     </section>
   )
