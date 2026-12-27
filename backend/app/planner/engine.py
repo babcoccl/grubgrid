@@ -927,6 +927,13 @@ def _weekly_search_theme(context: PlannerContext, rng: random.Random) -> str | N
     themes = _safe_search_themes(context, context.profile.llm_brief.search_query_themes)
     if not themes:
         return None
+    # Disjoint rotations keep back-to-back weeks distinct even when the
+    # household's recent meals change which themes are still fresh.
+    week = context.week_start_date.toordinal() // 7
+    if not context.regenerating:
+        themes = list(dict.fromkeys(themes))[week % 2 :: 2]
+        if not themes:
+            return None
     avoid = _avoidance(context.avoid_entries, context)
     recent_tokens = [_meal_similarity_signature(title).core_tokens for title in avoid.titles]
     fresh = []
@@ -937,17 +944,10 @@ def _weekly_search_theme(context: PlannerContext, rng: random.Random) -> str | N
         if any(len(signature.core_tokens & tokens) >= 2 for tokens in recent_tokens):
             continue
         fresh.append(theme)
-    # Index the original list. Re-indexing a shrinking pool can select the same
-    # theme several weeks in a row as new dinners enter the history.
-    week = context.week_start_date.toordinal() // 7
+    candidates = fresh or themes
     if context.regenerating:
-        return rng.choice(fresh or themes)
-    scheduled = themes[week % len(themes)]
-    if not fresh or scheduled in fresh:
-        return scheduled
-    neighbors = {themes[(week + delta) % len(themes)] for delta in (-1, 1)}
-    alternatives = [item for item in fresh if item not in neighbors] or fresh
-    return alternatives[week % len(alternatives)]
+        return rng.choice(candidates)
+    return candidates[(week // 2) % len(candidates)]
 
 
 def _rich_search_queries(

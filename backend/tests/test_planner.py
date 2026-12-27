@@ -3338,6 +3338,20 @@ def test_six_week_rotation_scopes_all_sites_and_varies_q2() -> None:
     assert len(set(themes)) == 3
     assert "carnitas" not in " ".join(themes)
 
+    # Two consecutive stale themes used to fall back to the same third theme.
+    context.profile.llm_brief.search_query_themes = [
+        "pork carnitas",
+        "teriyaki chicken",
+        "baked fish",
+        "lamb stew",
+    ]
+    context.avoid_entries = [(None, "Pork Carnitas", None), (None, "Teriyaki Beef", None)]
+    for _ in range(6):
+        query = _rich_search_queries(context, 5, None, rng)[1]
+        expected = ("baked fish", "lamb stew")[(context.week_start_date.toordinal() // 7) % 2]
+        assert expected in query
+        context.week_start_date += timedelta(weeks=1)
+
 
 async def test_failed_coverage_retry_keeps_valid_dinners_for_repair() -> None:
     monday = _slot(1, new_meal=_new_meal("Pork Tenderloin"))
