@@ -4,7 +4,7 @@ import re
 FLAVORS = {
     "honey_garlic": "honey (?:soy )?garlic|garlic honey|sweet garlic",
     "garlic_butter": "garlic butter|butter garlic",
-    "creamy_tuscan": "creamy tuscan|tuscan cream|marry me",
+    "creamy_tuscan": "creamy (?:garlic )?tuscan|tuscan cream|marry me",
     "lemon_herb": "lemon herbs?|herb lemon|lemon (?:dill|rosemary|thyme)",
     "lemon_garlic": "lemon garlic|garlic lemon",
     "teriyaki": "teriyaki",

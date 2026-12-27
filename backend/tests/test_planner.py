@@ -3112,6 +3112,7 @@ async def test_six_nearest_plans_preserve_summary_flavors_and_tenant_scope() -> 
         ("Honey Garlic Pork Chops", "Honey Garlic Chicken Skillet"),
         ("Sweet Garlic Salmon", "Honey Soy Garlic Beef"),
         ("Creamy Tuscan Chicken", "Creamy Tuscan Salmon"),
+        ("Creamy Garlic Tuscan Sausage Skillet", "Creamy Tuscan White Pasta"),
         ("Marry Me Chickpeas", "Creamy Tuscan Cod"),
         ("Chicken Fajitas", "Beef Fajitas"),
         ("Chickpea Coconut Curry", "Chickpea and Spinach Coconut Curry"),
