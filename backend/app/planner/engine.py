@@ -3179,7 +3179,7 @@ async def _generate_plan_impl(
         await _recent_plan_avoid_entries(db, ctx, week) if data.avoid_current_plan else []
     )
     ring_entries = _regeneration_ring_entries(ctx.household_id) if data.avoid_current_plan else []
-    avoid_entries = _merge_avoid_entries(current_entries, recent_entries, ring_entries)
+    avoid_entries = _merge_avoid_entries(current_entries, ring_entries, recent_entries)
     current_meal_ids = {
         prior_id for entry in avoid_entries if (prior_id := _planned_meal(entry).meal_id)
     }
