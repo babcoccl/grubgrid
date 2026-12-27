@@ -649,7 +649,10 @@ async def _valid_slot_deal_ids(
     )
     slot_date = plan.week_start_date + timedelta(days=slot.day_of_week)
     valid_ids = {
-        deal.id for deal in deals if deal.valid_through is None or deal.valid_through >= slot_date
+        deal.id
+        for deal in deals
+        if deal.week_start_date == plan.week_start_date
+        and (deal.valid_through is None or deal.valid_through >= slot_date)
     }
     return [str(deal_id) for deal_id in unique_ids if deal_id in valid_ids]
 
