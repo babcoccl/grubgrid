@@ -3412,6 +3412,14 @@ def test_six_week_rotation_scopes_all_sites_and_varies_q2() -> None:
         assert expected in query
         context.week_start_date += timedelta(weeks=1)
 
+    context.profile.llm_brief.search_query_themes = ["baked fish", "pork carnitas", "lamb stew"]
+    queries = []
+    for _ in range(4):
+        queries.append(_rich_search_queries(context, 5, None, rng)[1].split(") ")[1])
+        context.week_start_date += timedelta(weeks=1)
+    assert "carnitas" not in " ".join(queries)
+    assert len(set(queries)) == 3
+
 
 async def test_failed_coverage_retry_keeps_valid_dinners_for_repair() -> None:
     monday = _slot(1, new_meal=_new_meal("Pork Tenderloin"))

@@ -944,10 +944,11 @@ def _weekly_search_theme(context: PlannerContext, rng: random.Random) -> str | N
         if any(len(signature.core_tokens & tokens) >= 2 for tokens in recent_tokens):
             continue
         fresh.append(theme)
-    candidates = fresh or themes
     if context.regenerating:
-        return rng.choice(candidates)
-    return candidates[(week // 2) % len(candidates)]
+        return rng.choice(fresh or themes)
+    # Use the normal cuisine/protein query if the scheduled group is stale.
+    # Borrowing from the other group could repeat the next week's theme.
+    return fresh[(week // 2) % len(fresh)] if fresh else None
 
 
 def _rich_search_queries(
