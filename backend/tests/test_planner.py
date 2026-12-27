@@ -3257,6 +3257,24 @@ async def test_empty_search_single_targeted_replacement_preserves_locked_days(
     assert (favorites, new) == (0, 2)
 
 
+async def test_search_title_flavor_survives_a_generic_scraped_title() -> None:
+    context = _unit_context(uuid.uuid4())
+    context.avoid_entries = [(None, "Honey Garlic Pork", None)]
+    url = "https://recipes.example.com/chicken"
+    discovery = await discover_recipes(
+        context,
+        StubSearchProvider(results=[SearchResult(title="Honey Garlic Chicken", url=url)]),
+        StubRecipeFetcher({url: _scraped_dinner(url, "Roast Chicken")}),
+        desired_new=1,
+    )
+    llm = _SequenceLLM([_slot(1, new_meal=_new_meal("Beef Stew", url=None))])
+    choices, _, _, _ = await _resolve_with_replacements(
+        SlimPlannedWeekDraft(slots=[]), llm, context, discovery, [1], 1, 1.0, None, None
+    )
+    assert len(llm.calls) == 1
+    assert choices[1].new_meal.title == "Beef Stew"
+
+
 async def test_failed_replacement_can_use_safe_recent_web_dinner() -> None:
     context = _unit_context(uuid.uuid4(), allergies=["peanuts"])
     url = "https://recipes.example.com/fish"

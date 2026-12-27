@@ -7,7 +7,7 @@ import time
 import uuid
 from collections import Counter
 from collections.abc import Callable, Iterator, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from enum import IntEnum
 from typing import Any
@@ -2765,16 +2765,39 @@ def _resolve_weekly_choices(
         person.block_household_plan and person.allergies for person in context.people
     )
     avoid = _avoidance(context.avoid_entries if avoid_entries is None else avoid_entries, context)
-    # Preserve recency through redirects and changed page titles. Safety-checked
-    # repeats remain available only after the targeted repair has had its turn.
+    # Search, scraped and draft titles can each omit a different part of the dish.
+    source_flavors: dict[str, frozenset[str]] = {}
     for row in discovery.results:
+        url = _canonical_url_key(row.url)
         recipe = discovery.scraped.get(row.url)
-        if recipe and (
-            _canonical_url_key(recipe.url) in avoid.urls
-            or canonicalize(row.title) in avoid.titles
-            or canonicalize(recipe.title or "") in avoid.titles
-        ):
-            avoid.urls.add(_canonical_url_key(row.url))
+        flavors = flavor_profile_signature(row.title, row.snippet)
+        if recipe:
+            flavors |= flavor_profile_signature(recipe.title or "", row.snippet)
+            if (
+                _canonical_url_key(recipe.url) in avoid.urls
+                or canonicalize(recipe.title or "") in avoid.titles
+            ):
+                avoid.urls.add(url)
+        if canonicalize(row.title) in avoid.titles:
+            avoid.urls.add(url)
+        source_flavors[url] = flavors
+
+    def new_candidate(
+        meal: SlimProposedNewMeal,
+        slot: SlimPlannedSlotDraft | None = None,
+    ) -> _WeeklyCandidate:
+        original_url = slot.new_meal.source_url if slot and slot.new_meal else meal.source_url
+        key = _canonical_url_key(original_url)
+        candidate = _weekly_candidate(
+            context, meal, slot, original_url if key in avoid.urls else None
+        )
+        if key in source_flavors:
+            signature = candidate.signature
+            candidate.signature = replace(
+                signature, flavors=signature.flavors | source_flavors[key]
+            )
+        return candidate
+
     strict_all_new = desired_new == len(planned_days) and (ratio is None or ratio >= 0.99)
     favorites = (
         [_weekly_candidate(context, meal) for meal in context.eligible_favorites]
@@ -2782,7 +2805,7 @@ def _resolve_weekly_choices(
         else []
     )
     web = (
-        [_weekly_candidate(context, meal) for meal in _web_meals(context, discovery, warnings)]
+        [new_candidate(meal) for meal in _web_meals(context, discovery, warnings)]
         if desired_new != 0
         else []
     )
@@ -2801,18 +2824,9 @@ def _resolve_weekly_choices(
             if favorite:
                 result.append(_weekly_candidate(context, favorite, slot))
         if slot.new_meal and desired_new != 0:
-            original_url = slot.new_meal.source_url
             meal = _sanitize_new_meal(slot.new_meal.model_copy(), context, discovery, warnings)
             if meal:
-                # Sanitization strips unverified links. Still reject a renamed recent URL.
-                result.append(
-                    _weekly_candidate(
-                        context,
-                        meal,
-                        slot,
-                        original_url if _canonical_url_key(original_url) in avoid.urls else None,
-                    )
-                )
+                result.append(new_candidate(meal, slot))
         return result
 
     def best(
