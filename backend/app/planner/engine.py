@@ -2183,12 +2183,17 @@ def _canonical_url_key(value: str | None) -> str:
 def _selectable_favorite_count(meals: Sequence[Meal]) -> int:
     used_titles: set[str] = set()
     used_urls: set[str] = set()
+    has_noodles = False
     count = 0
     for meal in meals:
         title_key = canonicalize(meal.title)
         url_key = _canonical_url_key(meal.source_url)
         if title_key in used_titles or (url_key and url_key in used_urls):
             continue
+        if _meal_similarity_signature(meal.title, meal.tags).archetype == "pasta_noodles":
+            if has_noodles:
+                continue
+            has_noodles = True
         used_titles.add(title_key)
         if url_key:
             used_urls.add(url_key)

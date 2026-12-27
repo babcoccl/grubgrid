@@ -936,6 +936,12 @@ async def test_selectable_favorite_count_excludes_duplicate_titles_and_urls() ->
     assert desired_new_count(2, 0.0, duplicate_pair_count) == 1
 
 
+def test_favorites_only_week_accounts_for_the_noodle_cap() -> None:
+    favorites = [_unit_favorite("Beef Pasta"), _unit_favorite("Shrimp Dinner")]
+    favorites[1].tags = {"summary": "Served over linguine"}
+    assert desired_new_count(2, 0, _selectable_favorite_count(favorites)) == 1
+
+
 def test_canonical_url_key_tolerates_malformed_brackets() -> None:
     assert _canonical_url_key("https://[broken") == "https://[broken"
 
