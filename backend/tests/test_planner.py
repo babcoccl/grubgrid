@@ -3184,8 +3184,10 @@ async def test_recent_discovery_filters_cached_title_url_and_brief_before_prompt
         (None, "Honey Garlic Pork", None),
     ]
     fresh = await discover_recipes(context, search, fetcher, desired_new=1)
-    assert fresh.results == [rows[3]]
-    assert set(fresh.scraped) == fresh.allowed_urls == {rows[3].url}
+    assert fresh.results[0] == rows[3]
+    prompt = _weekly_prompt(context, fresh, planned_days=[1], desired_new=1, notes=None)
+    assert rows[3].url in prompt
+    assert all(row.url not in prompt for row in rows[:3])
 
 
 def test_soft_flavor_yields_to_fresh_but_precedes_exact_identity() -> None:
@@ -3252,6 +3254,24 @@ async def test_empty_search_single_targeted_replacement_preserves_locked_days(
     assert choices[1].new_meal.title == "Maple Dijon Salmon"
     assert choices[5].new_meal.title == "Beef Chili"
     assert (favorites, new) == (0, 2)
+
+
+async def test_failed_replacement_can_use_safe_recent_web_dinner() -> None:
+    context = _unit_context(uuid.uuid4(), allergies=["peanuts"])
+    url = "https://recipes.example.com/fish"
+    context.avoid_entries = [(None, "Baked Salmon", url)]
+    discovery = await discover_recipes(
+        context,
+        StubSearchProvider(results=[SearchResult(title="Baked Salmon", url=url)]),
+        StubRecipeFetcher({url: _scraped_dinner(url, "Baked Salmon")}),
+        desired_new=1,
+    )
+    llm = _SequenceLLM([_slot(1, new_meal=_new_meal("Peanut Chicken"))])
+    choices, _, _, _ = await _resolve_with_replacements(
+        SlimPlannedWeekDraft(slots=[]), llm, context, discovery, [1], 1, 1.0, None, None
+    )
+    assert len(llm.calls) == 1
+    assert choices[1].new_meal.title == "Baked Salmon"
 
 
 async def test_repair_balances_excess_new_dinners_before_locking() -> None:

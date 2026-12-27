@@ -1323,6 +1323,19 @@ class _Avoidance:
     hard_flavors: frozenset[str] = frozenset()
     soft_flavors: frozenset[str] = frozenset()
 
+    def matches_result(self, row: SearchResult, recipe: ScrapedRecipe | None = None) -> bool:
+        if recipe and (
+            _canonical_url_key(recipe.url) in self.urls
+            or canonicalize(recipe.title or "") in self.titles
+            or flavor_profile_signature(recipe.title or "", row.snippet) & self.hard_flavors
+        ):
+            return True
+        return bool(
+            _canonical_url_key(row.url) in self.urls
+            or canonicalize(row.title) in self.titles
+            or flavor_profile_signature(row.title, row.snippet) & self.hard_flavors
+        )
+
 
 def _avoidance(entries: Sequence[AvoidEntry], context: PlannerContext) -> _Avoidance:
     avoid = _Avoidance()
@@ -1552,12 +1565,7 @@ async def discover_recipes(
     results: list[SearchResult] = []
     seen: set[str] = set()
     for _query, result in result_pairs:
-        if (
-            result.url in seen
-            or _canonical_url_key(result.url) in avoid.urls
-            or canonicalize(result.title) in avoid.titles
-            or flavor_profile_signature(result.title, result.snippet or "") & avoid.hard_flavors
-        ):
+        if result.url in seen:
             continue
         if _is_non_dinner_candidate(result.title, result.url):
             logger.info("Skipping non-dinner discovery result: %s", result.title)
@@ -1581,6 +1589,9 @@ async def discover_recipes(
             )
         )
 
+    # Use any spare fetch capacity to safety-check last-resort dinners.
+    if context.avoid_entries:
+        results.sort(key=avoid.matches_result)
     blocked_domains: set[str] = set()
     if db is not None:
         now = datetime.now(UTC)
@@ -1684,13 +1695,6 @@ async def discover_recipes(
                             blocked_until=now + DOMAIN_TRANSIENT_COOLDOWN,
                         )
             continue
-        if (
-            canonicalize(fetched_recipe.title or "") in avoid.titles
-            or _canonical_url_key(fetched_recipe.url) in avoid.urls
-            or flavor_profile_signature(fetched_recipe.title or "") & avoid.hard_flavors
-        ):
-            unsafe_urls.add(result.url)
-            continue
         if _is_non_dinner_candidate(result.title, result.url, fetched_recipe):
             logger.info("Skipping non-dinner scraped recipe: %s", result.title)
             unsafe_urls.add(result.url)
@@ -1738,7 +1742,10 @@ async def discover_recipes(
         return (2, order[result.url])
 
     prompt_results = [result for result in prompt_results if result.url not in unsafe_urls]
-    prompt_results = sorted(prompt_results, key=_sort_key)[:8]
+    prompt_results.sort(key=_sort_key)
+    if context.avoid_entries:
+        prompt_results.sort(key=lambda row: avoid.matches_result(row, scraped.get(row.url)))
+    prompt_results = prompt_results[:8]
     discovery = DiscoveryContext(
         results=prompt_results,
         scraped=scraped,
@@ -1822,10 +1829,12 @@ def _clip_prompt_text(value: str | None, limit: int) -> str:
     return compact[:limit]
 
 
-def _discovery_prompt_lines(discovery: DiscoveryContext) -> str:
+def _discovery_prompt_lines(discovery: DiscoveryContext, avoid: _Avoidance | None = None) -> str:
     lines: list[str] = []
     for result in discovery.results[:8]:
         scraped = discovery.scraped.get(result.url)
+        if avoid and avoid.matches_result(result, scraped):
+            continue
         details = ""
         if scraped is not None:
             ingredients = "; ".join(scraped.raw_ingredients[:5])[:160]
@@ -1999,7 +2008,7 @@ def _weekly_prompt(
         + favorites_lines
         + current_section
         + "\n[WEB-DISCOVERED RECIPE CANDIDATES]\n"
-        + _discovery_prompt_lines(discovery)
+        + _discovery_prompt_lines(discovery, _avoidance(context.avoid_entries, context))
         + "\n[TARGET DAYS & MIX]\n"
         + f"Plan exactly these days: {target_days}. {mix_contract} "
         + "Taste profile: "
@@ -2756,6 +2765,16 @@ def _resolve_weekly_choices(
         person.block_household_plan and person.allergies for person in context.people
     )
     avoid = _avoidance(context.avoid_entries if avoid_entries is None else avoid_entries, context)
+    # Preserve recency through redirects and changed page titles. Safety-checked
+    # repeats remain available only after the targeted repair has had its turn.
+    for row in discovery.results:
+        recipe = discovery.scraped.get(row.url)
+        if recipe and (
+            _canonical_url_key(recipe.url) in avoid.urls
+            or canonicalize(row.title) in avoid.titles
+            or canonicalize(recipe.title or "") in avoid.titles
+        ):
+            avoid.urls.add(_canonical_url_key(row.url))
     strict_all_new = desired_new == len(planned_days) and (ratio is None or ratio >= 0.99)
     favorites = (
         [_weekly_candidate(context, meal) for meal in context.eligible_favorites]
