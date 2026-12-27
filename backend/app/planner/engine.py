@@ -2844,6 +2844,7 @@ def _resolve_weekly_choices(
                     break
         return winner
 
+    replacement_days = pending if desired_new else None
     for day in planned_days:
         if day in selected:
             continue
@@ -2871,7 +2872,8 @@ def _resolve_weekly_choices(
                     prior_day,
                     [item for item in favorites if item.signature.archetype != "pasta_noodles"],
                 )
-                if swap:
+                # Keep the accepted favorite when the swap itself would need replacement.
+                if swap and (replacement_days is None or swap[0] < _VarietyPenalty.FLAVOR_CLONE):
                     selected[prior_day] = swap[1]
                     winner = best(day, proposed + web + favorites)
                     if not winner:
@@ -2882,19 +2884,12 @@ def _resolve_weekly_choices(
             recent = best(day, proposed)
             if recent and recent[0] == _VarietyPenalty.RECENT_IDENTITY:
                 winner = recent
-        if (
-            pending is not None
-            and desired_new
-            and (
-                not winner
-                or winner[0] >= _VarietyPenalty.FLAVOR_CLONE
-                or (
-                    prefer_new
-                    and (winner[0] == _VarietyPenalty.SIMILAR or winner[1].choice.meal_id)
-                )
-            )
+        if replacement_days is not None and (
+            not winner
+            or winner[0] >= _VarietyPenalty.FLAVOR_CLONE
+            or (prefer_new and (winner[0] == _VarietyPenalty.SIMILAR or winner[1].choice.meal_id))
         ):
-            pending.append(day)
+            replacement_days.append(day)
             continue
         if winner:
             if winner[0] >= _VarietyPenalty.FLAVOR_CLONE:

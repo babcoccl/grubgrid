@@ -3324,6 +3324,35 @@ async def test_failed_replacement_can_use_safe_recent_web_dinner() -> None:
     assert choices[1].new_meal.title == "Baked Salmon"
 
 
+async def test_noodle_swap_cannot_lock_a_recent_flavor() -> None:
+    context = _unit_context(uuid.uuid4())
+    pasta, cod = _unit_favorite("Beef Pasta"), _unit_favorite("Honey Garlic Cod")
+    pasta.source_url = cod.source_url = "https://recipes.example.com/shared"
+    context.eligible_favorites.extend([pasta, cod])
+    context.avoid_entries = [(None, "Honey Garlic Pork", None)]
+    slots = [
+        _slot(1, existing_meal_id=str(pasta.id)),
+        _slot(2, new_meal=_new_meal("Shrimp Udon", url=None)),
+    ]
+    llm = _SequenceLLM([_slot(2, new_meal=_new_meal("Lamb Stew", url=None))])
+    choices, _, favorites, new = await _resolve_with_replacements(
+        SlimPlannedWeekDraft.model_validate({"slots": slots}),
+        llm,
+        context,
+        DiscoveryContext([], {}, set()),
+        [1, 2],
+        1,
+        0.5,
+        None,
+        None,
+    )
+    assert len(llm.calls) == 1
+    assert "ONLY for 2=Tuesday" in llm.calls[0]["user_prompt"]
+    assert (favorites, new) == (1, 1)
+    assert choices[1].meal_id == pasta.id
+    assert choices[2].new_meal.title == "Lamb Stew"
+
+
 async def test_repair_balances_excess_new_dinners_before_locking() -> None:
     context = _unit_context(uuid.uuid4())
     first, second = _unit_favorite("Lamb Stew"), _unit_favorite("Turkey Burgers")
