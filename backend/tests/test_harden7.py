@@ -44,6 +44,11 @@ def test_extract_embedded_quantity_forms_and_protections() -> None:
         assert extract_embedded_quantity(protected) == (protected, None, None)
 
 
+def test_zero_denominator_fractions_are_left_unquantified() -> None:
+    assert extract_embedded_quantity("1/0 cup flour") == ("1/0 cup flour", None, None)
+    assert extract_embedded_quantity("1 1/0 cups flour") == ("1 1/0 cups flour", None, None)
+
+
 def test_grocery_merge_key_embedded_quantities_and_varieties() -> None:
     assert (
         grocery_merge_key("Yellow onions") == grocery_merge_key("1 large Yellow onion") == "onion"

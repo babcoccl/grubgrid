@@ -169,10 +169,15 @@ def _leading_quantity(text: str) -> tuple[float, int] | None:
         return float(range_match.group(2)), range_match.end()
     mixed = re.match(r"(\d+)\s+(\d+)/(\d+)(?=\s)", text)
     if mixed:
+        if int(mixed.group(3)) == 0:
+            return None
         return int(mixed.group(1)) + int(mixed.group(2)) / int(mixed.group(3)), mixed.end()
     fraction = re.match(r"(\d+)/(\d+)(?=\s)", text)
-    if fraction and f"{fraction.group(1)}/{fraction.group(2)}" not in {"80/20", "90/10", "93/7"}:
-        return int(fraction.group(1)) / int(fraction.group(2)), fraction.end()
+    if fraction:
+        if int(fraction.group(2)) == 0:
+            return None
+        if f"{fraction.group(1)}/{fraction.group(2)}" not in {"80/20", "90/10", "93/7"}:
+            return int(fraction.group(1)) / int(fraction.group(2)), fraction.end()
     mixed_unicode = re.match(r"(\d+)\s*([¼½¾⅓⅔⅛⅜⅝⅞])(?=\s)", text)
     if mixed_unicode:
         return int(mixed_unicode.group(1)) + _UNICODE_FRACTIONS[
