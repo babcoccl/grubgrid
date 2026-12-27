@@ -12,6 +12,7 @@
 | **4** | `HARDEN-4` | `docs/specs/harden-4-planner-fallback-references-and-compact-cards.md` | `feat/harden-4-planner-fallback-and-compact-cards` | **Lite** | No *(100% offline pytest + vitest + E2E; zero migrations)* |
 | **5** | `HARDEN-5` | `docs/specs/harden-5-enrichment-steps-guard-and-fallback.md` | `fix/harden-5-enrichment-steps-regression` | **Lite** | **Yes — attach GPU Outpost!** *(live `Qwen3.6-27B` enrichment check with `LLM_DISABLE_THINKING=true`)* |
 | **6** | `HARDEN-6` | `docs/specs/harden-6-within-week-similarity-and-ui-polish.md` | `fix/harden-6-weekly-similarity-and-ui-polish` | **Lite** | No *(deterministic Stage 4 logic + 2 small UI fixes; 100% offline)* |
+| **7** | `HARDEN-7` | `docs/specs/harden-7-skip-night-shopping-quantities-and-dedup.md` | `fix/harden-7-skip-night-shopping-dedup-and-quantities` | **Devin SWE 2.1+** | **Yes — attach GPU Outpost!** *(live `Qwen3.6-27B` enrichment verification with `LLM_DISABLE_THINKING=true`)* |
 
 ---
 
@@ -259,4 +260,54 @@ Inspect `git diff main...HEAD` line by line and verify:
 1. Push branch `fix/harden-6-weekly-similarity-and-ui-polish` and open a Pull Request targeting `main`.
 2. **DO NOT merge the Pull Request into `main`.** Leave it open for human review and approval.
 3. Include in the PR description: summary of the 3 fixes, unit tests added, and all quality gate + E2E results.
+```
+
+---
+
+## Prompt 7 — Launch `HARDEN-7` on Your GPU Outpost (Skip-Night Controls, Shopping Embedded-Quantity Dedup & Quantities — Devin SWE 2.1+)
+
+```markdown
+Repository: babcoccl/grubgrid
+Spec ID: HARDEN-7
+Model: Devin SWE 2.1+
+Outpost: Attach GPU Outpost (required for live Qwen3.6-27B enrichment verification!)
+Skills to use when appropriate: caveman, caveman-compress, rtk, ponytail
+
+## Task
+Implement Spec ID `HARDEN-7` defined in:
+- Spec: `docs/specs/harden-7-skip-night-shopping-quantities-and-dedup.md`
+
+Before writing any code, read:
+1. `AGENTS.md` (repository guardrails and required quality gates)
+2. `docs/04-devin-execution-playbook.md` (Mandatory GPU Outpost Live-LLM Verification Policy)
+3. `docs/specs/harden-7-skip-night-shopping-quantities-and-dedup.md` (authoritative backend + frontend + GPU Outpost verification scope)
+4. `backend/app/shopping/aggregator.py`, `backend/app/meals/enrichment.py`, and `frontend/src/components/WeeklyPlanSection.tsx`
+
+## Branch, Outpost & Delivery Rules
+1. Start from the latest `main` branch and create a new branch named:
+   `fix/harden-7-skip-night-shopping-dedup-and-quantities`
+2. NEVER commit or push directly to `main`.
+3. Stay strictly within `HARDEN-7` (zero DB migrations, zero API schema breaking changes).
+4. Implement all three fixes cleanly:
+   - **Backend Shopping Dedup & Quantities (`backend/app/shopping/aggregator.py`):** Add `extract_embedded_quantity()` (stripping/rescuing leading numbers, fractions, ranges, package sizes, leading units, and size words like `"1 large Yellow onion"` while protecting `"2% milk"`, `"80/20 ground beef"`, `"half and half"`), run it in both `grocery_merge_key()` and `aggregate_items()`, pick cleaner representative display names, unify compatible unit buckets (`None` + `count`, `oz` + `lb`, `tsp` + `tbsp`, `tbsp` + `cup`), and provide honest unquantified fallbacks (`"as needed"` for pantry/seasonings, `"for N meal(s)"` for unquantified meal groceries).
+   - **Backend Enrichment Cleanup & Prompt (`backend/app/meals/enrichment.py`):** Run `extract_embedded_quantity()` inside `_normalize_enrichment_result()` AND add the two crisp rules to `_enrichment_user_prompt()` requiring clean item names in `display_name` and realistic approximate `quantity` + canonical `unit` for every grocery ingredient.
+   - **Frontend Weekly Night Skip & Restore (`frontend/src/components/WeeklyPlanSection.tsx`):** Add a visible `Trash2` icon button (`Skip {Day} dinner`, `min-h-11 min-w-11`) beside `Reroll` and `▾` on planned dinner cards with a floating `Undo` snackbar restoring the exact previous meal, AND add a visible 1-tap `+ Plan dinner` button (`Plan dinner for {Day}`) on skipped (`Unplanned nights`) cards calling `onReroll(slot, 'any')`.
+5. **Mandatory Live GPU Outpost Verification:** Against the attached GPU Outpost (`LLM_PROVIDER=openai`, `LLM_DISABLE_THINKING=true`, isolated throwaway local Postgres DB — NEVER touch production!), enrich 3 realistic dinners and verify: (a) full numbered cooking steps pass (zero `HARDEN-5` regression), (b) clean `display_name` with approximate quantities populated on grocery items, and (c) zero duplicate onion/garlic rows on shopping list aggregation. Keep `pytest` and Playwright E2E 100% offline!
+6. Run all quality gates in `AGENTS.md`:
+   - `backend/`: `ruff check .`, `ruff format --check .`, `mypy app`, `pytest -q`
+   - `frontend/`: `npm run lint`, `npm run typecheck`, `npm run test`, `npm run build`
+   - Offline Playwright E2E: `scripts/run_e2e.sh`
+
+## Mandatory Self-Review Before Opening PR
+Inspect `git diff main...HEAD` line by line and verify:
+- [ ] Zero Alembic migrations added; zero missing `household_id` filters.
+- [ ] `"Yellow onions"` (`qty=2, unit="count"`) + `"1 large Yellow onion"` (`qty=None`) deterministically merge into ONE row with clean display name and combined total `3`, while `"red onion"` / `"green onion"` / `"2% milk"` / `"80/20 ground beef"` remain protected.
+- [ ] Live GPU Outpost verification ran on 3 dinners with `LLM_DISABLE_THINKING=true`, confirming full cooking steps + clean names + approximate quantities; sanitized summary included in PR description (zero LAN IPs, hostnames, or credentials!).
+- [ ] Planned dinner cards show the `Trash2` skip button (with working Undo toast restoring the exact previous meal) and skipped cards in `Unplanned nights` show `+ Plan dinner` (`375px` & `390px` mobile zero horizontal overflow!).
+- [ ] All backend, frontend, and offline Playwright E2E checks pass 100% green.
+
+## Pull Request Output
+1. Push branch `fix/harden-7-skip-night-shopping-dedup-and-quantities` and open a Pull Request targeting `main`.
+2. **DO NOT merge the Pull Request into `main`.** Leave it open for human review and approval.
+3. Include in the PR description: summary of all 3 fixes, sanitized GPU Outpost enrichment verification table, new unit/E2E tests, and quality gate results.
 ```
