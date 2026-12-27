@@ -2192,22 +2192,23 @@ def _canonical_url_key(value: str | None) -> str:
 def _selectable_favorite_count(meals: Sequence[Meal]) -> int:
     used_titles: set[str] = set()
     used_urls: set[str] = set()
-    has_noodles = False
-    count = 0
+    noodle_keys: list[tuple[str, str]] = []
     for meal in meals:
         title_key = canonicalize(meal.title)
         url_key = _canonical_url_key(meal.source_url)
+        if _meal_similarity_signature(meal.title, meal.tags).archetype == "pasta_noodles":
+            noodle_keys.append((title_key, url_key))
+            continue
         if title_key in used_titles or (url_key and url_key in used_urls):
             continue
-        if _meal_similarity_signature(meal.title, meal.tags).archetype == "pasta_noodles":
-            if has_noodles:
-                continue
-            has_noodles = True
         used_titles.add(title_key)
         if url_key:
             used_urls.add(url_key)
-        count += 1
-    return count
+    # Reserve the single noodle slot for an identity unavailable as a non-noodle.
+    has_noodles = any(
+        title not in used_titles and url not in used_urls for title, url in noodle_keys
+    )
+    return len(used_titles) + int(has_noodles)
 
 
 def _sanitize_new_meal(
@@ -2855,6 +2856,22 @@ def _resolve_weekly_choices(
         winner = best(day, proposed + favorites) if not prefer_new else None
         if not winner or winner[0] >= _VarietyPenalty.FLAVOR_CLONE:
             winner = best(day, proposed + web + favorites)
+        if not winner and desired_new == 0:
+            # A proposed noodle dinner may have consumed the only URL or title
+            # shared with a non-noodle favorite. Free that slot before skipping.
+            for prior_day, prior in selected.items():
+                if prior.signature.archetype != "pasta_noodles" or (locked and prior_day in locked):
+                    continue
+                swap = best(
+                    prior_day,
+                    [item for item in favorites if item.signature.archetype != "pasta_noodles"],
+                )
+                if swap:
+                    selected[prior_day] = swap[1]
+                    winner = best(day, favorites)
+                    if not winner:
+                        selected[prior_day] = prior
+                break
         if strict_all_new and has_hard_allergies and proposed and winner and winner[1] in favorites:
             # A distinct, safe new dinner still meets the requested mix after recency relaxation.
             recent = best(day, proposed)

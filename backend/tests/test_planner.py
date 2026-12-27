@@ -942,6 +942,27 @@ def test_favorites_only_week_accounts_for_the_noodle_cap() -> None:
     assert desired_new_count(2, 0, _selectable_favorite_count(favorites)) == 1
 
 
+def test_shared_url_does_not_waste_the_only_noodle_slot() -> None:
+    pasta, fish, udon = map(_unit_favorite, ["Beef Pasta", "Roast Cod", "Shrimp Udon"])
+    pasta.source_url = fish.source_url = "https://recipes.example.com/shared"
+    context = _unit_context(uuid.uuid4())
+    context.eligible_favorites.extend([pasta, fish, udon])
+    assert _selectable_favorite_count(context.eligible_favorites) == 2
+    draft = SlimPlannedWeekDraft.model_validate(
+        {
+            "slots": [
+                _slot(1, existing_meal_id=str(pasta.id)),
+                _slot(2, existing_meal_id=str(udon.id)),
+            ]
+        }
+    )
+    choices, _, favorites, new = _resolve_weekly_choices(
+        draft, context, DiscoveryContext([], {}, set()), [1, 2], desired_new=0
+    )
+    assert (favorites, new) == (2, 0)
+    assert {choice.meal_id for choice in choices.values()} == {fish.id, udon.id}
+
+
 def test_canonical_url_key_tolerates_malformed_brackets() -> None:
     assert _canonical_url_key("https://[broken") == "https://[broken"
 
