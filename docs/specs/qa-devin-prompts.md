@@ -10,6 +10,7 @@
 | **3** | `QA-3` | `docs/specs/qa-3-outpost-variety-and-randomness-benchmark.md` | `test/qa-3-outpost-variety-benchmark` | **Higher** | **Yes — attach GPU Outpost!** *(live `llama.cpp` multi-arm variety & ratio benchmark)* |
 | **4** | `QA-4` | `docs/specs/qa-4-mobile-ux-and-usability-audit.md` | `test/qa-4-mobile-ux-audit` | **Astra 6.3** | No *(100% offline local Postgres + stub FastAPI + Playwright mobile)* |
 | **5** | `QA-5` | `docs/specs/qa-5-visual-craft-and-motion-audit.md` | `test/qa-5-visual-craft-and-motion-audit` | **Astra 6.3** | No *(100% offline local Postgres + stub FastAPI + Playwright visual audit)* |
+| **6** | `QA-6` | `docs/specs/qa-6-outpost-multiweek-variety-and-flavor-audit.md` | `test/qa-6-outpost-multiweek-variety-audit` | **Astra 6.3** | **Yes — attach GPU Outpost!** *(live `llama.cpp` 6-week 100%-new variety & flavor-clone audit)* |
 
 ---
 
@@ -242,4 +243,54 @@ Inspect `git status` and `git diff main...HEAD` line by line and verify:
 1. Push branch `test/qa-5-visual-craft-and-motion-audit` and open a Pull Request targeting `main`.
 2. **DO NOT merge the Pull Request into `main`.** Leave it open for human review and approval.
 3. Include in the PR description: headline visual diagnosis, recommended typography + motion-stack choice (pure CSS vs. `motion`), top 5 highest-ROI visual/motion upgrades, and proposed `POLISH-1`–`POLISH-4` rollout.
+```
+
+---
+
+## Prompt 6 — Launch `QA-6` on Your GPU Outpost with Astra 6.3 (Multi-Week 100%-New Variety, Blog Seeding & Flavor-Profile Audit)
+
+```markdown
+Repository: babcoccl/grubgrid
+Spec ID: QA-6
+Model: Astra 6.3
+Outpost: Attach GPU Outpost (required for live Qwen3.6-27B multi-week generation!)
+Skills to use when appropriate: caveman, caveman-compress, rtk, ponytail
+
+## Task
+Execute Spec ID `QA-6` defined in:
+- Spec: `docs/specs/qa-6-outpost-multiweek-variety-and-flavor-audit.md`
+
+Before writing the audit harness or report, read:
+1. `AGENTS.md` (repository guardrails and required quality gates)
+2. `docs/specs/qa-6-outpost-multiweek-variety-and-flavor-audit.md` (authoritative test household setup, 4-tier duplicate/flavor-clone taxonomy, 100-point rubric, and deliverable format)
+3. `backend/app/planner/engine.py` and `backend/scripts/variety_bench_llm.py`
+
+## GPU Outpost Execution Rules
+This session is attached to the GPU Outpost connected to the local `llama.cpp` server (`LLM_BASE_URL` / `LLM_MODEL`).
+- Spin up a **100% isolated throwaway local PostgreSQL 16 database** (`alembic upgrade head`) inside the Outpost and run with `LLM_PROVIDER=openai` and `LLM_DISABLE_THINKING=true` — **NEVER connect to or touch production!**
+- Configure the exact audited household: **no food allergies**, **`enable_kid_forks=False`**, **`default_new_meal_ratio=1.0` (100% new meals)**, 5 weeknight dinners (Mon–Fri), 6 diverse cuisines, and 8 curated food blogs from `ONBOARD-7`'s `RECIPE_SITE_CATALOG` (plus 5 dummy favorites to verify 0% favorite leakage), compiling the real `HouseholdProfile` JSON before Week 1.
+- Execute BOTH:
+  - **Run A (6 consecutive weeks = 30 dinners, advancing `week_start_date` by +7d each week and persisting each plan in Postgres)** using live SearXNG + `HttpRecipeFetcher` if available in the Outpost (or the deterministic 48+ recipe 8-blog fixture catalog if outbound search is unavailable, explicitly logging which mode ran), plus enriching Weeks 1–2 (10 dinners) to verify `kid_variation_notes is None` and check hidden sauce/ingredient repetition.
+  - **Run B (4 consecutive weeks = 20 dinners)** with sparse/empty web search to isolate the LLM's intrinsic flavor-profile repetition habits.
+- Evaluate EVERY pair of meals across all consecutive weeks both deterministically (`flavor_profile_signature()` for 30+ glaze/sauce/seasoning templates) AND via semantic culinary review — strictly flagging **protein-swap flavor clones** (e.g., *Honey Garlic Sheet Pan Chicken* vs. *Honey Garlic Roasted Pork Chops*) as Tier 2 duplicates!
+- Score both runs on the exact **100-point grading rubric (`A`–`F`)** and diagnose root causes in `backend/app/planner/engine.py` (including `_recent_plan_avoid_entries` `.limit(2)` horizon, `preferred_sites[:5]` only scoping `queries[0]`, and missing flavor-profile deduplication).
+
+## Strict Report-Only & Delivery Rules
+1. Start from the latest `main` branch and create a new branch named:
+   `test/qa-6-outpost-multiweek-variety-audit`
+2. NEVER commit directly to `main`.
+3. **STRICTLY REPORT-ONLY:** Do **NOT** modify any file under `backend/app/`, `frontend/src/`, or `extension/`. Commit **ONLY** `backend/scripts/multiweek_variety_audit.py` and `docs/qa/qa-6-multiweek-variety-audit-report.md`.
+4. **STRICT SANITIZATION:** Never include personal LAN IPs, GPU hostnames, credentials, real emails/names, temp JSON files, or production URLs anywhere in the script, report, or PR text!
+5. Run all offline quality gates in `AGENTS.md` (`ruff check .`, `ruff format --check .`, `mypy app`, offline `pytest -q`, frontend, extension, and offline `scripts/run_e2e.sh`) and confirm zero regressions.
+
+## Mandatory Self-Review Before Opening PR
+Inspect `git status` and `git diff main...HEAD` line by line and verify:
+- [ ] `git diff --name-only main...HEAD` contains ONLY `backend/scripts/multiweek_variety_audit.py` and `docs/qa/qa-6-multiweek-variety-audit-report.md`.
+- [ ] Both Run A (6 consecutive weeks = 30 dinners) and Run B (4 consecutive weeks = 20 dinners) ran live on the GPU Outpost with `LLM_DISABLE_THINKING=true`, with every single generated menu printed in full alongside exact 100-point rubric scores, flavor-clone incident log, food-blog usage counts, and prioritized `PLANNER-3` recommendations.
+- [ ] Zero personal LAN IPs, hostnames, credentials, real emails/names, or production URLs appear anywhere in the diff or PR description.
+
+## Pull Request Output
+1. Push branch `test/qa-6-outpost-multiweek-variety-audit` and open a Pull Request targeting `main`.
+2. **DO NOT merge the Pull Request into `main`.** Leave it open for human review and approval.
+3. Include in the PR description: headline letter grades & 100-point scores for Run A & Run B, exact repeat & flavor-clone counts, food-blog representation summary, and top `PLANNER-3` recommendations.
 ```
