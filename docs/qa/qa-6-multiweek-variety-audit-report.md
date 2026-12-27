@@ -141,7 +141,7 @@ Cells show exact pairs / additional clone pairs. Lag zero was 0 / 0 throughout.
 | 4 | 0 / 0 | 0 / 0 | — | — |
 | 5 | 1 / 0 | 1 / 0 | — | — |
 
-Six of eight exact pairs in A landed just outside the two-plan window. The finite fixture pool also increases recurrence. W4 → W6 tikka and B's Friday repeats happened inside the window. The resolver can relax avoidance when alternatives run out. These observations implicate both the horizon and repair policy, without isolating their individual effects.
+`_recent_plan_avoid_entries` orders other plans by descending start date and applies `.limit(2)` (`engine.py:3270–3291`). Six of eight exact pairs in A landed just outside the two-plan window. The finite fixture pool may also increase recurrence. W4 → W6 tikka and B's Friday repeats happened inside the window. The resolver can relax avoidance when alternatives run out. These observations implicate both the horizon and repair policy, without isolating their individual effects.
 
 ### Blog reach
 
@@ -159,7 +159,7 @@ Raw result counts include repeated cards before deduplication. The source column
 | indianhealthyrecipes.com | 0 | 9 | 4 |
 | **Total** | **36** | **108** | **25** |
 
-Sites 6–8 received zero scoped exposure but supplied 43 unscoped rows and 10 dinners. All unscoped fixture results necessarily come from the chosen domains. The live attempt linked just two dinners, both outside the eight sites. Real-world coverage remains uncertain.
+`_rich_search_queries` scopes only `queries[0]` to `preferred_sites[:5]` (`engine.py:936–939`). Sites 6–8 received zero scoped exposure but supplied 43 unscoped rows and 10 dinners. All unscoped fixture results necessarily come from the chosen domains. The live attempt linked just two dinners, both outside the eight sites. Real-world coverage remains uncertain.
 
 | Primary cuisine | American | Italian | Mexican | Asian | Mediterranean | Indian |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -199,7 +199,7 @@ Garlic appeared in 8/10 ingredient lists, rice in 6/10 and soy sauce in 4/10. Te
 
 ## PLANNER-3 priorities
 
-References are to `backend/app/planner/engine.py` at the audited revision.
+References are to `backend/app/planner/engine.py` at the audited revision. The similarity signature contains protein, archetype and title tokens (`engine.py:244–277`). The within-week filter compares those fields without a sauce signature. The recent prompt lists IDs and titles (`engine.py:1829–1840`), and the resolver initially tests exact titles and URLs against history (`engine.py:2774–2783`).
 
 1. **Protect exact identities through repair.** Extend `_recent_plan_avoid_entries` from two plans to six prior weeks (3270–3291). Raise `_merge_avoid_entries`' 15-entry cap (3294–3311) to cover all six weeks plus current and retry entries. Keep normalized titles and URL keys through the relaxed repair passes (2860–2889). When discovery is empty, request a bounded replacement for rejected or missing days and revalidate it. Test W1 → W4 URL reuse, W4 → W6 tikka and four empty-search Fridays.
 2. **Compare sauces across proteins.** Add a flavor set from title and brief to `_meal_similarity_signature` (244–277). Compare with both chosen meals and recent profiles in `_is_too_similar_in_week` and `_resolve_weekly_choices` (280–311, 2616–2656, 2762–2819). Carry profiles through `_planned_meal_entries` (3250–3267) and the recent section of `_weekly_prompt` (1829–1840). Explicitly ask for a different glaze even if the meat changes. Test honey garlic and creamy Tuscan swaps against a control pair with different sauces.
@@ -228,10 +228,10 @@ References are to `backend/app/planner/engine.py` at the audited revision.
 From `backend` on `36a3087` with the audit CLI added, use a disposable PostgreSQL 16 cluster with TCP disabled and an owner-only Unix socket directory. Set `APP_ENV=test` and point `DATABASE_URL` at `postgresql+asyncpg:///qa6_audit?host=<absolute-private-socket-directory>`. Create `qa6_audit` on that socket, then run `alembic upgrade head` (0022). Supply the Outpost's `LLM_BASE_URL` and `LLM_MODEL` through the environment. Use `LLM_PROVIDER=openai` and `LLM_DISABLE_THINKING=true`. `LLM_MIN_P` was unset, with llama.cpp min-p 0.0. Weekly requests used temperature 0.85, top-p 0.92 and presence penalty 0.35.
 
 - `python -m scripts.multiweek_variety_audit --run A` uses `SEARXNG_BASE_URL` and `HttpRecipeFetcher`.
-- `python -m scripts.multiweek_variety_audit --run A --fixture` uses 48 synthetic dinner cards, six per configured domain. It filters by site and ranks title then ingredient overlap, breaking ties deterministically per query. Only discovery and fetching use fixtures. Domain counts measure simulated selection, not actual publisher traffic.
+- `python -m scripts.multiweek_variety_audit --run A --fixture` uses 48 synthetic dinner cards, six per configured domain. It filters by site and ranks title then ingredient overlap, breaking ties deterministically per query. Only discovery and fetching use fixtures. Domain counts measure simulated selection.
 - `python -m scripts.multiweek_variety_audit --run B` returns zero search results. Each invocation creates a fresh household. Keep stdout private for review. The final CLI flags incomplete coverage after printing all available observations.
 
-Every household had two adults and two children, confirmed empty allergies, Kid Forks off, balanced health focus, complete meals with sides, the six cuisines and eight sites below, five Mon–Fri dinners, weekend skips and `default_new_meal_ratio=1.0`. Five active favorites (Chicken Pot Pie, Beef Lasagna, Pork Carnitas, Salmon Rice Pilaf and Chickpea Stew) informed the real LLM-compiled `HouseholdProfile` before W1.
+Every household had two adults and two children, confirmed empty allergies, Kid Forks off, balanced health focus, complete meals with sides, the six cuisines and eight sites listed above, five Mon–Fri dinners, weekend skips and `default_new_meal_ratio=1.0`. Five active favorites (Chicken Pot Pie, Beef Lasagna, Pork Carnitas, Salmon Rice Pilaf and Chickpea Stew) informed the real LLM-compiled `HouseholdProfile` before W1.
 
 The harness advanced the Sunday start seven days, cleared the short-lived discovery and regeneration caches to simulate elapsed time, and committed each plan with its seven slots and candidates before advancing. It called the standard enrichment worker after A1 and A2. Menus use original planned titles and briefs, before enrichment could rename them. I checked the committed rows against the logs. Weekly JSON passed `SlimPlannedWeekDraft` validation with repair disabled. Its `slots` list has no five-entry minimum (`backend/app/planner/schemas.py:109–112`).
 
