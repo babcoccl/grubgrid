@@ -31,6 +31,11 @@ def test_extract_embedded_quantity_forms_and_protections() -> None:
         2.0,
         "can",
     )
+    assert extract_embedded_quantity("2 (15 oz) cans black beans", None, "can") == (
+        "black beans",
+        2.0,
+        "can",
+    )
     assert extract_embedded_quantity("2 lbs of ground beef") == ("ground beef", 2.0, "lb")
     assert extract_embedded_quantity("2 lbs. ground beef") == ("ground beef", 2.0, "lb")
     assert extract_embedded_quantity("2 bell peppers") == ("bell peppers", 2.0, "count")

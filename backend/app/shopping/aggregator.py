@@ -221,6 +221,7 @@ def extract_embedded_quantity(
     if parsed is None:
         return name, quantity, unit
     embedded_quantity, consumed = parsed
+    leading_quantity = embedded_quantity
     rest = original[consumed:].lstrip(" -–—")
     embedded_unit: str | None = None
 
@@ -234,6 +235,8 @@ def extract_embedded_quantity(
         if container_token in {"can", "jar", "carton", "container", "tub", "box", "bag", "pack"}:
             if quantity is not None and (unit is None or not unit.strip()):
                 embedded_unit = container_token
+            elif quantity is None and normalize_unit(unit) == container_token:
+                embedded_quantity = leading_quantity
             rest = rest[container_end:].lstrip()
     else:
         while True:
