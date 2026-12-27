@@ -40,7 +40,8 @@ FLAVORS = {
     "peanut_sauce": "peanut sauce|satay",
     "honey_mustard": "honey (?:mustard|dijon)",
     "honey_soy": "honey soy|soy honey",
-    "ginger_soy": "ginger soy|soy ginger",
+    "ginger_soy": "ginger (?:and )?soy|soy (?:sauce )?(?:and )?ginger",
+    "rosemary_garlic": ("rosemary (?:thyme )?(?:and )?garlic|garlic (?:thyme )?(?:and )?rosemary"),
     "carnitas": "carnitas",
     "coconut_curry": "coconut (?:\\w+ ){0,2}curry",
     "stroganoff": "stroganoff",
@@ -57,6 +58,8 @@ def flavor_profile_signature(title: str, description: str = "") -> frozenset[str
     matches = {
         label for label, pattern in FLAVORS.items() if re.search(rf"\b(?:{pattern})\b", text)
     }
-    if "spinach" in text and "sun dried tomato" in text and "cream" in text:
-        matches.add("creamy_tuscan")
+    if "spinach" in text and "tomato" in text and "cream" in text:
+        matches.add("tomato_spinach_cream")
+        if "sun dried tomato" in text:
+            matches.add("creamy_tuscan")
     return frozenset(matches)

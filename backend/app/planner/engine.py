@@ -232,6 +232,7 @@ _REPEAT_ARCHETYPE_CAP = {
     "sheet_pan",
     "skillet",
     "soup_stew",
+    "bowls",
     "tacos",
     "curry",
     "stir_fry",

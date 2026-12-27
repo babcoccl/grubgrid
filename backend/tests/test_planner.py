@@ -3118,6 +3118,23 @@ def test_flavor_clones_rejected_across_proteins_and_weeks(first: str, second: st
     assert _is_too_similar_in_week(candidate, [], recent_flavors=previous.flavors)
 
 
+@pytest.mark.parametrize(
+    ("first", "second", "flavor"),
+    [
+        ("Beef with soy sauce, ginger and garlic", "Soy-ginger stir fry", "ginger_soy"),
+        ("Garlic and rosemary", "Rosemary, thyme and garlic", "rosemary_garlic"),
+        ("Spinach in sun-dried tomato cream", "Creamy tomato and spinach", "tomato_spinach_cream"),
+    ],
+)
+def test_brief_ingredient_phrasing_preserves_sauce_identity(
+    first: str, second: str, flavor: str
+) -> None:
+    previous = _meal_similarity_signature("Dinner", {"summary": first})
+    candidate = _meal_similarity_signature("Salmon", description=second)
+    assert flavor in previous.flavors & candidate.flavors
+    assert _is_too_similar_in_week(candidate, [], recent_flavors=previous.flavors)
+
+
 def test_brief_formats_leads_and_distinct_sauce_controls() -> None:
     assert not _is_too_similar_in_week(
         _meal_similarity_signature("Teriyaki Chicken"),
