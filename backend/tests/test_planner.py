@@ -942,25 +942,35 @@ def test_favorites_only_week_accounts_for_the_noodle_cap() -> None:
     assert desired_new_count(2, 0, _selectable_favorite_count(favorites)) == 1
 
 
-def test_shared_url_does_not_waste_the_only_noodle_slot() -> None:
+@pytest.mark.parametrize("desired_new", [0, 1])
+async def test_shared_url_does_not_waste_the_only_noodle_slot(desired_new: int) -> None:
     pasta, fish, udon = map(_unit_favorite, ["Beef Pasta", "Roast Cod", "Shrimp Udon"])
     pasta.source_url = fish.source_url = "https://recipes.example.com/shared"
     context = _unit_context(uuid.uuid4())
     context.eligible_favorites.extend([pasta, fish, udon])
     assert _selectable_favorite_count(context.eligible_favorites) == 2
-    draft = SlimPlannedWeekDraft.model_validate(
-        {
-            "slots": [
-                _slot(1, existing_meal_id=str(pasta.id)),
-                _slot(2, existing_meal_id=str(udon.id)),
-            ]
-        }
+    slots = [
+        _slot(1, existing_meal_id=str(pasta.id)),
+        _slot(2, existing_meal_id=str(udon.id)),
+    ]
+    if desired_new:
+        slots.append(_slot(3, new_meal=_new_meal("Lamb Stew", url=None)))
+    draft = SlimPlannedWeekDraft.model_validate({"slots": slots})
+    llm = _SequenceLLM()
+    choices, _, favorites, new = await _resolve_with_replacements(
+        draft,
+        llm,
+        context,
+        DiscoveryContext([], {}, set()),
+        [slot.day_of_week for slot in draft.slots],
+        desired_new,
+        desired_new / len(slots),
+        None,
+        None,
     )
-    choices, _, favorites, new = _resolve_weekly_choices(
-        draft, context, DiscoveryContext([], {}, set()), [1, 2], desired_new=0
-    )
-    assert (favorites, new) == (2, 0)
-    assert {choice.meal_id for choice in choices.values()} == {fish.id, udon.id}
+    assert (favorites, new) == (2, desired_new)
+    assert {choice.meal_id for choice in choices.values() if choice.meal_id} == {fish.id, udon.id}
+    assert not llm.calls
 
 
 def test_canonical_url_key_tolerates_malformed_brackets() -> None:

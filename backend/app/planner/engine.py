@@ -2857,11 +2857,15 @@ def _resolve_weekly_choices(
         winner = best(day, proposed + favorites) if not prefer_new else None
         if not winner or winner[0] >= _VarietyPenalty.FLAVOR_CLONE:
             winner = best(day, proposed + web + favorites)
-        if not winner and desired_new == 0:
+        if not winner and favorites:
             # A proposed noodle dinner may have consumed the only URL or title
             # shared with a non-noodle favorite. Free that slot before skipping.
             for prior_day, prior in selected.items():
-                if prior.signature.archetype != "pasta_noodles" or (locked and prior_day in locked):
+                if (
+                    prior.choice.meal_id is None
+                    or prior.signature.archetype != "pasta_noodles"
+                    or (locked and prior_day in locked)
+                ):
                     continue
                 swap = best(
                     prior_day,
@@ -2869,7 +2873,7 @@ def _resolve_weekly_choices(
                 )
                 if swap:
                     selected[prior_day] = swap[1]
-                    winner = best(day, favorites)
+                    winner = best(day, proposed + web + favorites)
                     if not winner:
                         selected[prior_day] = prior
                 break
