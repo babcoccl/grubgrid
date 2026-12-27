@@ -38,6 +38,8 @@ def test_extract_embedded_quantity_forms_and_protections() -> None:
     )
     assert extract_embedded_quantity("2 lbs of ground beef") == ("ground beef", 2.0, "lb")
     assert extract_embedded_quantity("2 lbs. ground beef") == ("ground beef", 2.0, "lb")
+    assert extract_embedded_quantity("500 g bread flour") == ("bread flour", 500.0, "g")
+    assert extract_embedded_quantity("750 ml milk") == ("milk", 750.0, "ml")
     assert extract_embedded_quantity("2 bell peppers") == ("bell peppers", 2.0, "count")
     assert extract_embedded_quantity("1 large Yellow onion", 1.0, None) == (
         "Yellow onion",
@@ -68,6 +70,7 @@ def test_grocery_merge_key_embedded_quantities_and_varieties() -> None:
     assert grocery_merge_key("finely diced yellow onion") == grocery_merge_key("onion")
     assert grocery_merge_key("green onion") != grocery_merge_key("onion")
     assert grocery_merge_key("sweet potato") != grocery_merge_key("potato")
+    assert grocery_merge_key("500 g bread flour") == grocery_merge_key("bread flour")
     assert grocery_merge_key("2% milk") != grocery_merge_key("almond milk")
 
 

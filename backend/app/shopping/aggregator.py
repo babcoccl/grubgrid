@@ -286,6 +286,10 @@ def grocery_merge_key(name: str) -> str:
 UNIT_ALIASES = {
     **dict.fromkeys(("lb", "lbs", "pound", "pounds"), "lb"),
     **dict.fromkeys(("oz", "ounce", "ounces"), "oz"),
+    **dict.fromkeys(("g", "gram", "grams"), "g"),
+    **dict.fromkeys(("kg", "kilogram", "kilograms"), "kg"),
+    **dict.fromkeys(("ml", "milliliter", "milliliters"), "ml"),
+    **dict.fromkeys(("l", "liter", "liters"), "l"),
     **dict.fromkeys(("cup", "cups"), "cup"),
     **dict.fromkeys(("tbsp", "tablespoon", "tablespoons"), "tbsp"),
     **dict.fromkeys(("tsp", "teaspoon", "teaspoons"), "tsp"),
