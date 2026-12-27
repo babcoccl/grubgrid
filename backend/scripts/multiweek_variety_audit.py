@@ -281,17 +281,16 @@ class Dinner:
         return f"W{self.week}-{planner.DAY_NAMES[self.day][:3]}"
 
     @cached_property
-    def flavors(self) -> set[str]:
-        return flavor_profile_signature(self.title, self.description)
+    def flavors(self) -> frozenset[str]:
+        return self.signature.flavors
 
     @cached_property
     def lead(self) -> str | None:
-        word = re.search(r"[a-z]+", self.title.lower())
-        return word.group() if word else None
+        return self.signature.lead_word
 
     @cached_property
     def signature(self) -> planner.MealSimilaritySignature:
-        return planner._meal_similarity_signature(self.title)
+        return planner._meal_similarity_signature(self.title, description=self.description)
 
     @property
     def protein(self) -> str | None:
@@ -299,8 +298,6 @@ class Dinner:
 
     @cached_property
     def format(self) -> str | None:
-        if re.search(r"\bsheet[- ]pan\b", f"{self.title} {self.description}", re.I):
-            return "sheet_pan"
         return self.signature.archetype
 
 
@@ -433,61 +430,6 @@ async def audit(run: str, fixture: bool) -> None:
         itertools.product(range(1, weeks + 1), range(1, 6))
     ):
         raise SystemExit("Incomplete weeknight coverage. See the slot log before grading.")
-
-
-# Multiple matches matter, e.g. a Tuscan entree can also advertise garlic butter.
-FLAVORS = {
-    "honey_garlic": "honey garlic|garlic honey",
-    "garlic_butter": "garlic butter|butter garlic",
-    "creamy_tuscan": "creamy tuscan|tuscan cream|marry me",
-    "lemon_herb": "lemon herbs?|herb lemon|lemon (?:dill|rosemary|thyme)",
-    "lemon_garlic": "lemon garlic|garlic lemon",
-    "teriyaki": "teriyaki",
-    "sweet_chili": "sweet chill?i",
-    "sesame_ginger": "sesame ginger|ginger sesame",
-    "maple_dijon": "maple dijon|dijon maple",
-    "balsamic": "balsamic",
-    "cajun": "cajun",
-    "pesto": "pesto",
-    "alfredo": "alfredo",
-    "garlic_parmesan": "garlic parm(?:esan)?|parmesan garlic",
-    "cilantro_lime": "cilantro lime|lime cilantro",
-    "chipotle": "chipotle",
-    "chimichurri": "chimichurri",
-    "bbq": "bbq|barbe[qc]ued?",
-    "buffalo": "buffalo",
-    "tikka_masala": "tikka masala",
-    "butter_curry": "butter (?:chicken|paneer|curry)|makhani",
-    "green_curry": "green curry",
-    "red_curry": "red curry",
-    "fajita": "fajitas?",
-    "piccata": "piccata",
-    "marsala": "marsala",
-    "scampi": "scampi",
-    "parmigiana": "parmigiana|(?:chicken|eggplant|veal) parmesan",
-    "orange_glaze": "orange (?:glazed?|chicken|beef|sauce)|orange soy",
-    "kung_pao": "kung pao",
-    "general_tso": "general tso",
-    "bulgogi": "bulgogi",
-    "shawarma": "shawarma",
-    "souvlaki": "souvlaki",
-    "taco_seasoned": "taco (?:season\\w*|spic\\w*)",
-    "peanut_sauce": "peanut sauce|satay",
-    "honey_mustard": "honey (?:mustard|dijon)",
-    "honey_soy": "honey soy|soy honey",
-    "ginger_soy": "ginger soy|soy ginger",
-    "carnitas": "carnitas",
-    "coconut_curry": "coconut curry",
-}
-
-
-def flavor_profile_signature(title: str, description: str) -> set[str]:
-    parts = [re.sub(r"[^a-z]+", " ", value.lower()) for value in (title, description)]
-    return {
-        label
-        for label, pattern in FLAVORS.items()
-        if any(re.search(rf"\b(?:{pattern})\b", part) for part in parts)
-    }
 
 
 def review(dinners: list[Dinner]) -> None:

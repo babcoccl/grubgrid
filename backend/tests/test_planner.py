@@ -1,4 +1,5 @@
 import random
+import re
 import uuid
 from datetime import date, timedelta
 from types import SimpleNamespace
@@ -9,6 +10,7 @@ from httpx import AsyncClient
 from app.adapters.llm import LLMOutputError, StubLLMProvider
 from app.adapters.recipes import ScrapedRecipe, StubRecipeFetcher
 from app.adapters.search import SearchResult, StubSearchProvider
+from app.core.deps import AuthContext
 from app.deals.service import current_week_start
 from app.households.models import Household
 from app.meals.models import Meal
@@ -17,8 +19,10 @@ from app.planner.engine import (
     WEEKLY_LINEUP_MAX_TOKENS,
     DayScheduleConfig,
     DiscoveryContext,
+    PlannedMeal,
     PlannerContext,
     _canonical_url_key,
+    _complete_weekly_draft,
     _discovery_prompt_lines,
     _is_non_dinner_candidate,
     _is_too_similar_in_week,
@@ -26,7 +30,10 @@ from app.planner.engine import (
     _merge_avoid_entries,
     _pinned_days_from_notes,
     _planner_system_prompt,
+    _recent_plan_avoid_entries,
     _resolve_weekly_choices,
+    _resolve_with_replacements,
+    _rich_search_queries,
     _search_queries,
     _selectable_favorite_count,
     _weekly_prompt,
@@ -35,6 +42,7 @@ from app.planner.engine import (
     desired_new_count,
     discover_recipes,
 )
+from app.planner.models import MealPlan, MealPlanSlot
 from app.planner.schemas import SlimPlannedWeekDraft, SlimSingleSlotProposal
 from app.safety.allergens import AllergenAssessment, AllergenHit, PersonAllergenAlert
 from tests.conftest import TestSession
@@ -214,7 +222,7 @@ async def _generate(client: AsyncClient, payload: dict | None = None) -> dict:
     return resp.json()
 
 
-def test_preferred_recipe_sites_scope_stage_two_queries_with_open_fallback() -> None:
+def test_two_preferred_recipe_sites_split_stage_two_queries() -> None:
     household = Household(
         name="Planner House",
         settings_json={"preferred_recipe_sites": ["budgetbytes.com", "skinnytaste.com"]},
@@ -233,11 +241,12 @@ def test_preferred_recipe_sites_scope_stage_two_queries_with_open_fallback() -> 
     queries = _search_queries(context, desired_new=1)
 
     assert len(queries) == 2
-    assert "site:budgetbytes.com" in queries[0]
-    assert "site:skinnytaste.com" in queries[0]
-    assert "easy family weeknight dinner chicken" in queries[0]
-    assert "site:" not in queries[1]
-    assert queries[1] == "easy family weeknight dinner chicken recipe"
+    assert {query.split()[0] for query in queries} == {
+        "(site:budgetbytes.com)",
+        "(site:skinnytaste.com)",
+    }
+    assert queries[0].endswith("easy family weeknight dinner chicken")
+    assert queries[1].endswith("easy family weeknight dinner chicken recipe")
 
 
 class RecordingSearchProvider:
@@ -927,6 +936,43 @@ async def test_selectable_favorite_count_excludes_duplicate_titles_and_urls() ->
     assert desired_new_count(2, 0.0, duplicate_pair_count) == 1
 
 
+def test_favorites_only_week_accounts_for_the_noodle_cap() -> None:
+    favorites = [_unit_favorite("Beef Pasta"), _unit_favorite("Shrimp Dinner")]
+    favorites[1].tags = {"summary": "Served over linguine"}
+    assert desired_new_count(2, 0, _selectable_favorite_count(favorites)) == 1
+
+
+@pytest.mark.parametrize("desired_new", [0, 1])
+async def test_shared_url_does_not_waste_the_only_noodle_slot(desired_new: int) -> None:
+    pasta, fish, udon = map(_unit_favorite, ["Beef Pasta", "Roast Cod", "Shrimp Udon"])
+    pasta.source_url = fish.source_url = "https://recipes.example.com/shared"
+    context = _unit_context(uuid.uuid4())
+    context.eligible_favorites.extend([pasta, fish, udon])
+    assert _selectable_favorite_count(context.eligible_favorites) == 2
+    slots = [
+        _slot(1, existing_meal_id=str(pasta.id)),
+        _slot(2, existing_meal_id=str(udon.id)),
+    ]
+    if desired_new:
+        slots.append(_slot(3, new_meal=_new_meal("Lamb Stew", url=None)))
+    draft = SlimPlannedWeekDraft.model_validate({"slots": slots})
+    llm = _SequenceLLM()
+    choices, _, favorites, new = await _resolve_with_replacements(
+        draft,
+        llm,
+        context,
+        DiscoveryContext([], {}, set()),
+        [slot.day_of_week for slot in draft.slots],
+        desired_new,
+        desired_new / len(slots),
+        None,
+        None,
+    )
+    assert (favorites, new) == (2, desired_new)
+    assert {choice.meal_id for choice in choices.values() if choice.meal_id} == {fish.id, udon.id}
+    assert not llm.calls
+
+
 def test_canonical_url_key_tolerates_malformed_brackets() -> None:
     assert _canonical_url_key("https://[broken") == "https://[broken"
 
@@ -952,11 +998,11 @@ def test_canonical_url_key_preserves_case_sensitive_path_and_query() -> None:
 def test_avoid_merge_keeps_regeneration_ring_within_cap() -> None:
     current = [(uuid.uuid4(), f"Current {index}", None) for index in range(5)]
     ring = [(uuid.uuid4(), f"Ring {index}", None) for index in range(5)]
-    recent = [(uuid.uuid4(), f"Recent {index}", None) for index in range(10)]
+    recent = [(uuid.uuid4(), f"Recent {index}", None) for index in range(42)]
 
     merged = _merge_avoid_entries(current, ring, recent)
 
-    assert len(merged) == 15
+    assert len(merged) == 45
     assert [title for _meal_id, title, _url in merged].count("Ring 0") == 1
     assert {title for _meal_id, title, _url in merged} >= {f"Ring {index}" for index in range(5)}
 
@@ -3056,3 +3102,388 @@ def test_decluster_consecutive_proteins_preserves_day_time_budgets() -> None:
         for day in days[:-1]
     )
     assert not any("minute budget" in warning for warning in warnings)
+
+
+async def test_six_nearest_plans_preserve_summary_flavors_and_tenant_scope() -> None:
+    week = date(2027, 1, 3)
+    household = Household(name="Test")
+    other = Household(name="Other")
+    async with TestSession() as db:
+        db.add_all([household, other])
+        await db.flush()
+        ctx = AuthContext(
+            user_id=uuid.uuid4(), household_id=household.id, email="", display_name="", role="owner"
+        )
+        for lag in range(8):
+            plan = MealPlan(household_id=household.id, week_start_date=week - timedelta(weeks=lag))
+            meal = Meal(
+                household_id=household.id,
+                title=f"Dinner {lag}",
+                tags={"summary": "Marry Me sauce" if lag == 3 else "Honey soy garlic"},
+            )
+            db.add_all([plan, meal])
+            await db.flush()
+            db.add(
+                MealPlanSlot(
+                    household_id=household.id, meal_plan_id=plan.id, meal_id=meal.id, day_of_week=1
+                )
+            )
+        db.add(MealPlan(household_id=other.id, week_start_date=week + timedelta(weeks=1)))
+        await db.flush()
+        entries = await _recent_plan_avoid_entries(db, ctx, week)
+        assert [meal.title for meal in entries] == [f"Dinner {n}" for n in range(1, 7)]
+        assert [meal.soft for meal in entries] == [False] * 3 + [True] * 3
+        assert entries[2].flavors == {"creamy_tuscan"}
+        assert entries[3].flavors == {"honey_garlic", "honey_soy"}
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        ("Honey Garlic Pork Chops", "Honey Garlic Chicken Skillet"),
+        ("Sweet Garlic Salmon", "Honey Soy Garlic Beef"),
+        ("Creamy Tuscan Chicken", "Creamy Tuscan Salmon"),
+        ("Creamy Garlic Tuscan Sausage Skillet", "Creamy Tuscan White Pasta"),
+        ("Marry Me Chickpeas", "Creamy Tuscan Cod"),
+        ("Chicken Fajitas", "Beef Fajitas"),
+        ("Chickpea Coconut Curry", "Chickpea and Spinach Coconut Curry"),
+    ],
+)
+def test_flavor_clones_rejected_across_proteins_and_weeks(first: str, second: str) -> None:
+    previous = _meal_similarity_signature(first)
+    candidate = _meal_similarity_signature(second)
+    assert _is_too_similar_in_week(candidate, [previous])
+    assert _is_too_similar_in_week(candidate, [], recent_flavors=previous.flavors)
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "flavor"),
+    [
+        ("Beef with soy sauce, ginger and garlic", "Soy-ginger stir fry", "ginger_soy"),
+        ("Garlic and rosemary", "Rosemary, thyme and garlic", "rosemary_garlic"),
+        ("Spinach in sun-dried tomato cream", "Creamy tomato and spinach", "tomato_spinach_cream"),
+    ],
+)
+def test_brief_ingredient_phrasing_preserves_sauce_identity(
+    first: str, second: str, flavor: str
+) -> None:
+    previous = _meal_similarity_signature("Dinner", {"summary": first})
+    candidate = _meal_similarity_signature("Salmon", description=second)
+    assert flavor in previous.flavors & candidate.flavors
+    assert _is_too_similar_in_week(candidate, [], recent_flavors=previous.flavors)
+
+
+def test_brief_formats_leads_and_distinct_sauce_controls() -> None:
+    assert not _is_too_similar_in_week(
+        _meal_similarity_signature("Teriyaki Chicken"),
+        [_meal_similarity_signature("Chicken Tikka Masala")],
+    )
+    assert _is_too_similar_in_week(
+        _meal_similarity_signature("Crispy Beef"), [_meal_similarity_signature("Crispy Cod")]
+    )
+    assert _meal_similarity_signature("Buffalo Turkey Meatballs").protein == "turkey"
+    assert _meal_similarity_signature("Chicken Meatballs").protein == "chicken"
+    assert (
+        "creamy_tuscan"
+        in _meal_similarity_signature(
+            "Pork", description="Spinach with sun-dried tomatoes in cream"
+        ).flavors
+    )
+    for title in ("Beef Stroganoff", "Mushroom Ragu"):
+        sig = _meal_similarity_signature(title, description="Over egg noodles")
+        assert sig.archetype == "pasta_noodles"
+        assert _is_too_similar_in_week(_meal_similarity_signature("Pork Lo Mein"), [sig])
+
+
+async def test_recent_discovery_filters_cached_title_url_and_brief_before_prompt() -> None:
+    context = _unit_context(uuid.uuid4())
+    rows = [
+        SearchResult(title=title, url=f"https://site{index}.example/recipe", snippet=brief)
+        for index, (title, brief) in enumerate(
+            [
+                ("Baked Salmon", ""),
+                ("Renamed Dinner", ""),
+                ("Chicken", "Sweet garlic glaze"),
+                ("Lamb Souvlaki", "Oregano"),
+            ]
+        )
+    ]
+    search = StubSearchProvider(results=rows)
+    fetcher = StubRecipeFetcher()
+    assert len((await discover_recipes(context, search, fetcher, desired_new=1)).results) == 4
+    context.avoid_entries = [
+        (None, "Baked Salmon", rows[1].url + "/"),
+        (None, "Honey Garlic Pork", None),
+    ]
+    fresh = await discover_recipes(context, search, fetcher, desired_new=1)
+    assert fresh.results[0] == rows[3]
+    prompt = _weekly_prompt(context, fresh, planned_days=[1], desired_new=1, notes=None)
+    assert rows[3].url in prompt
+    assert all(row.url not in prompt for row in rows[:3])
+
+
+def test_soft_flavor_yields_to_fresh_but_precedes_exact_identity() -> None:
+    context = _unit_context(uuid.uuid4())
+    draft = SlimPlannedWeekDraft.model_validate(
+        {"slots": [_slot(1, new_meal=_new_meal("Teriyaki Pork"))]}
+    )
+    avoid = [PlannedMeal(None, "Teriyaki Beef", None, frozenset({"teriyaki"}), soft=True)]
+    for exact in (False, True):
+        if exact:
+            avoid.append((None, "Fresh Web Dinner", None))
+        choices, _, _, _ = _resolve_weekly_choices(
+            draft, context, _web_discovery(), [1], avoid, desired_new=1
+        )
+        assert choices[1].new_meal.title == ("Teriyaki Pork" if exact else "Fresh Web Dinner")
+
+
+class _SequenceLLM(StubLLMProvider):
+    def __init__(self, *drafts: list[dict]) -> None:
+        super().__init__()
+        self.drafts = iter(drafts)
+
+    async def complete_json(self, **kwargs):
+        self.set_json_fixture("SlimPlannedWeekDraft", {"slots": next(self.drafts)})
+        return await super().complete_json(**kwargs)
+
+
+async def test_incomplete_week_retries_once_naming_missing_days() -> None:
+    slots = [_slot(day, new_meal=_new_meal(f"Dinner {day}")) for day in range(1, 6)]
+    llm = _SequenceLLM(slots[:1], slots)
+    draft = await _complete_weekly_draft(
+        llm,
+        _unit_context(uuid.uuid4()),
+        DiscoveryContext([], {}, set()),
+        planned_days=[1, 2, 3, 4, 5],
+        desired_new=5,
+        notes=None,
+    )
+    assert [slot.day_of_week for slot in draft.slots] == [1, 2, 3, 4, 5]
+    assert len(llm.calls) == 2
+    assert "Missing weekdays: Tuesday, Wednesday, Thursday, Friday" in llm.calls[1]["user_prompt"]
+
+
+@pytest.mark.parametrize("rejected", ["Honey Garlic Pork", "Honey Garlic Chicken", None])
+async def test_empty_search_single_targeted_replacement_preserves_locked_days(
+    rejected: str | None,
+) -> None:
+    context = _unit_context(uuid.uuid4())
+    context.avoid_entries = [(None, "Honey Garlic Pork", None)]
+    slots = [_slot(1, new_meal=_new_meal("Maple Dijon Salmon", url=None))]
+    if rejected:
+        slots.append(_slot(5, new_meal=_new_meal(rejected, url=None)))
+    draft = SlimPlannedWeekDraft.model_validate({"slots": slots})
+    llm = _SequenceLLM(
+        [_slot(5, new_meal=_new_meal("Beef Chili")), _slot(1, new_meal=_new_meal("Wrong Day"))]
+    )
+    choices, _, favorites, new = await _resolve_with_replacements(
+        draft, llm, context, DiscoveryContext([], {}, set()), [1, 5], 2, 1.0, None, None
+    )
+    assert len(llm.calls) == 1 and llm.calls[0]["max_tokens"] == 700
+    prompt = llm.calls[0]["user_prompt"]
+    assert "ONLY for 5=Friday" in prompt and "maple dijon salmon" in prompt
+    assert "RECENT FLAVOR PROFILES" in prompt and "honey garlic" in prompt
+    assert choices[1].new_meal.title == "Maple Dijon Salmon"
+    assert choices[5].new_meal.title == "Beef Chili"
+    assert (favorites, new) == (0, 2)
+
+
+async def test_search_title_flavor_survives_a_generic_scraped_title() -> None:
+    context = _unit_context(uuid.uuid4())
+    context.avoid_entries = [(None, "Honey Garlic Pork", None)]
+    url = "https://recipes.example.com/chicken"
+    discovery = await discover_recipes(
+        context,
+        StubSearchProvider(results=[SearchResult(title="Honey Garlic Chicken", url=url)]),
+        StubRecipeFetcher({url: _scraped_dinner(url, "Roast Chicken")}),
+        desired_new=1,
+    )
+    llm = _SequenceLLM([_slot(1, new_meal=_new_meal("Beef Stew", url=None))])
+    choices, _, _, _ = await _resolve_with_replacements(
+        SlimPlannedWeekDraft(slots=[]), llm, context, discovery, [1], 1, 1.0, None, None
+    )
+    assert len(llm.calls) == 1
+    assert choices[1].new_meal.title == "Beef Stew"
+
+
+async def test_failed_replacement_can_use_safe_recent_web_dinner() -> None:
+    context = _unit_context(uuid.uuid4(), allergies=["peanuts"])
+    url = "https://recipes.example.com/fish"
+    context.avoid_entries = [(None, "Baked Salmon", url)]
+    discovery = await discover_recipes(
+        context,
+        StubSearchProvider(results=[SearchResult(title="Baked Salmon", url=url)]),
+        StubRecipeFetcher({url: _scraped_dinner(url, "Baked Salmon")}),
+        desired_new=1,
+    )
+    llm = _SequenceLLM([_slot(1, new_meal=_new_meal("Peanut Chicken"))])
+    choices, _, _, _ = await _resolve_with_replacements(
+        SlimPlannedWeekDraft(slots=[]), llm, context, discovery, [1], 1, 1.0, None, None
+    )
+    assert len(llm.calls) == 1
+    assert choices[1].new_meal.title == "Baked Salmon"
+
+
+async def test_noodle_swap_cannot_lock_a_recent_flavor() -> None:
+    context = _unit_context(uuid.uuid4())
+    pasta, cod = _unit_favorite("Beef Pasta"), _unit_favorite("Honey Garlic Cod")
+    pasta.source_url = cod.source_url = "https://recipes.example.com/shared"
+    context.eligible_favorites.extend([pasta, cod])
+    context.avoid_entries = [(None, "Honey Garlic Pork", None)]
+    slots = [
+        _slot(1, existing_meal_id=str(pasta.id)),
+        _slot(2, new_meal=_new_meal("Shrimp Udon", url=None)),
+    ]
+    llm = _SequenceLLM([_slot(2, new_meal=_new_meal("Lamb Stew", url=None))])
+    choices, _, favorites, new = await _resolve_with_replacements(
+        SlimPlannedWeekDraft.model_validate({"slots": slots}),
+        llm,
+        context,
+        DiscoveryContext([], {}, set()),
+        [1, 2],
+        1,
+        0.5,
+        None,
+        None,
+    )
+    assert len(llm.calls) == 1
+    assert "ONLY for 2=Tuesday" in llm.calls[0]["user_prompt"]
+    assert (favorites, new) == (1, 1)
+    assert choices[1].meal_id == pasta.id
+    assert choices[2].new_meal.title == "Lamb Stew"
+
+
+async def test_repair_balances_excess_new_dinners_before_locking() -> None:
+    context = _unit_context(uuid.uuid4())
+    first, second = _unit_favorite("Lamb Stew"), _unit_favorite("Turkey Burgers")
+    context.eligible_favorites.extend([first, second])
+    slots = [
+        _slot(day, new_meal=_new_meal(title, url=None))
+        for day, title in enumerate(["Maple Dijon Salmon", "Steak Tacos", "Steak Tacos"], 1)
+    ]
+    llm = _SequenceLLM([_slot(3, existing_meal_id=str(second.id))])
+    choices, _, favorites, new = await _resolve_with_replacements(
+        SlimPlannedWeekDraft.model_validate({"slots": slots}),
+        llm,
+        context,
+        DiscoveryContext([], {}, set()),
+        [1, 2, 3],
+        1,
+        0.33,
+        None,
+        None,
+    )
+    assert (favorites, new) == (2, 1)
+    assert choices[1].meal_id == first.id
+    assert choices[3].meal_id == second.id
+    assert "monday: lamb stew" in llm.calls[0]["user_prompt"].lower()
+
+
+async def test_replacement_revalidates_allergy_and_never_retries_again() -> None:
+    context = _unit_context(uuid.uuid4(), allergies=["peanuts"])
+    llm = _SequenceLLM([_slot(5, new_meal=_new_meal("Peanut Chicken"))])
+    choices, warnings, _, _ = await _resolve_with_replacements(
+        SlimPlannedWeekDraft(slots=[]),
+        llm,
+        context,
+        DiscoveryContext([], {}, set()),
+        [5],
+        1,
+        1.0,
+        None,
+        None,
+    )
+    assert len(llm.calls) == 1
+    assert choices[5].slot_type == "skip"
+    assert "conflicts with household allergies" in " ".join(warnings)
+
+
+def test_six_week_rotation_scopes_all_sites_and_varies_q2() -> None:
+    context = _unit_context(uuid.uuid4())
+    sites = [f"food{index}.example" for index in range(8)]
+    context.household.settings_json = {"preferred_recipe_sites": sites}
+    context.avoid_entries = [(None, "Pork Carnitas", None)]
+    context.profile = SimpleNamespace(
+        deterministic=SimpleNamespace(
+            preferred_cuisines=[],
+            people=[],
+            hard_allergies=[],
+            household_dislikes=[],
+            dietary_notes=None,
+            household_name="Planner House",
+        ),
+        llm_brief=SimpleNamespace(
+            search_query_themes=[
+                "baked fish",
+                "quick mexican pork carnitas",
+                "lentil stew",
+                "beef pie",
+            ]
+        ),
+    )
+    seen = []
+    themes = []
+    rng = random.Random(23)  # noqa: S311
+    for _ in range(6):
+        queries = _rich_search_queries(context, 5, None, rng)
+        assert len(queries) == 4
+        assert all(q.count("site:") == 2 for q in queries[:2])
+        assert all("site:" not in q for q in queries[2:])
+        seen.extend(re.findall(r"site:([\w.]+)", " ".join(queries)))
+        themes.append(queries[1].split(") ")[1])
+        context.week_start_date += timedelta(weeks=1)
+    assert all(seen.count(site) == 3 for site in sites)
+    assert all(left != right for left, right in zip(themes, themes[1:], strict=False))
+    assert len(set(themes)) == 3
+    assert "carnitas" not in " ".join(themes)
+
+    # Two consecutive stale themes used to fall back to the same third theme.
+    context.profile.llm_brief.search_query_themes = [
+        "pork carnitas",
+        "teriyaki chicken",
+        "baked fish",
+        "lamb stew",
+    ]
+    context.avoid_entries = [(None, "Pork Carnitas", None), (None, "Teriyaki Beef", None)]
+    for _ in range(6):
+        query = _rich_search_queries(context, 5, None, rng)[1]
+        expected = ("baked fish", "lamb stew")[(context.week_start_date.toordinal() // 7) % 2]
+        assert expected in query
+        context.week_start_date += timedelta(weeks=1)
+
+    context.profile.llm_brief.search_query_themes = ["baked fish", "pork carnitas", "lamb stew"]
+    queries = []
+    for _ in range(4):
+        queries.append(_rich_search_queries(context, 5, None, rng)[1].split(") ")[1])
+        context.week_start_date += timedelta(weeks=1)
+    assert "carnitas" not in " ".join(queries)
+    assert len(set(queries)) == 3
+
+
+async def test_failed_coverage_retry_keeps_valid_dinners_for_repair() -> None:
+    monday = _slot(1, new_meal=_new_meal("Pork Tenderloin"))
+    llm = _SequenceLLM([monday], [{"day_of_week": 5}])
+    draft = await _complete_weekly_draft(
+        llm,
+        _unit_context(uuid.uuid4()),
+        DiscoveryContext([], {}, set()),
+        planned_days=[1, 5],
+        desired_new=2,
+        notes=None,
+    )
+    assert [slot.day_of_week for slot in draft.slots] == [1]
+
+
+async def test_renamed_recent_url_triggers_replacement_even_if_link_is_stripped() -> None:
+    context = _unit_context(uuid.uuid4())
+    url = "https://recipes.example.com/dal"
+    context.avoid_entries = [(None, "Red Lentil Dal", url)]
+    draft = SlimPlannedWeekDraft.model_validate(
+        {"slots": [_slot(1, new_meal=_new_meal("Lentil Stew", url=url + "/#recipe"))]}
+    )
+    llm = _SequenceLLM([_slot(1, new_meal=_new_meal("Balsamic Pork", url=None))])
+    choices, _, _, _ = await _resolve_with_replacements(
+        draft, llm, context, DiscoveryContext([], {}, set()), [1], 1, 1.0, None, None
+    )
+    assert len(llm.calls) == 1
+    assert choices[1].new_meal.title == "Balsamic Pork"
