@@ -158,7 +158,9 @@ _SIZE_PREFIX_WORDS = {
     "organic",
 }
 
-_PROTECTED_NUMERIC_NAMES = re.compile(r"^(?:80/20|90/10|93/7)\b|^\s*half\s+and\s+half\b")
+_PROTECTED_NUMERIC_NAMES = re.compile(
+    r"^(?:\d+(?:\.\d+)?\s*%|80/20|90/10|93/7)(?=\s)|^\s*half\s+and\s+half\b"
+)
 
 
 def _leading_quantity(text: str) -> tuple[float, int] | None:
@@ -225,6 +227,8 @@ def extract_embedded_quantity(
         rest = rest[package.end() :].lstrip()
         container_token, container_end = _unit_token(rest)
         if container_token in {"can", "jar", "carton", "container", "tub", "box", "bag", "pack"}:
+            if quantity is not None and (unit is None or not unit.strip()):
+                embedded_unit = container_token
             rest = rest[container_end:].lstrip()
     else:
         while True:
