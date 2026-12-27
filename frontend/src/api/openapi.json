@@ -6497,6 +6497,15 @@
             ],
             "title": "Custom Pre Prep Notes"
           },
+          "matched_deal_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 3,
+            "title": "Matched Deal Ids",
+            "type": "array"
+          },
           "meal_id": {
             "anyOf": [
               {

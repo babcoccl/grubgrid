@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 
-import { addMeal, addPerson, expect, seedHousehold, test } from './fixtures'
+import { addMeal, addPerson, expect, expectNoHorizontalOverflow, seedHousehold, test } from './fixtures'
 
 const FAVORITES = ['Beef Tacos', 'Sheet Pan Chicken', 'Veggie Curry', 'Pasta Bake', 'Fried Rice', 'Turkey Chili']
 
@@ -131,7 +131,7 @@ test.describe('This Week', () => {
 
     // Menu contents
     const menu = await openRerollMenu(page, 'Monday')
-    for (const item of ['Any idea', 'Family Favorite', 'New Idea', 'On Sale', 'Pick a saved meal…', 'Switch to Leftovers', 'Switch to Eat Out', 'Skip night']) {
+    for (const item of ['Any idea', 'Family Favorite', 'New Idea', 'On Sale', 'Pick a saved meal…', 'Switch to Leftovers', 'Switch to Eat Out', 'Skip this night']) {
       await expect(menu.getByRole('menuitem', { name: item, exact: true })).toBeVisible()
     }
     const targeted = page.waitForResponse((r) => /\/slots\/[^/]+\/reroll$/.test(r.url()))
@@ -154,17 +154,71 @@ test.describe('This Week', () => {
     await expect(night(page, 'Thursday')).toContainText('Eat Out')
     await expect(night(page, 'Thursday').getByRole('link')).toHaveCount(0)
 
-    await (await openRerollMenu(page, 'Friday')).getByRole('menuitem', { name: 'Skip night' }).click()
+    await (await openRerollMenu(page, 'Friday')).getByRole('menuitem', { name: 'Skip this night' }).click()
     await expect(night(page, 'Friday')).toContainText('Unplanned / Skip')
 
-    // A skipped night can be brought back.
-    await page.getByRole('combobox', { name: 'Dinner type for Friday' }).selectOption({ label: 'Dinner' })
+    // A skipped night can be brought back in one tap.
+    const replanned = page.waitForResponse((r) => /\/slots\/[^/]+\/reroll$/.test(r.url()))
+    await night(page, 'Friday').getByRole('button', { name: 'Plan dinner for Friday' }).click()
+    expect((await replanned).ok()).toBe(true)
     await expect(night(page, 'Friday').getByRole('button', { name: 'Reroll', exact: true })).toBeVisible()
 
     await expect(dinners(page).getByRole('button', { name: /Edit Night/i })).toHaveCount(0)
     await page.reload()
     await expect(night(page, 'Tuesday').getByRole('link', { name: 'Turkey Chili' })).toBeVisible()
     await expect(night(page, 'Wednesday')).toContainText('Leftovers')
+  })
+
+  test('visible trash skip shows Undo snackbar and restores the exact previous dinner', async ({ page }) => {
+    await seedHousehold(page)
+    await seedFavorites(page)
+    await planWeek(page)
+
+    const monday = night(page, 'Monday')
+    const title = (await monday.getByRole('link').first().textContent())!
+    const skipped = page.waitForResponse(
+      (r) => r.request().method() === 'PATCH' && /\/slots\/[^/]+$/.test(new URL(r.url()).pathname),
+    )
+    await monday.getByRole('button', { name: 'Skip Monday dinner' }).click()
+    expect((await skipped).ok()).toBe(true)
+    await expect(page.getByRole('status').filter({ hasText: 'Skipped Monday dinner.' })).toBeVisible()
+    await expect(monday.getByRole('link', { name: title, exact: true })).toHaveCount(0)
+
+    const restored = page.waitForResponse(
+      (r) => r.request().method() === 'PATCH' && /\/slots\/[^/]+$/.test(new URL(r.url()).pathname),
+    )
+    await page.getByRole('button', { name: 'Undo', exact: true }).click()
+    expect((await restored).ok()).toBe(true)
+    await expect(night(page, 'Monday').getByRole('link', { name: title, exact: true })).toBeVisible()
+  })
+
+  test('@mobile HARDEN-7 skip and restore controls fit 375px and 390px without horizontal overflow', async ({ page }) => {
+    await seedHousehold(page)
+    await seedFavorites(page)
+    await planWeek(page)
+
+    for (const viewport of [{ width: 375, height: 667 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport)
+      await expectNoHorizontalOverflow(page)
+      const monday = night(page, 'Monday')
+      const skip = monday.getByRole('button', { name: 'Skip Monday dinner' })
+      await expect(skip).toBeVisible()
+      const box = await skip.boundingBox()
+      expect(box).not.toBeNull()
+      expect(box!.x).toBeGreaterThanOrEqual(0)
+      expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width)
+
+      await skip.click()
+      const plan = monday.getByRole('button', { name: 'Plan dinner for Monday' })
+      await expect(plan).toBeVisible()
+      await expectNoHorizontalOverflow(page)
+      const planBox = await plan.boundingBox()
+      expect(planBox).not.toBeNull()
+      expect(planBox!.x).toBeGreaterThanOrEqual(0)
+      expect(planBox!.x + planBox!.width).toBeLessThanOrEqual(viewport.width)
+      await page.getByRole('button', { name: 'Undo', exact: true }).click()
+      await expect(monday.getByRole('button', { name: 'Skip Monday dinner' })).toBeVisible()
+    }
   })
 
   test('breakfast picker: curated + custom chips remembered across days, prepared meal flows to Shopping List', async ({ page }) => {

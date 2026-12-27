@@ -629,6 +629,34 @@ async def record_meals_planned(
     )
 
 
+async def _valid_slot_deal_ids(
+    db: AsyncSession,
+    ctx: AuthContext,
+    plan: MealPlan,
+    slot: MealPlanSlot,
+    raw_ids: list[uuid.UUID],
+) -> list[str]:
+    if slot.slot_type != "planned_meal" or slot.meal_id is None:
+        return []
+    unique_ids = list(dict.fromkeys(raw_ids))
+    if not unique_ids:
+        return []
+    deals = await db.scalars(
+        select(StoreDeal).where(
+            StoreDeal.household_id == ctx.household_id,
+            StoreDeal.id.in_(unique_ids),
+        )
+    )
+    slot_date = plan.week_start_date + timedelta(days=slot.day_of_week)
+    valid_ids = {
+        deal.id
+        for deal in deals
+        if deal.week_start_date == plan.week_start_date
+        and (deal.valid_through is None or deal.valid_through >= slot_date)
+    }
+    return [str(deal_id) for deal_id in unique_ids if deal_id in valid_ids]
+
+
 async def update_slot(
     db: AsyncSession,
     ctx: AuthContext,
@@ -688,6 +716,10 @@ async def update_slot(
             if field == "custom_pre_prep_notes":
                 value = sanitize_pre_prep_notes(value)
             setattr(slot, field, value)
+    if "matched_deal_ids" in fields:
+        slot.matched_deal_ids = await _valid_slot_deal_ids(
+            db, ctx, plan, slot, data.matched_deal_ids
+        )
     if (
         slot.slot_type == "planned_meal"
         and slot.meal_id is not None

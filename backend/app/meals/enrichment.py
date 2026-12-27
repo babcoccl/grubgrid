@@ -40,6 +40,7 @@ from app.meals.schemas import (
 from app.meals.service import valid_recipe_summary_text
 from app.planner.models import MealPlanSlot
 from app.safety.allergens import AllergenHit, assess_meal_safety
+from app.shopping.aggregator import extract_embedded_quantity
 from app.staples.schemas import Category, canonicalize
 
 SessionFactory = Callable[[], AsyncSession]
@@ -124,6 +125,11 @@ def _normalize_enrichment_result(result: MealEnrichmentResult) -> MealEnrichment
     for component in result.components:
         component.instructions = _normalize_instruction_steps(component.instructions)
     for ingredient in result.ingredients:
+        (
+            ingredient.display_name,
+            ingredient.quantity,
+            ingredient.unit,
+        ) = extract_embedded_quantity(ingredient.display_name, ingredient.quantity, ingredient.unit)
         if (
             ingredient.quantity is None
             and ingredient.unit is None
@@ -148,8 +154,8 @@ class EnrichedComponent(BaseModel):
 
 class EnrichedIngredient(BaseModel):
     display_name: str = Field(min_length=1, max_length=200)
-    quantity: float | None = Field(default=None, ge=0, le=MAX_INGREDIENT_QUANTITY, multiple_of=0.01)
-    unit: str | None = Field(default=None, max_length=32)
+    quantity: float | None = Field(..., ge=0, le=MAX_INGREDIENT_QUANTITY, multiple_of=0.01)
+    unit: str | None = Field(..., max_length=32)
     category: Category = "other"
     is_optional: bool = False
     for_kid_variation: bool = False
@@ -334,7 +340,13 @@ def _enrichment_user_prompt(
         "'Step 1'). Preserve casual or semi-prepared items "
         "(frozen rice, store-bought shells, meal helpers) as components with prep_style "
         "semi_prepared or store_bought. Normalize ingredients for grocery lists and assign "
-        "the best category. In tags.cooking_methods, use canonical appliance slugs such as "
+        "the best category. For every entry in `ingredients`, put ONLY the clean grocery "
+        "item name in `display_name` (never put quantities, units, or sizes like '1 large' "
+        "or '2 lbs' inside `display_name`). Always include a realistic approximate numeric "
+        "`quantity` and canonical `unit` (`lb`, `oz`, `cup`, `tbsp`, `tsp`, `clove`, `can`, "
+        "`bag`, `box`, `pack`, `bunch`, `head`, `count`) scaled for the household on every "
+        "grocery ingredient; only leave `quantity` null for 'to taste' salt, pepper, or "
+        "optional garnishes. In tags.cooking_methods, use canonical appliance slugs such as "
         "air_fryer, instant_pot, slow_cooker, grill, smoker, oven, stovetop, sheet_pan, "
         "rice_cooker, dutch_oven, or skillet_cast_iron whenever they apply. Every main "
         "component's instructions must be clear, numbered, novice-safe cooking steps with "

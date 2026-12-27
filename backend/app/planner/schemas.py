@@ -49,6 +49,7 @@ class SlotUpdateRequest(BaseModel):
     custom_kid_notes: str | None = Field(default=None, max_length=4000)
     custom_pre_prep_notes: str | None = Field(default=None, max_length=4000)
     reasoning_badge: str | None = Field(default=None, max_length=160)
+    matched_deal_ids: list[uuid.UUID] = Field(default_factory=list, max_length=3)
 
     @model_validator(mode="after")
     def _reject_null_slot_type(self) -> "SlotUpdateRequest":
