@@ -10,6 +10,7 @@ import { GlidingTabs } from '../components/GlidingTabs'
 import { IntegerStepper } from '../components/IntegerStepper'
 import { NewMealRatioSlider } from '../components/NewMealRatioSlider'
 import { useUnsavedChanges } from '../components/UnsavedChangesContext'
+import { RecipeSitePicker } from '../components/RecipeSitePicker'
 import { StoreCapabilityBadge } from '../components/StoreCapabilityBadge'
 import { StoreEmblem } from '../components/StoreEmblem'
 import { ThemeToggle } from '../theme/ThemeToggle'
@@ -1204,6 +1205,7 @@ function HouseholdProfileCard() {
 
 function FavoriteBlogsCard({ onDirtyChange }: { onDirtyChange?: DirtyChangeHandler }) {
   const { session, refreshSession } = useAuth()
+  const household = session?.household
   const [sites, setSites] = useState<string[]>(session?.household.preferred_recipe_sites ?? [])
   const [input, setInput] = useState('')
   const [baseline, setBaseline] = useState(session?.household.preferred_recipe_sites ?? [])
@@ -1230,13 +1232,6 @@ function FavoriteBlogsCard({ onDirtyChange }: { onDirtyChange?: DirtyChangeHandl
     },
   })
 
-  const addSite = (event: FormEvent) => {
-    event.preventDefault()
-    const value = input.trim().toLowerCase()
-    if (value && !sites.includes(value)) setSites((prev) => [...prev, value])
-    setInput('')
-  }
-
   return (
     <section className="card scroll-mt-36 md:scroll-mt-24" aria-labelledby="favorite-blogs-settings">
       <h2 id="favorite-blogs-settings" className="font-semibold">
@@ -1245,37 +1240,21 @@ function FavoriteBlogsCard({ onDirtyChange }: { onDirtyChange?: DirtyChangeHandl
       <p className="muted mt-1 text-sm">
         Recipe discovery checks these trusted sites first when planning new dinners.
       </p>
-      <div className="mt-3 flex flex-wrap gap-2">
-        {sites.map((site) => (
-          <span
-            key={site}
-            className="inline-flex items-center gap-1 rounded-full bg-stone-100 px-3 py-1 text-sm dark:bg-stone-800"
-          >
-            {site}
-            <button
-              type="button"
-              aria-label={`Remove ${site}`}
-              onClick={() => setSites((prev) => prev.filter((item) => item !== site))}
-            >
-              <X className="size-3" aria-hidden="true" />
-            </button>
-          </span>
-        ))}
-        {sites.length === 0 && <span className="muted text-sm">No favorite blogs yet.</span>}
-      </div>
-      <form onSubmit={addSite} className="mt-3 flex gap-2">
-        <input
-          className="input"
-          placeholder="budgetbytes.com"
-          aria-label="Favorite food blog domain"
-          value={input}
-          onChange={(event) => setInput(event.target.value)}
-        />
-        <button type="submit" className="btn btn-secondary shrink-0">
-          <Plus className="size-4" aria-hidden="true" />
-          Add Blog
-        </button>
-      </form>
+      <RecipeSitePicker
+        mode="settings"
+        selectedSites={sites}
+        onChange={setSites}
+        customInput={input}
+        onCustomInputChange={setInput}
+        customInputLabel="Favorite food blog domain"
+        customButtonLabel="Add Blog"
+        recommendedCuisines={household?.preferred_cuisines}
+        recommendedVibes={[
+          household?.health_focus ?? 'balanced',
+          ...(household?.nutrition_goals ?? []),
+          ...(household?.enable_kid_forks ? ['kid_friendly'] : []),
+        ]}
+      />
       {save.error && (
         <p role="alert" className="error-banner mt-3">
           {save.error.message}

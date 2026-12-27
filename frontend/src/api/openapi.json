@@ -5077,6 +5077,61 @@
         "title": "ReadyResponse",
         "type": "object"
       },
+      "RecipeSitePresetOut": {
+        "properties": {
+          "category": {
+            "enum": [
+              "quick_easy",
+              "healthy",
+              "kid_friendly",
+              "comfort_classics",
+              "asian",
+              "global"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
+          "category_label": {
+            "title": "Category Label",
+            "type": "string"
+          },
+          "cuisine_tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Cuisine Tags",
+            "type": "array"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "domain": {
+            "title": "Domain",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "vibe_tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Vibe Tags",
+            "type": "array"
+          }
+        },
+        "required": [
+          "domain",
+          "name",
+          "category",
+          "category_label",
+          "description"
+        ],
+        "title": "RecipeSitePresetOut",
+        "type": "object"
+      },
       "ReferenceRecipeOut": {
         "properties": {
           "domain": {
@@ -8862,6 +8917,31 @@
           }
         },
         "summary": "Generate Profile",
+        "tags": [
+          "households"
+        ]
+      }
+    },
+    "/api/v1/households/recipe-sites": {
+      "get": {
+        "operationId": "recipe_site_catalog_api_v1_households_recipe_sites_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RecipeSitePresetOut"
+                  },
+                  "title": "Response Recipe Site Catalog Api V1 Households Recipe Sites Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Recipe Site Catalog",
         "tags": [
           "households"
         ]

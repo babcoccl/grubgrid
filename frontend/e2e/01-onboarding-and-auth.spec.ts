@@ -52,8 +52,12 @@ test.describe('Onboarding & auth', () => {
     await page.getByRole('button', { name: 'Save & Continue' }).click()
     await expect(page.getByText(/Pick at least 1–2 cuisines you enjoy/)).toBeInViewport()
     await page.getByRole('button', { name: 'Mexican / Tex-Mex' }).click()
-    await page.getByRole('button', { name: /Already have favorite recipes or food blogs/ }).click()
-    await page.getByRole('button', { name: 'budgetbytes.com' }).click()
+    // Matched blog cards sit right below cuisines, without opening anything.
+    const recommended = page.getByRole('group', { name: 'Recommended food blogs' })
+    await expect(recommended.getByRole('button')).toHaveCount(6)
+    await recommended.getByRole('button', { name: /Budget Bytes/ }).click()
+    await expect(recommended.getByRole('button', { name: /Budget Bytes/ })).toHaveAttribute('aria-pressed', 'true')
+    await page.getByRole('button', { name: /Already have specific recipes to import/ }).click()
     await page.getByLabel('Manual favorite meals').fill('Beef tacos\nChicken stir fry')
     // Growing Recipe URLs list: add a valid URL, reject an invalid one.
     await page.getByRole('textbox', { name: 'Recipe URL' }).fill('https://www.budgetbytes.com/chicken-stir-fry')
@@ -118,6 +122,7 @@ test.describe('Onboarding & auth', () => {
     await page.goto('/settings')
     await expect(page.getByLabel('ZIP code')).toHaveValue('04101')
     await expect(page.getByRole('region', { name: 'Preferred Cuisines' }).getByRole('button', { name: 'Mexican / Tex-Mex' })).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByRole('region', { name: 'Favorite Food Blogs' }).getByRole('button', { name: 'Remove budgetbytes.com' })).toBeVisible()
     const people = page.getByRole('region', { name: 'Family & Household Profiles' })
     await expect(people.getByText('Onboarding Tester')).toBeVisible()
     await expect(people.getByText('Emma')).toBeVisible()
@@ -216,7 +221,10 @@ for (const { tag, width, height } of [
       await page.getByRole('button', { name: 'Save & Confirm Allergies' }).click()
 
       await page.getByRole('button', { name: 'Italian' }).click()
-      await page.getByRole('button', { name: /Already have favorite recipes or food blogs/ }).click()
+      await page.getByRole('button', { name: 'Browse all 25 blogs by theme' }).click()
+      await expect(page.getByRole('group', { name: 'All food blogs' }).getByRole('button')).toHaveCount(25)
+      await expectNoHorizontalOverflow(page)
+      await page.getByRole('button', { name: /Already have specific recipes to import/ }).click()
       await expect(page.getByLabel('Manual favorite meals')).toBeVisible()
       await expectNoHorizontalOverflow(page)
       await page.getByRole('button', { name: 'Save & Continue' }).click()
@@ -227,6 +235,13 @@ for (const { tag, width, height } of [
       await page.getByRole('button', { name: 'Save Staples & Continue' }).click()
 
       await expect(page.getByRole('heading', { name: 'Where do you like to grocery shop?' })).toBeVisible()
+      await expectNoHorizontalOverflow(page)
+
+      await page.goto('/settings')
+      const blogs = page.getByRole('region', { name: 'Favorite Food Blogs' })
+      await expect(blogs.getByRole('group', { name: 'Food blogs', exact: true }).getByRole('button')).toHaveCount(6)
+      await blogs.getByRole('button', { name: 'All (25)' }).click()
+      await expect(blogs.getByRole('group', { name: 'Food blogs', exact: true }).getByRole('button')).toHaveCount(25)
       await expectNoHorizontalOverflow(page)
     })
   }

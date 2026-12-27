@@ -215,7 +215,7 @@ test.describe('Settings matrix — toggles, appliances & schedule', () => {
     await expect(count).toHaveValue('3')
     await expect(defaults(page).getByLabel('New meal ratio')).toHaveValue('60')
     await expect(defaults(page).getByText('60% — Mostly new ideas')).toBeVisible()
-    await expect(blogs.getByText('budgetbytes.com')).toBeVisible()
+    await expect(blogs.getByRole('button', { name: 'Remove budgetbytes.com' })).toBeVisible()
 
     await nav(page, 'This Week').click()
     await expect(page.getByRole('button', { name: 'Customize this week' })).toContainText('3 dinners')

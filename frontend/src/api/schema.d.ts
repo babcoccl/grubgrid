@@ -385,6 +385,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/households/recipe-sites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Recipe Site Catalog */
+        get: operations["recipe_site_catalog_api_v1_households_recipe_sites_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/households/schedule": {
         parameters: {
             query?: never;
@@ -2874,6 +2891,26 @@ export interface components {
              */
             status: "ready";
         };
+        /** RecipeSitePresetOut */
+        RecipeSitePresetOut: {
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "quick_easy" | "healthy" | "kid_friendly" | "comfort_classics" | "asian" | "global";
+            /** Category Label */
+            category_label: string;
+            /** Cuisine Tags */
+            cuisine_tags?: string[];
+            /** Description */
+            description: string;
+            /** Domain */
+            domain: string;
+            /** Name */
+            name: string;
+            /** Vibe Tags */
+            vibe_tags?: string[];
+        };
         /** ReferenceRecipeOut */
         ReferenceRecipeOut: {
             /** Domain */
@@ -4589,6 +4626,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HouseholdProfile"];
+                };
+            };
+        };
+    };
+    recipe_site_catalog_api_v1_households_recipe_sites_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecipeSitePresetOut"][];
                 };
             };
         };

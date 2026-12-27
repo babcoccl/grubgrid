@@ -18,7 +18,13 @@ from app.core.deps import (
 from app.core.security import create_session_token
 from app.households import service
 from app.households.models import Household, HouseholdMember
-from app.households.presets import APPLIANCE_CATALOG, CUISINE_CATALOG, STORE_PRESETS, chain_metadata
+from app.households.presets import (
+    APPLIANCE_CATALOG,
+    CUISINE_CATALOG,
+    RECIPE_SITE_CATALOG,
+    STORE_PRESETS,
+    chain_metadata,
+)
 from app.households.profile import (
     HouseholdProfile,
     generate_household_profile,
@@ -41,6 +47,7 @@ from app.households.schemas import (
     InviteCreateRequest,
     InviteOut,
     LoginRequest,
+    RecipeSitePresetOut,
     RegisterRequest,
     StoreBulkCreateRequest,
     StoreBulkCreateResponse,
@@ -194,6 +201,11 @@ async def appliance_catalog(ctx: CurrentContext) -> list[AppliancePresetOut]:
 @households_router.get("/cuisines")
 async def cuisine_catalog(ctx: CurrentContext) -> list[CuisinePresetOut]:
     return CUISINE_CATALOG
+
+
+@households_router.get("/recipe-sites")
+async def recipe_site_catalog(ctx: CurrentContext) -> list[RecipeSitePresetOut]:
+    return RECIPE_SITE_CATALOG
 
 
 @households_router.get("/profile")
