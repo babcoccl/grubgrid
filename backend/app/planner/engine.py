@@ -158,6 +158,7 @@ _ARCHETYPE_PATTERNS = (
             re.IGNORECASE,
         ),
     ),
+    ("sheet_pan", re.compile(r"\bsheet[- ]pan\b", re.IGNORECASE)),
     (
         "tacos",
         re.compile(
@@ -165,7 +166,7 @@ _ARCHETYPE_PATTERNS = (
             re.IGNORECASE,
         ),
     ),
-    ("stir_fry", re.compile(r"\b(?:stir[- ]fry|fried rice|teriyaki)\b", re.IGNORECASE)),
+    ("stir_fry", re.compile(r"\b(?:stir[- ](?:fry|fried)|fried rice|teriyaki)\b", re.IGNORECASE)),
     ("curry", re.compile(r"\b(?:curry|tikka masala|korma|butter chicken)\b", re.IGNORECASE)),
     (
         "soup_stew",
@@ -180,7 +181,6 @@ _ARCHETYPE_PATTERNS = (
     ),
     ("pizza_flatbread", re.compile(r"\b(?:pizza|flatbread|calzone)\b", re.IGNORECASE)),
     ("casserole_bake", re.compile(r"\b(?:casserole|pot pie|shepherd'?s pie)\b", re.IGNORECASE)),
-    ("sheet_pan", re.compile(r"\bsheet[- ]pan\b", re.IGNORECASE)),
     ("skillet", re.compile(r"\bskillet\b", re.IGNORECASE)),
     ("bowls", re.compile(r"\bbowls?\b", re.IGNORECASE)),
 )
@@ -231,6 +231,7 @@ _REPEAT_ARCHETYPE_CAP = {
     "pasta_noodles",
     "sheet_pan",
     "skillet",
+    "soup_stew",
     "tacos",
     "curry",
     "stir_fry",
@@ -275,7 +276,8 @@ def _meal_similarity_signature(
                 break
     if protein is None:
         protein = next((name for name, pattern in _PROTEIN_PATTERNS if pattern.search(title)), None)
-    brief = description or str((tags or {}).get("summary") or "")
+    summary = tags.get("summary") if isinstance(tags, dict) else None
+    brief = description or str(summary or "")
     text = f"{title} {brief}"
     lead = re.search(r"[a-z]+", title.lower())
     archetype = next(
@@ -934,11 +936,17 @@ def _weekly_search_theme(context: PlannerContext, rng: random.Random) -> str | N
         if any(len(signature.core_tokens & tokens) >= 2 for tokens in recent_tokens):
             continue
         fresh.append(theme)
-    pool = fresh or themes
-    offset = context.week_start_date.toordinal() // 7
+    # Index the original list. Re-indexing a shrinking pool can select the same
+    # theme several weeks in a row as new dinners enter the history.
+    week = context.week_start_date.toordinal() // 7
     if context.regenerating:
-        offset += rng.randrange(len(pool))
-    return pool[offset % len(pool)]
+        return rng.choice(fresh or themes)
+    scheduled = themes[week % len(themes)]
+    if not fresh or scheduled in fresh:
+        return scheduled
+    neighbors = {themes[(week + delta) % len(themes)] for delta in (-1, 1)}
+    alternatives = [item for item in fresh if item not in neighbors] or fresh
+    return alternatives[week % len(alternatives)]
 
 
 def _rich_search_queries(
@@ -2120,9 +2128,13 @@ async def _complete_weekly_draft(
         if not missing:
             return draft
         names = ", ".join(DAY_NAMES[day] for day in sorted(missing))
-        retry = await request(
-            f"{prompt}\nMissing weekdays: {names}. Redo ALL {len(planned_days)} slots."
-        )
+        try:
+            retry = await request(
+                f"{prompt}\nMissing weekdays: {names}. Redo ALL {len(planned_days)} slots."
+            )
+        except Exception:
+            logger.warning("Incomplete draft retry failed, repairing the first draft")
+            return draft
         # Keep first-pass days if the retry omitted a different weekday.
         return SlimPlannedWeekDraft(
             slots=list({slot.day_of_week: slot for slot in [*draft.slots, *retry.slots]}.values())
@@ -2737,7 +2749,7 @@ def _resolve_weekly_choices(
     has_hard_allergies = bool(context.allergies) or any(
         person.block_household_plan and person.allergies for person in context.people
     )
-    avoid = _avoidance(avoid_entries or [], context)
+    avoid = _avoidance(context.avoid_entries if avoid_entries is None else avoid_entries, context)
     strict_all_new = desired_new == len(planned_days) and (ratio is None or ratio >= 0.99)
     favorites = (
         [_weekly_candidate(context, meal) for meal in context.eligible_favorites]
@@ -2824,6 +2836,10 @@ def _resolve_weekly_choices(
             pending.append(day)
             continue
         if winner:
+            if winner[0] >= _VarietyPenalty.FLAVOR_CLONE:
+                logger.info(
+                    "Relaxed %s after exhausting alternatives for day %s", winner[0].name, day
+                )
             selected[day] = winner[1]
 
     if pending:
@@ -2842,7 +2858,9 @@ def _resolve_weekly_choices(
             for day in days:
                 if new_count == desired_new:
                     break
-                if day not in selected or (selected[day].choice.new_meal is not None) == adding_new:
+                if day not in selected or (locked and day in locked):
+                    continue
+                if (selected[day].choice.new_meal is not None) == adding_new:
                     continue
                 swap = best(day, pool)
                 if swap and swap[0] <= limit:
@@ -2866,7 +2884,11 @@ def _resolve_weekly_choices(
         )
 
     _decluster_consecutive_proteins(
-        context, discovery, choices, planned_days, pinned_days=_pinned_days_from_notes(notes)
+        context,
+        discovery,
+        choices,
+        planned_days,
+        pinned_days=_pinned_days_from_notes(notes) | set(locked or {}),
     )
     for day in planned_days:
         resolved_choice = choices.get(day)
@@ -2898,10 +2920,9 @@ async def _resolve_with_replacements(
         context,
         discovery,
         planned_days,
-        context.avoid_entries,
-        desired_new,
-        ratio,
-        notes,
+        desired_new=desired_new,
+        ratio=ratio,
+        notes=notes,
         pending=pending,
         locked=locked,
     )
@@ -2960,10 +2981,9 @@ async def _resolve_with_replacements(
         context,
         discovery,
         planned_days,
-        context.avoid_entries,
-        desired_new,
-        ratio,
-        notes,
+        desired_new=desired_new,
+        ratio=ratio,
+        notes=notes,
         locked=locked,
         replacements=replacements,
     )

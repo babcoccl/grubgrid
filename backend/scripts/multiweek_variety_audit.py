@@ -286,8 +286,7 @@ class Dinner:
 
     @cached_property
     def lead(self) -> str | None:
-        word = re.search(r"[a-z]+", self.title.lower())
-        return word.group() if word else None
+        return self.signature.lead_word
 
     @cached_property
     def signature(self) -> planner.MealSimilaritySignature:
@@ -299,8 +298,6 @@ class Dinner:
 
     @cached_property
     def format(self) -> str | None:
-        if re.search(r"\bsheet[- ]pan\b", f"{self.title} {self.description}", re.I):
-            return "sheet_pan"
         return self.signature.archetype
 
 

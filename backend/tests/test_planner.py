@@ -3285,5 +3285,35 @@ def test_six_week_rotation_scopes_all_sites_and_varies_q2() -> None:
         themes.append(queries[1].split(") ")[1])
         context.week_start_date += timedelta(weeks=1)
     assert all(seen.count(site) == 3 for site in sites)
+    assert all(left != right for left, right in zip(themes, themes[1:], strict=False))
     assert len(set(themes)) == 3
     assert "carnitas" not in " ".join(themes)
+
+
+async def test_failed_coverage_retry_keeps_valid_dinners_for_repair() -> None:
+    monday = _slot(1, new_meal=_new_meal("Pork Tenderloin"))
+    llm = _SequenceLLM([monday], [{"day_of_week": 5}])
+    draft = await _complete_weekly_draft(
+        llm,
+        _unit_context(uuid.uuid4()),
+        DiscoveryContext([], {}, set()),
+        planned_days=[1, 5],
+        desired_new=2,
+        notes=None,
+    )
+    assert [slot.day_of_week for slot in draft.slots] == [1]
+
+
+async def test_renamed_recent_url_triggers_replacement_even_if_link_is_stripped() -> None:
+    context = _unit_context(uuid.uuid4())
+    url = "https://recipes.example.com/dal"
+    context.avoid_entries = [(None, "Red Lentil Dal", url)]
+    draft = SlimPlannedWeekDraft.model_validate(
+        {"slots": [_slot(1, new_meal=_new_meal("Lentil Stew", url=url + "/#recipe"))]}
+    )
+    llm = _SequenceLLM([_slot(1, new_meal=_new_meal("Balsamic Pork", url=None))])
+    choices, _, _, _ = await _resolve_with_replacements(
+        draft, llm, context, DiscoveryContext([], {}, set()), [1], 1, 1.0, None, None
+    )
+    assert len(llm.calls) == 1
+    assert choices[1].new_meal.title == "Balsamic Pork"
