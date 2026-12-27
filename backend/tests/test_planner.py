@@ -762,6 +762,64 @@ async def test_manual_slot_edit_assigns_clears_and_switches_type(client: AsyncCl
     assert resp.json()["meal_id"] == favorite["id"]
 
 
+async def test_skip_undo_restore_preserves_slot_details(
+    client: AsyncClient, llm_provider: StubLLMProvider
+) -> None:
+    await _register(client, "undo-restore@example.com")
+    favorites = await _seed_favorites(client)
+    _store, deal = await _add_store_and_deal(client)
+    llm_provider.set_json_fixture(
+        "SlimPlannedWeekDraft",
+        _week_fixture([meal["id"] for meal in favorites], deal_id=deal["id"]),
+    )
+    plan = await _generate(client, {"dinners_count": 1})
+    slot = next(slot for slot in plan["slots"] if slot["day_of_week"] == 1)
+    assert [item["id"] for item in slot["matched_deals"]] == [deal["id"]]
+
+    resp = await client.patch(
+        f"/api/v1/meal-plans/{plan['id']}/slots/{slot['id']}",
+        json={
+            "custom_kid_notes": "Serve sauce on the side.",
+            "custom_pre_prep_notes": "Thaw chicken overnight.",
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    slot = resp.json()
+
+    resp = await client.patch(
+        f"/api/v1/meal-plans/{plan['id']}/slots/{slot['id']}",
+        json={"slot_type": "skip"},
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["matched_deals"] == []
+
+    resp = await client.patch(
+        f"/api/v1/meal-plans/{plan['id']}/slots/{slot['id']}",
+        json={
+            "slot_type": "planned_meal",
+            "meal_id": slot["meal_id"],
+            "custom_kid_notes": slot["custom_kid_notes"],
+            "custom_pre_prep_notes": slot["custom_pre_prep_notes"],
+            "reasoning_badge": slot["reasoning_badge"],
+            "matched_deal_ids": [deal["id"]],
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["meal_id"] == slot["meal_id"]
+    assert body["custom_kid_notes"] == "Serve sauce on the side."
+    assert body["custom_pre_prep_notes"] == "Thaw chicken overnight."
+    assert body["reasoning_badge"] == slot["reasoning_badge"]
+    assert [item["id"] for item in body["matched_deals"]] == [deal["id"]]
+
+    resp = await client.patch(
+        f"/api/v1/meal-plans/{plan['id']}/slots/{slot['id']}",
+        json={"matched_deal_ids": [str(uuid.uuid4())]},
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["matched_deals"] == []
+
+
 async def test_manual_slot_edit_rejects_hard_allergen_meal(client: AsyncClient) -> None:
     await _register(client, "hard-allergen-edit@example.com", allergies=["peanut"], dinners=1)
     hard_meal = await _add_meal(client, "Peanut noodles", ingredients=["Peanut butter"])

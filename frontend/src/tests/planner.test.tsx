@@ -895,6 +895,8 @@ describe('weekly meal planner', () => {
   it('skips a planned dinner visibly and Undo restores the exact previous meal', async () => {
     const user = userEvent.setup()
     const currentPlan = makePlan()
+    currentPlan.slots[1]!.custom_kid_notes = 'No sauce for kids.'
+    currentPlan.slots[1]!.custom_pre_prep_notes = 'Marinate tonight.'
     const calls = mockApi({
       ...baseRoutes(currentPlan),
       'PATCH /api/v1/meal-plans/plan-1/slots/slot-1': (body) => {
@@ -910,6 +912,17 @@ describe('weekly meal planner', () => {
           target.slot_type = 'planned_meal'
           target.meal_id = patch.meal_id
           target.meal = plannerMeal(patch.meal_id, 'Taco Night', 'active')
+        }
+        if ('custom_kid_notes' in patch) target.custom_kid_notes = patch.custom_kid_notes ?? null
+        if ('custom_pre_prep_notes' in patch) target.custom_pre_prep_notes = patch.custom_pre_prep_notes ?? null
+        if ('reasoning_badge' in patch) target.reasoning_badge = patch.reasoning_badge ?? null
+        if ('matched_deal_ids' in patch) {
+          target.matched_deals = (patch.matched_deal_ids ?? []).map((id) => ({
+            id,
+            store_name: 'Hannaford',
+            item_name: 'Chicken thighs',
+            sale_price_text: '$1.99/lb',
+          }))
         }
         return { status: 200, body: target }
       },
@@ -932,10 +945,18 @@ describe('weekly meal planner', () => {
 
     await user.click(screen.getByRole('button', { name: 'Undo' }))
     expect(await screen.findByRole('link', { name: 'Taco Night' })).toBeInTheDocument()
+    expect(screen.getByText('Chicken thighs $1.99/lb')).toBeInTheDocument()
     expect(calls).toContainEqual(
       expect.objectContaining({
         route: 'PATCH /api/v1/meal-plans/plan-1/slots/slot-1',
-        body: { slot_type: 'planned_meal', meal_id: 'meal-tacos' },
+        body: {
+          slot_type: 'planned_meal',
+          meal_id: 'meal-tacos',
+          custom_kid_notes: 'No sauce for kids.',
+          custom_pre_prep_notes: 'Marinate tonight.',
+          reasoning_badge: 'Family favorite on sale',
+          matched_deal_ids: ['deal-1'],
+        },
       }),
     )
   })

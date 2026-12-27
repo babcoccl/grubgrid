@@ -37,6 +37,11 @@ type Plan = Schemas['MealPlanOut']
 type Slot = Schemas['MealPlanSlotOut']
 type Meal = Schemas['MealSummaryOut']
 type RerollMode = Schemas['SlotRerollRequest']['mode']
+type SkipUndoState = {
+  slotId: string
+  dayName: string
+  restoreBody: Schemas['SlotUpdateRequest']
+}
 
 const REROLL_OPTIONS: { mode: RerollMode; label: string; mobileLabel: string }[] = [
   { mode: 'any', label: 'Any idea', mobileLabel: 'Reroll any dinner' },
@@ -1584,7 +1589,7 @@ export function WeeklyPlanSection({
   const handleDinnerDraftValidChange = useCallback((valid: boolean) => setDinnerDraftValid(valid), [])
   const [trackingGeneration, setTrackingGeneration] = useState(false)
   const [regenerateConfirmOpen, setRegenerateConfirmOpen] = useState(false)
-  const [skipUndo, setSkipUndo] = useState<{ slotId: string; mealId: string; dayName: string } | null>(null)
+  const [skipUndo, setSkipUndo] = useState<SkipUndoState | null>(null)
   const generationProgressRef = useRef<HTMLHeadingElement>(null)
   const generationProgressWasVisible = useRef(false)
 
@@ -1756,7 +1761,18 @@ export function WeeklyPlanSection({
   const skipDinner = (slot: Slot) => {
     if (!slot.meal_id) return
     setTrackingGeneration(false)
-    setSkipUndo({ slotId: slot.id, mealId: slot.meal_id, dayName: slotDateParts(slot).dayName })
+    setSkipUndo({
+      slotId: slot.id,
+      dayName: slotDateParts(slot).dayName,
+      restoreBody: {
+        slot_type: 'planned_meal',
+        meal_id: slot.meal_id,
+        custom_kid_notes: slot.custom_kid_notes,
+        custom_pre_prep_notes: slot.custom_pre_prep_notes,
+        reasoning_badge: slot.reasoning_badge,
+        matched_deal_ids: slot.matched_deals.map((deal) => deal.id),
+      },
+    })
     patchSlot.mutate({ slot, body: { slot_type: 'skip' } })
   }
 
@@ -1768,7 +1784,7 @@ export function WeeklyPlanSection({
     setTrackingGeneration(false)
     patchSlot.mutate({
       slot: target,
-      body: { slot_type: 'planned_meal', meal_id: skipUndo.mealId },
+      body: skipUndo.restoreBody,
     })
   }
 

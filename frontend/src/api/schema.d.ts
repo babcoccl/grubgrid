@@ -3343,6 +3343,8 @@ export interface components {
             custom_kid_notes?: string | null;
             /** Custom Pre Prep Notes */
             custom_pre_prep_notes?: string | null;
+            /** Matched Deal Ids */
+            matched_deal_ids?: string[];
             /** Meal Id */
             meal_id?: string | null;
             /** Reasoning Badge */
