@@ -22,7 +22,7 @@ test.describe('UX6-B mobile inputs, layout containment, and destructive safety',
     await page.getByRole('button', { name: 'No known food allergies' }).click()
     await expect(page.getByRole('heading', { name: /What does your family enjoy for dinner/ })).toBeVisible()
 
-    await page.getByRole('button', { name: /Already have favorite recipes or food blogs/ }).click()
+    await page.getByRole('button', { name: /Already have specific recipes to import/ }).click()
     const input = page.getByRole('textbox', { name: 'Recipe URL' })
     for (const index of [1, 2, 3]) {
       await input.fill(`https://recipes.example.com/an-extremely-long-family-recipe-url-path-${index}/with-many-descriptive-segments-that-would-previously-force-horizontal-clipping`)

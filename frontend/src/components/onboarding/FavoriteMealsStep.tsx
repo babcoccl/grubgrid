@@ -4,12 +4,12 @@ import { useEffect, useRef, useState } from 'react'
 
 import { api, errorMessage, type Schemas } from '../../api/client'
 import { useAuth } from '../../auth/AuthContext'
+import { RecipeSitePicker } from '../RecipeSitePicker'
 import { SmoothDisclosure } from '../SmoothDisclosure'
 import { OnboardingStepFooter } from './OnboardingStepFooter'
 import { readWizardDraft, updateWizardDraft, type WizardDraft } from './wizardDraft'
-import { applyQuickWeeknights, chipClass, hasQuickWeeknights, normalizeRootDomain, toggleValue, unique, type MinutesByDay } from './wizardUtils'
+import { applyQuickWeeknights, chipClass, hasQuickWeeknights, toggleValue, unique, type MinutesByDay } from './wizardUtils'
 
-const BLOG_SUGGESTIONS = ['budgetbytes.com', 'skinnytaste.com', 'seriouseats.com', 'halfbakedharvest.com', 'recipetineats.com', 'sallysbakingaddiction.com']
 const INSPIRATION = ['Beef tacos', 'Spaghetti & meatballs', 'Sheet-pan chicken & broccoli', 'Cheeseburgers', 'Chicken stir-fry', 'Baked salmon']
 
 const MEAL_STYLES: { value: NonNullable<Schemas['HouseholdOut']['health_focus']>; label: string; helper: string }[] = [
@@ -52,7 +52,7 @@ export function FavoriteMealsStep({ onBack, onDone }: { onBack: () => void; onDo
   const [quickChoice, setQuickChoice] = useState<boolean | null>(initialDraft?.quickWeeknights ?? null)
   const [kidForksChoice, setKidForksChoice] = useState<boolean | null>(initialDraft?.enableKidForks ?? null)
   const [minutesBeforeQuick, setMinutesBeforeQuick] = useState<MinutesByDay>(initialDraft?.minutesBeforeQuick ?? {})
-  const [showImports, setShowImports] = useState(Boolean(sites.length || siteInput || recipeUrlList.length || recipeUrlInput || favoriteMeals.trim()))
+  const [showImports, setShowImports] = useState(Boolean(recipeUrlList.length || recipeUrlInput || favoriteMeals.trim()))
   const [nudged, setNudged] = useState(false)
   const cuisineHeadingRef = useRef<HTMLHeadingElement>(null)
 
@@ -102,12 +102,6 @@ export function FavoriteMealsStep({ onBack, onDone }: { onBack: () => void; onDo
       return data ?? []
     },
   })
-
-  const addSite = (value: string) => {
-    const domain = normalizeRootDomain(value)
-    if (domain) setSites((current) => unique([...current, domain]).slice(0, 20))
-    setSiteInput('')
-  }
 
   const isValidUrl = (value: string) => {
     if (!/^https?:\/\//i.test(value)) return false
@@ -246,9 +240,23 @@ export function FavoriteMealsStep({ onBack, onDone }: { onBack: () => void; onDo
         </div>
       </div>
 
+      <div role="group" aria-labelledby="blogs-heading">
+        <h3 id="blogs-heading" className="text-sm font-semibold">Food blogs for inspiration <span className="muted font-normal">(optional)</span></h3>
+        <p className="muted mt-1 text-sm">Matched to your picks above. SupperGrid checks these sites first for new dinner ideas.</p>
+        <RecipeSitePicker
+          mode="onboarding"
+          selectedSites={sites}
+          onChange={setSites}
+          customInput={siteInput}
+          onCustomInputChange={setSiteInput}
+          recommendedCuisines={cuisines}
+          recommendedVibes={[healthFocus, ...nutritionGoals, ...(quickWeeknights ? ['quick_weeknights'] : []), ...(enableKidForks ? ['kid_friendly'] : [])]}
+        />
+      </div>
+
       <div>
         <button type="button" className="btn btn-secondary min-h-11 max-w-full text-left" aria-expanded={showImports} onClick={() => setShowImports((open) => !open)}>
-          <Plus className="size-4 shrink-0" aria-hidden="true" />Already have favorite recipes or food blogs? (optional)
+          <Plus className="size-4 shrink-0" aria-hidden="true" />Already have specific recipes to import? (optional)
           <ChevronDown className={`size-4 shrink-0 transition-transform ${showImports ? 'rotate-180' : ''}`} aria-hidden="true" />
         </button>
         <SmoothDisclosure open={showImports}>
@@ -305,21 +313,6 @@ export function FavoriteMealsStep({ onBack, onDone }: { onBack: () => void; onDo
               ) : (
                 <p className="muted mt-1 text-xs">Paste a link and click Add — repeat for as many recipes as you'd like.</p>
               )}
-            </div>
-            <div>
-              <h3 className="text-sm font-semibold">Favorite food blogs</h3>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {BLOG_SUGGESTIONS.map((site) => (
-                  <button key={site} type="button" aria-pressed={sites.includes(site)} className={chipClass(sites.includes(site))} onClick={() => setSites((current) => current.includes(site) ? current.filter((item) => item !== site) : [...current, site])}>{site}</button>
-                ))}
-                {sites.filter((site) => !BLOG_SUGGESTIONS.includes(site)).map((site) => (
-                  <button key={site} type="button" aria-pressed={true} className={chipClass(true)} onClick={() => setSites((current) => current.filter((item) => item !== site))}>{site}</button>
-                ))}
-              </div>
-              <form className="mt-2 flex gap-2" onSubmit={(event) => { event.preventDefault(); addSite(siteInput) }}>
-                <input className="input" placeholder="blogginggreatrecipes.com" aria-label="Add food blog domain" value={siteInput} onChange={(event) => setSiteInput(event.target.value)} />
-                <button type="submit" className="btn btn-secondary shrink-0"><Plus className="size-4" aria-hidden="true" />Add</button>
-              </form>
             </div>
             <label className="block text-sm font-medium">Type your own favorite meals<textarea aria-label="Manual favorite meals" className="input mt-1 min-h-32" placeholder={'Beef tacos — plain beef for kids, frozen Spanish rice\nSheet-pan chicken & broccoli'} value={favoriteMeals} onChange={(event) => setFavoriteMeals(event.target.value)} /></label>
           </div>

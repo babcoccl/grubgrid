@@ -269,6 +269,26 @@ class CuisinePresetOut(BaseModel):
     label: str
 
 
+RecipeSiteCategory = Literal[
+    "quick_easy",
+    "healthy",
+    "kid_friendly",
+    "comfort_classics",
+    "asian",
+    "global",
+]
+
+
+class RecipeSitePresetOut(BaseModel):
+    domain: str
+    name: str
+    category: RecipeSiteCategory
+    category_label: str
+    description: str
+    vibe_tags: list[str] = Field(default_factory=list)
+    cuisine_tags: list[str] = Field(default_factory=list)
+
+
 class DayScheduleOut(BaseModel):
     id: uuid.UUID | None = None
     day_of_week: int = Field(ge=0, le=6)

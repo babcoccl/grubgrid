@@ -184,7 +184,28 @@ const commonRoutes = (session: Schemas['AuthSessionResponse']) => ({
   'GET /api/v1/auth/me': () => ({ status: 200, body: session }),
   'GET /api/v1/health/ready': () => ({ status: 200, body: { status: 'ready', database: 'ok' } }),
   'GET /api/v1/households/invites': () => ({ status: 200, body: [] }),
+  'GET /api/v1/households/recipe-sites': () => ({ status: 200, body: recipeSiteCatalog }),
 })
+
+const recipeSite = (
+  domain: string,
+  name: string,
+  category: Schemas['RecipeSitePresetOut']['category'],
+  category_label: string,
+  vibe_tags: string[],
+  cuisine_tags: string[],
+): Schemas['RecipeSitePresetOut'] => ({ domain, name, category, category_label, description: `${name} makes great dinners.`, vibe_tags, cuisine_tags })
+
+const recipeSiteCatalog = [
+  recipeSite('recipetineats.com', 'RecipeTin Eats', 'quick_easy', 'Quick & Easy', ['balanced', 'quick_weeknights'], ['italian']),
+  recipeSite('damndelicious.net', 'Damn Delicious', 'quick_easy', 'Quick & Easy', ['balanced', 'quick_weeknights'], ['italian']),
+  recipeSite('budgetbytes.com', 'Budget Bytes', 'kid_friendly', 'Kid-Friendly & Budget', ['balanced', 'kid_friendly'], ['italian']),
+  recipeSite('onceuponachef.com', 'Once Upon a Chef', 'comfort_classics', 'Comfort & Chef-Tested', ['balanced'], ['italian']),
+  recipeSite('smittenkitchen.com', 'Smitten Kitchen', 'comfort_classics', 'Comfort & Chef-Tested', ['balanced'], ['italian']),
+  recipeSite('thewoksoflife.com', 'The Woks of Life', 'asian', 'Asian & Pacific', ['balanced'], ['asian']),
+  recipeSite('skinnytaste.com', 'Skinnytaste', 'healthy', 'Healthy & Whole-Food', ['healthy'], []),
+  recipeSite('mexicoinmykitchen.com', 'Mexico in My Kitchen', 'global', 'Mediterranean, Latin & Indian', [], ['mexican']),
+]
 
 
 const applianceCatalog: Schemas['AppliancePresetOut'][] = [
@@ -283,6 +304,7 @@ function onboardingApi(session: Schemas['AuthSessionResponse'], options: { launc
     'GET /api/v1/health/ready': () => ({ status: 200, body: { status: 'ready', database: 'ok' } }),
     'GET /api/v1/households/invites': () => ({ status: 200, body: [] }),
     'GET /api/v1/households/people': () => ({ status: 200, body: state.people }),
+    'GET /api/v1/households/recipe-sites': () => ({ status: 200, body: recipeSiteCatalog }),
     'GET /api/v1/households/appliances/catalog': () => ({ status: 200, body: applianceCatalog }),
     'GET /api/v1/households/schedule': () => ({
       status: 200,
@@ -775,7 +797,8 @@ describe('onboarding flow', () => {
     await completeAllergyStep(user)
 
     await user.click(await screen.findByRole('button', { name: 'Mexican / Tex-Mex' }))
-    await user.click(await screen.findByRole('button', { name: /Already have favorite recipes or food blogs/ }))
+    await user.click(await screen.findByRole('button', { name: /Already have specific recipes/ }))
+    await user.click(screen.getByRole('button', { name: 'Browse all 8 blogs by theme' }))
     const blogInput = screen.getByLabelText('Add food blog domain')
     await user.type(blogInput, 'https://www.budgetbytes.com/some-recipe')
     await user.click(within(blogInput.closest('form')!).getByRole('button', { name: 'Add' }))
@@ -818,6 +841,73 @@ describe('onboarding flow', () => {
       entries: ['https://www.budgetbytes.com/tacos', 'Beef tacos — plain beef for kids'],
       auto_enrich: true,
     })
+  })
+
+  it('Step 3 shows blog cards matched to the vibe and cuisines and saves the picks', async () => {
+    const user = userEvent.setup()
+    const { routes } = onboardingApi(baseSession('2030-01-01T00:00:00Z'))
+    window.sessionStorage.setItem('suppergrid:onboarding-draft:h1', JSON.stringify({ step: 3 }))
+    const calls = mockApi(routes)
+    renderApp('/onboarding')
+
+    const recommended = await screen.findByRole('group', { name: 'Recommended food blogs' })
+    await within(recommended).findByText('RecipeTin Eats')
+    const names = () => within(recommended).getAllByRole('button').map((card) => card.querySelector('.font-bold')?.textContent)
+    expect(names()).toEqual(['RecipeTin Eats', 'Damn Delicious', 'Budget Bytes', 'Once Upon a Chef', 'Smitten Kitchen', 'The Woks of Life'])
+    expect(within(recommended).getByText('RecipeTin Eats makes great dinners.')).toBeInTheDocument()
+    const italian = screen.getByRole('button', { name: 'Italian' })
+    expect(italian.compareDocumentPosition(recommended) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+    await user.click(screen.getByRole('button', { name: 'Mexican / Tex-Mex' }))
+    expect(names()[0]).toBe('Mexico in My Kitchen')
+    await user.click(screen.getByRole('radio', { name: /Health-Forward/ }))
+    expect(names().slice(0, 2)).toEqual(['Mexico in My Kitchen', 'Skinnytaste'])
+
+    // A picked blog stays visible after it stops matching.
+    await user.click(within(recommended).getByRole('button', { name: /Skinnytaste/ }))
+    await user.click(screen.getByRole('radio', { name: /Balanced Everyday/ }))
+    await user.click(screen.getByRole('button', { name: 'Italian' }))
+    expect(names()).toHaveLength(6)
+    expect(within(recommended).getByRole('button', { name: /Skinnytaste/, pressed: true })).toBeInTheDocument()
+
+    // Unpicking it removes the card, so focus moves to the next control instead of being lost.
+    within(recommended).getByRole('button', { name: /Skinnytaste/ }).focus()
+    await user.keyboard('{Enter}')
+    expect(within(recommended).queryByRole('button', { name: /Skinnytaste/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Browse all 8 blogs by theme' })).toHaveFocus()
+    await user.keyboard('{Enter}')
+    const all = screen.getByRole('group', { name: 'All food blogs' })
+    expect(within(all).getAllByRole('button')).toHaveLength(8)
+    for (const [theme, count] of [['Quick & Easy', 2], ['Healthy & Whole-Food', 1], ['Kid-Friendly & Budget', 1], ['Comfort & Chef-Tested', 2], ['Mediterranean, Latin & Indian', 1], ['Asian & Pacific', 1]] as const) {
+      await user.click(screen.getByRole('button', { name: theme }))
+      expect(within(all).getAllByRole('button')).toHaveLength(count)
+    }
+    await user.click(screen.getByRole('button', { name: 'All' }))
+    await user.click(within(all).getByRole('button', { name: /Skinnytaste/ }))
+    await user.click(within(all).getByRole('button', { name: /The Woks of Life/ }))
+    await user.type(screen.getByLabelText('Add food blog domain'), 'https://www.grandmas.example.com/pie{enter}')
+    await user.click(screen.getByRole('button', { name: 'Remove grandmas.example.com' }))
+    await user.type(screen.getByLabelText('Add food blog domain'), 'kitchen.example.com{enter}')
+
+    await user.click(screen.getByRole('button', { name: /Save & Continue/ }))
+    await screen.findByRole('heading', { name: /What basics do you already keep on hand/ })
+    expect(calls.find((call) => call.route === 'PATCH /api/v1/households/current')?.body).toMatchObject({
+      preferred_recipe_sites: ['skinnytaste.com', 'thewoksoflife.com', 'kitchen.example.com'],
+    })
+  })
+
+  it('Step 3 stops at the 20-blog limit instead of dropping picks on save', async () => {
+    const user = userEvent.setup()
+    const saved = Array.from({ length: 20 }, (_, index) => `blog${index}.example.com`)
+    const { routes } = onboardingApi(baseSession('2030-01-01T00:00:00Z', { preferred_recipe_sites: saved }))
+    window.sessionStorage.setItem('suppergrid:onboarding-draft:h1', JSON.stringify({ step: 3 }))
+    mockApi(routes)
+    renderApp('/onboarding')
+
+    const card = await screen.findByRole('button', { name: /RecipeTin Eats/ })
+    expect(card).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Remove blog0.example.com' }))
+    expect(card).toBeEnabled()
   })
 
   it('Step 4 saves pantry-on-hand and buy-regularly staples with accurate stock modes', async () => {
@@ -1461,6 +1551,36 @@ describe('settings page', () => {
     )
   })
 
+  it('picks favorite food blogs from the themed directory and tracks unsaved changes', async () => {
+    const user = userEvent.setup()
+    const session = baseSession('2030-01-01T00:00:00Z', { preferred_cuisines: ['mexican'], enable_kid_forks: false })
+    const calls = mockApi({
+      ...commonRoutes(session),
+      'GET /api/v1/households/stores': () => ({ status: 200, body: [] }),
+      'GET /api/v1/households/store-presets': () => ({ status: 200, body: presets }),
+      'PATCH /api/v1/households/current': (body) => ({ status: 200, body: { ...session.household, ...(body as object) } }),
+    })
+    renderApp('/settings')
+
+    const blogs = await screen.findByRole('region', { name: 'Favorite Food Blogs' })
+    const cards = await within(blogs).findByRole('group', { name: 'Food blogs' })
+    await waitFor(() => expect(within(cards).getAllByRole('button')).toHaveLength(6))
+    expect(within(blogs).getByRole('button', { name: 'Recommended' })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(cards).getAllByRole('button')[0]).toHaveTextContent('Mexico in My Kitchen makes great dinners.')
+
+    await user.click(within(blogs).getByRole('button', { name: 'All (8)' }))
+    expect(within(cards).getAllByRole('button')).toHaveLength(8)
+    await user.click(within(blogs).getByRole('button', { name: 'Healthy & Whole-Food' }))
+    expect(within(cards).getAllByRole('button')).toHaveLength(1)
+
+    expect(within(blogs).queryByText(/unsaved/i)).not.toBeInTheDocument()
+    await user.click(within(cards).getByRole('button', { name: /Skinnytaste/ }))
+    expect(within(blogs).getByText(/unsaved/i)).toBeInTheDocument()
+    await user.click(within(blogs).getByRole('button', { name: 'Save Favorite Blogs' }))
+    await waitFor(() => expect(within(blogs).queryByText(/unsaved/i)).not.toBeInTheDocument())
+    expect(calls.find((call) => call.route === 'PATCH /api/v1/households/current')?.body).toEqual({ preferred_recipe_sites: ['skinnytaste.com'] })
+  })
+
   it('adds and removes favorite food blogs', async () => {
     const user = userEvent.setup()
     const calls = mockApi({
@@ -1479,7 +1599,7 @@ describe('settings page', () => {
 
     await user.type(await screen.findByLabelText('Favorite food blog domain'), 'BudgetBytes.com')
     await user.click(screen.getByRole('button', { name: 'Add Blog' }))
-    expect(screen.getByText('budgetbytes.com')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Remove budgetbytes.com' })).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Save Favorite Blogs' }))
     await waitFor(() =>
@@ -1489,7 +1609,7 @@ describe('settings page', () => {
     expect(patch?.body).toMatchObject({ preferred_recipe_sites: ['budgetbytes.com'] })
 
     await user.click(screen.getByRole('button', { name: 'Remove budgetbytes.com' }))
-    expect(screen.queryByText('budgetbytes.com')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Remove budgetbytes.com' })).not.toBeInTheDocument()
   })
 })
 
@@ -1633,7 +1753,7 @@ describe('UX6-E onboarding draft recovery', () => {
 
     await completeHouseholdStep(user)
     await completeAllergyStep(user)
-    await user.click(await screen.findByRole('button', { name: /Already have favorite recipes or food blogs/ }))
+    await user.click(await screen.findByRole('button', { name: /Already have specific recipes/ }))
     await user.type(await screen.findByLabelText('Recipe URL'), 'https://example.com/tacos{enter}')
     await user.type(screen.getByLabelText('Manual favorite meals'), 'Beef tacos')
     expect(screen.getByRole('list', { name: 'Added recipe URLs' }).textContent).toContain('https://example.com/tacos')
@@ -1664,7 +1784,7 @@ describe('UX6-E onboarding draft recovery', () => {
 
     await completeHouseholdStep(user)
     await completeAllergyStep(user)
-    await user.click(await screen.findByRole('button', { name: /Already have favorite recipes or food blogs/ }))
+    await user.click(await screen.findByRole('button', { name: /Already have specific recipes/ }))
     await user.type(await screen.findByLabelText('Recipe URL'), 'https://example.com/tacos{enter}')
     await user.type(screen.getByLabelText('Manual favorite meals'), 'Beef tacos')
     await user.click(screen.getByRole('button', { name: /Save & Continue/ }))

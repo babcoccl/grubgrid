@@ -5,6 +5,7 @@ from app.households.schemas import (
     AppliancePresetOut,
     CartIntegrationType,
     CuisinePresetOut,
+    RecipeSitePresetOut,
     StorePresetOut,
 )
 from app.households.schemas import NUTRITION_GOAL_LABELS as NUTRITION_GOAL_LABELS
@@ -35,6 +36,308 @@ APPLIANCE_CATALOG: list[AppliancePresetOut] = [
     AppliancePresetOut(slug="rice_cooker", label="Rice Cooker", category="countertop"),
     AppliancePresetOut(slug="dutch_oven", label="Dutch Oven", category="cookware"),
     AppliancePresetOut(slug="skillet_cast_iron", label="Cast-Iron / Skillet", category="cookware"),
+]
+
+RECIPE_SITE_CATALOG: list[RecipeSitePresetOut] = [
+    RecipeSitePresetOut(
+        domain="recipetineats.com",
+        name="RecipeTin Eats",
+        category="quick_easy",
+        category_label="Quick & Easy",
+        description=(
+            "Fast, foolproof everyday dinners with bold flavor and super-clear step-by-step "
+            "instructions."
+        ),
+        vibe_tags=["balanced", "quick_weeknights", "kid_friendly"],
+        cuisine_tags=["american", "asian", "italian", "mexican"],
+    ),
+    RecipeSitePresetOut(
+        domain="damndelicious.net",
+        name="Damn Delicious",
+        category="quick_easy",
+        category_label="Quick & Easy",
+        description=(
+            "Quick 30-minute weeknight dinners, sheet-pan meals, and one-pot pastas using "
+            "supermarket staples."
+        ),
+        vibe_tags=["balanced", "quick_weeknights"],
+        cuisine_tags=["american", "asian", "italian", "mexican"],
+    ),
+    RecipeSitePresetOut(
+        domain="pinchofyum.com",
+        name="Pinch of Yum",
+        category="quick_easy",
+        category_label="Quick & Easy",
+        description=(
+            "Modern, approachable weeknight meals, SOS quick dinners, and cozy bowls made for "
+            "busy evenings."
+        ),
+        vibe_tags=["balanced", "quick_weeknights", "veggie_forward"],
+        cuisine_tags=["american", "healthy_bowls", "soups_stews", "asian"],
+    ),
+    RecipeSitePresetOut(
+        domain="gimmesomeoven.com",
+        name="Gimme Some Oven",
+        category="quick_easy",
+        category_label="Quick & Easy",
+        description=(
+            "Speedy skillet dinners, fresh salads, soups, and low-ingredient weeknight shortcuts."
+        ),
+        vibe_tags=["balanced", "quick_weeknights"],
+        cuisine_tags=["american", "mexican", "mediterranean", "soups_stews"],
+    ),
+    RecipeSitePresetOut(
+        domain="skinnytaste.com",
+        name="Skinnytaste",
+        category="healthy",
+        category_label="Healthy & Whole-Food",
+        description=(
+            "Lighter, high-protein, family-friendly versions of classic comfort foods with "
+            "everyday ingredients."
+        ),
+        vibe_tags=["healthy", "high_protein", "lower_carb"],
+        cuisine_tags=["american", "italian", "mexican", "seafood"],
+    ),
+    RecipeSitePresetOut(
+        domain="downshiftology.com",
+        name="Downshiftology",
+        category="healthy",
+        category_label="Healthy & Whole-Food",
+        description=(
+            "Clean, minimally processed, naturally gluten-free dinners built around fresh "
+            "produce and lean proteins."
+        ),
+        vibe_tags=["healthy", "whole_foods", "high_protein", "lower_carb"],
+        cuisine_tags=["healthy_bowls", "mediterranean", "seafood"],
+    ),
+    RecipeSitePresetOut(
+        domain="loveandlemons.com",
+        name="Love and Lemons",
+        category="healthy",
+        category_label="Healthy & Whole-Food",
+        description=(
+            "Bright, vegetable-forward seasonal dinners, hearty grain bowls, and fresh meatless "
+            "nights."
+        ),
+        vibe_tags=["healthy", "veggie_forward", "whole_foods"],
+        cuisine_tags=["healthy_bowls", "mediterranean", "italian", "soups_stews"],
+    ),
+    RecipeSitePresetOut(
+        domain="minimalistbaker.com",
+        name="Minimalist Baker",
+        category="healthy",
+        category_label="Healthy & Whole-Food",
+        description=(
+            "Simple, mostly plant-forward and whole-food meals using 10 ingredients or fewer, "
+            "one bowl, or 30 minutes."
+        ),
+        vibe_tags=["healthy", "veggie_forward", "whole_foods", "quick_weeknights"],
+        cuisine_tags=["healthy_bowls", "asian", "indian", "mexican"],
+    ),
+    RecipeSitePresetOut(
+        domain="budgetbytes.com",
+        name="Budget Bytes",
+        category="kid_friendly",
+        category_label="Kid-Friendly & Budget",
+        description=(
+            "Affordable, approachable family dinners designed around low-cost pantry staples "
+            "and clear value."
+        ),
+        vibe_tags=["balanced", "budget_friendly", "quick_weeknights", "kid_friendly"],
+        cuisine_tags=["american", "mexican", "italian", "soups_stews"],
+    ),
+    RecipeSitePresetOut(
+        domain="spendwithpennies.com",
+        name="Spend With Pennies",
+        category="kid_friendly",
+        category_label="Kid-Friendly & Budget",
+        description=(
+            "Classic, picky-eater-friendly comfort dinners, casseroles, and slow-cooker meals "
+            "kids actually eat."
+        ),
+        vibe_tags=["flexible", "budget_friendly", "kid_friendly"],
+        cuisine_tags=["american", "comfort", "italian", "soups_stews"],
+    ),
+    RecipeSitePresetOut(
+        domain="natashaskitchen.com",
+        name="Natasha's Kitchen",
+        category="kid_friendly",
+        category_label="Kid-Friendly & Budget",
+        description=(
+            "Crowd-pleasing family dinners—from crispy chicken and baked salmon to cozy "
+            "soups—tested for real households."
+        ),
+        vibe_tags=["balanced", "kid_friendly"],
+        cuisine_tags=["american", "seafood", "italian", "soups_stews"],
+    ),
+    RecipeSitePresetOut(
+        domain="wellplated.com",
+        name="Well Plated",
+        category="kid_friendly",
+        category_label="Kid-Friendly & Budget",
+        description=(
+            "Wholesome, budget-conscious family dinners, Instant Pot staples, and kid-approved "
+            "weeknight favorites."
+        ),
+        vibe_tags=["healthy", "balanced", "budget_friendly", "high_protein", "kid_friendly"],
+        cuisine_tags=["american", "healthy_bowls", "seafood", "soups_stews"],
+    ),
+    RecipeSitePresetOut(
+        domain="onceuponachef.com",
+        name="Once Upon a Chef",
+        category="comfort_classics",
+        category_label="Comfort & Chef-Tested",
+        description=(
+            "Chef-tested, reliable family classics—roasts, pastas, and polished weeknight mains "
+            "that always turn out right."
+        ),
+        vibe_tags=["balanced", "flexible"],
+        cuisine_tags=["american", "italian", "seafood", "comfort"],
+    ),
+    RecipeSitePresetOut(
+        domain="smittenkitchen.com",
+        name="Smitten Kitchen",
+        category="comfort_classics",
+        category_label="Comfort & Chef-Tested",
+        description=(
+            "Creative, deeply flavorful home cooking from a real home kitchen, spanning cozy "
+            "stews, skillets, and mains."
+        ),
+        vibe_tags=["flexible", "balanced"],
+        cuisine_tags=["american", "italian", "comfort", "soups_stews"],
+    ),
+    RecipeSitePresetOut(
+        domain="halfbakedharvest.com",
+        name="Half Baked Harvest",
+        category="comfort_classics",
+        category_label="Comfort & Chef-Tested",
+        description=(
+            "Rich, cozy, restaurant-style comfort dinners, skillet bakes, and bold seasonal "
+            "twists for special nights."
+        ),
+        vibe_tags=["flexible"],
+        cuisine_tags=["american", "comfort", "italian", "mexican"],
+    ),
+    RecipeSitePresetOut(
+        domain="seriouseats.com",
+        name="Serious Eats",
+        category="comfort_classics",
+        category_label="Comfort & Chef-Tested",
+        description=(
+            "Technique-driven, rigorously tested classics for cooks who want the best possible "
+            "version of a dish."
+        ),
+        vibe_tags=["flexible", "balanced"],
+        cuisine_tags=["american", "bbq_southern", "asian", "italian"],
+    ),
+    RecipeSitePresetOut(
+        domain="sallysbakingaddiction.com",
+        name="Sally's Baking Addiction",
+        category="comfort_classics",
+        category_label="Comfort & Chef-Tested",
+        description=(
+            "Reliable, from-scratch breads, pizza doughs, muffins, breakfast bakes, and family "
+            "desserts tested to work every time."
+        ),
+        vibe_tags=["flexible", "kid_friendly"],
+        cuisine_tags=["american", "comfort"],
+    ),
+    RecipeSitePresetOut(
+        domain="thewoksoflife.com",
+        name="The Woks of Life",
+        category="asian",
+        category_label="Asian & Pacific",
+        description=(
+            "Authentic and takeout-style Chinese and Asian stir-fries, noodle dishes, and "
+            "family-style rice bowls."
+        ),
+        vibe_tags=["balanced", "quick_weeknights"],
+        cuisine_tags=["asian"],
+    ),
+    RecipeSitePresetOut(
+        domain="justonecookbook.com",
+        name="Just One Cookbook",
+        category="asian",
+        category_label="Asian & Pacific",
+        description=(
+            "Approachable Japanese home cooking—teriyaki, katsu, udon, curries, and weeknight "
+            "rice bowls made simple."
+        ),
+        vibe_tags=["balanced", "kid_friendly"],
+        cuisine_tags=["japanese", "asian", "seafood"],
+    ),
+    RecipeSitePresetOut(
+        domain="hot-thai-kitchen.com",
+        name="Hot Thai Kitchen",
+        category="asian",
+        category_label="Asian & Pacific",
+        description=(
+            "Authentic yet weeknight-friendly Thai curries, stir-fries, and noodle dishes with "
+            "clear ingredient swaps."
+        ),
+        vibe_tags=["balanced", "veggie_forward"],
+        cuisine_tags=["thai", "asian"],
+    ),
+    RecipeSitePresetOut(
+        domain="maangchi.com",
+        name="Maangchi",
+        category="asian",
+        category_label="Asian & Pacific",
+        description=(
+            "Approachable Korean home-cooked favorites including bulgogi, bibimbap, savory "
+            "pancakes, and comforting stews."
+        ),
+        vibe_tags=["balanced", "high_protein"],
+        cuisine_tags=["asian", "soups_stews"],
+    ),
+    RecipeSitePresetOut(
+        domain="themediterraneandish.com",
+        name="The Mediterranean Dish",
+        category="global",
+        category_label="Mediterranean, Latin & Indian",
+        description=(
+            "Vibrant olive-oil-forward Greek and Mediterranean grilled meats, sheet-pan "
+            "seafood, and fresh salads."
+        ),
+        vibe_tags=["healthy", "whole_foods", "veggie_forward"],
+        cuisine_tags=["mediterranean", "middle_eastern", "seafood", "healthy_bowls"],
+    ),
+    RecipeSitePresetOut(
+        domain="mexicoinmykitchen.com",
+        name="Mexico in My Kitchen",
+        category="global",
+        category_label="Mediterranean, Latin & Indian",
+        description=(
+            "Traditional home-style Mexican tacos, enchiladas, stews, and salsas built on "
+            "approachable ingredients."
+        ),
+        vibe_tags=["balanced", "flexible"],
+        cuisine_tags=["mexican"],
+    ),
+    RecipeSitePresetOut(
+        domain="indianhealthyrecipes.com",
+        name="Swasthi's Recipes",
+        category="global",
+        category_label="Mediterranean, Latin & Indian",
+        description=(
+            "Family-friendly, reliably spiced Indian curries, dals, biryanis, and weeknight "
+            "Instant Pot favorites."
+        ),
+        vibe_tags=["balanced", "healthy", "veggie_forward"],
+        cuisine_tags=["indian"],
+    ),
+    RecipeSitePresetOut(
+        domain="isabeleats.com",
+        name="Isabel Eats",
+        category="global",
+        category_label="Mediterranean, Latin & Indian",
+        description=(
+            "Easy, crowd-pleasing Mexican and Tex-Mex weeknight dinners—sheet-pan fajitas, "
+            "skillet bowls, and family tacos."
+        ),
+        vibe_tags=["balanced", "quick_weeknights", "kid_friendly"],
+        cuisine_tags=["mexican"],
+    ),
 ]
 
 STORE_PRESETS: list[StorePresetOut] = [
