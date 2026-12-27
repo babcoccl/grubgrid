@@ -2848,12 +2848,10 @@ def _resolve_weekly_choices(
                 )
             selected[day] = winner[1]
 
-    if pending:
-        if locked is not None:
-            locked.update(selected)
-        return {}, warnings, 0, 0
-
     new_count = sum(item.choice.new_meal is not None for item in selected.values())
+    if pending and desired_new is not None:
+        # Only rebalance slots that cannot meet the mix through pending days.
+        desired_new = min(desired_new, max(new_count, desired_new - len(pending)))
     if desired_new is not None and new_count != desired_new:
         # Try every destination before relaxing similarity. Never trade a filled night
         # for an exact repeat or recent flavor clone just to meet a ratio.
@@ -2872,6 +2870,11 @@ def _resolve_weekly_choices(
                 if swap and swap[0] <= limit:
                     selected[day] = swap[1]
                     new_count += 1 if adding_new else -1
+
+    if pending:
+        if locked is not None:
+            locked.update(selected)
+        return {}, warnings, 0, 0
 
     favorites_count = len(selected) - new_count
     choices = {day: item.choice for day, item in selected.items()}

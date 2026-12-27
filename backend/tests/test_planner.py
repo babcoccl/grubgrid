@@ -3254,6 +3254,32 @@ async def test_empty_search_single_targeted_replacement_preserves_locked_days(
     assert (favorites, new) == (0, 2)
 
 
+async def test_repair_balances_excess_new_dinners_before_locking() -> None:
+    context = _unit_context(uuid.uuid4())
+    first, second = _unit_favorite("Lamb Stew"), _unit_favorite("Turkey Burgers")
+    context.eligible_favorites.extend([first, second])
+    slots = [
+        _slot(day, new_meal=_new_meal(title, url=None))
+        for day, title in enumerate(["Maple Dijon Salmon", "Steak Tacos", "Steak Tacos"], 1)
+    ]
+    llm = _SequenceLLM([_slot(3, existing_meal_id=str(second.id))])
+    choices, _, favorites, new = await _resolve_with_replacements(
+        SlimPlannedWeekDraft.model_validate({"slots": slots}),
+        llm,
+        context,
+        DiscoveryContext([], {}, set()),
+        [1, 2, 3],
+        1,
+        0.33,
+        None,
+        None,
+    )
+    assert (favorites, new) == (2, 1)
+    assert choices[1].meal_id == first.id
+    assert choices[3].meal_id == second.id
+    assert "monday: lamb stew" in llm.calls[0]["user_prompt"].lower()
+
+
 async def test_replacement_revalidates_allergy_and_never_retries_again() -> None:
     context = _unit_context(uuid.uuid4(), allergies=["peanuts"])
     llm = _SequenceLLM([_slot(5, new_meal=_new_meal("Peanut Chicken"))])
