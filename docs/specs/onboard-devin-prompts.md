@@ -13,6 +13,7 @@
 | **5** | `ONBOARD-5` | `docs/specs/onboard-5-onboarding-ux-polish.md` | `feat/onboard-5-onboarding-ux-polish` | **Lite** | *None* |
 | **6** | `ONBOARD-6` | `docs/specs/onboard-6-conversational-interview-wizard.md` | `feat/onboard-6-conversational-interview-wizard` | **Claude Opus 5.6** | *None* |
 | **7** | `ONBOARD-7` | `docs/specs/onboard-7-curated-food-blog-directory.md` | `feat/onboard-7-curated-food-blog-directory` | **Claude Opus 5.6** | *None* |
+| **8** | `ONBOARD-8` | `docs/specs/onboard-8-onboarding-ux-refinements.md` | `feat/onboard-8-onboarding-ux-refinements` | **Lite** | *None* |
 
 ---
 
@@ -332,4 +333,51 @@ Inspect `git diff main...HEAD` line by line and verify:
 1. Push branch `feat/onboard-7-curated-food-blog-directory` and open a Pull Request targeting `main`.
 2. **DO NOT merge the Pull Request into `main`.** Leave it open for human review and approval.
 3. Include in the PR description: summary of the 25-blog catalog, Onboarding Step 3 & Settings integration, new tests, and quality gate + E2E results.
+```
+
+---
+
+## Prompt 8 — Launch `ONBOARD-8` (Onboarding UX Refinements: Direct Appliance Pills, Allergy Screen Cleanup & Unified Food Blog Expander)
+
+```markdown
+Repository: babcoccl/grubgrid
+Spec ID: ONBOARD-8
+Model Mode: Lite
+Skills to use when appropriate: caveman, caveman-compress, rtk, ponytail
+
+## Task
+Implement Spec ID `ONBOARD-8` defined in:
+- Spec: `docs/specs/onboard-8-onboarding-ux-refinements.md`
+
+Before writing any code, read:
+1. `AGENTS.md` (repository guardrails and required quality gates)
+2. `docs/specs/onboard-8-onboarding-ux-refinements.md` (authoritative scope, layout details, data-preservation invariants, and test updates)
+3. `frontend/src/components/onboarding/HouseholdStep.tsx`, `frontend/src/components/onboarding/AllergiesStep.tsx`, `frontend/src/components/onboarding/wizardDraft.ts`, and `frontend/src/components/RecipeSitePicker.tsx`
+
+## Strict Execution & Delivery Rules
+1. Start from the latest `main` branch and create a new branch named:
+   `feat/onboard-8-onboarding-ux-refinements`
+2. NEVER commit or push directly to `main`.
+3. **Frontend & E2E only:** Zero `backend/app/` edits, zero `extension/` edits, zero OpenAPI/schema edits, zero Alembic migrations, and do NOT modify `SettingsPage.tsx` or `RecipeSitePicker` `mode="settings"`.
+4. Implement all three UX refinements strictly as specified:
+   - **Step 1 (`HouseholdStep.tsx`):** Remove the `Add extra appliances` dropdown, `SmoothDisclosure`, `"Standard kitchen assumed..."` text, and duplicate removable extra-pills row; render all catalog appliances directly in one `role="group" aria-label="Kitchen appliances"` pill group with the 4 standard basics (`oven`, `stovetop`, `sheet_pan`, `microwave`) pre-selected by default.
+   - **Step 2 (`AllergiesStep.tsx`, `wizardDraft.ts`):** Remove `Kitchen-wide dietary note` from onboarding completely (kept in Settings only), render `Kitchen-wide allergies (optional)` full-width, remove `notes` from `WizardDraft['allergies']`, and **omit `dietary_notes` from Step 2's `PATCH /api/v1/households/current` payload** so any existing `dietary_notes` saved in Settings are never overwritten on re-entry!
+   - **Step 3 (`RecipeSitePicker.tsx`, `mode="onboarding"` only):** Unify the split `"Recommended food blogs"` + `"Browse all 25 blogs by theme"` sections into a single food blog picker with theme filter chips (`All` default + 6 themes) always visible at the top, smart-sorted by the user's vibe & cuisine picks, showing **Row 1 (2 cards)** by default, `<SmoothDisclosure>` directly beneath Row 1 holding the remaining filtered cards + custom blog domain form (`yourfavoriteblog.com`), a bottom `Show more (N more)` / `Show less` expander button below `<SmoothDisclosure>`, and removable `Selected food blogs` pills for any selected domains not currently visible as cards.
+5. Update `frontend/src/tests/onboarding_and_staples.test.tsx` (including a regression test verifying existing `dietary_notes` from Settings stay untouched through both Step 2 save paths) and `frontend/e2e/01-onboarding-and-auth.spec.ts`.
+6. Run EVERY applicable quality gate in `AGENTS.md`:
+   - `frontend/`: `npm run lint`, `npm run typecheck`, `npm run test`, `npm run build`
+   - Offline Playwright E2E: `scripts/run_e2e.sh`
+
+## Mandatory Self-Review Before Opening PR
+Inspect `git diff main...HEAD` line by line and verify:
+- [ ] Zero files under `backend/app/`, `extension/`, or `SettingsPage.tsx` were modified; `RecipeSitePicker` `mode="settings"` is unchanged.
+- [ ] Step 1 renders all appliances directly as toggle pills with zero dropdowns or duplicate pills.
+- [ ] Step 2 has zero dietary-note input and omits `dietary_notes` from `PATCH /api/v1/households/current` so Settings `dietary_notes` are never wiped.
+- [ ] Step 3 unified `Food blogs` picker shows top filter chips (`All` + 6 themes), 2 smart-sorted cards in Row 1, seamless `<SmoothDisclosure>` below Row 1 with remaining cards + custom blog input, bottom `Show more` / `Show less` button, and removable pills for hidden/custom selections.
+- [ ] All Vitest and offline Playwright E2E tests pass 100% green on desktop and mobile (`375px` & `390px`, Light & Dark, zero horizontal overflow).
+
+## Pull Request Output
+1. Push branch `feat/onboard-8-onboarding-ux-refinements` and open a Pull Request targeting `main`.
+2. **DO NOT merge the Pull Request into `main`.** Leave it open for human review and approval.
+3. Include in the PR description: summary of the 3 onboarding UX refinements, updated unit/E2E tests, and all quality gate + E2E results.
 ```
