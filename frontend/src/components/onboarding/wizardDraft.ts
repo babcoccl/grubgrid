@@ -13,7 +13,6 @@ export type WizardDraft = {
     members: WizardPerson[]
     customAllergies: Record<string, string>
     kitchenAllergies: string
-    notes: string
     showAllergies?: boolean
   }
   favoriteMeals?: {

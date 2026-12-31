@@ -440,13 +440,16 @@ describe('onboarding flow', () => {
     const emmaRow = emmaInput.closest('div')
     expect(emmaRow).not.toBeNull()
     await user.click(within(emmaRow!).getByRole('button', { name: 'Kid' }))
-    expect(screen.getByText('Standard kitchen assumed (Oven, Stovetop, Sheet Pan, Microwave)')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Air Fryer' })).not.toBeInTheDocument()
-    const disclosure = screen.getByRole('button', { name: /Add extra appliances/ })
-    expect(disclosure).toHaveAttribute('aria-expanded', 'false')
-    await user.click(disclosure)
-    await user.click(screen.getByRole('button', { name: 'Air Fryer' }))
-    expect(screen.getByRole('button', { name: 'Remove Air Fryer' })).toBeInTheDocument()
+    expect(screen.queryByText(/Standard kitchen assumed/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Add extra appliances/ })).not.toBeInTheDocument()
+    const applianceGroup = screen.getByRole('group', { name: 'Kitchen appliances' })
+    for (const label of ['Oven', 'Stovetop / Range', 'Sheet Pan', 'Microwave']) {
+      expect(within(applianceGroup).getByRole('button', { name: label })).toHaveAttribute('aria-pressed', 'true')
+    }
+    const airFryer = within(applianceGroup).getByRole('button', { name: 'Air Fryer' })
+    expect(airFryer).toHaveAttribute('aria-pressed', 'false')
+    await user.click(airFryer)
+    expect(airFryer).toHaveAttribute('aria-pressed', 'true')
 
     for (const day of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']) {
       expect(screen.getByRole('button', { name: day })).toHaveAttribute('aria-pressed', 'true')
@@ -642,10 +645,10 @@ describe('onboarding flow', () => {
     expect(within(memberCard!).getByText('Allergies', { selector: 'h4' })).toBeInTheDocument()
     expect(screen.queryByLabelText(/likes/i)).not.toBeInTheDocument()
 
+    expect(screen.queryByLabelText(/Kitchen-wide dietary note/)).not.toBeInTheDocument()
     await user.click(await screen.findByRole('button', { name: 'Alex allergy peanuts' }))
     await user.click(screen.getByRole('checkbox', { name: /Keep out of all family meals/ }))
     await user.type(screen.getByLabelText('Custom allergen for Alex'), 'mustard')
-    await user.type(screen.getByLabelText(/Kitchen-wide dietary note/), 'vegetarian Mondays')
     await user.click(screen.getByRole('button', { name: /Save & Confirm Allergies/ }))
 
     await screen.findByRole('heading', { name: /What does your family enjoy for dinner\?/ })
@@ -655,7 +658,8 @@ describe('onboarding flow', () => {
       block_household_plan: true,
     })
     const householdPatches = calls.filter((call) => call.route === 'PATCH /api/v1/households/current')
-    expect(householdPatches.at(-1)?.body).toMatchObject({ dietary_notes: 'vegetarian Mondays', confirm_allergies: true })
+    expect(householdPatches.at(-1)?.body).toMatchObject({ confirm_allergies: true })
+    expect(householdPatches.at(-1)?.body).not.toHaveProperty('dietary_notes')
 
     await user.click(screen.getByRole('button', { name: 'Back' }))
     await screen.findByRole('heading', { name: /Any food allergies we should watch out for\?/ })
@@ -693,6 +697,43 @@ describe('onboarding flow', () => {
     await user.click(screen.getByRole('button', { name: button }))
     await screen.findByRole('heading', { name: /What does your family enjoy for dinner/ })
     expect(calls.find((call) => call.route === 'PATCH /api/v1/households/people/p-alex')?.body).toMatchObject({ likes: ['Thai basil', 'tacos'], dislikes: ['mushrooms'] })
+  })
+
+  it.each([
+    ['the no-allergies fast path', /No known food allergies/],
+    ['Save & Confirm', /Save & Confirm Allergies/],
+  ])('Step 2 preserves Settings dietary notes through %s', async (_label, button) => {
+    const user = userEvent.setup()
+    const { routes, state } = onboardingApi(baseSession(null, { dietary_notes: 'vegetarian Mondays' }))
+    const alex = personOut('p-alex', 'Alex', 'adult')
+    state.people = [alex]
+    routes['PATCH /api/v1/households/people/p-alex'] = (body) => {
+      Object.assign(alex, body as object)
+      return { status: 200, body: alex }
+    }
+    // Legacy drafts could still contain `notes`; ONBOARD-8 must ignore it rather than echoing it back.
+    window.sessionStorage.setItem('suppergrid:onboarding-draft:h1', JSON.stringify({
+      step: 2,
+      allergies: {
+        members: [{ id: 'p-alex', name: 'Alex', role: 'adult', allergies: [], block_household_plan: false, likes: [], dislikes: [] }],
+        customAllergies: {},
+        kitchenAllergies: '',
+        notes: '',
+        showAllergies: true,
+      },
+    }))
+    const calls = mockApi(routes)
+    renderApp('/onboarding')
+
+    await screen.findByRole('heading', { name: /Any food allergies we should watch out for\?/ })
+    expect(screen.queryByLabelText(/Kitchen-wide dietary note/)).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('button', { name: button })).toBeEnabled())
+    await user.click(screen.getByRole('button', { name: button }))
+    await screen.findByRole('heading', { name: /What does your family enjoy for dinner/ })
+
+    const householdPatch = calls.find((call) => call.route === 'PATCH /api/v1/households/current')
+    expect(householdPatch?.body).not.toHaveProperty('dietary_notes')
+    expect(state.session.household.dietary_notes).toBe('vegetarian Mondays')
   })
 
   it('Step 3 wires the weeknight vibe to health focus, goals, kid forks, and a Mon–Fri 30-minute cap', async () => {
@@ -798,7 +839,7 @@ describe('onboarding flow', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Mexican / Tex-Mex' }))
     await user.click(await screen.findByRole('button', { name: /Already have specific recipes/ }))
-    await user.click(screen.getByRole('button', { name: 'Browse all 8 blogs by theme' }))
+    await user.click(screen.getByRole('button', { name: 'Show more (6 more)' }))
     const blogInput = screen.getByLabelText('Add food blog domain')
     await user.type(blogInput, 'https://www.budgetbytes.com/some-recipe')
     await user.click(within(blogInput.closest('form')!).getByRole('button', { name: 'Add' }))
@@ -843,48 +884,58 @@ describe('onboarding flow', () => {
     })
   })
 
-  it('Step 3 shows blog cards matched to the vibe and cuisines and saves the picks', async () => {
+  it('Step 3 unifies blog filters, smart sorting, expansion, hidden selections, and custom domains', async () => {
     const user = userEvent.setup()
     const { routes } = onboardingApi(baseSession('2030-01-01T00:00:00Z'))
     window.sessionStorage.setItem('suppergrid:onboarding-draft:h1', JSON.stringify({ step: 3 }))
     const calls = mockApi(routes)
     renderApp('/onboarding')
 
-    const recommended = await screen.findByRole('group', { name: 'Recommended food blogs' })
-    await within(recommended).findByText('RecipeTin Eats')
-    const names = () => within(recommended).getAllByRole('button').map((card) => card.querySelector('.font-bold')?.textContent)
-    expect(names()).toEqual(['RecipeTin Eats', 'Damn Delicious', 'Budget Bytes', 'Once Upon a Chef', 'Smitten Kitchen', 'The Woks of Life'])
-    expect(within(recommended).getByText('RecipeTin Eats makes great dinners.')).toBeInTheDocument()
-    const italian = screen.getByRole('button', { name: 'Italian' })
-    expect(italian.compareDocumentPosition(recommended) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const blogs = await screen.findByRole('group', { name: 'Food blogs' })
+    const cardButtons = () => within(blogs).queryAllByRole('button').filter((button) => button.hasAttribute('aria-pressed'))
+    const names = () => cardButtons().map((card) => card.querySelector('.font-bold')?.textContent)
+    await within(blogs).findByText('RecipeTin Eats')
+    expect(names()).toEqual(['RecipeTin Eats', 'Damn Delicious'])
+    expect(within(blogs).getByText('RecipeTin Eats makes great dinners.')).toBeInTheDocument()
+
+    const filterChips = screen.getByRole('group', { name: 'Filter food blogs by theme' })
+    expect(within(filterChips).getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true')
+    for (const theme of ['Quick & Easy', 'Healthy & Whole-Food', 'Kid-Friendly & Budget', 'Comfort & Chef-Tested', 'Asian & Pacific', 'Mediterranean, Latin & Indian']) {
+      expect(within(filterChips).getByRole('button', { name: theme })).toBeInTheDocument()
+    }
 
     await user.click(screen.getByRole('button', { name: 'Mexican / Tex-Mex' }))
     expect(names()[0]).toBe('Mexico in My Kitchen')
     await user.click(screen.getByRole('radio', { name: /Health-Forward/ }))
-    expect(names().slice(0, 2)).toEqual(['Mexico in My Kitchen', 'Skinnytaste'])
+    expect(names()).toEqual(['Mexico in My Kitchen', 'Skinnytaste'])
 
-    // A picked blog stays visible after it stops matching.
-    await user.click(within(recommended).getByRole('button', { name: /Skinnytaste/ }))
-    await user.click(screen.getByRole('radio', { name: /Balanced Everyday/ }))
-    await user.click(screen.getByRole('button', { name: 'Italian' }))
-    expect(names()).toHaveLength(6)
-    expect(within(recommended).getByRole('button', { name: /Skinnytaste/, pressed: true })).toBeInTheDocument()
+    await user.click(within(filterChips).getByRole('button', { name: 'Healthy & Whole-Food' }))
+    expect(names()).toEqual(['Skinnytaste'])
+    expect(screen.getByRole('button', { name: 'Add a food blog' })).toHaveAttribute('aria-expanded', 'false')
+    await user.click(within(filterChips).getByRole('button', { name: 'All' }))
+    expect(names()).toEqual(['Mexico in My Kitchen', 'Skinnytaste'])
 
-    // Unpicking it removes the card, so focus moves to the next control instead of being lost.
-    within(recommended).getByRole('button', { name: /Skinnytaste/ }).focus()
-    await user.keyboard('{Enter}')
-    expect(within(recommended).queryByRole('button', { name: /Skinnytaste/ })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Browse all 8 blogs by theme' })).toHaveFocus()
-    await user.keyboard('{Enter}')
-    const all = screen.getByRole('group', { name: 'All food blogs' })
-    expect(within(all).getAllByRole('button')).toHaveLength(8)
+    const expander = screen.getByRole('button', { name: 'Show more (6 more)' })
+    expect(expander).toHaveAttribute('aria-expanded', 'false')
+    await user.click(within(blogs).getByRole('button', { name: /Skinnytaste/ }))
+    await user.click(expander)
+    expect(screen.getByRole('button', { name: 'Show less' })).toHaveAttribute('aria-expanded', 'true')
+    expect(cardButtons()).toHaveLength(8)
+    expect(screen.getByLabelText('Add food blog domain')).toBeInTheDocument()
+
     for (const [theme, count] of [['Quick & Easy', 2], ['Healthy & Whole-Food', 1], ['Kid-Friendly & Budget', 1], ['Comfort & Chef-Tested', 2], ['Mediterranean, Latin & Indian', 1], ['Asian & Pacific', 1]] as const) {
-      await user.click(screen.getByRole('button', { name: theme }))
-      expect(within(all).getAllByRole('button')).toHaveLength(count)
+      await user.click(within(filterChips).getByRole('button', { name: theme }))
+      expect(cardButtons()).toHaveLength(count)
     }
-    await user.click(screen.getByRole('button', { name: 'All' }))
-    await user.click(within(all).getByRole('button', { name: /Skinnytaste/ }))
-    await user.click(within(all).getByRole('button', { name: /The Woks of Life/ }))
+    await user.click(within(filterChips).getByRole('button', { name: 'All' }))
+    await user.click(within(blogs).getByRole('button', { name: /The Woks of Life/ }))
+    await user.click(screen.getByRole('button', { name: 'Show less' }))
+    await waitFor(() => expect(cardButtons()).toHaveLength(2))
+    const selectedPills = screen.getByRole('list', { name: 'Selected food blogs' })
+    expect(within(selectedPills).getByRole('button', { name: 'Remove thewoksoflife.com' })).toBeInTheDocument()
+    expect(within(selectedPills).queryByRole('button', { name: 'Remove skinnytaste.com' })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Show more (6 more)' }))
     await user.type(screen.getByLabelText('Add food blog domain'), 'https://www.grandmas.example.com/pie{enter}')
     await user.click(screen.getByRole('button', { name: 'Remove grandmas.example.com' }))
     await user.type(screen.getByLabelText('Add food blog domain'), 'kitchen.example.com{enter}')
