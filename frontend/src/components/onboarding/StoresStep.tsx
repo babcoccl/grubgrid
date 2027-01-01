@@ -32,8 +32,10 @@ export function StoresStep({ zip: initialZip, onBack, onLaunch }: { zip: string;
   const hydrated = useRef(false)
   const initialDiscoveredZip = /^\d{5}$/.test(initialZip.trim()) ? initialZip.trim() : null
   const startingZip = initialDraft?.zip ?? initialZip
-  const lastDiscoveredZipRef = useRef<string | null>(initialDiscoveredZip)
-  const zipHasChangedRef = useRef(Boolean(initialDiscoveredZip && /^\d{5}$/.test(startingZip) && startingZip !== initialDiscoveredZip))
+  const initialLastDiscoveredZip = initialDraft?.lastDiscoveredZip ?? initialDiscoveredZip
+  const [lastDiscoveredZip, setLastDiscoveredZip] = useState<string | null>(initialLastDiscoveredZip)
+  const lastDiscoveredZipRef = useRef<string | null>(initialLastDiscoveredZip)
+  const [zipHasChanged, setZipHasChanged] = useState(initialDraft?.zipHasChanged ?? Boolean(initialDiscoveredZip && /^\d{5}$/.test(startingZip) && startingZip !== initialDiscoveredZip))
 
   useEffect(() => {
     updateWizardDraft(householdId, {
@@ -42,9 +44,11 @@ export function StoresStep({ zip: initialZip, onBack, onLaunch }: { zip: string;
         selectedStoreIds: [...selected],
         customStores: userCustomStores,
         customStore,
+        lastDiscoveredZip: lastDiscoveredZip ?? undefined,
+        zipHasChanged,
       },
     })
-  }, [householdId, zip, selected, userCustomStores, customStore])
+  }, [householdId, zip, selected, userCustomStores, customStore, lastDiscoveredZip, zipHasChanged])
 
   useEffect(() => {
     const trimmed = zip.trim()
@@ -75,21 +79,23 @@ export function StoresStep({ zip: initialZip, onBack, onLaunch }: { zip: string;
     if (hydrated.current || !storesQuery.data) return
     const discoveryReady = /^\d{5}$/.test(debouncedZip) && !discovery.isFetching && !discovery.error && discovery.data
     const availableSlugs = new Set(discoveryReady ? discovery.data.map((preset) => preset.chain_slug) : [])
-    const stores = zipHasChangedRef.current && discoveryReady
+    const stores = zipHasChanged && discoveryReady
       ? storesQuery.data.filter((store) => availableSlugs.has(store.chain_slug))
       : storesQuery.data
     setSelected((current) => new Set([...stores.map((store) => store.chain_slug), ...current]))
     setHydratedStores(stores.map((store) => ({ name: store.name, slug: store.chain_slug })))
     hydrated.current = true
-  }, [debouncedZip, discovery.data, discovery.error, discovery.isFetching, storesQuery.data])
+  }, [debouncedZip, discovery.data, discovery.error, discovery.isFetching, storesQuery.data, zipHasChanged])
 
   useEffect(() => {
     if (!/^\d{5}$/.test(debouncedZip) || discovery.isFetching || discovery.error || !discovery.data) return
-    if (lastDiscoveredZipRef.current === debouncedZip) return
-    const zipChanged = lastDiscoveredZipRef.current !== null
-    lastDiscoveredZipRef.current = debouncedZip
-    if (!zipChanged) return
-    zipHasChangedRef.current = true
+    if (lastDiscoveredZipRef.current !== debouncedZip) {
+      const zipChanged = lastDiscoveredZipRef.current !== null
+      lastDiscoveredZipRef.current = debouncedZip
+      setLastDiscoveredZip(debouncedZip)
+      if (!zipChanged) return
+      setZipHasChanged(true)
+    } else if (!zipHasChanged) return
 
     const availableSlugs = new Set(discovery.data.map((preset) => preset.chain_slug))
     const explicitCustomSlugs = new Set(userCustomStores.map((store) => store.slug))
@@ -98,7 +104,7 @@ export function StoresStep({ zip: initialZip, onBack, onLaunch }: { zip: string;
       return next.size === current.size ? current : next
     })
     setHydratedStores((current) => current.filter((store) => availableSlugs.has(store.slug)))
-  }, [debouncedZip, discovery.data, discovery.error, discovery.isFetching, userCustomStores])
+  }, [debouncedZip, discovery.data, discovery.error, discovery.isFetching, userCustomStores, zipHasChanged])
 
   const presets = discovery.data ?? []
   const presetSlugs = new Set(presets.map((preset) => preset.chain_slug))
