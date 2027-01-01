@@ -1072,6 +1072,37 @@ describe('onboarding flow', () => {
     expect(screen.getByRole('button', { name: /^Aldi/ })).toHaveAttribute('aria-pressed', 'true')
   })
 
+  it('does not prune selections on a same-ZIP refetch after changing ZIPs', async () => {
+    const user = userEvent.setup()
+    const { routes } = onboardingApi(baseSession(null))
+    const heb = { ...presets[0], chain_slug: 'heb', name: 'H-E-B' }
+    let austinStores = [heb, presets[1]]
+    routes['GET /api/v1/households/stores/discover'] = (_body, url) => {
+      const zip = url.searchParams.get('zip_code')
+      if (zip === '04101') return { status: 200, body: presets }
+      if (zip === '78701') return { status: 200, body: austinStores }
+      return { status: 200, body: [] }
+    }
+    mockApi(routes)
+    renderApp('/onboarding')
+    await reachStoresStep(user)
+
+    await user.type(screen.getByLabelText('ZIP code'), '04101')
+    await user.click(screen.getByRole('button', { name: 'Find local stores' }))
+    await user.click(await screen.findByRole('button', { name: /^Aldi/ }))
+    await user.clear(screen.getByLabelText('ZIP code'))
+    await user.type(screen.getByLabelText('ZIP code'), '78701')
+    await user.click(screen.getByRole('button', { name: 'Find local stores' }))
+    expect(await screen.findByRole('button', { name: /^Aldi/ })).toHaveAttribute('aria-pressed', 'true')
+
+    austinStores = [heb]
+    await user.click(screen.getByRole('button', { name: 'Find local stores' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Aldi/ })).not.toBeInTheDocument())
+    austinStores = [heb, presets[1]]
+    await user.click(screen.getByRole('button', { name: 'Find local stores' }))
+    expect(await screen.findByRole('button', { name: /^Aldi/ })).toHaveAttribute('aria-pressed', 'true')
+  })
+
   it('prunes hydrated stores that do not exist in the new ZIP', async () => {
     const user = userEvent.setup()
     const { routes, state } = onboardingApi(baseSession(null, { zip_code: '04101' }))

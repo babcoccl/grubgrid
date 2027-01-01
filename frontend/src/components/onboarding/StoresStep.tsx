@@ -77,11 +77,13 @@ export function StoresStep({ zip: initialZip, onBack, onLaunch }: { zip: string;
 
   useEffect(() => {
     if (hydrated.current || !storesQuery.data) return
-    const discoveryReady = /^\d{5}$/.test(debouncedZip) && !discovery.isFetching && !discovery.error && discovery.data
-    const availableSlugs = new Set(discoveryReady ? discovery.data.map((preset) => preset.chain_slug) : [])
-    const stores = zipHasChanged && discoveryReady
+    const discoveryData = /^\d{5}$/.test(debouncedZip) && !discovery.isFetching && !discovery.error ? discovery.data : undefined
+    if (zipHasChanged && !discoveryData) return
+    const availableSlugs = new Set((discoveryData ?? []).map((preset) => preset.chain_slug))
+    const stores = zipHasChanged
       ? storesQuery.data.filter((store) => availableSlugs.has(store.chain_slug))
       : storesQuery.data
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- server data hydration is intentionally one-shot
     setSelected((current) => new Set([...stores.map((store) => store.chain_slug), ...current]))
     setHydratedStores(stores.map((store) => ({ name: store.name, slug: store.chain_slug })))
     hydrated.current = true
@@ -89,13 +91,12 @@ export function StoresStep({ zip: initialZip, onBack, onLaunch }: { zip: string;
 
   useEffect(() => {
     if (!/^\d{5}$/.test(debouncedZip) || discovery.isFetching || discovery.error || !discovery.data) return
-    if (lastDiscoveredZipRef.current !== debouncedZip) {
-      const zipChanged = lastDiscoveredZipRef.current !== null
-      lastDiscoveredZipRef.current = debouncedZip
-      setLastDiscoveredZip(debouncedZip)
-      if (!zipChanged) return
-      setZipHasChanged(true)
-    } else if (!zipHasChanged) return
+    if (lastDiscoveredZipRef.current === debouncedZip) return
+    const zipChanged = lastDiscoveredZipRef.current !== null
+    lastDiscoveredZipRef.current = debouncedZip
+    setLastDiscoveredZip(debouncedZip)
+    if (!zipChanged) return
+    setZipHasChanged(true)
 
     const availableSlugs = new Set(discovery.data.map((preset) => preset.chain_slug))
     const explicitCustomSlugs = new Set(userCustomStores.map((store) => store.slug))
@@ -104,7 +105,7 @@ export function StoresStep({ zip: initialZip, onBack, onLaunch }: { zip: string;
       return next.size === current.size ? current : next
     })
     setHydratedStores((current) => current.filter((store) => availableSlugs.has(store.slug)))
-  }, [debouncedZip, discovery.data, discovery.error, discovery.isFetching, userCustomStores, zipHasChanged])
+  }, [debouncedZip, discovery.data, discovery.error, discovery.isFetching, userCustomStores])
 
   const presets = discovery.data ?? []
   const presetSlugs = new Set(presets.map((preset) => preset.chain_slug))
