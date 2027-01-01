@@ -1045,6 +1045,100 @@ describe('onboarding flow', () => {
     expect(calls.filter((call) => call.route === 'PATCH /api/v1/households/current').at(-1)?.body).toMatchObject({ zip_code: '04101' })
   })
 
+  it('prunes stale discovered stores when changing ZIPs', async () => {
+    const user = userEvent.setup()
+    const { routes } = onboardingApi(baseSession(null))
+    const heb = { ...presets[0], chain_slug: 'heb', name: 'H-E-B' }
+    routes['GET /api/v1/households/stores/discover'] = (_body, url) => {
+      const zip = url.searchParams.get('zip_code')
+      if (zip === '04101') return { status: 200, body: presets }
+      if (zip === '78701') return { status: 200, body: [heb, presets[1]] }
+      return { status: 200, body: [] }
+    }
+    mockApi(routes)
+    renderApp('/onboarding')
+    await reachStoresStep(user)
+
+    await user.type(screen.getByLabelText('ZIP code'), '04101')
+    await user.click(screen.getByRole('button', { name: 'Find local stores' }))
+    await user.click(await screen.findByRole('button', { name: /Hannaford/ }))
+    await user.click(screen.getByRole('button', { name: /^Aldi/ }))
+
+    await user.clear(screen.getByLabelText('ZIP code'))
+    await user.type(screen.getByLabelText('ZIP code'), '78701')
+    await user.click(screen.getByRole('button', { name: 'Find local stores' }))
+    expect(await screen.findByRole('button', { name: /H-E-B/ })).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Hannaford/ })).not.toBeInTheDocument())
+    expect(screen.getByRole('button', { name: /^Aldi/ })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('prunes hydrated stores that do not exist in the new ZIP', async () => {
+    const user = userEvent.setup()
+    const { routes, state } = onboardingApi(baseSession(null, { zip_code: '04101' }))
+    const heb = { ...presets[0], chain_slug: 'heb', name: 'H-E-B' }
+    state.stores = [storeOut('store-hannaford', 'hannaford', 'Hannaford')]
+    routes['GET /api/v1/households/stores/discover'] = (_body, url) => {
+      const zip = url.searchParams.get('zip_code')
+      if (zip === '04101') return { status: 200, body: presets }
+      if (zip === '78701') return { status: 200, body: [heb] }
+      return { status: 200, body: [] }
+    }
+    mockApi(routes)
+    renderApp('/onboarding')
+    await reachStoresStep(user)
+
+    const hannaford = await screen.findByRole('button', { name: /Hannaford/ })
+    await waitFor(() => expect(hannaford).toHaveAttribute('aria-pressed', 'true'))
+    await user.clear(screen.getByLabelText('ZIP code'))
+    await user.type(screen.getByLabelText('ZIP code'), '78701')
+    await user.click(screen.getByRole('button', { name: 'Find local stores' }))
+
+    expect(await screen.findByRole('button', { name: /H-E-B/ })).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Hannaford/ })).not.toBeInTheDocument())
+    expect(screen.getByRole('button', { name: 'Build My First Week' })).toBeDisabled()
+
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    await screen.findByRole('heading', { name: /What basics do you already keep on hand\?/ })
+    await user.click(screen.getByRole('button', { name: 'Save Staples & Continue' }))
+    await screen.findByRole('heading', { name: /Where do you like to grocery shop\?/ })
+    expect(screen.getByLabelText('ZIP code')).toHaveValue('78701')
+    expect(screen.queryByRole('button', { name: /Hannaford/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Build My First Week' })).toBeDisabled()
+
+    await user.click(screen.getByRole('button', { name: /H-E-B/ }))
+    expect(screen.getByRole('button', { name: 'Build My First Week' })).toBeEnabled()
+  })
+
+  it('preserves an explicitly typed custom store when changing ZIPs', async () => {
+    const user = userEvent.setup()
+    const { routes } = onboardingApi(baseSession(null))
+    const heb = { ...presets[0], chain_slug: 'heb', name: 'H-E-B' }
+    routes['GET /api/v1/households/stores/discover'] = (_body, url) => {
+      const zip = url.searchParams.get('zip_code')
+      if (zip === '04101') return { status: 200, body: presets }
+      if (zip === '78701') return { status: 200, body: [heb, presets[1]] }
+      return { status: 200, body: [] }
+    }
+    mockApi(routes)
+    renderApp('/onboarding')
+    await reachStoresStep(user)
+
+    await user.type(screen.getByLabelText('ZIP code'), '04101')
+    await user.click(screen.getByRole('button', { name: 'Find local stores' }))
+    await user.click(await screen.findByRole('button', { name: /Hannaford/ }))
+    await user.type(screen.getByLabelText('Custom store name'), 'Local Co-op')
+    await user.click(screen.getByRole('button', { name: 'Add' }))
+    expect(screen.getByRole('button', { name: 'Local Co-op' })).toHaveAttribute('aria-pressed', 'true')
+
+    await user.clear(screen.getByLabelText('ZIP code'))
+    await user.type(screen.getByLabelText('ZIP code'), '78701')
+    await user.click(screen.getByRole('button', { name: 'Find local stores' }))
+    expect(await screen.findByRole('button', { name: /H-E-B/ })).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Hannaford/ })).not.toBeInTheDocument())
+    expect(screen.getByRole('button', { name: 'Local Co-op' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Build My First Week' })).toBeEnabled()
+  })
+
   it('hydrates existing people and stores on re-entry without creating duplicates', async () => {
     const user = userEvent.setup()
     const { routes, state } = onboardingApi(baseSession(null, { zip_code: '04101' }))
