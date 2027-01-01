@@ -1098,9 +1098,11 @@ describe('onboarding flow', () => {
     austinStores = [heb]
     await user.click(screen.getByRole('button', { name: 'Find local stores' }))
     await waitFor(() => expect(screen.queryByRole('button', { name: /^Aldi/ })).not.toBeInTheDocument())
+    expect(screen.getByRole('button', { name: 'Build My First Week' })).toBeDisabled()
     austinStores = [heb, presets[1]]
     await user.click(screen.getByRole('button', { name: 'Find local stores' }))
     expect(await screen.findByRole('button', { name: /^Aldi/ })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Build My First Week' })).toBeEnabled()
   })
 
   it('prunes hydrated stores that do not exist in the new ZIP', async () => {

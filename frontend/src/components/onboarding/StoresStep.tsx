@@ -113,6 +113,10 @@ export function StoresStep({ zip: initialZip, onBack, onLaunch }: { zip: string;
   for (const store of hydratedStores) customStoresBySlug.set(store.slug, store)
   for (const store of userCustomStores) customStoresBySlug.set(store.slug, store)
   const visibleCustomStores = [...customStoresBySlug.values()].filter((store) => !presetSlugs.has(store.slug))
+  const validSelectedSlugs = [
+    ...presets.filter((preset) => selected.has(preset.chain_slug)).map((preset) => preset.chain_slug),
+    ...visibleCustomStores.filter((store) => selected.has(store.slug)).map((store) => store.slug),
+  ]
 
   const toggle = (slug: string) => setSelected((current) => {
     const next = new Set(current)
@@ -139,10 +143,7 @@ export function StoresStep({ zip: initialZip, onBack, onLaunch }: { zip: string;
       const hasPrimary = existingStores.some((store) => store.is_primary_curbside)
       const chosenPresets = presets.filter((preset) => selected.has(preset.chain_slug))
       const chosenCustom = userCustomStores.filter((store) => selected.has(store.slug) && !presetSlugs.has(store.slug))
-      const firstSelectedSlug = [
-        ...chosenPresets.map((preset) => preset.chain_slug),
-        ...visibleCustomStores.filter((store) => selected.has(store.slug)).map((store) => store.slug),
-      ][0]
+      const firstSelectedSlug = validSelectedSlugs[0]
       const payloads = [
         ...chosenPresets.map((preset) => ({
           name: preset.name,
@@ -230,7 +231,7 @@ export function StoresStep({ zip: initialZip, onBack, onLaunch }: { zip: string;
         <button type="button" className="btn btn-secondary min-h-11" onClick={onBack}><ArrowLeft className="size-4" aria-hidden="true" />Back</button>
         <div className="contents sm:flex sm:flex-wrap sm:justify-end sm:gap-2">
           <button type="button" className="btn btn-secondary min-h-11" disabled={finish.isPending} onClick={() => finish.mutate(false)}>Finish without sample week</button>
-          <button type="button" className="btn btn-primary min-h-11" disabled={finish.isPending || selected.size === 0} onClick={() => finish.mutate(true)}>Build My First Week</button>
+          <button type="button" className="btn btn-primary min-h-11" disabled={finish.isPending || validSelectedSlugs.length === 0} onClick={() => finish.mutate(true)}>Build My First Week</button>
         </div>
       </OnboardingStepFooter>
     </section>
