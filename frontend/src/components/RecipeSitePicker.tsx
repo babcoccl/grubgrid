@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Check, ChevronDown, Plus, X } from 'lucide-react'
-import { useId, useState } from 'react'
+import { useState } from 'react'
 
 import { api, errorMessage, type Schemas } from '../api/client'
 import { chipClass, normalizeRootDomain, toggleValue, unique } from './onboarding/wizardUtils'
@@ -9,6 +9,7 @@ import { SmoothDisclosure } from './SmoothDisclosure'
 type RecipeSite = Schemas['RecipeSitePresetOut']
 
 const RECOMMENDED_COUNT = 6
+const INITIAL_ONBOARDING_COUNT = 2
 // The API keeps only the first 20 favorites, so extra picks would be dropped on save.
 const MAX_SITES = 20
 
@@ -43,8 +44,7 @@ export function RecipeSitePicker({
 }) {
   const settings = mode === 'settings'
   const [filter, setFilter] = useState(settings ? 'recommended' : 'all')
-  const [browsing, setBrowsing] = useState(Boolean(customInput))
-  const browseButtonId = useId()
+  const [expanded, setExpanded] = useState(Boolean(customInput))
   const catalogQuery = useQuery({
     queryKey: ['recipe-site-catalog'],
     queryFn: async () => {
@@ -58,58 +58,53 @@ export function RecipeSitePicker({
   const catalog = catalogQuery.data ?? []
   const byDomain = new Map(catalog.map((site) => [site.domain, site]))
   const ranked = rankRecommendedSites(catalog, recommendedCuisines, recommendedVibes)
-  const recommendedFor = (selected: string[]) => {
-    if (settings) return ranked.slice(0, RECOMMENDED_COUNT)
-    const pinned = selected.flatMap((domain) => byDomain.get(domain) ?? [])
-    return [...pinned, ...ranked.filter((site) => !selected.includes(site.domain))].slice(0, Math.max(RECOMMENDED_COUNT, pinned.length))
-  }
-  const recommended = recommendedFor(selectedSites)
+  const recommended = ranked.slice(0, RECOMMENDED_COUNT)
   const visible = filter === 'recommended' ? recommended : catalog.filter((site) => filter === 'all' || site.category === filter)
+  const filteredSites = filter === 'all' ? ranked : ranked.filter((site) => site.category === filter)
+  const firstRow = filteredSites.slice(0, INITIAL_ONBOARDING_COUNT)
+  const remaining = filteredSites.slice(INITIAL_ONBOARDING_COUNT)
+  const visibleDomains = new Set((expanded ? filteredSites : firstRow).map((site) => site.domain))
   const filters: [string, string][] = [
     ...(settings ? [['recommended', 'Recommended'] as [string, string]] : []),
     ['all', settings ? `All (${catalog.length})` : 'All'],
     ...new Map<string, string>(catalog.map((site) => [site.category, site.category_label])),
   ]
-  // Settings lists every favorite; onboarding only lists domains that have no card of their own.
-  const pills = settings ? selectedSites : catalogQuery.isPending ? [] : selectedSites.filter((domain) => !byDomain.has(domain))
+  // Settings lists every favorite; onboarding lists selections hidden below Row 1, outside the filter, or outside the catalog.
+  const pills = settings ? selectedSites : catalogQuery.isPending ? [] : selectedSites.filter((domain) => !visibleDomains.has(domain))
   const full = selectedSites.length >= MAX_SITES
 
-  const toggleRecommended = (domain: string) => {
-    const next = toggleValue(selectedSites, domain)
-    // An unpicked card can drop out of the matches; keep keyboard focus in the picker.
-    if (!recommendedFor(next).some((site) => site.domain === domain)) document.getElementById(browseButtonId)?.focus()
-    onChange(next)
-  }
-
-  const cards = (label: string, sites: RecipeSite[], onToggle = (domain: string) => onChange(toggleValue(selectedSites, domain))) => (
-    <div role="group" aria-label={label} className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-      {sites.map((site) => {
-        const selected = selectedSites.includes(site.domain)
-        return (
-          <button
-            key={site.domain}
-            type="button"
-            aria-pressed={selected}
-            disabled={full && !selected}
-            onClick={() => onToggle(site.domain)}
-            className={`flex min-h-14 min-w-0 cursor-pointer items-start gap-2 rounded-2xl border p-3 text-left transition-colors focus-visible:ring-2 focus-visible:ring-emerald-600/40 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60 ${
-              selected
-                ? 'border-emerald-600 bg-emerald-50 ring-1 ring-emerald-600 dark:border-emerald-500 dark:bg-emerald-950/50 dark:ring-emerald-500'
-                : 'border-stone-200 bg-white hover:border-stone-400 dark:border-stone-700 dark:bg-stone-900 dark:hover:border-stone-500'
-            }`}
-          >
-            <span className="min-w-0 flex-1">
-              <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <span className="text-sm font-bold">{site.name}</span>
-                <span className="rounded-full bg-stone-100 px-2 py-0.5 text-xs text-stone-700 dark:bg-stone-800 dark:text-stone-300">{site.category_label}</span>
-              </span>
-              <span className="muted mt-0.5 block text-xs wrap-anywhere">{site.domain}</span>
-              <span className="mt-1 block text-xs leading-relaxed text-stone-600 dark:text-stone-300">{site.description}</span>
+  const cardButtons = (sites: RecipeSite[], onToggle = (domain: string) => onChange(toggleValue(selectedSites, domain))) =>
+    sites.map((site) => {
+      const selected = selectedSites.includes(site.domain)
+      return (
+        <button
+          key={site.domain}
+          type="button"
+          aria-pressed={selected}
+          disabled={full && !selected}
+          onClick={() => onToggle(site.domain)}
+          className={`flex min-h-14 min-w-0 cursor-pointer items-start gap-2 rounded-2xl border p-3 text-left transition-colors focus-visible:ring-2 focus-visible:ring-emerald-600/40 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60 ${
+            selected
+              ? 'border-emerald-600 bg-emerald-50 ring-1 ring-emerald-600 dark:border-emerald-500 dark:bg-emerald-950/50 dark:ring-emerald-500'
+              : 'border-stone-200 bg-white hover:border-stone-400 dark:border-stone-700 dark:bg-stone-900 dark:hover:border-stone-500'
+          }`}
+        >
+          <span className="min-w-0 flex-1">
+            <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="text-sm font-bold">{site.name}</span>
+              <span className="rounded-full bg-stone-100 px-2 py-0.5 text-xs text-stone-700 dark:bg-stone-800 dark:text-stone-300">{site.category_label}</span>
             </span>
-            <Check className={`size-4 shrink-0 text-emerald-700 dark:text-emerald-400 ${selected ? '' : 'invisible'}`} aria-hidden="true" />
-          </button>
-        )
-      })}
+            <span className="muted mt-0.5 block text-xs wrap-anywhere">{site.domain}</span>
+            <span className="mt-1 block text-xs leading-relaxed text-stone-600 dark:text-stone-300">{site.description}</span>
+          </span>
+          <Check className={`size-4 shrink-0 text-emerald-700 dark:text-emerald-400 ${selected ? '' : 'invisible'}`} aria-hidden="true" />
+        </button>
+      )
+    })
+
+  const cards = (label: string, sites: RecipeSite[]) => (
+    <div role="group" aria-label={label} className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+      {cardButtons(sites)}
     </div>
   )
 
@@ -163,20 +158,26 @@ export function RecipeSitePicker({
         </>
       ) : (
         <>
-          {cards('Recommended food blogs', recommended, toggleRecommended)}
-          <div>
-            <button id={browseButtonId} type="button" className="btn btn-secondary min-h-11 max-w-full text-left" aria-expanded={browsing} onClick={() => setBrowsing((open) => !open)}>
-              {catalog.length > 0 ? `Browse all ${catalog.length} blogs by theme` : 'Add a food blog'}
-              <ChevronDown className={`size-4 shrink-0 transition-transform ${browsing ? 'rotate-180' : ''}`} aria-hidden="true" />
-            </button>
-            <SmoothDisclosure open={browsing}>
-              <div className="space-y-3 px-1 pt-4 pb-1">
-                {catalog.length > 0 && filterPills}
-                {cards('All food blogs', visible)}
+          {catalog.length > 0 && filterPills}
+          <div role="group" aria-label="Food blogs">
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              {cardButtons(firstRow)}
+            </div>
+            <SmoothDisclosure open={expanded}>
+              <div className="space-y-3 px-0.5 pt-2.5 pb-1">
+                {remaining.length > 0 && (
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    {cardButtons(remaining)}
+                  </div>
+                )}
                 {customForm}
               </div>
             </SmoothDisclosure>
           </div>
+          <button type="button" className="btn btn-secondary min-h-11 max-w-full text-left" aria-expanded={expanded} onClick={() => setExpanded((open) => !open)}>
+            {expanded ? 'Show less' : remaining.length > 0 ? `Show more (${remaining.length} more)` : 'Add a food blog'}
+            <ChevronDown className={`size-4 shrink-0 transition-transform ${expanded ? 'rotate-180' : ''}`} aria-hidden="true" />
+          </button>
         </>
       )}
     </div>

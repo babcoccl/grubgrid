@@ -20,16 +20,15 @@ export function AllergiesStep({ onBack, onDone }: { onBack: () => void; onDone: 
   const [members, setMembers] = useState<WizardPerson[]>(initialDraft?.members ?? [])
   const [customAllergies, setCustomAllergies] = useState<Record<string, string>>(initialDraft?.customAllergies ?? {})
   const [kitchenAllergies, setKitchenAllergies] = useState(initialDraft?.kitchenAllergies ?? (session?.household.allergies ?? []).join(', '))
-  const [notes, setNotes] = useState(initialDraft?.notes ?? session?.household.dietary_notes ?? '')
   const [choseAllergies, setChoseAllergies] = useState<boolean | null>(initialDraft?.showAllergies ?? null)
   const hydrated = useRef(false)
 
   useEffect(() => {
     if (!initialDraft && !hydrated.current) return
     updateWizardDraft(householdId, {
-      allergies: { members, customAllergies, kitchenAllergies, notes, showAllergies: choseAllergies || undefined },
+      allergies: { members, customAllergies, kitchenAllergies, showAllergies: choseAllergies || undefined },
     })
-  }, [householdId, initialDraft, members, customAllergies, kitchenAllergies, notes, choseAllergies])
+  }, [householdId, initialDraft, members, customAllergies, kitchenAllergies, choseAllergies])
 
   const peopleQuery = useQuery({
     queryKey: ['household-people'],
@@ -99,7 +98,6 @@ export function AllergiesStep({ onBack, onDone }: { onBack: () => void; onDone: 
       const { error } = await api.PATCH('/api/v1/households/current', {
         body: {
           allergies: none ? [] : commaList(kitchenAllergies),
-          dietary_notes: notes || null,
           confirm_allergies: true,
         },
       })
@@ -171,10 +169,7 @@ export function AllergiesStep({ onBack, onDone }: { onBack: () => void; onDone: 
               )
             })}
           </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="text-sm font-medium">Kitchen-wide allergies <span className="muted font-normal">(optional)</span><input className="input mt-1" placeholder="comma-separated" value={kitchenAllergies} disabled={save.isPending} onChange={(event) => setKitchenAllergies(event.target.value)} /></label>
-            <label className="text-sm font-medium">Kitchen-wide dietary note <span className="muted font-normal">(optional)</span><input className="input mt-1" placeholder="e.g. vegetarian Mondays" value={notes} disabled={save.isPending} onChange={(event) => setNotes(event.target.value)} /></label>
-          </div>
+          <label className="block text-sm font-medium">Kitchen-wide allergies <span className="muted font-normal">(optional)</span><input className="input mt-1" placeholder="comma-separated" value={kitchenAllergies} disabled={save.isPending} onChange={(event) => setKitchenAllergies(event.target.value)} /></label>
         </div>
       </SmoothDisclosure>
 
