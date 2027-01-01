@@ -13,6 +13,7 @@
 | **5** | `ONBOARD-5` | `docs/specs/onboard-5-onboarding-ux-polish.md` | `feat/onboard-5-onboarding-ux-polish` | **Lite** | *None* |
 | **6** | `ONBOARD-6` | `docs/specs/onboard-6-conversational-interview-wizard.md` | `feat/onboard-6-conversational-interview-wizard` | **Claude Opus 5.6** | *None* |
 | **7** | `ONBOARD-7` | `docs/specs/onboard-7-curated-food-blog-directory.md` | `feat/onboard-7-curated-food-blog-directory` | **Claude Opus 5.6** | *None* |
+| **8** | `ONBOARD-8` | `docs/specs/onboard-8-prune-stale-stores-on-zip-change.md` | `fix/onboard-8-prune-stale-stores-on-zip-change` | **Lite** | *None* |
 | **8** | `ONBOARD-8` | `docs/specs/onboard-8-onboarding-ux-refinements.md` | `feat/onboard-8-onboarding-ux-refinements` | **Lite** | *None* |
 
 ---
@@ -333,6 +334,46 @@ Inspect `git diff main...HEAD` line by line and verify:
 1. Push branch `feat/onboard-7-curated-food-blog-directory` and open a Pull Request targeting `main`.
 2. **DO NOT merge the Pull Request into `main`.** Leave it open for human review and approval.
 3. Include in the PR description: summary of the 25-blog catalog, Onboarding Step 3 & Settings integration, new tests, and quality gate + E2E results.
+```
+
+---
+
+## Prompt 8 — Launch `ONBOARD-8` (Prune Non-Existent Stores on Onboarding ZIP Change — Devin Lite)
+
+```markdown
+Repository: babcoccl/grubgrid
+Spec ID: ONBOARD-8
+Model Mode: Lite
+Skills to use when appropriate: caveman, caveman-compress, rtk, ponytail
+
+## Task
+Implement Spec ID `ONBOARD-8` defined in:
+- Spec: `docs/specs/onboard-8-prune-stale-stores-on-zip-change.md`
+
+Before writing any code, read:
+1. `AGENTS.md` (repository guardrails and required quality gates)
+2. `docs/specs/onboard-8-prune-stale-stores-on-zip-change.md` (exact bug root cause, behavior, and test cases)
+3. `frontend/src/components/onboarding/StoresStep.tsx`
+
+## Strict Execution & Delivery Rules
+1. Start from the latest `main` branch and create a new branch named:
+   `fix/onboard-8-prune-stale-stores-on-zip-change`
+2. NEVER commit or push directly to `main`.
+3. **Frontend-only bugfix:** Zero backend edits, zero DB migrations, 100% offline.
+4. Separate explicitly user-typed custom stores from hydrated DB stores, and whenever `debouncedZip` changes to a different valid 5-digit ZIP and discovery succeeds, prune any non-existent discovered/hydrated stores out of `selected` and visible chips (keeping matching stores in the new ZIP + explicitly added custom stores, never pruning on error/loading or same-ZIP Back/Continue). Pass `slug={store.slug}` to `<StoreEmblem>` on custom chips.
+5. Add all 3 Vitest regression tests specified in Section 4 (`frontend/src/tests/onboarding_and_staples.test.tsx`) and run EVERY quality gate in `AGENTS.md` (`lint`, `typecheck`, `test`, `build`, and offline `scripts/run_e2e.sh`).
+
+## Mandatory Self-Review Before Opening PR
+Inspect `git diff main...HEAD` line by line and verify:
+- [ ] Zero backend/extension edits; zero migrations.
+- [ ] Changing ZIP removes non-existent discovered and previously hydrated stores from both `selected` and rendered chips (zero logo-less stale chips), while retaining stores available in the new ZIP and explicitly typed custom stores.
+- [ ] Same-ZIP Back/Continue draft preservation still works cleanly.
+- [ ] All Vitest and offline Playwright E2E tests pass 100% green.
+
+## Pull Request Output
+1. Push branch `fix/onboard-8-prune-stale-stores-on-zip-change` and open a Pull Request targeting `main`.
+2. **DO NOT merge the Pull Request into `main`.** Leave it open for human review and approval.
+3. Include in the PR description: summary of the stale-store pruning fix, new Vitest tests, and quality gate + E2E results.
 ```
 
 ---
