@@ -703,6 +703,42 @@ describe('onboarding flow', () => {
     expect(screen.getByRole('button', { name: /Yes — let's set allergies/ })).toHaveAttribute('aria-pressed', 'false')
   })
 
+  it('Step 2 does not persist an inferred choice over newer Settings allergies', async () => {
+    const { routes, state } = onboardingApi(baseSession('2030-01-01T00:00:00Z'))
+    const alex = personOut('p-alex', 'Alex', 'adult')
+    state.people = [alex]
+    window.sessionStorage.setItem('suppergrid:onboarding-draft:h1', JSON.stringify({ step: 2 }))
+    mockApi(routes)
+    const first = renderApp('/onboarding')
+
+    const none = await screen.findByRole('button', { name: /No known food allergies/ })
+    await waitFor(() => expect(none).toHaveAttribute('aria-pressed', 'true'))
+    await waitFor(() => {
+      const stored = JSON.parse(window.sessionStorage.getItem('suppergrid:onboarding-draft:h1') ?? '{}') as { allergies?: { members: unknown[] } & Record<string, unknown> }
+      expect(stored.allergies?.members).toHaveLength(1)
+      expect(stored.allergies).not.toHaveProperty('allergyChoice')
+    })
+    first.unmount()
+
+    alex.allergies = ['peanuts']
+    alex.block_household_plan = true
+    const second = renderApp('/onboarding')
+    const yes = await screen.findByRole('button', { name: /Yes — let's set allergies/ })
+    await waitFor(() => expect(yes).toHaveAttribute('aria-pressed', 'true'))
+    expect(screen.getByRole('button', { name: 'Alex allergy peanuts' })).toHaveAttribute('aria-pressed', 'true')
+    second.unmount()
+
+    alex.allergies = []
+    alex.block_household_plan = false
+    renderApp('/onboarding')
+    const noneAgain = await screen.findByRole('button', { name: /No known food allergies/ })
+    await waitFor(() => expect(noneAgain).toHaveAttribute('aria-pressed', 'true'))
+    await waitFor(() => {
+      const stored = JSON.parse(window.sessionStorage.getItem('suppergrid:onboarding-draft:h1') ?? '{}') as { allergies?: { members?: Array<{ allergies: string[] }> } }
+      expect(stored.allergies?.members?.[0]?.allergies).toEqual([])
+    })
+  })
+
   it.each([
     ['none', /No known food allergies/],
     ['yes', /Yes — let's set allergies/],

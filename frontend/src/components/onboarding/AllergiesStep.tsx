@@ -25,7 +25,7 @@ export function AllergiesStep({ onBack, onDone }: { onBack: () => void; onDone: 
   const householdId = session?.household.id
   const [initialDraft] = useState(() => {
     const draft = readWizardDraft(householdId)?.allergies
-    return draft && (draft.members.length || draft.allergyChoice != null) ? draft : undefined
+    return draft && (draft.members.length || draft.allergyChoice != null || draft.showAllergies !== undefined) ? draft : undefined
   })
   const [members, setMembers] = useState<WizardPerson[]>(initialDraft?.members ?? [])
   const [customAllergies, setCustomAllergies] = useState<Record<string, string>>(initialDraft?.customAllergies ?? {})
@@ -35,7 +35,7 @@ export function AllergiesStep({ onBack, onDone }: { onBack: () => void; onDone: 
     if (initialDraft?.showAllergies) return 'yes'
     return null
   })
-  const [choiceTouched, setChoiceTouched] = useState(selectedChoice !== null)
+  const [choiceTouched, setChoiceTouched] = useState(initialDraft?.allergyChoice != null || initialDraft?.showAllergies === true)
   const hydrated = useRef(false)
 
   const peopleQuery = useQuery({
@@ -50,11 +50,12 @@ export function AllergiesStep({ onBack, onDone }: { onBack: () => void; onDone: 
   useEffect(() => {
     if (hydrated.current || !peopleQuery.data) return
     const active = peopleQuery.data.filter((person) => person.is_active).map(personFromApi)
+    const preserveDraftAllergies = choiceTouched
     setMembers((current) => {
       const currentById = new Map(current.flatMap((person) => (person.id ? [[person.id, person] as const] : [])))
       return active.map((person) => {
         const local = person.id ? currentById.get(person.id) : undefined
-        return local
+        return local && preserveDraftAllergies
           ? {
               ...person,
               allergies: local.allergies,
@@ -64,13 +65,10 @@ export function AllergiesStep({ onBack, onDone }: { onBack: () => void; onDone: 
       })
     })
     hydrated.current = true
-  }, [peopleQuery.data, initialDraft])
+  }, [peopleQuery.data, initialDraft, choiceTouched])
 
   const hydratedChoice: AllergyChoice =
-    session?.household.allergies.length ||
-    initialDraft?.kitchenAllergies.trim() ||
-    initialDraft?.members.some((person) => person.allergies.length) ||
-    peopleQuery.data?.some((person) => person.is_active && person.allergies.length)
+    session?.household.allergies.length || peopleQuery.data?.some((person) => person.is_active && person.allergies.length)
       ? 'yes'
       : session?.household.allergies_confirmed_at
         ? 'none'
@@ -85,7 +83,7 @@ export function AllergiesStep({ onBack, onDone }: { onBack: () => void; onDone: 
   useEffect(() => {
     if (!initialDraft && !hydrated.current && !choiceTouched) return
     updateWizardDraft(householdId, {
-      allergies: { members, customAllergies, kitchenAllergies, allergyChoice },
+      allergies: { members, customAllergies, kitchenAllergies, ...(choiceTouched ? { allergyChoice } : {}) },
     })
   }, [householdId, initialDraft, members, customAllergies, kitchenAllergies, allergyChoice, choiceTouched])
 
@@ -93,8 +91,15 @@ export function AllergiesStep({ onBack, onDone }: { onBack: () => void; onDone: 
     return person.id ?? `new-${index}-${person.name}`
   }
 
-  const updateMember = (key: string, patch: Partial<WizardPerson>) =>
+  const markAllergyChoiceTouched = () => {
+    setChoiceTouched(true)
+    setSelectedChoice(allergyChoice)
+  }
+
+  const updateMember = (key: string, patch: Partial<WizardPerson>) => {
+    markAllergyChoiceTouched()
     setMembers((current) => current.map((person, index) => (personKey(person, index) === key ? { ...person, ...patch } : person)))
+  }
 
   const savePeople = async (clearAllergies: boolean) => {
     for (const [index, person] of members.entries()) {
@@ -180,7 +185,7 @@ export function AllergiesStep({ onBack, onDone }: { onBack: () => void; onDone: 
                       ))}
                     </div>
                     <div className="mt-2 flex gap-2">
-                      <input className="input" placeholder="Custom allergen…" aria-label={`Custom allergen for ${person.name}`} value={customAllergies[key] ?? ''} disabled={save.isPending} onChange={(event) => setCustomAllergies((current) => ({ ...current, [key]: event.target.value }))} />
+                      <input className="input" placeholder="Custom allergen…" aria-label={`Custom allergen for ${person.name}`} value={customAllergies[key] ?? ''} disabled={save.isPending} onChange={(event) => { markAllergyChoiceTouched(); setCustomAllergies((current) => ({ ...current, [key]: event.target.value })) }} />
                       <button type="button" className="btn btn-secondary shrink-0" disabled={save.isPending} onClick={() => { const value = (customAllergies[key] ?? '').trim().toLowerCase(); if (value && !person.allergies.includes(value)) updateMember(key, { allergies: [...person.allergies, value] }); setCustomAllergies((current) => ({ ...current, [key]: '' })) }}>Add</button>
                     </div>
                     {person.allergies.length > 0 && (
@@ -194,7 +199,7 @@ export function AllergiesStep({ onBack, onDone }: { onBack: () => void; onDone: 
               )
             })}
           </div>
-          <label className="block text-sm font-medium">Kitchen-wide allergies <span className="muted font-normal">(optional)</span><input className="input mt-1" placeholder="comma-separated" value={kitchenAllergies} disabled={save.isPending} onChange={(event) => setKitchenAllergies(event.target.value)} /></label>
+          <label className="block text-sm font-medium">Kitchen-wide allergies <span className="muted font-normal">(optional)</span><input className="input mt-1" placeholder="comma-separated" value={kitchenAllergies} disabled={save.isPending} onChange={(event) => { markAllergyChoiceTouched(); setKitchenAllergies(event.target.value) }} /></label>
         </div>
       </SmoothDisclosure>
 
