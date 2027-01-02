@@ -39,7 +39,7 @@ export type WizardDraft = {
   stores?: {
     zip: string
     selectedStoreIds: string[]
-    customStores: { name: string; slug: string }[]
+    explicitCustomStores: { name: string; slug: string }[]
     customStore: string
     lastDiscoveredZip?: string
     zipHasChanged?: boolean
