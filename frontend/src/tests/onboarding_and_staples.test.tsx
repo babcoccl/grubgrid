@@ -392,6 +392,9 @@ async function completeHouseholdStep(user: ReturnType<typeof userEvent.setup>) {
 
 async function completeAllergyStep(user: ReturnType<typeof userEvent.setup>) {
   await user.click(await screen.findByRole('button', { name: /No known food allergies/ }))
+  const next = screen.getByRole('button', { name: 'Next: Dinner Tastes' })
+  await waitFor(() => expect(next).toBeEnabled())
+  await user.click(next)
   await screen.findByRole('heading', { name: /What does your family enjoy for dinner\?/ })
 }
 
@@ -562,16 +565,24 @@ describe('onboarding flow', () => {
     expect(days.find((day) => day.day_of_week === 3)?.default_slot_type).toBe('eat_out')
   })
 
-  it('Step 2 confirms no allergies through the fast path', async () => {
+  it('Step 2 confirms no allergies through the toggle and Next button', async () => {
     const user = userEvent.setup()
     const { routes } = onboardingApi(baseSession(null))
     const calls = mockApi(routes)
     renderApp('/onboarding')
     await completeHouseholdStep(user)
 
+    const next = screen.getByRole('button', { name: 'Next: Dinner Tastes' })
+    expect(next).toBeDisabled()
     const button = screen.getByRole('button', { name: /No known food allergies/ })
-    await waitFor(() => expect(button).toBeEnabled())
+    expect(button).toHaveAttribute('aria-pressed', 'false')
     await user.click(button)
+    expect(button).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('heading', { name: /Any food allergies we should watch out for\?/ })).toBeInTheDocument()
+    expect(calls.some((call) => call.route === 'PATCH /api/v1/households/current' && Boolean((call.body as Record<string, unknown>).confirm_allergies))).toBe(false)
+
+    await waitFor(() => expect(next).toBeEnabled())
+    await user.click(next)
 
     await screen.findByRole('heading', { name: /What does your family enjoy for dinner\?/ })
     const personPatch = calls.find((call) => call.route === 'PATCH /api/v1/households/people/p1')
@@ -591,6 +602,8 @@ describe('onboarding flow', () => {
     await user.click(await screen.findByRole('button', { name: 'Alex allergy peanuts' }))
     await user.type(screen.getByLabelText(/Kitchen-wide allergies/), 'milk')
     await user.click(screen.getByRole('button', { name: /No known food allergies/ }))
+    expect(screen.getByRole('heading', { name: /Any food allergies we should watch out for\?/ })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Next: Dinner Tastes' }))
     await screen.findByRole('heading', { name: /What does your family enjoy for dinner\?/ })
 
     await user.click(screen.getByRole('button', { name: 'Back' }))
@@ -618,7 +631,7 @@ describe('onboarding flow', () => {
     })
     await user.click(screen.getByRole('button', { name: /Yes — let's set allergies/ }))
     await user.click(await screen.findByRole('button', { name: 'Alex allergy peanuts' }))
-    await user.click(screen.getByRole('button', { name: /Save & Confirm Allergies/ }))
+    await user.click(screen.getByRole('button', { name: 'Next: Dinner Tastes' }))
 
     await waitFor(() => expect(patchPending).toBe(true))
     expect(screen.getByRole('button', { name: 'Alex allergy peanuts' })).toBeDisabled()
@@ -638,7 +651,7 @@ describe('onboarding flow', () => {
     await completeHouseholdStep(user)
 
     expect(await screen.findByRole('heading', { name: 'Any food allergies we should watch out for?' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Save & Confirm Allergies/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Next: Dinner Tastes' })).toBeDisabled()
     await user.click(screen.getByRole('button', { name: /Yes — let's set allergies/ }))
     const memberCard = screen.getByRole('heading', { name: 'Alex' }).closest('article')
     expect(memberCard).not.toBeNull()
@@ -649,7 +662,7 @@ describe('onboarding flow', () => {
     await user.click(await screen.findByRole('button', { name: 'Alex allergy peanuts' }))
     await user.click(screen.getByRole('checkbox', { name: /Keep out of all family meals/ }))
     await user.type(screen.getByLabelText('Custom allergen for Alex'), 'mustard')
-    await user.click(screen.getByRole('button', { name: /Save & Confirm Allergies/ }))
+    await user.click(screen.getByRole('button', { name: 'Next: Dinner Tastes' }))
 
     await screen.findByRole('heading', { name: /What does your family enjoy for dinner\?/ })
     const personPatch = calls.find((call) => call.route === 'PATCH /api/v1/households/people/p1')
@@ -667,10 +680,123 @@ describe('onboarding flow', () => {
     expect(screen.getByLabelText('Custom allergen for Alex')).toHaveValue('')
   })
 
+  it('Step 2 initializes yes for a returning household with saved member allergies', async () => {
+    const { routes, state } = onboardingApi(baseSession(null))
+    state.people = [personOut('p-alex', 'Alex', 'adult', { allergies: ['peanuts'] })]
+    window.sessionStorage.setItem('suppergrid:onboarding-draft:h1', JSON.stringify({ step: 2 }))
+    mockApi(routes)
+    renderApp('/onboarding')
+
+    const yes = await screen.findByRole('button', { name: /Yes — let's set allergies/ })
+    await waitFor(() => expect(yes).toHaveAttribute('aria-pressed', 'true'))
+    expect(screen.getByRole('button', { name: 'Alex allergy peanuts' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('Step 2 initializes none for a returning household with confirmed empty allergies', async () => {
+    const { routes } = onboardingApi(baseSession('2030-01-01T00:00:00Z'))
+    window.sessionStorage.setItem('suppergrid:onboarding-draft:h1', JSON.stringify({ step: 2 }))
+    mockApi(routes)
+    renderApp('/onboarding')
+
+    const none = await screen.findByRole('button', { name: /No known food allergies/ })
+    await waitFor(() => expect(none).toHaveAttribute('aria-pressed', 'true'))
+    expect(screen.getByRole('button', { name: /Yes — let's set allergies/ })).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('Step 2 does not persist an inferred choice over newer Settings allergies', async () => {
+    const { routes, state } = onboardingApi(baseSession('2030-01-01T00:00:00Z'))
+    const alex = personOut('p-alex', 'Alex', 'adult')
+    state.people = [alex]
+    window.sessionStorage.setItem('suppergrid:onboarding-draft:h1', JSON.stringify({ step: 2 }))
+    mockApi(routes)
+    const first = renderApp('/onboarding')
+
+    const none = await screen.findByRole('button', { name: /No known food allergies/ })
+    await waitFor(() => expect(none).toHaveAttribute('aria-pressed', 'true'))
+    await waitFor(() => {
+      const stored = JSON.parse(window.sessionStorage.getItem('suppergrid:onboarding-draft:h1') ?? '{}') as { allergies?: { members: unknown[] } & Record<string, unknown> }
+      expect(stored.allergies?.members).toHaveLength(1)
+      expect(stored.allergies).not.toHaveProperty('allergyChoice')
+    })
+    first.unmount()
+
+    alex.allergies = ['peanuts']
+    alex.block_household_plan = true
+    const second = renderApp('/onboarding')
+    const yes = await screen.findByRole('button', { name: /Yes — let's set allergies/ })
+    await waitFor(() => expect(yes).toHaveAttribute('aria-pressed', 'true'))
+    expect(screen.getByRole('button', { name: 'Alex allergy peanuts' })).toHaveAttribute('aria-pressed', 'true')
+    second.unmount()
+
+    alex.allergies = []
+    alex.block_household_plan = false
+    renderApp('/onboarding')
+    const noneAgain = await screen.findByRole('button', { name: /No known food allergies/ })
+    await waitFor(() => expect(noneAgain).toHaveAttribute('aria-pressed', 'true'))
+    await waitFor(() => {
+      const stored = JSON.parse(window.sessionStorage.getItem('suppergrid:onboarding-draft:h1') ?? '{}') as { allergies?: { members?: Array<{ allergies: string[] }> } }
+      expect(stored.allergies?.members?.[0]?.allergies).toEqual([])
+    })
+  })
+
+  it('Step 2 restores an explicitly deselected choice after a reload', async () => {
+    const user = userEvent.setup()
+    const { routes } = onboardingApi(baseSession(null))
+    const alex = personOut('p-alex', 'Alex', 'adult', { allergies: ['peanuts'] })
+    const peopleResolvers: Array<(result: HandlerResult) => void> = []
+    routes['GET /api/v1/households/people'] = () => new Promise<HandlerResult>((resolve) => {
+      peopleResolvers.push(resolve)
+    })
+    window.sessionStorage.setItem('suppergrid:onboarding-draft:h1', JSON.stringify({ step: 2 }))
+    mockApi(routes)
+    const first = renderApp('/onboarding')
+
+    const yes = await screen.findByRole('button', { name: /Yes — let's set allergies/ })
+    await user.click(yes)
+    expect(yes).toHaveAttribute('aria-pressed', 'true')
+    await user.click(yes)
+    expect(yes).toHaveAttribute('aria-pressed', 'false')
+    await waitFor(() => {
+      const stored = JSON.parse(window.sessionStorage.getItem('suppergrid:onboarding-draft:h1') ?? '{}') as { allergies?: { allergyChoice?: 'none' | 'yes' | null } }
+      expect(stored.allergies?.allergyChoice).toBeNull()
+    })
+    first.unmount()
+
+    renderApp('/onboarding')
+    await screen.findByRole('button', { name: /Yes — let's set allergies/ })
+    await waitFor(() => expect(peopleResolvers.length).toBeGreaterThan(1))
+    for (const resolve of peopleResolvers) resolve({ status: 200, body: [alex] })
+    await waitFor(() => {
+      const stored = JSON.parse(window.sessionStorage.getItem('suppergrid:onboarding-draft:h1') ?? '{}') as { allergies?: { members?: unknown[] } }
+      expect(stored.allergies?.members).toHaveLength(1)
+    })
+    expect(screen.getByRole('button', { name: /Yes — let's set allergies/ })).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByRole('button', { name: /No known food allergies/ })).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByRole('button', { name: 'Next: Dinner Tastes' })).toBeDisabled()
+  })
+
   it.each([
-    ['the no-allergies fast path', /No known food allergies/],
-    ['Save & Confirm', /Save & Confirm Allergies/],
-  ])('Step 2 leaves likes and dislikes from Settings untouched through %s', async (_label, button) => {
+    ['none', /No known food allergies/],
+    ['yes', /Yes — let's set allergies/],
+  ])('Step 2 restores the %s toggle after a reload', async (_choice, buttonName) => {
+    const user = userEvent.setup()
+    const { routes } = onboardingApi(baseSession(null))
+    mockApi(routes)
+    const first = renderApp('/onboarding')
+
+    await completeHouseholdStep(user)
+    await user.click(screen.getByRole('button', { name: buttonName }))
+    expect(screen.getByRole('button', { name: buttonName })).toHaveAttribute('aria-pressed', 'true')
+    first.unmount()
+
+    renderApp('/onboarding')
+    expect(await screen.findByRole('button', { name: buttonName })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it.each([
+    ['the no-allergies toggle', true],
+    ['the yes-allergies toggle', false],
+  ])('Step 2 leaves likes and dislikes from Settings untouched through %s', async (_label, chooseNone) => {
     const user = userEvent.setup()
     const { routes, state } = onboardingApi(baseSession(null))
     const alex = personOut('p-alex', 'Alex', 'adult', { likes: ['Thai basil', 'tacos'], dislikes: ['mushrooms'], allergies: ['peanuts'] })
@@ -693,16 +819,18 @@ describe('onboarding flow', () => {
     // Saved allergies open the "Yes" path on their own.
     expect(await screen.findByRole('button', { name: 'Alex allergy peanuts' })).toHaveAttribute('aria-pressed', 'true')
     expect(calls.some((call) => call.route.startsWith('PATCH'))).toBe(false)
-    await waitFor(() => expect(screen.getByRole('button', { name: button })).toBeEnabled())
-    await user.click(screen.getByRole('button', { name: button }))
+    if (chooseNone) await user.click(screen.getByRole('button', { name: /No known food allergies/ }))
+    const next = screen.getByRole('button', { name: 'Next: Dinner Tastes' })
+    await waitFor(() => expect(next).toBeEnabled())
+    await user.click(next)
     await screen.findByRole('heading', { name: /What does your family enjoy for dinner/ })
     expect(calls.find((call) => call.route === 'PATCH /api/v1/households/people/p-alex')?.body).toMatchObject({ likes: ['Thai basil', 'tacos'], dislikes: ['mushrooms'] })
   })
 
   it.each([
-    ['the no-allergies fast path', /No known food allergies/],
-    ['Save & Confirm', /Save & Confirm Allergies/],
-  ])('Step 2 preserves Settings dietary notes through %s', async (_label, button) => {
+    ['the no-allergies toggle', true],
+    ['the yes-allergies toggle', false],
+  ])('Step 2 preserves Settings dietary notes through %s', async (_label, chooseNone) => {
     const user = userEvent.setup()
     const { routes, state } = onboardingApi(baseSession(null, { dietary_notes: 'vegetarian Mondays' }))
     const alex = personOut('p-alex', 'Alex', 'adult')
@@ -727,8 +855,10 @@ describe('onboarding flow', () => {
 
     await screen.findByRole('heading', { name: /Any food allergies we should watch out for\?/ })
     expect(screen.queryByLabelText(/Kitchen-wide dietary note/)).not.toBeInTheDocument()
-    await waitFor(() => expect(screen.getByRole('button', { name: button })).toBeEnabled())
-    await user.click(screen.getByRole('button', { name: button }))
+    if (chooseNone) await user.click(screen.getByRole('button', { name: /No known food allergies/ }))
+    const next = screen.getByRole('button', { name: 'Next: Dinner Tastes' })
+    await waitFor(() => expect(next).toBeEnabled())
+    await user.click(next)
     await screen.findByRole('heading', { name: /What does your family enjoy for dinner/ })
 
     const householdPatch = calls.find((call) => call.route === 'PATCH /api/v1/households/current')
@@ -1902,7 +2032,7 @@ describe('UX6-E onboarding draft recovery', () => {
     await completeHouseholdStep(user)
     await user.click(screen.getByRole('button', { name: /Yes — let's set allergies/ }))
     await user.click(await screen.findByRole('button', { name: 'Alex allergy peanuts' }))
-    await user.click(screen.getByRole('button', { name: /Save & Confirm Allergies/ }))
+    await user.click(screen.getByRole('button', { name: 'Next: Dinner Tastes' }))
     await screen.findByRole('heading', { name: /What does your family enjoy for dinner\?/ })
     expect(state.people[0]?.allergies).toEqual(['peanuts'])
 
@@ -1929,8 +2059,7 @@ describe('UX6-E onboarding draft recovery', () => {
     await user.type(await screen.findByPlaceholderText('Family member 2'), 'Emma')
     await user.click(screen.getByRole('button', { name: 'Next: Allergies' }))
     await screen.findByRole('heading', { name: /Any food allergies we should watch out for\?/ })
-    await user.click(screen.getByRole('button', { name: 'No known food allergies' }))
-    await screen.findByRole('heading', { name: /What does your family enjoy for dinner\?/ })
+    await completeAllergyStep(user)
 
     await user.click(screen.getByRole('button', { name: 'Back' }))
     await screen.findByRole('heading', { name: /Any food allergies we should watch out for\?/ })
