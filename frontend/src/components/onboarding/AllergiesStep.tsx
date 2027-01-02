@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, ArrowRight, Check, ChevronDown } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
 import { api, errorMessage } from '../../api/client'
@@ -9,26 +9,34 @@ import { OnboardingStepFooter } from './OnboardingStepFooter'
 import { readWizardDraft, updateWizardDraft } from './wizardDraft'
 import { FDA_TOP_9, chipClass, commaList, personFromApi, toggleValue, unique, type WizardPerson } from './wizardUtils'
 
+type AllergyChoice = 'none' | 'yes' | null
+
+function allergyChoiceClass(selected: boolean) {
+  return `btn min-h-14 border px-3 text-sm font-semibold sm:text-base ${
+    selected
+      ? 'border-emerald-600 bg-emerald-50 text-emerald-900 shadow-sm dark:border-emerald-500 dark:bg-emerald-950/50 dark:text-emerald-200'
+      : 'border-stone-300 bg-white text-stone-700 hover:border-stone-400 hover:bg-stone-50 dark:border-stone-700 dark:bg-stone-900 dark:text-stone-200 dark:hover:border-stone-500 dark:hover:bg-stone-800'
+  }`
+}
+
 export function AllergiesStep({ onBack, onDone }: { onBack: () => void; onDone: () => void }) {
   const { session, refreshSession } = useAuth()
   const queryClient = useQueryClient()
   const householdId = session?.household.id
   const [initialDraft] = useState(() => {
     const draft = readWizardDraft(householdId)?.allergies
-    return draft?.members.length ? draft : undefined
+    return draft && (draft.members.length || draft.allergyChoice != null) ? draft : undefined
   })
   const [members, setMembers] = useState<WizardPerson[]>(initialDraft?.members ?? [])
   const [customAllergies, setCustomAllergies] = useState<Record<string, string>>(initialDraft?.customAllergies ?? {})
   const [kitchenAllergies, setKitchenAllergies] = useState(initialDraft?.kitchenAllergies ?? (session?.household.allergies ?? []).join(', '))
-  const [choseAllergies, setChoseAllergies] = useState<boolean | null>(initialDraft?.showAllergies ?? null)
+  const [selectedChoice, setSelectedChoice] = useState<AllergyChoice>(() => {
+    if (initialDraft?.allergyChoice === 'none' || initialDraft?.allergyChoice === 'yes') return initialDraft.allergyChoice
+    if (initialDraft?.showAllergies) return 'yes'
+    return null
+  })
+  const [choiceTouched, setChoiceTouched] = useState(selectedChoice !== null)
   const hydrated = useRef(false)
-
-  useEffect(() => {
-    if (!initialDraft && !hydrated.current) return
-    updateWizardDraft(householdId, {
-      allergies: { members, customAllergies, kitchenAllergies, showAllergies: choseAllergies || undefined },
-    })
-  }, [householdId, initialDraft, members, customAllergies, kitchenAllergies, choseAllergies])
 
   const peopleQuery = useQuery({
     queryKey: ['household-people'],
@@ -58,13 +66,28 @@ export function AllergiesStep({ onBack, onDone }: { onBack: () => void; onDone: 
     hydrated.current = true
   }, [peopleQuery.data, initialDraft])
 
-  const hasSavedAllergies = Boolean(
+  const hydratedChoice: AllergyChoice =
     session?.household.allergies.length ||
     initialDraft?.kitchenAllergies.trim() ||
     initialDraft?.members.some((person) => person.allergies.length) ||
-    peopleQuery.data?.some((person) => person.is_active && person.allergies.length),
-  )
-  const showAllergies = choseAllergies ?? hasSavedAllergies
+    peopleQuery.data?.some((person) => person.is_active && person.allergies.length)
+      ? 'yes'
+      : session?.household.allergies_confirmed_at
+        ? 'none'
+        : null
+  const allergyChoice = selectedChoice ?? (choiceTouched ? null : hydratedChoice)
+  const showAllergies = allergyChoice === 'yes'
+  const chooseAllergy = (choice: Exclude<AllergyChoice, null>) => {
+    setChoiceTouched(true)
+    setSelectedChoice(allergyChoice === choice ? null : choice)
+  }
+
+  useEffect(() => {
+    if (!initialDraft && !hydrated.current && !choiceTouched) return
+    updateWizardDraft(householdId, {
+      allergies: { members, customAllergies, kitchenAllergies, allergyChoice },
+    })
+  }, [householdId, initialDraft, members, customAllergies, kitchenAllergies, allergyChoice, choiceTouched])
 
   function personKey(person: WizardPerson, index = 0) {
     return person.id ?? `new-${index}-${person.name}`
@@ -125,11 +148,13 @@ export function AllergiesStep({ onBack, onDone }: { onBack: () => void; onDone: 
       </div>
       {peopleQuery.error && <p role="alert" className="error-banner">Could not load family members: {peopleQuery.error.message}</p>}
       <div className="grid grid-cols-2 gap-2 sm:gap-3">
-        <button type="button" className="btn btn-primary min-h-14 sm:text-base" disabled={save.isPending || peopleQuery.isPending} onClick={() => save.mutate(true)}>
-          <Check className="size-5 shrink-0" aria-hidden="true" />No known food allergies
+        <button type="button" className={allergyChoiceClass(allergyChoice === 'none')} aria-pressed={allergyChoice === 'none'} disabled={save.isPending} onClick={() => chooseAllergy('none')}>
+          {allergyChoice === 'none' && <Check className="size-5 shrink-0" aria-hidden="true" />}
+          <span>No known food allergies</span>
         </button>
-        <button type="button" className="btn btn-secondary min-h-14 sm:text-base" aria-expanded={showAllergies} disabled={save.isPending} onClick={() => setChoseAllergies(!showAllergies)}>
-          Yes — let's set allergies<ChevronDown className={`size-5 shrink-0 transition-transform ${showAllergies ? 'rotate-180' : ''}`} aria-hidden="true" />
+        <button type="button" className={allergyChoiceClass(allergyChoice === 'yes')} aria-pressed={allergyChoice === 'yes'} aria-expanded={showAllergies} disabled={save.isPending} onClick={() => chooseAllergy('yes')}>
+          {allergyChoice === 'yes' && <Check className="size-5 shrink-0" aria-hidden="true" />}
+          <span>Yes — let's set allergies</span>
         </button>
       </div>
 
@@ -176,7 +201,9 @@ export function AllergiesStep({ onBack, onDone }: { onBack: () => void; onDone: 
       {save.error && <p role="alert" className="error-banner">{save.error.message}</p>}
       <OnboardingStepFooter>
         <button type="button" className="btn btn-secondary min-h-11" disabled={save.isPending} onClick={onBack}><ArrowLeft className="size-4" aria-hidden="true" />Back</button>
-        {showAllergies && <button type="button" className="btn btn-primary min-h-11" disabled={save.isPending || peopleQuery.isPending} onClick={() => save.mutate(false)}>Save & Confirm Allergies<ArrowRight className="size-4" aria-hidden="true" /></button>}
+        <button type="button" className="btn btn-primary min-h-11" disabled={allergyChoice === null || save.isPending || peopleQuery.isPending} onClick={() => { if (allergyChoice !== null) save.mutate(allergyChoice === 'none') }}>
+          Next: Dinner Tastes<ArrowRight className="size-4" aria-hidden="true" />
+        </button>
       </OnboardingStepFooter>
     </section>
   )

@@ -38,9 +38,13 @@ test.describe('Onboarding & auth', () => {
     await page.getByRole('button', { name: 'Air Fryer', exact: true }).click()
     await page.getByRole('button', { name: 'Next: Allergies' }).click()
 
-    // Step 2 — required allergy gate fast path.
+    // Step 2 — required allergy gate fast path: explicit toggle, then the shared footer Next button.
     await expect(page.getByRole('heading', { name: 'Any food allergies we should watch out for?' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Next: Dinner Tastes' })).toBeDisabled()
     await page.getByRole('button', { name: 'No known food allergies' }).click()
+    await expect(page.getByRole('button', { name: 'No known food allergies' })).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByRole('heading', { name: 'Any food allergies we should watch out for?' })).toBeVisible()
+    await page.getByRole('button', { name: 'Next: Dinner Tastes' }).click()
 
     // Step 3 — weeknight vibe, cuisine, then the optional blog, URL, and manual favorites.
     await expect(page.getByRole('heading', { name: /What does your family enjoy for dinner\?/ })).toBeVisible()
@@ -223,7 +227,7 @@ for (const { tag, width, height } of [
       await expect(page.getByLabel(/Kitchen-wide dietary note/)).toHaveCount(0)
       await page.getByRole('button', { name: / allergy peanuts$/ }).click()
       await expectNoHorizontalOverflow(page)
-      await page.getByRole('button', { name: 'Save & Confirm Allergies' }).click()
+      await page.getByRole('button', { name: 'Next: Dinner Tastes' }).click()
 
       await page.getByRole('button', { name: 'Italian' }).click()
       const onboardingBlogs = page.getByRole('group', { name: 'Food blogs', exact: true })
