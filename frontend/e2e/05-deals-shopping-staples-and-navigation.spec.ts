@@ -474,9 +474,16 @@ test.describe('Navigation, Insights & themes', () => {
     await page.getByRole('button', { name: 'No known food allergies' }).click()
     await page.getByRole('button', { name: 'Next: Dinner Tastes' }).click()
 
-    await expect(page.getByRole('heading', { name: /What does your family enjoy for dinner/ })).toBeVisible()
+    await expect(page.getByRole('heading', { name: "What's your overall meal style?" })).toBeVisible()
     await expectNoHorizontalOverflow(page)
-    await page.getByRole('button', { name: 'Skip for now' }).click()
+    await page.getByRole('button', { name: 'Next', exact: true }).click()
+    await expectNoHorizontalOverflow(page)
+    await page.getByRole('button', { name: 'Next', exact: true }).click()
+    await page.getByRole('button', { name: 'Italian' }).click()
+    await expectNoHorizontalOverflow(page)
+    await page.getByRole('button', { name: 'Next', exact: true }).click()
+    await expectNoHorizontalOverflow(page)
+    await page.getByRole('button', { name: 'Save & Continue' }).click()
 
     await expect(page.getByRole('heading', { name: /What basics do you already keep on hand\?/ })).toBeVisible()
     await expectNoHorizontalOverflow(page)

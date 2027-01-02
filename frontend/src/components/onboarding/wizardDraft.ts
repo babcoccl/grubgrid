@@ -2,6 +2,7 @@ import type { Schemas } from '../../api/client'
 import type { MinutesByDay, WizardPerson } from './wizardUtils'
 
 export type WizardStepNumber = 1 | 2 | 3 | 4 | 5
+export type TasteSubStep = 1 | 2 | 3 | 4
 export type WizardDraft = {
   step?: WizardStepNumber
   household?: {
@@ -17,6 +18,7 @@ export type WizardDraft = {
     showAllergies?: boolean
   }
   favoriteMeals?: {
+    subStep?: TasteSubStep
     recipeUrlList: string[]
     recipeUrlInput: string
     manualMeals: string
