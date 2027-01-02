@@ -30,6 +30,8 @@ const AUTO_ADVANCE_MS = 220
 // Matches scroll-mt-20, which clears the sticky app header.
 const HEADER_OFFSET = 80
 
+const validSubStep = (value: unknown) => ([1, 2, 3, 4] as const).find((number) => number === value) ?? 1
+
 const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 function optionClass(selected: boolean) {
@@ -61,9 +63,9 @@ export function FavoriteMealsStep({ onBack, onDone }: { onBack: () => void; onDo
   const [minutesBeforeQuick, setMinutesBeforeQuick] = useState<MinutesByDay>(initialDraft?.minutesBeforeQuick ?? {})
   const [showImports, setShowImports] = useState(Boolean(recipeUrlList.length || recipeUrlInput || favoriteMeals.trim()))
   const [nudged, setNudged] = useState(false)
-  const [subStep, setSubStep] = useState<TasteSubStep>(() => ([1, 2, 3, 4] as const).find((value) => value === initialDraft?.subStep) ?? 1)
+  const [subStep, setSubStep] = useState<TasteSubStep>(() => validSubStep(initialDraft?.subStep))
   const [subDirection, setSubDirection] = useState<1 | -1 | null>(null)
-  const [furthestSubStep, setFurthestSubStep] = useState(subStep)
+  const [furthestSubStep, setFurthestSubStep] = useState<TasteSubStep>(() => Math.max(subStep, validSubStep(initialDraft?.furthestSubStep)) as TasteSubStep)
   const sectionRef = useRef<HTMLElement>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
   const advanceTimer = useRef<number | undefined>(undefined)
@@ -96,6 +98,7 @@ export function FavoriteMealsStep({ onBack, onDone }: { onBack: () => void; onDo
 
   const draft: NonNullable<WizardDraft['favoriteMeals']> = {
     subStep,
+    furthestSubStep,
     recipeUrlList,
     recipeUrlInput,
     manualMeals: favoriteMeals,

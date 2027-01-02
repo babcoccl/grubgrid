@@ -19,6 +19,7 @@ export type WizardDraft = {
   }
   favoriteMeals?: {
     subStep?: TasteSubStep
+    furthestSubStep?: TasteSubStep
     recipeUrlList: string[]
     recipeUrlInput: string
     manualMeals: string

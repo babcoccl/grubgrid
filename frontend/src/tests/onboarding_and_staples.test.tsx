@@ -1092,6 +1092,10 @@ describe('onboarding flow', () => {
     expect(heading).not.toHaveFocus()
     expect(document.querySelector('.sg-substep-enter')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Budget-Friendly/ })).toHaveAttribute('aria-pressed', 'true')
+    // Panes visited before the reload stay reachable from the progress strip.
+    expect(screen.getByRole('button', { name: '4. Blogs' })).toBeEnabled()
+    await user.click(screen.getByRole('button', { name: '3. Cuisines' }))
+    expect(screen.getByRole('heading', { name: /Which cuisines & dinner styles/ })).toBeInTheDocument()
   })
 
   it('Step 3 saves cuisines, normalized blog domains, recipe URLs, and favorite meals', async () => {
