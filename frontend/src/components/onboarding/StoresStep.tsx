@@ -26,7 +26,7 @@ export function StoresStep({ zip: initialZip, onBack, onLaunch }: { zip: string;
   const [zip, setZip] = useState(initialDraft?.zip ?? initialZip)
   const [debouncedZip, setDebouncedZip] = useState(/^\d{5}$/.test(initialDraft?.zip ?? initialZip) ? (initialDraft?.zip ?? initialZip) : '')
   const [selected, setSelected] = useState<Set<string>>(() => new Set(initialDraft?.selectedStoreIds ?? []))
-  const [userCustomStores, setUserCustomStores] = useState<CustomStore[]>(initialDraft?.customStores ?? [])
+  const [userCustomStores, setUserCustomStores] = useState<CustomStore[]>(initialDraft?.explicitCustomStores ?? [])
   const [hydratedStores, setHydratedStores] = useState<CustomStore[]>([])
   const [customStore, setCustomStore] = useState(initialDraft?.customStore ?? '')
   const hydrated = useRef(false)
@@ -42,7 +42,7 @@ export function StoresStep({ zip: initialZip, onBack, onLaunch }: { zip: string;
       stores: {
         zip,
         selectedStoreIds: [...selected],
-        customStores: userCustomStores,
+        explicitCustomStores: userCustomStores,
         customStore,
         lastDiscoveredZip: lastDiscoveredZip ?? undefined,
         zipHasChanged,
@@ -80,7 +80,7 @@ export function StoresStep({ zip: initialZip, onBack, onLaunch }: { zip: string;
     const discoveryData = /^\d{5}$/.test(debouncedZip) && !discovery.isFetching && !discovery.error ? discovery.data : undefined
     if (zipHasChanged && !discoveryData) return
     const availableSlugs = new Set((discoveryData ?? []).map((preset) => preset.chain_slug))
-    const stores = zipHasChanged
+    const stores = discoveryData
       ? storesQuery.data.filter((store) => availableSlugs.has(store.chain_slug))
       : storesQuery.data
     // eslint-disable-next-line react-hooks/set-state-in-effect -- server data hydration is intentionally one-shot
@@ -91,21 +91,29 @@ export function StoresStep({ zip: initialZip, onBack, onLaunch }: { zip: string;
 
   useEffect(() => {
     if (!/^\d{5}$/.test(debouncedZip) || discovery.isFetching || discovery.error || !discovery.data) return
-    if (lastDiscoveredZipRef.current === debouncedZip) return
-    const zipChanged = lastDiscoveredZipRef.current !== null
-    lastDiscoveredZipRef.current = debouncedZip
-    setLastDiscoveredZip(debouncedZip)
-    if (!zipChanged) return
-    setZipHasChanged(true)
 
     const availableSlugs = new Set(discovery.data.map((preset) => preset.chain_slug))
     const explicitCustomSlugs = new Set(userCustomStores.map((store) => store.slug))
+    const hydratedSlugs = new Set(hydratedStores.map((store) => store.slug))
+    const zipChanged = lastDiscoveredZipRef.current !== debouncedZip
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- discovery resolution is the source of truth for pruning hydrated stores
+    setHydratedStores((current) => {
+      const next = current.filter((store) => availableSlugs.has(store.slug))
+      return next.length === current.length ? current : next
+    })
     setSelected((current) => {
-      const next = new Set([...current].filter((slug) => availableSlugs.has(slug) || explicitCustomSlugs.has(slug)))
+      const next = new Set([...current].filter((slug) => {
+        if (zipChanged) return availableSlugs.has(slug) || explicitCustomSlugs.has(slug)
+        return !hydratedSlugs.has(slug) || availableSlugs.has(slug) || explicitCustomSlugs.has(slug)
+      }))
       return next.size === current.size ? current : next
     })
-    setHydratedStores((current) => current.filter((store) => availableSlugs.has(store.slug)))
-  }, [debouncedZip, discovery.data, discovery.error, discovery.isFetching, userCustomStores])
+
+    if (!zipChanged) return
+    lastDiscoveredZipRef.current = debouncedZip
+    setLastDiscoveredZip(debouncedZip)
+    setZipHasChanged(true)
+  }, [debouncedZip, discovery.data, discovery.error, discovery.isFetching, hydratedStores, userCustomStores])
 
   const presets = discovery.data ?? []
   const presetSlugs = new Set(presets.map((preset) => preset.chain_slug))

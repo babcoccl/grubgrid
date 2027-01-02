@@ -1206,6 +1206,65 @@ describe('onboarding flow', () => {
     expect(screen.getByRole('button', { name: 'Build My First Week' })).toBeEnabled()
   })
 
+  it('ignores legacy customStores drafts after switching to a ZIP without those chains', async () => {
+    const user = userEvent.setup()
+    const { routes } = onboardingApi(baseSession('2030-01-01T00:00:00Z', { zip_code: '04101' }))
+    const marketBasket = { ...presets[0], chain_slug: 'market_basket', name: 'Market Basket' }
+    const heb = { ...presets[0], chain_slug: 'heb', name: 'H-E-B' }
+    routes['GET /api/v1/households/stores/discover'] = (_body, url) => {
+      const zip = url.searchParams.get('zip_code')
+      if (zip === '04101') return { status: 200, body: [marketBasket] }
+      if (zip === '78701') return { status: 200, body: [heb] }
+      return { status: 200, body: [] }
+    }
+    window.sessionStorage.setItem('suppergrid:onboarding-draft:h1', JSON.stringify({
+      step: 5,
+      stores: {
+        zip: '04101',
+        selectedStoreIds: ['market_basket'],
+        customStores: [{ name: 'Market Basket', slug: 'market_basket' }],
+        customStore: '',
+        lastDiscoveredZip: '04101',
+      },
+    }))
+    mockApi(routes)
+    renderApp('/onboarding')
+
+    const marketBasketChip = await screen.findByRole('button', { name: /Market Basket/ })
+    await waitFor(() => expect(marketBasketChip).toHaveAttribute('aria-pressed', 'true'))
+    await user.clear(screen.getByLabelText('ZIP code'))
+    await user.type(screen.getByLabelText('ZIP code'), '78701')
+    await user.click(screen.getByRole('button', { name: 'Find local stores' }))
+
+    expect(await screen.findByRole('button', { name: /H-E-B/ })).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Market Basket/ })).not.toBeInTheDocument())
+    expect(screen.getByRole('button', { name: 'Build My First Week' })).toBeDisabled()
+  })
+
+  it('prunes a hydrated store with a blank initial ZIP when first discovery resolves without it', async () => {
+    const user = userEvent.setup()
+    const { routes, state } = onboardingApi(baseSession('2030-01-01T00:00:00Z'))
+    const heb = { ...presets[0], chain_slug: 'heb', name: 'H-E-B' }
+    state.stores = [storeOut('store-market-basket', 'market_basket', 'Market Basket')]
+    routes['GET /api/v1/households/stores/discover'] = (_body, url) => {
+      const zip = url.searchParams.get('zip_code')
+      if (zip === '04101') return { status: 200, body: [heb] }
+      return { status: 200, body: [] }
+    }
+    window.sessionStorage.setItem('suppergrid:onboarding-draft:h1', JSON.stringify({ step: 5 }))
+    mockApi(routes)
+    renderApp('/onboarding')
+
+    const marketBasketChip = await screen.findByRole('button', { name: /Market Basket/ })
+    await waitFor(() => expect(marketBasketChip).toHaveAttribute('aria-pressed', 'true'))
+    await user.type(screen.getByLabelText('ZIP code'), '04101')
+    await user.click(screen.getByRole('button', { name: 'Find local stores' }))
+
+    expect(await screen.findByRole('button', { name: /H-E-B/ })).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Market Basket/ })).not.toBeInTheDocument())
+    expect(screen.getByRole('button', { name: 'Build My First Week' })).toBeDisabled()
+  })
+
   it('hydrates existing people and stores on re-entry without creating duplicates', async () => {
     const user = userEvent.setup()
     const { routes, state } = onboardingApi(baseSession(null, { zip_code: '04101' }))
