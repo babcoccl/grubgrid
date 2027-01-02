@@ -26,20 +26,29 @@ export function StoresStep({ zip: initialZip, onBack, onLaunch }: { zip: string;
   const [zip, setZip] = useState(initialDraft?.zip ?? initialZip)
   const [debouncedZip, setDebouncedZip] = useState(/^\d{5}$/.test(initialDraft?.zip ?? initialZip) ? (initialDraft?.zip ?? initialZip) : '')
   const [selected, setSelected] = useState<Set<string>>(() => new Set(initialDraft?.selectedStoreIds ?? []))
-  const [customStores, setCustomStores] = useState<CustomStore[]>(initialDraft?.customStores ?? [])
+  const [userCustomStores, setUserCustomStores] = useState<CustomStore[]>(initialDraft?.customStores ?? [])
+  const [hydratedStores, setHydratedStores] = useState<CustomStore[]>([])
   const [customStore, setCustomStore] = useState(initialDraft?.customStore ?? '')
   const hydrated = useRef(false)
+  const initialDiscoveredZip = /^\d{5}$/.test(initialZip.trim()) ? initialZip.trim() : null
+  const startingZip = initialDraft?.zip ?? initialZip
+  const initialLastDiscoveredZip = initialDraft?.lastDiscoveredZip ?? initialDiscoveredZip
+  const [lastDiscoveredZip, setLastDiscoveredZip] = useState<string | null>(initialLastDiscoveredZip)
+  const lastDiscoveredZipRef = useRef<string | null>(initialLastDiscoveredZip)
+  const [zipHasChanged, setZipHasChanged] = useState(initialDraft?.zipHasChanged ?? Boolean(initialDiscoveredZip && /^\d{5}$/.test(startingZip) && startingZip !== initialDiscoveredZip))
 
   useEffect(() => {
     updateWizardDraft(householdId, {
       stores: {
         zip,
         selectedStoreIds: [...selected],
-        customStores,
+        customStores: userCustomStores,
         customStore,
+        lastDiscoveredZip: lastDiscoveredZip ?? undefined,
+        zipHasChanged,
       },
     })
-  }, [householdId, zip, selected, customStores, customStore])
+  }, [householdId, zip, selected, userCustomStores, customStore, lastDiscoveredZip, zipHasChanged])
 
   useEffect(() => {
     const trimmed = zip.trim()
@@ -68,19 +77,46 @@ export function StoresStep({ zip: initialZip, onBack, onLaunch }: { zip: string;
 
   useEffect(() => {
     if (hydrated.current || !storesQuery.data) return
-    setSelected((current) => new Set([...storesQuery.data.map((store) => store.chain_slug), ...current]))
-    setCustomStores((current) => {
-      const merged = new Map<string, CustomStore>()
-      for (const store of storesQuery.data) merged.set(store.chain_slug, { name: store.name, slug: store.chain_slug })
-      for (const store of current) merged.set(store.slug, store)
-      return [...merged.values()]
-    })
+    const discoveryData = /^\d{5}$/.test(debouncedZip) && !discovery.isFetching && !discovery.error ? discovery.data : undefined
+    if (zipHasChanged && !discoveryData) return
+    const availableSlugs = new Set((discoveryData ?? []).map((preset) => preset.chain_slug))
+    const stores = zipHasChanged
+      ? storesQuery.data.filter((store) => availableSlugs.has(store.chain_slug))
+      : storesQuery.data
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- server data hydration is intentionally one-shot
+    setSelected((current) => new Set([...stores.map((store) => store.chain_slug), ...current]))
+    setHydratedStores(stores.map((store) => ({ name: store.name, slug: store.chain_slug })))
     hydrated.current = true
-  }, [storesQuery.data])
+  }, [debouncedZip, discovery.data, discovery.error, discovery.isFetching, storesQuery.data, zipHasChanged])
+
+  useEffect(() => {
+    if (!/^\d{5}$/.test(debouncedZip) || discovery.isFetching || discovery.error || !discovery.data) return
+    if (lastDiscoveredZipRef.current === debouncedZip) return
+    const zipChanged = lastDiscoveredZipRef.current !== null
+    lastDiscoveredZipRef.current = debouncedZip
+    setLastDiscoveredZip(debouncedZip)
+    if (!zipChanged) return
+    setZipHasChanged(true)
+
+    const availableSlugs = new Set(discovery.data.map((preset) => preset.chain_slug))
+    const explicitCustomSlugs = new Set(userCustomStores.map((store) => store.slug))
+    setSelected((current) => {
+      const next = new Set([...current].filter((slug) => availableSlugs.has(slug) || explicitCustomSlugs.has(slug)))
+      return next.size === current.size ? current : next
+    })
+    setHydratedStores((current) => current.filter((store) => availableSlugs.has(store.slug)))
+  }, [debouncedZip, discovery.data, discovery.error, discovery.isFetching, userCustomStores])
 
   const presets = discovery.data ?? []
   const presetSlugs = new Set(presets.map((preset) => preset.chain_slug))
-  const visibleCustomStores = customStores.filter((store) => !presetSlugs.has(store.slug))
+  const customStoresBySlug = new Map<string, CustomStore>()
+  for (const store of hydratedStores) customStoresBySlug.set(store.slug, store)
+  for (const store of userCustomStores) customStoresBySlug.set(store.slug, store)
+  const visibleCustomStores = [...customStoresBySlug.values()].filter((store) => !presetSlugs.has(store.slug))
+  const validSelectedSlugs = [
+    ...presets.filter((preset) => selected.has(preset.chain_slug)).map((preset) => preset.chain_slug),
+    ...visibleCustomStores.filter((store) => selected.has(store.slug)).map((store) => store.slug),
+  ]
 
   const toggle = (slug: string) => setSelected((current) => {
     const next = new Set(current)
@@ -93,7 +129,7 @@ export function StoresStep({ zip: initialZip, onBack, onLaunch }: { zip: string;
     const name = customStore.trim()
     const slug = slugify(name)
     if (!name || !slug) return
-    if (!customStores.some((store) => store.slug === slug)) setCustomStores((current) => [...current, { name, slug }])
+    if (!userCustomStores.some((store) => store.slug === slug)) setUserCustomStores((current) => [...current, { name, slug }])
     setSelected((current) => new Set(current).add(slug))
     setCustomStore('')
   }
@@ -106,8 +142,8 @@ export function StoresStep({ zip: initialZip, onBack, onLaunch }: { zip: string;
       const existingStores = storesQuery.data ?? []
       const hasPrimary = existingStores.some((store) => store.is_primary_curbside)
       const chosenPresets = presets.filter((preset) => selected.has(preset.chain_slug))
-      const chosenCustom = customStores.filter((store) => selected.has(store.slug) && !presetSlugs.has(store.slug))
-      const firstSelectedSlug = [...chosenPresets.map((preset) => preset.chain_slug), ...chosenCustom.map((store) => store.slug)][0]
+      const chosenCustom = userCustomStores.filter((store) => selected.has(store.slug) && !presetSlugs.has(store.slug))
+      const firstSelectedSlug = validSelectedSlugs[0]
       const payloads = [
         ...chosenPresets.map((preset) => ({
           name: preset.name,
@@ -181,7 +217,7 @@ export function StoresStep({ zip: initialZip, onBack, onLaunch }: { zip: string;
       <div>
         <div className="flex flex-wrap gap-2">
           {visibleCustomStores.map((store) => (
-            <button key={store.slug} type="button" aria-pressed={selected.has(store.slug)} className={chipClass(selected.has(store.slug))} onClick={() => toggle(store.slug)}><StoreEmblem name={store.name} size="sm" />{store.name}</button>
+            <button key={store.slug} type="button" aria-pressed={selected.has(store.slug)} className={chipClass(selected.has(store.slug))} onClick={() => toggle(store.slug)}><StoreEmblem slug={store.slug} name={store.name} size="sm" />{store.name}</button>
           ))}
         </div>
         <form className="mt-3 flex gap-2" onSubmit={(event) => { event.preventDefault(); addCustomStore() }}>
@@ -195,7 +231,7 @@ export function StoresStep({ zip: initialZip, onBack, onLaunch }: { zip: string;
         <button type="button" className="btn btn-secondary min-h-11" onClick={onBack}><ArrowLeft className="size-4" aria-hidden="true" />Back</button>
         <div className="contents sm:flex sm:flex-wrap sm:justify-end sm:gap-2">
           <button type="button" className="btn btn-secondary min-h-11" disabled={finish.isPending} onClick={() => finish.mutate(false)}>Finish without sample week</button>
-          <button type="button" className="btn btn-primary min-h-11" disabled={finish.isPending || selected.size === 0} onClick={() => finish.mutate(true)}>Build My First Week</button>
+          <button type="button" className="btn btn-primary min-h-11" disabled={finish.isPending || validSelectedSlugs.length === 0} onClick={() => finish.mutate(true)}>Build My First Week</button>
         </div>
       </OnboardingStepFooter>
     </section>
