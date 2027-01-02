@@ -739,6 +739,42 @@ describe('onboarding flow', () => {
     })
   })
 
+  it('Step 2 restores an explicitly deselected choice after a reload', async () => {
+    const user = userEvent.setup()
+    const { routes } = onboardingApi(baseSession(null))
+    const alex = personOut('p-alex', 'Alex', 'adult', { allergies: ['peanuts'] })
+    const peopleResolvers: Array<(result: HandlerResult) => void> = []
+    routes['GET /api/v1/households/people'] = () => new Promise<HandlerResult>((resolve) => {
+      peopleResolvers.push(resolve)
+    })
+    window.sessionStorage.setItem('suppergrid:onboarding-draft:h1', JSON.stringify({ step: 2 }))
+    mockApi(routes)
+    const first = renderApp('/onboarding')
+
+    const yes = await screen.findByRole('button', { name: /Yes — let's set allergies/ })
+    await user.click(yes)
+    expect(yes).toHaveAttribute('aria-pressed', 'true')
+    await user.click(yes)
+    expect(yes).toHaveAttribute('aria-pressed', 'false')
+    await waitFor(() => {
+      const stored = JSON.parse(window.sessionStorage.getItem('suppergrid:onboarding-draft:h1') ?? '{}') as { allergies?: { allergyChoice?: 'none' | 'yes' | null } }
+      expect(stored.allergies?.allergyChoice).toBeNull()
+    })
+    first.unmount()
+
+    renderApp('/onboarding')
+    await screen.findByRole('button', { name: /Yes — let's set allergies/ })
+    await waitFor(() => expect(peopleResolvers.length).toBeGreaterThan(1))
+    for (const resolve of peopleResolvers) resolve({ status: 200, body: [alex] })
+    await waitFor(() => {
+      const stored = JSON.parse(window.sessionStorage.getItem('suppergrid:onboarding-draft:h1') ?? '{}') as { allergies?: { members?: unknown[] } }
+      expect(stored.allergies?.members).toHaveLength(1)
+    })
+    expect(screen.getByRole('button', { name: /Yes — let's set allergies/ })).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByRole('button', { name: /No known food allergies/ })).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByRole('button', { name: 'Next: Dinner Tastes' })).toBeDisabled()
+  })
+
   it.each([
     ['none', /No known food allergies/],
     ['yes', /Yes — let's set allergies/],

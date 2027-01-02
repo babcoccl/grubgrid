@@ -25,17 +25,17 @@ export function AllergiesStep({ onBack, onDone }: { onBack: () => void; onDone: 
   const householdId = session?.household.id
   const [initialDraft] = useState(() => {
     const draft = readWizardDraft(householdId)?.allergies
-    return draft && (draft.members.length || draft.allergyChoice != null || draft.showAllergies !== undefined) ? draft : undefined
+    return draft && (draft.members.length || draft.allergyChoice !== undefined || draft.showAllergies !== undefined) ? draft : undefined
   })
   const [members, setMembers] = useState<WizardPerson[]>(initialDraft?.members ?? [])
   const [customAllergies, setCustomAllergies] = useState<Record<string, string>>(initialDraft?.customAllergies ?? {})
   const [kitchenAllergies, setKitchenAllergies] = useState(initialDraft?.kitchenAllergies ?? (session?.household.allergies ?? []).join(', '))
   const [selectedChoice, setSelectedChoice] = useState<AllergyChoice>(() => {
-    if (initialDraft?.allergyChoice === 'none' || initialDraft?.allergyChoice === 'yes') return initialDraft.allergyChoice
+    if (initialDraft?.allergyChoice !== undefined) return initialDraft.allergyChoice
     if (initialDraft?.showAllergies) return 'yes'
     return null
   })
-  const [choiceTouched, setChoiceTouched] = useState(initialDraft?.allergyChoice != null || initialDraft?.showAllergies === true)
+  const [choiceTouched, setChoiceTouched] = useState(initialDraft?.allergyChoice !== undefined || initialDraft?.showAllergies === true)
   const hydrated = useRef(false)
 
   const peopleQuery = useQuery({
