@@ -46,22 +46,34 @@ test.describe('Onboarding & auth', () => {
     await expect(page.getByRole('heading', { name: 'Any food allergies we should watch out for?' })).toBeVisible()
     await page.getByRole('button', { name: 'Next: Dinner Tastes' }).click()
 
-    // Step 3 — weeknight vibe, cuisine, then the optional blog, URL, and manual favorites.
-    await expect(page.getByRole('heading', { name: /What does your family enjoy for dinner\?/ })).toBeVisible()
+    // Step 3, pane 1 — tapping a meal style selects it and glides to priorities; Back keeps it.
+    await expect(page.getByRole('heading', { name: "What's your overall meal style?" })).toBeFocused()
     await expect(page.getByRole('radio', { name: /Balanced Everyday/ })).toBeChecked()
+    await page.getByText('Balanced Everyday').click()
+    await expect(page.getByRole('heading', { name: 'What matters most on weeknights?' })).toBeFocused()
+    await page.getByRole('button', { name: 'Back' }).click()
+    await expect(page.getByRole('radio', { name: /Balanced Everyday/ })).toBeChecked()
+    await page.getByRole('button', { name: 'Next', exact: true }).click()
+
+    // Pane 2 — priorities never advance on their own.
     await expect(page.getByRole('button', { name: /Kid-Friendly Forks/ })).toHaveAttribute('aria-pressed', 'true')
     await page.getByRole('button', { name: /Quick weeknights/ }).click()
     await page.getByRole('button', { name: /High-Protein/ }).click()
+    await page.getByRole('button', { name: 'Next', exact: true }).click()
+
+    // Pane 3 — at least one cuisine is needed to move on.
     await expect(page.getByRole('button', { name: /surprise me/i })).toHaveCount(0)
-    await page.getByRole('button', { name: 'Save & Continue' }).click()
+    await page.getByRole('button', { name: 'Next', exact: true }).click()
     await expect(page.getByText(/Pick at least 1–2 cuisines you enjoy/)).toBeInViewport()
     await page.getByRole('button', { name: 'Mexican / Tex-Mex' }).click()
-    // Unified blog picker: theme chips plus the first smart-matched row are visible immediately.
+    await page.getByRole('button', { name: 'Next', exact: true }).click()
+
+    // Pane 4 — theme chips plus six smart-matched blogs, then the optional URL and manual favorites.
     await expect(page.getByRole('group', { name: 'Filter food blogs by theme' })).toBeVisible()
     const blogs = page.getByRole('group', { name: 'Food blogs', exact: true })
     const blogCards = blogs.locator('button[aria-pressed]')
-    await expect(blogCards).toHaveCount(2)
-    await page.getByRole('button', { name: 'Show more (23 more)' }).click()
+    await expect(blogCards).toHaveCount(6)
+    await page.getByRole('button', { name: 'Browse all 25 blogs by theme' }).click()
     await expect(blogCards).toHaveCount(25)
     await blogs.getByRole('button', { name: /Budget Bytes/ }).click()
     await expect(blogs.getByRole('button', { name: /Budget Bytes/ })).toHaveAttribute('aria-pressed', 'true')
@@ -171,6 +183,22 @@ test.describe('Onboarding & auth', () => {
     await expect(page).toHaveURL(/\/login$/)
   })
 
+  test('an expired session returns to sign-in with a notice instead of an auth error', async ({ page, hygiene }) => {
+    hygiene.allow4xx(/\/api\/v1\//)
+    const household = await seedHousehold(page)
+    await page.goto('/')
+    await expect(page.getByRole('heading', { name: 'This Week', level: 1 })).toBeVisible()
+    await page.context().clearCookies()
+    await page.getByRole('link', { name: 'Meals' }).first().click()
+    await expect(page).toHaveURL(/\/login$/)
+    await expect(page.getByText('Your session expired — please sign in again.')).toBeVisible()
+
+    await page.locator('#email').fill(household.email)
+    await page.locator('#password').fill(PASSWORD)
+    await page.locator('button[type=submit]').click()
+    await expect(page.getByRole('heading', { name: 'This Week', level: 1 })).toBeVisible()
+  })
+
   test('a second household sees none of the first household data', async ({ page, browser, hygiene }) => {
     hygiene.allow4xx(/GET .*\/meals\/[0-9a-f-]+(\/feedback)?$/)
     const first = await seedHousehold(page)
@@ -229,11 +257,23 @@ for (const { tag, width, height } of [
       await expectNoHorizontalOverflow(page)
       await page.getByRole('button', { name: 'Next: Dinner Tastes' }).click()
 
+      await expectNoHorizontalOverflow(page)
+      await page.getByText('Health-Forward & Whole-Food').click()
+      await expect(page.getByRole('heading', { name: 'What matters most on weeknights?' })).toBeFocused()
+      await expectNoHorizontalOverflow(page)
+      const animated = (selector: string) => page.locator(selector).evaluateAll((nodes) => nodes.map((node) => getComputedStyle(node).animationName))
+      expect(await animated('.sg-substep-enter')).toEqual(['sg-step-enter'])
+      expect(await animated('[data-step-footer]')).toEqual(['none'])
+      await page.getByRole('button', { name: 'Next', exact: true }).click()
       await page.getByRole('button', { name: 'Italian' }).click()
+      await expectNoHorizontalOverflow(page)
+      await page.getByRole('button', { name: 'Next', exact: true }).click()
+      await expect(page.getByRole('heading', { name: /Any food blogs or favorite recipes/ })).toBeFocused()
       const onboardingBlogs = page.getByRole('group', { name: 'Food blogs', exact: true })
       const onboardingBlogCards = onboardingBlogs.locator('button[aria-pressed]')
-      await expect(onboardingBlogCards).toHaveCount(2)
-      await page.getByRole('button', { name: 'Show more (23 more)' }).click()
+      await expect(onboardingBlogCards).toHaveCount(6)
+      await expectNoHorizontalOverflow(page)
+      await page.getByRole('button', { name: 'Browse all 25 blogs by theme' }).click()
       await expect(onboardingBlogCards).toHaveCount(25)
       await expect(page.getByRole('button', { name: 'Show less' })).toBeVisible()
       await expect(page.getByLabel('Add food blog domain')).toBeVisible()

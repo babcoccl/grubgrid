@@ -21,7 +21,11 @@ test.describe('UX6-B mobile inputs, layout containment, and destructive safety',
     await expect(page.getByRole('heading', { name: /Any food allergies we should watch out for\?/ })).toBeVisible()
     await page.getByRole('button', { name: 'No known food allergies' }).click()
     await page.getByRole('button', { name: 'Next: Dinner Tastes' }).click()
-    await expect(page.getByRole('heading', { name: /What does your family enjoy for dinner/ })).toBeVisible()
+    await expect(page.getByRole('heading', { name: "What's your overall meal style?" })).toBeVisible()
+    await page.getByRole('button', { name: 'Next', exact: true }).click()
+    await page.getByRole('button', { name: 'Next', exact: true }).click()
+    await page.getByRole('button', { name: 'Italian' }).click()
+    await page.getByRole('button', { name: 'Next', exact: true }).click()
 
     await page.getByRole('button', { name: /Already have specific recipes to import/ }).click()
     const input = page.getByRole('textbox', { name: 'Recipe URL' })

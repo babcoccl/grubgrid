@@ -9,6 +9,21 @@ const baseUrl =
 
 export const api = createClient<paths>({ baseUrl, credentials: 'include' })
 
+// These endpoints answer 401 as part of normal signed-out and wrong-password flows.
+const AUTH_PATHS = ['/api/v1/auth/me', '/api/v1/auth/login', '/api/v1/auth/register', '/api/v1/auth/logout']
+let onUnauthorized: (() => void) | null = null
+
+/** Registers what to do when a protected endpoint reports that the session is no longer valid. */
+export function setUnauthorizedHandler(handler: (() => void) | null) {
+  onUnauthorized = handler
+}
+
+api.use({
+  onResponse({ response, schemaPath }) {
+    if (response.status === 401 && !AUTH_PATHS.includes(schemaPath)) onUnauthorized?.()
+  },
+})
+
 /** Turns a FastAPI error body ({detail: string | [{msg}]}) into a readable message. */
 export function errorMessage(error: unknown, fallback = 'Something went wrong. Please try again.') {
   const detail = (error as { detail?: unknown } | undefined)?.detail

@@ -9,7 +9,6 @@ import { SmoothDisclosure } from './SmoothDisclosure'
 type RecipeSite = Schemas['RecipeSitePresetOut']
 
 const RECOMMENDED_COUNT = 6
-const INITIAL_ONBOARDING_COUNT = 2
 // The API keeps only the first 20 favorites, so extra picks would be dropped on save.
 const MAX_SITES = 20
 
@@ -61,15 +60,15 @@ export function RecipeSitePicker({
   const recommended = ranked.slice(0, RECOMMENDED_COUNT)
   const visible = filter === 'recommended' ? recommended : catalog.filter((site) => filter === 'all' || site.category === filter)
   const filteredSites = filter === 'all' ? ranked : ranked.filter((site) => site.category === filter)
-  const firstRow = filteredSites.slice(0, INITIAL_ONBOARDING_COUNT)
-  const remaining = filteredSites.slice(INITIAL_ONBOARDING_COUNT)
-  const visibleDomains = new Set((expanded ? filteredSites : firstRow).map((site) => site.domain))
+  const preview = filteredSites.slice(0, RECOMMENDED_COUNT)
+  const remaining = filteredSites.slice(RECOMMENDED_COUNT)
+  const visibleDomains = new Set((expanded ? filteredSites : preview).map((site) => site.domain))
   const filters: [string, string][] = [
     ...(settings ? [['recommended', 'Recommended'] as [string, string]] : []),
     ['all', settings ? `All (${catalog.length})` : 'All'],
     ...new Map<string, string>(catalog.map((site) => [site.category, site.category_label])),
   ]
-  // Settings lists every favorite; onboarding lists selections hidden below Row 1, outside the filter, or outside the catalog.
+  // Settings lists every favorite; onboarding lists selections hidden below the preview, outside the filter, or outside the catalog.
   const pills = settings ? selectedSites : catalogQuery.isPending ? [] : selectedSites.filter((domain) => !visibleDomains.has(domain))
   const full = selectedSites.length >= MAX_SITES
 
@@ -109,9 +108,9 @@ export function RecipeSitePicker({
   )
 
   const filterPills = (
-    <div role="group" aria-label="Filter food blogs by theme" className="flex flex-wrap gap-2">
+    <div role="group" aria-label="Filter food blogs by theme" className={`flex gap-2 ${settings ? 'flex-wrap' : 'max-sm:overflow-x-auto max-sm:pb-1 sm:flex-wrap'}`}>
       {filters.map(([value, label]) => (
-        <button key={value} type="button" aria-pressed={filter === value} className={`${chipClass(filter === value)} min-h-11`} onClick={() => setFilter(value)}>{label}</button>
+        <button key={value} type="button" aria-pressed={filter === value} className={`${chipClass(filter === value)} min-h-11 shrink-0`} onClick={() => setFilter(value)}>{label}</button>
       ))}
     </div>
   )
@@ -161,7 +160,7 @@ export function RecipeSitePicker({
           {catalog.length > 0 && filterPills}
           <div role="group" aria-label="Food blogs">
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-              {cardButtons(firstRow)}
+              {cardButtons(preview)}
             </div>
             <SmoothDisclosure open={expanded}>
               <div className="space-y-3 px-0.5 pt-2.5 pb-1">
@@ -175,7 +174,7 @@ export function RecipeSitePicker({
             </SmoothDisclosure>
           </div>
           <button type="button" className="btn btn-secondary min-h-11 max-w-full text-left" aria-expanded={expanded} onClick={() => setExpanded((open) => !open)}>
-            {expanded ? 'Show less' : remaining.length > 0 ? `Show more (${remaining.length} more)` : 'Add a food blog'}
+            {expanded ? 'Show less' : remaining.length === 0 ? 'Add a food blog' : filter === 'all' ? `Browse all ${catalog.length} blogs by theme` : `Show more (${remaining.length} more)`}
             <ChevronDown className={`size-4 shrink-0 transition-transform ${expanded ? 'rotate-180' : ''}`} aria-hidden="true" />
           </button>
         </>

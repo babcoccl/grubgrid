@@ -173,7 +173,8 @@
     animation: sg-route-fade 220ms var(--sg-ease-out);
   }
   /* Slides the step's content only; its card and sticky footer stay put. */
-  .sg-step-enter > section > :not([data-step-footer]) {
+  .sg-step-enter > section > :not([data-step-footer]),
+  .sg-substep-enter {
     animation: sg-step-enter var(--sg-duration-expressive) var(--sg-ease-out);
   }
   .sg-welcome-celebration {
