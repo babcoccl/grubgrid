@@ -14,6 +14,7 @@
 | **6** | `ONBOARD-6` | `docs/specs/onboard-6-conversational-interview-wizard.md` | `feat/onboard-6-conversational-interview-wizard` | **Claude Opus 5.6** | *None* |
 | **7** | `ONBOARD-7` | `docs/specs/onboard-7-curated-food-blog-directory.md` | `feat/onboard-7-curated-food-blog-directory` | **Claude Opus 5.6** | *None* |
 | **8** | `ONBOARD-8` | `docs/specs/onboard-8-prune-stale-stores-on-zip-change.md` | `fix/onboard-8-prune-stale-stores-on-zip-change` | **Lite** | *None* |
+| **9** | `ONBOARD-10` | `docs/specs/onboard-10-step3-taste-carousel-and-401-recovery.md` | `feat/onboard-10-step3-carousel-and-session-401-recovery` | **Claude Opus 5.6** | *None* |
 | **8** | `ONBOARD-8` | `docs/specs/onboard-8-onboarding-ux-refinements.md` | `feat/onboard-8-onboarding-ux-refinements` | **Lite** | *None* |
 
 ---
@@ -374,6 +375,55 @@ Inspect `git diff main...HEAD` line by line and verify:
 1. Push branch `fix/onboard-8-prune-stale-stores-on-zip-change` and open a Pull Request targeting `main`.
 2. **DO NOT merge the Pull Request into `main`.** Leave it open for human review and approval.
 3. Include in the PR description: summary of the stale-store pruning fix, new Vitest tests, and quality gate + E2E results.
+```
+
+---
+
+## Prompt 9 — Launch `ONBOARD-10` (Run After `ONBOARD-9` Is Merged — Step 3 Taste Carousel Mini-Wizard & `401` Session Recovery — Claude Opus 5.6)
+
+```markdown
+Repository: babcoccl/grubgrid
+Spec ID: ONBOARD-10
+Model: Claude Opus 5.6
+Skills to use when appropriate: caveman, caveman-compress, rtk, ponytail
+
+## Task
+Implement Spec ID `ONBOARD-10` defined in:
+- Spec: `docs/specs/onboard-10-step3-taste-carousel-and-401-recovery.md`
+
+Before writing any code, read:
+1. `AGENTS.md` (repository guardrails and required quality gates)
+2. `docs/specs/onboard-10-step3-taste-carousel-and-401-recovery.md` (authoritative 4-pane Step 3 carousel design, `401` session recovery spec, and test updates)
+3. `frontend/src/components/onboarding/FavoriteMealsStep.tsx`, `frontend/src/api/client.ts`, `frontend/src/auth/AuthContext.tsx`, and `frontend/src/auth/LoginPage.tsx`
+
+## Strict Execution & Delivery Rules
+1. Start from the latest `main` branch (AFTER Step 2's Allergies toggle PR is merged!) and create a new branch named:
+   `feat/onboard-10-step3-carousel-and-session-401-recovery`
+2. NEVER commit or push directly to `main`.
+3. **Frontend & E2E only:** Zero `backend/app/` or `extension/` edits, zero DB migrations, zero new npm carousel packages (use SupperGrid's existing pure-CSS directional slide transitions!).
+4. Implement both parts cleanly:
+   - **Step 3 Four-Pane Mini-Wizard Carousel (`FavoriteMealsStep.tsx` + `wizardDraft.ts`):**
+     - Split Step 3 into 4 crisp, single-question panes with a compact clickable progress strip (`1. Style · 2. Priorities · 3. Cuisines · 4. Blogs`) and directional horizontal slide transitions (`±36px`, `340ms`, `0ms` under reduced motion):
+       1. **Pane 1 (Overall Meal Style):** 3 descriptive radio cards; clicking a card highlights it and smoothly auto-advances to Pane 2 after `220ms` (`0ms` reduced motion, guarded against double-advance!), while footer `Next` also advances cleanly.
+       2. **Pane 2 (Weeknight Priorities):** Multi-select priority chips (never auto-advances; footer `Next`).
+       3. **Pane 3 (Cuisines):** 14 cuisine chips with live counter and guided `>= 1` cuisine nudge on `Next` (no `"Surprise me"` button).
+       4. **Pane 4 (Food Blogs & Optional Recipes):** 6 smart-matched `<RecipeSitePicker mode="onboarding" />` cards + `Browse all 25 blogs by theme` + collapsed specific-recipe imports; footer right button becomes `Save & Continue`.
+     - Unified `OnboardingStepFooter`: `Back` steps back a sub-pane on Panes 2–4 (and back to Step 2 on Pane 1); persist `subStep` in `wizardDraft.ts`.
+   - **Global Stale-Session `401` Recovery (`client.ts`, `AuthContext.tsx`, `LoginPage.tsx`):**
+     - Add an `openapi-fetch` `onResponse` middleware catching unexpected `401` responses on protected endpoints (explicitly ignoring `/api/v1/auth/me`, `/login`, `/register`, `/logout`), clearing the stale `['session']` query cache idempotently, and redirecting cleanly to `/login` with a calm `"Your session expired — please sign in again."` banner.
+5. Update `frontend/e2e/01-onboarding-and-auth.spec.ts` and `frontend/src/tests/onboarding_and_staples.test.tsx` (adding unit tests for Pane 1 auto-advance, sub-step Back/reload recovery, and `401` session expiration redirect), and run EVERY quality gate in `AGENTS.md` (`lint`, `typecheck`, `test`, `build`, and offline `scripts/run_e2e.sh`).
+
+## Mandatory Self-Review Before Opening PR
+Inspect `git diff main...HEAD` line by line and verify:
+- [ ] Zero backend/extension edits, zero migrations, zero third-party carousel dependencies.
+- [ ] All 4 panes of Step 3 glide smoothly (`±36px`, `340ms`), fit cleanly without horizontal overflow at `375px` & `390px` (Light & Dark), and preserve full Step 3 saving + draft recovery.
+- [ ] An unexpected `401` on a protected endpoint clears stale session and redirects to `/login` with the session-expired notice, without breaking initial signed-out `/auth/me` or wrong-password `/auth/login` flows.
+- [ ] All Vitest and offline Playwright E2E tests pass 100% green on desktop and mobile.
+
+## Pull Request Output
+1. Push branch `feat/onboard-10-step3-carousel-and-session-401-recovery` and open a Pull Request targeting `main`.
+2. **DO NOT merge the Pull Request into `main`.** Leave it open for human review and approval.
+3. Include in the PR description: summary of the 4-pane Step 3 carousel mini-wizard, `401` session-expiration recovery, updated tests, and quality gate + E2E results.
 ```
 
 ---
